@@ -192,8 +192,22 @@ describe('file manager', () => {
 
     tempFilesToCleanup.push(tempFile.path);
 
-    expect(tempFile.md5).toBeDefined();
-    expect(tempFile.md5).toHaveLength(32);
+    expect(tempFile.md5).toBe('c785060c866796cc2a1708c997154c8e');
+  });
+
+  test('should hash a file spanning multiple read chunks', async () => {
+    const content = Buffer.alloc(1024 * 1024, 97);
+    await fs.writeFile(testFilePath, content);
+
+    const tempFile = await fileManager.addTemporaryFile({
+      filePath: testFilePath,
+      size: content.length,
+      originalName: testFileName,
+      userId: 1
+    });
+
+    tempFilesToCleanup.push(tempFile.path);
+    expect(tempFile.md5).toBe('7202826a7791073fe2787f0c94603278');
   });
 
   test('should save temporary file to public directory', async () => {

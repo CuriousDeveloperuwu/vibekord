@@ -22,6 +22,8 @@ const ANALYZER_FFT_SIZE = 512;
 const ANALYZER_MIN_DECIBELS = -90;
 const ANALYZER_MAX_DECIBELS = -10;
 const ANALYZER_SMOOTHING_TIME_CONSTANT = 0.85;
+// Speaking indicators do not need to run at the display refresh rate.
+const ANALYZER_POLL_INTERVAL_MS = 40;
 const SPEAKING_THRESHOLD = 8;
 
 const SPEAKING_EFFECT_CLASSES: Record<SpeakingIntensity, string> = {
@@ -35,6 +37,7 @@ const monitors = new Map<MediaStream, TStreamMonitor>();
 
 let audioContext: AudioContext | null = null;
 let frameId: number | null = null;
+let lastPollAt = -Infinity;
 
 const getSpeakingIntensity = (level: number) => {
   if (level <= SPEAKING_THRESHOLD) return SpeakingIntensity.Silent;
@@ -44,8 +47,11 @@ const getSpeakingIntensity = (level: number) => {
   return SpeakingIntensity.Loud;
 };
 
-const pollMonitors = () => {
+const pollMonitors = (now: number) => {
   frameId = requestAnimationFrame(pollMonitors);
+
+  if (now - lastPollAt < ANALYZER_POLL_INTERVAL_MS) return;
+  lastPollAt = now;
 
   monitors.forEach((monitor) => {
     monitor.analyser.getByteFrequencyData(monitor.data);
@@ -126,6 +132,7 @@ const subscribeToSpeakingIntensity = (
       frameId = null;
     }
 
+    lastPollAt = -Infinity;
     audioContext?.close();
     audioContext = null;
   };

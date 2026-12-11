@@ -1,6 +1,7 @@
 import { ServerEvents, StreamKind } from '@sharkord/shared';
 import { describe, expect, test } from 'bun:test';
 import type { Consumer, Producer } from 'mediasoup/types';
+import { config } from '../../config';
 import { eventBus } from '../../plugins/event-bus';
 import { pubsub } from '../../utils/pubsub';
 import { EXTERNAL_STREAM_ID_BASE, VoiceRuntime } from '../voice';
@@ -605,6 +606,62 @@ describe('VoiceRuntime stream counts', () => {
 
     await runtime.destroy();
   });
+});
+
+describe('VoiceRuntime transport limits', () => {
+  test.each([
+    [0, 0],
+    [30_000_000, 0],
+    [0, 60_000_000],
+    [30_000_000, 60_000_000]
+  ])(
+    'should apply incoming %i and outgoing %i independently',
+    async (incoming, outgoing) => {
+      const previous = { ...config.webRtc };
+      const runtime = createRuntime();
+
+      try {
+        config.webRtc.maxBitrate = incoming;
+        config.webRtc.maxOutgoingBitrate = outgoing;
+        await runtime.init();
+
+        // The worker only reports bitrate limits in getStats() after the
+        // corresponding congestion controller exists. Observe the actual
+        // setter calls instead, forwarding each request to the real worker.
+        const incomingCalls: number[] = [];
+        const outgoingCalls: number[] = [];
+        let observedTransportId: string | undefined;
+
+        runtime.getRouter().observer.once('newtransport', (transport) => {
+          observedTransportId = transport.id;
+          const setIncoming = transport.setMaxIncomingBitrate.bind(transport);
+          const setOutgoing = transport.setMaxOutgoingBitrate.bind(transport);
+
+          transport.setMaxIncomingBitrate = async (bitrate) => {
+            await setIncoming(bitrate);
+            incomingCalls.push(bitrate);
+          };
+          transport.setMaxOutgoingBitrate = async (bitrate) => {
+            await setOutgoing(bitrate);
+            outgoingCalls.push(bitrate);
+          };
+        });
+
+        const { transport } = await runtime.createTransport();
+
+        try {
+          expect(observedTransportId).toBe(transport.id);
+          expect(incomingCalls).toEqual(incoming > 0 ? [incoming] : []);
+          expect(outgoingCalls).toEqual(outgoing > 0 ? [outgoing] : []);
+        } finally {
+          transport.close();
+        }
+      } finally {
+        Object.assign(config.webRtc, previous);
+        await runtime.destroy();
+      }
+    }
+  );
 });
 
 // real media cannot flow in the test harness, so the transports here stay idle and

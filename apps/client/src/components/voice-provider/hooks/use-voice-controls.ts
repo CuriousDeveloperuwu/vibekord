@@ -307,24 +307,11 @@ const useVoiceControls = ({
 
     try {
       if (newState) {
-        const video = await startScreenShareStream(screenShareOptions);
+        await startScreenShareStream(screenShareOptions);
 
         updateOwnVoiceState({ sharingScreen: true });
         playSound(SoundType.OWN_USER_STARTED_SCREENSHARE);
-
-        // handle native screen share end
-        video.onended = async () => {
-          stopScreenShareStream();
-          updateOwnVoiceState({ sharingScreen: false });
-
-          try {
-            await trpc.voice.updateState.mutate({
-              sharingScreen: false
-            });
-          } catch {
-            // ignore
-          }
-        };
+        // The provider owns track lifetime, including source recovery.
       } else {
         stopScreenShareStream();
       }

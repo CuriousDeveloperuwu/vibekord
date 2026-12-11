@@ -383,6 +383,11 @@ export const setHideNonVideoParticipants = (value: boolean): void => {
   }
 };
 
+export const setHidePausedStreams = (value: boolean): void => {
+  store.dispatch(serverSliceActions.setHidePausedStreams(value));
+  setLocalStorageItemBool(LocalStorageKey.HIDE_PAUSED_STREAMS, value);
+};
+
 export const setShowUserBannersInVoice = (value: boolean): void => {
   store.dispatch(serverSliceActions.setShowUserBannersInVoice(value));
 

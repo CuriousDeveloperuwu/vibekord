@@ -255,7 +255,14 @@ const describeConsumer = async (
 });
 
 const getCodecNames = (capabilities: RtpCapabilities | null | undefined) =>
-  capabilities?.codecs?.map((codec) => codec.mimeType) ?? [];
+  capabilities?.codecs?.map((codec) => {
+    const profileLevelId = codec.parameters?.['profile-level-id'];
+    const packetizationMode = codec.parameters?.['packetization-mode'];
+
+    return profileLevelId === undefined
+      ? codec.mimeType
+      : `${codec.mimeType}; profile-level-id=${profileLevelId}; packetization-mode=${packetizationMode ?? 0}`;
+  }) ?? [];
 
 const collectVoiceDebugSnapshot = async (): Promise<TVoiceDebugSnapshot> => {
   const collectErrors: string[] = [];

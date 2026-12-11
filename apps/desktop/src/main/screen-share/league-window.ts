@@ -1,0 +1,78 @@
+// desktopCapturer returns native HWNDs on Windows and CGWindowIDs on macOS.
+// A window title alone must never authorize capturing a different application.
+export type TWindowOwner = { id: string; executable: string };
+export type TLeagueWindow = {
+  sourceId: string;
+  root: string;
+  role: 'client' | 'game';
+};
+export type TWindowSource = { id: string; name: string };
+
+export const isLeagueWindowTitle = (name: string) =>
+  /^League of Legends(?: \(TM\) Client)?$/i.test(name.trim());
+
+const getLeagueIdentity = (executable: string, platform: string) => {
+  const path = executable.replace(/\\/g, '/');
+  const patterns =
+    platform === 'win32'
+      ? [
+          /^(.*\/League of Legends)\/LeagueClientUx\.exe$/i,
+          /^(.*\/League of Legends)\/Game\/League of Legends\.exe$/i
+        ]
+      : platform === 'darwin'
+        ? [
+            /^(.*\/League of Legends\.app\/Contents\/LoL)\/LeagueClientUx\.app\/Contents\/MacOS\/LeagueClientUx$/i,
+            /^(.*\/League of Legends\.app\/Contents\/LoL)\/Game\/LeagueofLegends\.app\/Contents\/MacOS\/LeagueofLegends$/i
+          ]
+        : [];
+
+  for (const [index, pattern] of patterns.entries()) {
+    const match = pattern.exec(path);
+    if (match) {
+      return {
+        root: platform === 'win32' ? match[1].toLowerCase() : match[1],
+        role: index === 0 ? ('client' as const) : ('game' as const)
+      };
+    }
+  }
+  return undefined;
+};
+
+export const matchLeagueWindows = (
+  sources: TWindowSource[],
+  owners: TWindowOwner[],
+  platform: string
+): TLeagueWindow[] => {
+  const result: TLeagueWindow[] = [];
+  for (const source of sources) {
+    const handle = /^window:(\d+):0$/.exec(source.id)?.[1];
+    if (!handle || !isLeagueWindowTitle(source.name)) continue;
+    const matches = owners.filter((owner) => owner.id === handle);
+    if (matches.length !== 1) continue;
+    const identity = getLeagueIdentity(matches[0].executable, platform);
+    if (identity) result.push({ sourceId: source.id, ...identity });
+  }
+  return result;
+};
+
+// Prefer the game, then the lobby. Ambiguous new windows are not auto-selected.
+export const pickLeagueWindow = (
+  windows: TLeagueWindow[],
+  root: string,
+  previousId: string
+): string | null => {
+  const eligible = windows.filter((window) => window.root === root);
+  for (const role of ['game', 'client'] as const) {
+    const matches = eligible.filter((window) => window.role === role);
+    const previous = matches.find((window) => window.sourceId === previousId);
+    if (previous) return previous.sourceId;
+    if (matches.length === 1) return matches[0].sourceId;
+    if (matches.length > 1) {
+      return (
+        eligible.find((window) => window.sourceId === previousId)?.sourceId ??
+        null
+      );
+    }
+  }
+  return null;
+};

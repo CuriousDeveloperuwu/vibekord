@@ -17,6 +17,7 @@ import {
 import { Gauge } from 'lucide-react';
 import type { MouseEvent as ReactMouseEvent } from 'react';
 import { memo, useCallback, useState } from 'react';
+import { useFullscreenPortalContainer } from './hooks/use-fullscreen';
 
 type TQualityButtonProps = {
   streamId: number;
@@ -37,6 +38,7 @@ const QualityButton = memo(
     portalContainer
   }: TQualityButtonProps) => {
     const { setStreamQuality } = useVoice();
+    const fullscreenContainer = useFullscreenPortalContainer();
     const [isPending, setIsPending] = useState(false);
 
     const { qualityLabel, quality, orderedLayers } = useStreamQualityData(
@@ -90,7 +92,7 @@ const QualityButton = memo(
           side="top"
           className="w-32"
           onClick={stopPropagation}
-          container={portalContainer}
+          container={fullscreenContainer ?? portalContainer}
         >
           <DropdownMenuRadioGroup
             value={getStreamQualityDropdownValue(quality)}

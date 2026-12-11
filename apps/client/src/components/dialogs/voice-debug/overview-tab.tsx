@@ -1,3 +1,8 @@
+import {
+  classifyVideoAcceleration,
+  getNativeVideoCodecs,
+  meanFrameTimeMs
+} from '@/helpers/video-acceleration';
 import type {
   TVoiceDebugConsumer,
   TVoiceDebugEvent,
@@ -6,7 +11,7 @@ import type {
   TVoiceDebugStat,
   TVoiceDebugTransport
 } from '@/helpers/voice-debug';
-import { memo } from 'react';
+import { memo, useMemo } from 'react';
 import {
   describeCandidate,
   findStatById,
@@ -25,6 +30,90 @@ type TRates = Record<string, number>;
 
 const getRate = (rates: TRates, stat: TVoiceDebugStat | undefined) =>
   typeof stat?.id === 'string' ? rates[stat.id] : undefined;
+
+const VideoProcessingPills = ({
+  stat,
+  stats,
+  direction
+}: {
+  stat: TVoiceDebugStat | undefined;
+  stats: TVoiceDebugStat[];
+  direction: 'encode' | 'decode';
+}) => {
+  if (!stat || (stat.kind ?? stat.mediaType) !== 'video') return null;
+  const encode = direction === 'encode';
+  const implementation = encode
+    ? stat.encoderImplementation
+    : stat.decoderImplementation;
+  const efficient = encode
+    ? stat.powerEfficientEncoder
+    : stat.powerEfficientDecoder;
+  const frames = encode ? stat.framesEncoded : stat.framesDecoded;
+  const mean = meanFrameTimeMs(
+    encode ? stat.totalEncodeTime : stat.totalDecodeTime,
+    frames
+  );
+  const codec = findStatById(stats, stat.codecId);
+  const result = classifyVideoAcceleration(implementation, efficient);
+
+  return (
+    <>
+      <Pill label={direction} value={formatValue(implementation)} />
+      <Pill
+        label="implementation hint"
+        value={result}
+        tone={
+          result === 'hardware-reported'
+            ? 'ok'
+            : result === 'software-reported'
+              ? 'warn'
+              : 'muted'
+        }
+      />
+      <Pill
+        label="power efficient"
+        value={
+          typeof efficient === 'boolean' ? String(efficient) : 'not reported'
+        }
+      />
+      {!!codec?.sdpFmtpLine && (
+        <Pill label="fmtp" value={formatValue(codec.sdpFmtpLine)} />
+      )}
+      <Pill
+        label={`mean ${direction}/frame`}
+        value={mean === undefined ? '–' : `${mean.toFixed(2)} ms`}
+      />
+      {!encode && (
+        <Pill label="decode fps" value={formatValue(stat.framesPerSecond)} />
+      )}
+      {!encode && (
+        <Pill label="dropped frames" value={formatValue(stat.framesDropped)} />
+      )}
+    </>
+  );
+};
+
+const NativeVideoCapabilities = memo(() => {
+  const send = useMemo(() => getNativeVideoCodecs('send'), []);
+  const receive = useMemo(() => getNativeVideoCodecs('receive'), []);
+  return (
+    <Section title="Native WebRTC video capabilities">
+      <p className="text-xs text-muted-foreground">
+        Advertised support is not proof of hardware use. Live encoder/decoder
+        statistics appear below when video is flowing.
+      </p>
+      {(['send', 'receive'] as const).map((direction) => (
+        <div key={direction} className="space-y-1">
+          <p className="text-xs font-medium">{direction}</p>
+          <p className="break-all font-mono text-[11px] text-muted-foreground">
+            {(direction === 'send' ? send : receive)?.join(' · ') ||
+              'not reported'}
+          </p>
+        </div>
+      ))}
+    </Section>
+  );
+});
 
 const emptyPairLabel = (transport: TVoiceDebugTransport) => {
   if (transport.closed) return 'transport closed';
@@ -157,6 +246,11 @@ const ProducerOverview = memo(
               value={`${formatValue(stat.frameWidth)}x${formatValue(stat.frameHeight)}`}
             />
             <Pill label="fps" value={formatValue(stat.framesPerSecond)} />
+            <VideoProcessingPills
+              stat={stat}
+              stats={producer.stats}
+              direction="encode"
+            />
             <Pill label="sent" value={formatBytes(stat.bytesSent)} />
             <Pill
               label="retx"
@@ -241,6 +335,11 @@ const ConsumerOverview = memo(
           />
           <Pill label="jitter" value={formatSeconds(inbound?.jitter)} />
           <Pill label="decoded" value={formatValue(inbound?.framesDecoded)} />
+          <VideoProcessingPills
+            stat={inbound}
+            stats={consumer.stats}
+            direction="decode"
+          />
           <Pill
             label="freezes"
             value={formatValue(inbound?.freezeCount)}
@@ -279,6 +378,15 @@ const OverviewTab = memo(
         <Pill label="device codecs" value={snapshot.deviceCodecs.length} />
       </div>
 
+      <NativeVideoCapabilities />
+      <Section title="Negotiated codec profiles">
+        <p className="break-all font-mono text-[11px]">
+          Router: {snapshot.routerCodecs.join(' · ') || 'not connected'}
+        </p>
+        <p className="break-all font-mono text-[11px]">
+          Device: {snapshot.deviceCodecs.join(' · ') || 'not connected'}
+        </p>
+      </Section>
       <Section title="connection">
         {!connectionEvents.length && (
           <p className="font-mono text-[11px] text-muted-foreground">

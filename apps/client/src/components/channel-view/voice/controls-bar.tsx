@@ -13,23 +13,38 @@ import { Button, Tooltip } from '@sharkord/ui';
 import {
   HeadphoneOff,
   Headphones,
+  Maximize,
   Mic,
   MicOff,
+  Minimize,
   Monitor,
   PhoneOff,
   ScreenShareOff,
   Video,
   VideoOff
 } from 'lucide-react';
-import { memo, useCallback, useMemo } from 'react';
+import { memo, useCallback, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ControlToggleButton } from './control-toggle-button';
 import { ReactionsButton } from './reactions-button';
+import { VoiceOptionsController } from './voice-options-controller';
 
 type TControlsBarProps = {
   channelId: number;
+  isGridFullscreen: boolean;
+  onToggleGridFullscreen: () => void;
+  hiddenPausedCount: number;
 };
 
-const ControlsBar = memo(({ channelId }: TControlsBarProps) => {
+const ControlsBar = memo((props: TControlsBarProps) => {
+  const {
+    channelId,
+    isGridFullscreen,
+    onToggleGridFullscreen,
+    hiddenPausedCount
+  } = props;
+  const { t } = useTranslation('common');
+  const [voiceOptionsOpen, setVoiceOptionsOpen] = useState(false);
   const {
     toggleMic,
     toggleSound,
@@ -51,9 +66,11 @@ const ControlsBar = memo(({ channelId }: TControlsBarProps) => {
     [channelCan]
   );
 
-  const barClass = alwaysShowControls
-    ? 'relative -mt-3'
-    : 'absolute bottom-0 left-0 right-0 transition-all duration-300 ease-in-out invisible opacity-0 translate-y-4 group-hover/voice-stage:visible group-hover/voice-stage:opacity-100 group-hover/voice-stage:translate-y-0 pointer-coarse:visible pointer-coarse:opacity-100 pointer-coarse:translate-y-0';
+  const barClass = isGridFullscreen
+    ? 'absolute bottom-0 left-0 right-0 z-30 transition-opacity duration-200'
+    : alwaysShowControls
+      ? 'relative -mt-3'
+      : 'absolute bottom-0 left-0 right-0 transition-all duration-300 ease-in-out invisible opacity-0 translate-y-4 group-hover/voice-stage:visible group-hover/voice-stage:opacity-100 group-hover/voice-stage:translate-y-0 pointer-coarse:visible pointer-coarse:opacity-100 pointer-coarse:translate-y-0';
 
   const handleLeaveVoice = useCallback(() => {
     leaveVoice();
@@ -61,15 +78,17 @@ const ControlsBar = memo(({ channelId }: TControlsBarProps) => {
 
   return (
     <div
+      data-voice-overlay
       className={cn(
         'flex justify-center items-center pointer-events-none gap-2 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]',
-        barClass
+        barClass,
+        voiceOptionsOpen && 'visible opacity-100 translate-y-0'
       )}
     >
       <div
         className={cn(
-          'flex items-center pointer-events-auto p-1.5',
-          'gap-2 rounded border shadow-xl',
+          'flex min-w-0 flex-wrap justify-center items-center pointer-events-auto p-1.5',
+          'gap-1 sm:gap-2 rounded border shadow-xl',
           'bg-card border-border/50'
         )}
       >
@@ -123,6 +142,25 @@ const ControlsBar = memo(({ channelId }: TControlsBarProps) => {
             disabled={!permissions.canShareScreen}
           />
         )}
+
+        <div className="h-8 border-r-2 border-border" />
+
+        <ControlToggleButton
+          enabled={isGridFullscreen}
+          enabledLabel={t('exitGridFullscreen')}
+          disabledLabel={t('enterGridFullscreen')}
+          enabledIcon={Minimize}
+          disabledIcon={Maximize}
+          enabledClassName="bg-muted hover:bg-muted/80"
+          onClick={onToggleGridFullscreen}
+          disabled={!document.fullscreenEnabled}
+        />
+
+        <VoiceOptionsController
+          placement="bottom"
+          onOpenChange={setVoiceOptionsOpen}
+          hiddenPausedCount={hiddenPausedCount}
+        />
 
         {isConnectedToThisChannel && (
           <Protect permission={Permission.SEND_VOICE_REACTION}>

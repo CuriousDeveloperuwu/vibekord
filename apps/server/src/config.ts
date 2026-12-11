@@ -68,7 +68,9 @@ const zConfig = z.object({
     announcedAddress: z.string(),
     announcedAddressV6: z.string(),
     internalAnnouncedAddress: z.string(),
-    maxBitrate: z.coerce.number().int().positive()
+    // Zero means no configured transport cap in that direction.
+    maxBitrate: z.coerce.number().int().nonnegative(),
+    maxOutgoingBitrate: z.coerce.number().int().nonnegative().default(0)
   })
 });
 
@@ -106,7 +108,8 @@ const defaultConfig: TConfig = {
     announcedAddress: '',
     announcedAddressV6: '',
     internalAnnouncedAddress: '',
-    maxBitrate: 30_000_000 // 30 Mbps
+    maxBitrate: 0, // unlimited incoming bitrate
+    maxOutgoingBitrate: 0 // unlimited outgoing bitrate
   }
 };
 
@@ -165,6 +168,7 @@ const envOverridesMap: Record<string, string> = {
   'webRtc.internalAnnouncedAddress':
     'SHARKORD_WEBRTC_INTERNAL_ANNOUNCED_ADDRESS',
   'webRtc.maxBitrate': 'SHARKORD_WEBRTC_MAX_BITRATE',
+  'webRtc.maxOutgoingBitrate': 'SHARKORD_WEBRTC_MAX_OUTGOING_BITRATE',
   'server.rateLimitersEnabled': 'SHARKORD_RATE_LIMITERS_ENABLED'
 };
 

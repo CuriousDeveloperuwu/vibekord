@@ -13,6 +13,7 @@ import {
   ServerEvents,
   STORAGE_MAX_FILES_PER_MESSAGE,
   stringifyCommandResponse,
+  TEMP_ATTACHMENT_MISSING_MESSAGE,
   toDomCommand,
   type TPluginEphemeralResponse
 } from '@sharkord/shared';
@@ -135,6 +136,30 @@ const sendMessageRoute = protectedProcedure
         invariant(settings.storageFileSharingInDirectMessages, {
           code: 'FORBIDDEN',
           message: 'File sharing in direct messages is disabled on this server'
+        });
+      }
+
+      invariant(new Set(input.files).size === input.files.length, {
+        code: 'BAD_REQUEST',
+        message: 'Duplicate attachment IDs are not allowed.'
+      });
+
+      // Validate the entire batch before saving any attachment or running hooks.
+      // A stale second ID must not consume the first file and break a retry.
+      for (const id of input.files) {
+        const tempFile = fileManager.getTemporaryFile(id);
+
+        invariant(tempFile, {
+          code: 'PRECONDITION_FAILED',
+          message: TEMP_ATTACHMENT_MISSING_MESSAGE
+        });
+        invariant(tempFile.userId === ctx.userId, {
+          code: 'FORBIDDEN',
+          message: "You don't have permission to access this file"
+        });
+        invariant(await Bun.file(tempFile.path).exists(), {
+          code: 'PRECONDITION_FAILED',
+          message: TEMP_ATTACHMENT_MISSING_MESSAGE
         });
       }
     }

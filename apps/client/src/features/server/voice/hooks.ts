@@ -9,6 +9,7 @@ import {
   alwaysShowVoiceControlsSelector,
   hideNonVideoParticipantsSelector,
   hideOwnScreenShareSelector,
+  hidePausedStreamsSelector,
   ownVoiceStateSelector,
   pinnedCardSelector,
   showUserBannersInVoiceSelector,
@@ -58,6 +59,9 @@ export const useVoiceReactions = (userId: number) =>
 
 export const useHideNonVideoParticipants = () =>
   useSelector(hideNonVideoParticipantsSelector);
+
+export const useHidePausedStreams = () =>
+  useSelector(hidePausedStreamsSelector);
 
 export const useShowUserBannersInVoice = () =>
   useSelector(showUserBannersInVoiceSelector);

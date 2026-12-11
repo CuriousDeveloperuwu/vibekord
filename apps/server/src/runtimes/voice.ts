@@ -660,7 +660,7 @@ class VoiceRuntime {
   public createTransport = async () => {
     const router = this.getRouter();
 
-    const maxBitrate = config.webRtc.maxBitrate;
+    const { maxBitrate, maxOutgoingBitrate } = config.webRtc;
 
     const transport = await router.createWebRtcTransport({
       webRtcServer,
@@ -668,11 +668,20 @@ class VoiceRuntime {
       enableTcp: true,
       preferUdp: true,
       preferTcp: false,
-      initialAvailableOutgoingBitrate: Math.min(10000000, maxBitrate)
+      // This is a starting estimate, not a maximum. Keep congestion control.
+      initialAvailableOutgoingBitrate:
+        maxOutgoingBitrate > 0
+          ? Math.min(10_000_000, maxOutgoingBitrate)
+          : 10_000_000
     });
 
-    await transport.setMaxIncomingBitrate(maxBitrate);
-    await transport.setMaxOutgoingBitrate(maxBitrate);
+    if (maxBitrate > 0) {
+      await transport.setMaxIncomingBitrate(maxBitrate);
+    }
+
+    if (maxOutgoingBitrate > 0) {
+      await transport.setMaxOutgoingBitrate(maxOutgoingBitrate);
+    }
 
     const params: TTransportParams = {
       id: transport.id,

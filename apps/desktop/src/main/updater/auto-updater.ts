@@ -13,16 +13,15 @@ const BUSY_STATUSES = new Set<TUpdateState['status']>([
   'ready'
 ]);
 
-// unpackaged dev runs have no update feed, and on linux only the appimage can update itself
-const canUpdate = () =>
-  app.isPackaged && (process.platform !== 'linux' || !!process.env.APPIMAGE);
+// Vibekord does not have a verified desktop release/update pipeline yet.
+const canUpdate = (): boolean => false;
 
 // squirrel.mac only installs an update signed like the running app, so an unsigned mac build
 // offers each release for download instead
 // ponytail: manual updates on macos, drop it once the mac builds are signed with a developer id
 const updatesManually = process.platform === 'darwin';
 // the publish target in electron-builder.yml, releases are tagged v<version>
-const RELEASES_URL = 'https://github.com/Sharkord/sharkord-desktop/releases';
+const RELEASES_URL = 'https://github.com/CuriousDeveloperuwu/vibekord/releases';
 
 const logger = createLogger('updater');
 

@@ -1,19 +1,26 @@
 import { app } from 'electron';
 
-// va-api encode and decode on linux, checked against the feature names in electron's chromium
+// Linux-only VA-API experiments; keep Chromium's driver safety checks intact.
 const HARDWARE_VIDEO_CODECS = [
   'AcceleratedVideoEncoder',
+  'AcceleratedVideoDecoder',
   'AcceleratedVideoDecodeLinuxGL',
-  'AcceleratedVideoDecodeLinuxZeroCopyGL',
-  'VaapiIgnoreDriverChecks'
+  'AcceleratedVideoDecodeLinuxZeroCopyGL'
 ];
 
 const enableChromiumFeatures = () => {
-  const userValue = app.commandLine.getSwitchValue('enable-features');
-  const userFeatures = userValue.split(',');
-  const features = new Set([...userFeatures, ...HARDWARE_VIDEO_CODECS]);
+  if (process.platform !== 'linux') return;
 
-  features.delete('');
+  const userValue = app.commandLine.getSwitchValue('enable-features');
+  const userFeatures = userValue.split(',').filter(Boolean);
+  const disabledFeatures = new Set(
+    app.commandLine.getSwitchValue('disable-features').split(',')
+  );
+  const features = new Set(userFeatures);
+
+  for (const feature of HARDWARE_VIDEO_CODECS) {
+    if (!disabledFeatures.has(feature)) features.add(feature);
+  }
 
   app.commandLine.appendSwitch('enable-features', [...features].join(','));
 };

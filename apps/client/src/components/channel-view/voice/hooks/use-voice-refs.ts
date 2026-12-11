@@ -1,8 +1,5 @@
-import { useDevices } from '@/components/devices-provider/hooks/use-devices';
-import { useVolumeControl } from '@/components/voice-provider/volume-control-context';
 import { useIsOwnUser } from '@/features/server/users/hooks';
 import { useVoice } from '@/features/server/voice/hooks';
-import { applyAudioOutputDevice } from '@/helpers/audio-output';
 import { StreamKind } from '@sharkord/shared';
 import { useEffect, useMemo } from 'react';
 
@@ -16,18 +13,10 @@ const useVoiceRefs = (
     externalStreams,
     localVideoStream,
     localScreenShareStream,
-    ownVoiceState,
     getOrCreateRefs
   } = useVoice();
   // an external stream has no owner, and its id is not from the user id space
   const isOwnUser = useIsOwnUser(isExternalStream ? null : remoteId);
-  const {
-    getVolume,
-    getUserVolumeKey,
-    getUserScreenVolumeKey,
-    getExternalVolumeKey
-  } = useVolumeControl();
-  const { devices } = useDevices();
 
   const {
     videoRef,
@@ -72,61 +61,11 @@ const useVoiceRefs = (
     [externalStreams, remoteId]
   );
 
-  const userVolumeKey = getUserVolumeKey(remoteId);
-  const userVolume = getVolume(userVolumeKey);
-
-  const userScreenVolumeKey = getUserScreenVolumeKey(remoteId);
-  const userScreenVolume = getVolume(userScreenVolumeKey);
-
-  const externalVolumeKey = externalStream
-    ? getExternalVolumeKey(externalStream.pluginId, externalStream.streamKey)
-    : null;
-
-  const externalVolume = externalVolumeKey ? getVolume(externalVolumeKey) : 100;
-
   useEffect(() => {
     if (!videoStream || !videoRef.current) return;
 
     videoRef.current.srcObject = videoStream;
   }, [videoStream, videoRef]);
-
-  useEffect(() => {
-    if (!audioStream || !audioRef.current) return;
-
-    if (audioRef.current.srcObject !== audioStream) {
-      audioRef.current.srcObject = audioStream;
-    }
-
-    audioRef.current.volume = userVolume / 100;
-    audioRef.current.muted = ownVoiceState.soundMuted;
-
-    applyAudioOutputDevice(audioRef.current, devices.playbackId);
-  }, [
-    audioStream,
-    audioRef,
-    userVolume,
-    devices.playbackId,
-    ownVoiceState.soundMuted
-  ]);
-
-  useEffect(() => {
-    if (!screenShareAudioStream || !screenShareAudioRef.current) return;
-
-    if (screenShareAudioRef.current.srcObject !== screenShareAudioStream) {
-      screenShareAudioRef.current.srcObject = screenShareAudioStream;
-    }
-
-    screenShareAudioRef.current.volume = userScreenVolume / 100;
-    screenShareAudioRef.current.muted = ownVoiceState.soundMuted;
-
-    applyAudioOutputDevice(screenShareAudioRef.current, devices.playbackId);
-  }, [
-    screenShareAudioStream,
-    screenShareAudioRef,
-    userScreenVolume,
-    devices.playbackId,
-    ownVoiceState.soundMuted
-  ]);
 
   useEffect(() => {
     if (!screenShareStream || !screenShareRef.current) return;
@@ -137,53 +76,12 @@ const useVoiceRefs = (
   }, [screenShareStream, screenShareRef]);
 
   useEffect(() => {
-    if (!externalAudioStream || !externalAudioRef.current) return;
-
-    if (externalAudioRef.current.srcObject !== externalAudioStream) {
-      externalAudioRef.current.srcObject = externalAudioStream;
-    }
-
-    externalAudioRef.current.volume = externalVolume / 100;
-    externalAudioRef.current.muted = ownVoiceState.soundMuted;
-
-    applyAudioOutputDevice(externalAudioRef.current, devices.playbackId);
-  }, [
-    externalAudioStream,
-    externalAudioRef,
-    externalVolume,
-    devices.playbackId,
-    ownVoiceState.soundMuted
-  ]);
-
-  useEffect(() => {
     if (!externalVideoStream || !externalVideoRef.current) return;
 
     if (externalVideoRef.current.srcObject !== externalVideoStream) {
       externalVideoRef.current.srcObject = externalVideoStream;
     }
   }, [externalVideoStream, externalVideoRef]);
-
-  useEffect(() => {
-    if (audioRef.current) {
-      audioRef.current.muted = ownVoiceState.soundMuted;
-    }
-
-    if (screenShareAudioRef.current) {
-      screenShareAudioRef.current.muted = ownVoiceState.soundMuted;
-    }
-
-    if (externalAudioRef.current) {
-      externalAudioRef.current.muted = ownVoiceState.soundMuted;
-    }
-  }, [
-    ownVoiceState.soundMuted,
-    audioRef,
-    screenShareAudioRef,
-    externalAudioRef,
-    audioStream,
-    screenShareAudioStream,
-    externalAudioStream
-  ]);
 
   return {
     videoRef,
@@ -192,6 +90,9 @@ const useVoiceRefs = (
     screenShareAudioRef,
     externalAudioRef,
     externalVideoRef,
+    audioStream,
+    screenShareAudioStream,
+    externalAudioStream,
     hasAudioStream: !!audioStream,
     hasVideoStream: !!videoStream,
     hasScreenShareStream: !!screenShareStream,

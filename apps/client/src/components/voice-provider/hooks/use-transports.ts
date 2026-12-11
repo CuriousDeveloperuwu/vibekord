@@ -340,7 +340,13 @@ const useTransports = ({
           consumerId,
           consumerKind,
           consumerType,
-          qualityLayers: qualityLayers.length
+          qualityLayers: qualityLayers.length,
+          codecs: consumerRtpParameters.codecs.map(
+            ({ mimeType, parameters }) => ({
+              mimeType,
+              parameters
+            })
+          )
         });
 
         if (!consumers.current[remoteId]) {
@@ -464,6 +470,13 @@ const useTransports = ({
           error instanceof TRPCClientError &&
           error.data?.code === 'PRECONDITION_FAILED'
         ) {
+          voiceLogger.warn('consumer: incompatible receive capabilities', {
+            remoteId,
+            kind,
+            codecs: rtpCapabilities.codecs
+              ?.filter((codec) => codec.kind === 'video')
+              .map(({ mimeType, parameters }) => ({ mimeType, parameters }))
+          });
           setRemoteStreamUnplayable(remoteId, kind, true);
         }
       } finally {

@@ -147,6 +147,15 @@ describe('getPreferredScreenCodec', () => {
     ).toBe(h264High);
   });
 
+  test('should prefer high even when main is listed first', () => {
+    expect(
+      getPreferredScreenCodec(
+        { codecs: [h264ConstrainedBaseline, h264Main, h264High] },
+        VideoCodec.H264_HIGH
+      )
+    ).toBe(h264High);
+  });
+
   test('should pick main for h264 high when high is not available', () => {
     expect(
       getPreferredScreenCodec(

@@ -1,3 +1,4 @@
+import { StreamContextMenu } from '@/components/left-sidebar/stream-context-menu';
 import { useVolumeControl } from '@/components/voice-provider/volume-control-context';
 import { useWebRtcSimulcastEnabled } from '@/features/server/hooks';
 import { useOwnUserId, useUserById } from '@/features/server/users/hooks';
@@ -31,6 +32,7 @@ import { PausedStreamOverlay } from './paused-stream-overlay';
 import { PictureInPictureButton } from './picture-in-picture-button';
 import { PinButton } from './pin-button';
 import { QualityButton } from './quality-button';
+import { StreamAudio } from './stream-audio';
 import { StreamInfo } from './stream-info';
 import { UnplayableStreamOverlay } from './unplayable-stream-overlay';
 import { VolumeButton } from './volume-button';
@@ -70,6 +72,7 @@ const ScreenShareCard = memo(
     const {
       screenShareRef,
       screenShareAudioRef,
+      screenShareAudioStream,
       hasScreenShareStream,
       hasScreenShareAudioStream
     } = useVoiceRefs(userId);
@@ -139,7 +142,7 @@ const ScreenShareCard = memo(
 
     if (!user || (!hasScreenShareStream && !isUnplayable)) return null;
 
-    return (
+    const card = (
       <div
         ref={containerRef}
         className={cn(
@@ -182,14 +185,14 @@ const ScreenShareCard = memo(
 
         {isUnplayable && <UnplayableStreamOverlay title={user.name} />}
 
-        <audio
-          ref={screenShareAudioRef}
-          className="hidden"
-          autoPlay
-          playsInline
+        <StreamAudio
+          audioRef={screenShareAudioRef}
+          stream={screenShareAudioStream}
+          volumeKey={volumeKey}
         />
 
         <div
+          data-voice-overlay
           className={cn(
             'absolute top-0 right-0 z-10 justify-end',
             density.inset,
@@ -257,6 +260,7 @@ const ScreenShareCard = memo(
         </div>
 
         <div
+          data-voice-overlay
           className={cn(
             'absolute bottom-0 left-0 right-0',
             density.inset,
@@ -289,6 +293,20 @@ const ScreenShareCard = memo(
           </div>
         </div>
       </div>
+    );
+
+    if (isOwnUser) return card;
+
+    return (
+      <StreamContextMenu
+        type="screen"
+        userId={userId}
+        name={user.name}
+        disabled={!hasScreenShareAudioStream}
+        asChild
+      >
+        {card}
+      </StreamContextMenu>
     );
   }
 );

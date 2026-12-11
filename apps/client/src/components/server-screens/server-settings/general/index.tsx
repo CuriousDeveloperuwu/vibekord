@@ -24,7 +24,6 @@ type TServerGeneralValues = {
   allowNewUsers: boolean;
   directMessagesEnabled: boolean;
   enablePlugins: boolean;
-  webRtcSimulcastEnabled: boolean;
   enableSearch: boolean;
   enableLinkPreviews: boolean;
   showWelcomeDialog: boolean;
@@ -40,7 +39,6 @@ const INITIAL_VALUES: TServerGeneralValues = {
   allowNewUsers: false,
   directMessagesEnabled: true,
   enablePlugins: false,
-  webRtcSimulcastEnabled: false,
   enableSearch: true,
   enableLinkPreviews: true,
   showWelcomeDialog: true
@@ -62,7 +60,6 @@ const General = memo(() => {
         allowNewUsers: values.allowNewUsers,
         directMessagesEnabled: values.directMessagesEnabled,
         enablePlugins: values.enablePlugins,
-        webRtcSimulcastEnabled: values.webRtcSimulcastEnabled,
         enableSearch: values.enableSearch,
         enableLinkPreviews: values.enableLinkPreviews,
         showWelcomeDialog: values.showWelcomeDialog
@@ -95,7 +92,6 @@ const General = memo(() => {
       allowNewUsers: settings.allowNewUsers ?? false,
       directMessagesEnabled: settings.directMessagesEnabled ?? true,
       enablePlugins: settings.enablePlugins ?? false,
-      webRtcSimulcastEnabled: settings.webRtcSimulcastEnabled ?? false,
       enableSearch: settings.enableSearch ?? true,
       enableLinkPreviews: settings.enableLinkPreviews ?? true,
       showWelcomeDialog: settings.showWelcomeDialog ?? true
@@ -119,11 +115,6 @@ const General = memo(() => {
 
   const handleEnablePluginsChange = useCallback(
     (checked: boolean) => onChange('enablePlugins', checked),
-    [onChange]
-  );
-
-  const handleSimulcastChange = useCallback(
-    (checked: boolean) => onChange('webRtcSimulcastEnabled', checked),
     [onChange]
   );
 
@@ -209,13 +200,6 @@ const General = memo(() => {
         <Switch
           checked={values.enablePlugins}
           onCheckedChange={handleEnablePluginsChange}
-        />
-      </Group>
-
-      <Group label={t('simulcastLabel')} description={t('simulcastDesc')}>
-        <Switch
-          checked={values.webRtcSimulcastEnabled}
-          onCheckedChange={handleSimulcastChange}
         />
       </Group>
 

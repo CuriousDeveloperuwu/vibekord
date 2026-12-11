@@ -6,6 +6,7 @@ import {
 import { useVoiceUsersByChannelId } from '@/features/server/hooks';
 import { useOwnUserId, useUserById } from '@/features/server/users/hooks';
 import { useVoiceChannelAudioExternalStreams } from '@/features/server/voice/hooks';
+import { MAX_STREAM_VOLUME } from '@/helpers/stream-volume';
 import {
   Button,
   IconButton,
@@ -85,7 +86,7 @@ const AudioStreamControl = memo(
               value={[volume]}
               onValueChange={(values) => setVolume(volumeKey, values[0] || 0)}
               min={0}
-              max={100}
+              max={MAX_STREAM_VOLUME}
               step={1}
               className="cursor-pointer"
             />

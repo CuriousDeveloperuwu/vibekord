@@ -16,6 +16,10 @@ export type TransportStats = {
 export type ScreenShareStats = {
   codec: string;
   encoderImplementation: string;
+  codecParameters?: string;
+  powerEfficientEncoder?: boolean;
+  captureFrameRate?: number;
+  averageEncodeTimeMs?: number;
   width: number;
   height: number;
   frameRate: number;
@@ -137,6 +141,10 @@ const useTransportStats = () => {
     (statsReport: RTCStatsReport): ParsedScreenShareStats | null => {
       let codec = '';
       let encoderImplementation = '';
+      let codecParameters: string | undefined;
+      let powerEfficientEncoder: boolean | undefined;
+      let captureFrameRate: number | undefined;
+      let averageEncodeTimeMs: number | undefined;
       let width = 0;
       let height = 0;
       let frameRate = 0;
@@ -147,11 +155,22 @@ const useTransportStats = () => {
       let qualityLimitationReason = 'none';
 
       const codecMap = new Map<string, string>();
+      const codecParametersMap = new Map<string, string>();
       const layers: Omit<ScreenShareLayerStats, 'bitrate'>[] = [];
 
       for (const stat of statsReport.values()) {
         if (stat.type === 'codec') {
           codecMap.set(stat.id, stat.mimeType || '');
+          if (typeof stat.sdpFmtpLine === 'string') {
+            codecParametersMap.set(stat.id, stat.sdpFmtpLine);
+          }
+        }
+        if (
+          stat.type === 'media-source' &&
+          stat.kind === 'video' &&
+          typeof stat.framesPerSecond === 'number'
+        ) {
+          captureFrameRate = stat.framesPerSecond;
         }
       }
 
@@ -186,9 +205,20 @@ const useTransportStats = () => {
           if (!encoderImplementation && stat.encoderImplementation) {
             encoderImplementation = stat.encoderImplementation;
           }
+          if (typeof stat.powerEfficientEncoder === 'boolean') {
+            powerEfficientEncoder = stat.powerEfficientEncoder;
+          }
+          if (
+            typeof stat.totalEncodeTime === 'number' &&
+            layerFramesEncoded > 0
+          ) {
+            averageEncodeTimeMs =
+              (stat.totalEncodeTime * 1000) / layerFramesEncoded;
+          }
 
           if (stat.codecId && codecMap.has(stat.codecId)) {
             codec = codecMap.get(stat.codecId)!;
+            codecParameters = codecParametersMap.get(stat.codecId);
           }
 
           layers.push({
@@ -214,6 +244,10 @@ const useTransportStats = () => {
       return {
         codec,
         encoderImplementation,
+        codecParameters,
+        powerEfficientEncoder,
+        captureFrameRate,
+        averageEncodeTimeMs,
         width,
         height,
         frameRate,

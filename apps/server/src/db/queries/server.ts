@@ -50,7 +50,9 @@ const getPublicSettings: () => Promise<TPublicServerSettings> = async () => {
     storageOverflowAction: settings.storageOverflowAction,
     enablePlugins: settings.enablePlugins,
     webRtcSimulcastEnabled: settings.webRtcSimulcastEnabled,
-    webRtcMaxBitrate: config.webRtc.maxBitrate,
+    // Legacy clients use this value as the screen-share slider maximum.
+    // An unlimited transport still needs a finite, nonzero UI range.
+    webRtcMaxBitrate: config.webRtc.maxBitrate || 100_000_000,
     enableSearch: settings.enableSearch,
     showWelcomeDialog: settings.showWelcomeDialog,
     storageSignedUrlsEnabled: settings.storageSignedUrlsEnabled

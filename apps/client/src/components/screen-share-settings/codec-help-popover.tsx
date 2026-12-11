@@ -72,59 +72,48 @@ const CodecHelpNote = memo(({ children }: TCodecHelpNoteProps) => (
   <p className="mt-3 text-xs text-muted-foreground">{children}</p>
 ));
 
-type TCodecHelpPopoverProps = {
-  simulcastEnabled: boolean;
-};
+const CodecHelpPopover = memo(() => {
+  const { t } = useTranslation('settings');
 
-const CodecHelpPopover = memo(
-  ({ simulcastEnabled }: TCodecHelpPopoverProps) => {
-    const { t } = useTranslation('settings');
-
-    return (
-      <Popover>
-        <PopoverTrigger asChild>
-          <IconButton
-            type="button"
-            variant="ghost"
-            icon={HelpCircle}
-            size="xs"
-            title={t('codecHelpTitle')}
-          />
-        </PopoverTrigger>
-        <PopoverContent align="start" className="w-80">
-          <p className="mb-2 text-sm font-medium">{t('codecHelpTitle')}</p>
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="text-muted-foreground">
-                <th className="pb-1 pr-3 font-normal">{t('codecLabel')}</th>
-                <th className="pb-1 pr-3 font-normal">
-                  {t('codecHelpQuality')}
-                </th>
-                <th className="pb-1 font-normal">{t('codecHelpEncodedOn')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {CODECS.map(({ name, qualityKey, encoderKey, limited }) => (
-                <CodecHelpRow
-                  key={name}
-                  name={name}
-                  quality={t(qualityKey)}
-                  encoder={t(encoderKey)}
-                  limited={limited}
-                />
-              ))}
-            </tbody>
-          </table>
-          <CodecHelpNote>{t('codecHelpAuto')}</CodecHelpNote>
-          <CodecHelpNote>{t('codecHelpGpuNote')}</CodecHelpNote>
-          <CodecHelpNote>* {t('codecHelpLimitedNote')}</CodecHelpNote>
-          {simulcastEnabled && (
-            <CodecHelpNote>{t('codecHelpSimulcast')}</CodecHelpNote>
-          )}
-        </PopoverContent>
-      </Popover>
-    );
-  }
-);
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <IconButton
+          type="button"
+          variant="ghost"
+          icon={HelpCircle}
+          size="xs"
+          title={t('codecHelpTitle')}
+        />
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-80">
+        <p className="mb-2 text-sm font-medium">{t('codecHelpTitle')}</p>
+        <table className="w-full text-left text-xs">
+          <thead>
+            <tr className="text-muted-foreground">
+              <th className="pb-1 pr-3 font-normal">{t('codecLabel')}</th>
+              <th className="pb-1 pr-3 font-normal">{t('codecHelpQuality')}</th>
+              <th className="pb-1 font-normal">{t('codecHelpEncodedOn')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {CODECS.map(({ name, qualityKey, encoderKey, limited }) => (
+              <CodecHelpRow
+                key={name}
+                name={name}
+                quality={t(qualityKey)}
+                encoder={t(encoderKey)}
+                limited={limited}
+              />
+            ))}
+          </tbody>
+        </table>
+        <CodecHelpNote>{t('codecHelpAuto')}</CodecHelpNote>
+        <CodecHelpNote>{t('codecHelpGpuNote')}</CodecHelpNote>
+        <CodecHelpNote>* {t('codecHelpLimitedNote')}</CodecHelpNote>
+      </PopoverContent>
+    </Popover>
+  );
+});
 
 export { CodecHelpPopover };

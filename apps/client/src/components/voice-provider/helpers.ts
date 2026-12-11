@@ -3,6 +3,7 @@ import {
   LocalStorageKey,
   setLocalStorageItemAsJSON
 } from '@/helpers/storage';
+import { normalizeStreamVolume } from '@/helpers/stream-volume';
 import { VideoCodec, type TStreamQuality } from '@/types';
 import {
   PAUSABLE_STREAM_KINDS,
@@ -263,11 +264,8 @@ const getSimulcastCodec = (
     (c) => c.mimeType.toLowerCase() === VideoCodec.VP8.toLowerCase()
   );
 
-const isH264MainOrHigh = (codec: RtpCodecCapability) => {
-  const profileLevelId = String(codec.parameters?.['profile-level-id'] ?? '');
-
-  return /^(64|4d)/i.test(profileLevelId);
-};
+const getH264ProfileLevelId = (codec: RtpCodecCapability) =>
+  String(codec.parameters?.['profile-level-id'] ?? '').toLowerCase();
 
 const getPreferredScreenCodec = (
   sendRtpCapabilities: RtpCapabilities | null,
@@ -287,7 +285,11 @@ const getPreferredScreenCodec = (
     (c) => c.mimeType.toLowerCase() === VideoCodec.H264.toLowerCase()
   );
 
-  return h264Codecs.find(isH264MainOrHigh) ?? h264Codecs[0];
+  return (
+    h264Codecs.find((codec) => getH264ProfileLevelId(codec).startsWith('64')) ??
+    h264Codecs.find((codec) => getH264ProfileLevelId(codec).startsWith('4d')) ??
+    h264Codecs[0]
+  );
 };
 
 const setRecordFlag = (
@@ -341,7 +343,7 @@ const resolveVolume = (
 ) => {
   const stored = volumes[key];
 
-  if (stored !== undefined) return stored;
+  if (stored !== undefined) return normalizeStreamVolume(stored);
 
   if (ownedKeys.has(key)) return 0;
 

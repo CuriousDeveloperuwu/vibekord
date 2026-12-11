@@ -1,4 +1,5 @@
 import { useDevices } from '@/components/devices-provider/hooks/use-devices';
+import { StreamContextMenu } from '@/components/left-sidebar/stream-context-menu';
 import { PluginSlotRenderer } from '@/components/plugin-slot-renderer';
 import { UserAvatar } from '@/components/user-avatar';
 import { UserBanner } from '@/components/user-banner';
@@ -104,7 +105,7 @@ const VoiceUserCard = memo(
       [channelId, userId]
     );
 
-    return (
+    const card = (
       <div
         className={cn(
           'relative size-full rounded',
@@ -165,6 +166,7 @@ const VoiceUserCard = memo(
           <VoiceReactions userId={userId} isCompact={isCompact} />
 
           <div
+            data-voice-overlay
             className={cn(
               'absolute top-0 left-0 z-10 flex items-center gap-1',
               density.inset
@@ -177,6 +179,7 @@ const VoiceUserCard = memo(
           </div>
 
           <div
+            data-voice-overlay
             className={cn(
               'absolute top-0 right-0 z-10 justify-end',
               density.inset,
@@ -228,6 +231,7 @@ const VoiceUserCard = memo(
           </div>
 
           <div
+            data-voice-overlay
             className={cn(
               'absolute bottom-0 left-0 right-0 flex',
               density.inset
@@ -280,6 +284,19 @@ const VoiceUserCard = memo(
           </div>
         </div>
       </div>
+    );
+
+    if (isOwnUser) return card;
+
+    return (
+      <StreamContextMenu
+        type="user"
+        userId={userId}
+        name={voiceUser.name}
+        asChild
+      >
+        {card}
+      </StreamContextMenu>
     );
   }
 );

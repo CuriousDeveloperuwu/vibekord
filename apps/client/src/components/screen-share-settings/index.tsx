@@ -28,9 +28,11 @@ import {
 import { filesize } from 'filesize';
 import { memo, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { BrowserGpuWarning } from './browser-gpu-warning';
 import { CodecHelpPopover } from './codec-help-popover';
 import { H264HighAlert } from './h264-high-alert';
 import { RestrictOwnAudioAlert } from './restrict-own-audio-alert';
+import { StreamBenchmarkPanel } from './stream-benchmark-panel';
 import { SuppressLocalAudioPlaybackAlert } from './suppress-local-audio-playback-alert';
 
 type TScreenShareSettingsProps = {
@@ -58,8 +60,6 @@ const ScreenShareSettings = memo(
       [settings?.webRtcMaxBitrate]
     );
     const bitrate = values.screenBitrate ?? DEFAULT_BITRATE;
-    const simulcastEnabled =
-      !!settings?.webRtcSimulcastEnabled && !!values.simulcastEnabled;
 
     const handleFramerateChange = useCallback(
       (value: number) => onChange('screenFramerate', value),
@@ -104,6 +104,7 @@ const ScreenShareSettings = memo(
 
     return (
       <>
+        <BrowserGpuWarning />
         <div className="flex flex-wrap items-end gap-2">
           <ResolutionFpsControl
             framerate={values.screenFramerate}
@@ -115,7 +116,7 @@ const ScreenShareSettings = memo(
           <div className="flex flex-col gap-2">
             <div className="flex items-center gap-1">
               <Label>{t('codecLabel')}</Label>
-              <CodecHelpPopover simulcastEnabled={simulcastEnabled} />
+              <CodecHelpPopover />
             </div>
             <Select
               value={values.screenCodec ?? VideoCodec.AUTO}
@@ -207,6 +208,8 @@ const ScreenShareSettings = memo(
             }
           />
         </div>
+
+        <StreamBenchmarkPanel values={{ ...values, screenBitrate: bitrate }} />
 
         <DetailsSection title={t('screenShareAdvanced')}>
           <Group

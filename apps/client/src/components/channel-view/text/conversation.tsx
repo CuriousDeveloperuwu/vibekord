@@ -13,10 +13,13 @@ import {
   ChannelPermission,
   getTrpcError,
   prepareMessageHtml,
+  TEMP_ATTACHMENT_MISSING_MESSAGE,
   TestId,
-  type TJoinedMessage
+  type TJoinedMessage,
+  type TTempFile
 } from '@sharkord/shared';
 import { Spinner } from '@sharkord/ui';
+import { TRPCClientError } from '@trpc/client';
 import { ArrowDown } from 'lucide-react';
 import {
   memo,
@@ -136,19 +139,41 @@ const Conversation = memo(
     );
 
     const onSend = useCallback(
-      async (message: string, files: { id: string }[]) => {
+      async (
+        message: string,
+        files: TTempFile[],
+        refreshAttachments: () => Promise<TTempFile[] | undefined>
+      ) => {
         sendTypingSignal.cancel();
 
         const trpc = getTRPCClient();
-
-        try {
-          await trpc.messages.send.mutate({
+        const send = (attachments: TTempFile[]) =>
+          trpc.messages.send.mutate({
             content: prepareMessageHtml(message),
             channelId,
             parentMessageId,
-            files: files.map((f) => f.id),
+            files: attachments.map((file) => file.id),
             replyToMessageId: replyingToMessage?.id
           });
+
+        try {
+          try {
+            await send(files);
+          } catch (error) {
+            // Retry only the explicit preflight failure. Never retry ambiguous
+            // network errors or a potentially already committed message.
+            if (
+              !(error instanceof TRPCClientError) ||
+              error.data?.code !== 'PRECONDITION_FAILED' ||
+              error.message !== TEMP_ATTACHMENT_MISSING_MESSAGE ||
+              !files.length
+            ) {
+              throw error;
+            }
+            const refreshed = await refreshAttachments();
+            if (!refreshed) throw error;
+            await send(refreshed);
+          }
 
           playSound(SoundType.MESSAGE_SENT);
         } catch (error) {

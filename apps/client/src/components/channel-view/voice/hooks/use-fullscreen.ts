@@ -3,14 +3,33 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type RefObject
 } from 'react';
 
 const IDLE_TIMEOUT = 3000;
 
+const subscribeToFullscreen = (onChange: () => void) => {
+  document.addEventListener('fullscreenchange', onChange);
+  return () => document.removeEventListener('fullscreenchange', onChange);
+};
+
+const getFullscreenPortalContainer = () => {
+  const element = document.fullscreenElement;
+  return element instanceof HTMLElement ? element : undefined;
+};
+
+export const useFullscreenPortalContainer = () =>
+  useSyncExternalStore(
+    subscribeToFullscreen,
+    getFullscreenPortalContainer,
+    () => undefined
+  );
+
 export const useFullscreen = (containerRef: RefObject<HTMLElement | null>) => {
   const [fullscreenElement, setFullscreenElement] = useState<HTMLElement>();
   const [isOverlayVisible, setIsOverlayVisible] = useState(true);
+  const [isInFullscreenStack, setIsInFullscreenStack] = useState(false);
   const idleTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const isFullscreen = !!fullscreenElement;
 
@@ -26,6 +45,9 @@ export const useFullscreen = (containerRef: RefObject<HTMLElement | null>) => {
   useEffect(() => {
     const handleFullscreenChange = () => {
       const container = containerRef.current;
+      // :fullscreen also matches an ancestor that is underneath a nested
+      // fullscreen element. Keep that ancestor's layout stable.
+      setIsInFullscreenStack(!!container?.matches(':fullscreen'));
 
       if (container && document.fullscreenElement === container) {
         setFullscreenElement(container);
@@ -53,12 +75,16 @@ export const useFullscreen = (containerRef: RefObject<HTMLElement | null>) => {
 
     el.addEventListener('mousemove', onActivity);
     el.addEventListener('touchstart', onActivity);
-    el.addEventListener('keydown', onActivity);
+    el.addEventListener('pointerdown', onActivity);
+    el.addEventListener('wheel', onActivity, { passive: true });
+    document.addEventListener('keydown', onActivity);
 
     return () => {
       el.removeEventListener('mousemove', onActivity);
       el.removeEventListener('touchstart', onActivity);
-      el.removeEventListener('keydown', onActivity);
+      el.removeEventListener('pointerdown', onActivity);
+      el.removeEventListener('wheel', onActivity);
+      document.removeEventListener('keydown', onActivity);
     };
   }, [isFullscreen, containerRef, resetIdleTimer]);
 
@@ -80,7 +106,23 @@ export const useFullscreen = (containerRef: RefObject<HTMLElement | null>) => {
     if (!isFullscreen) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (
+        document.fullscreenElement !== containerRef.current ||
+        e.defaultPrevented ||
+        e.repeat ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.altKey ||
+        (e.target instanceof HTMLElement &&
+          e.target.closest(
+            'input, textarea, select, [contenteditable], [role="slider"], [role="menu"]'
+          ))
+      ) {
+        return;
+      }
+
       if (e.key === 'f' || e.key === 'F') {
+        e.preventDefault();
         toggleFullscreen();
       }
     };
@@ -90,7 +132,7 @@ export const useFullscreen = (containerRef: RefObject<HTMLElement | null>) => {
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isFullscreen, toggleFullscreen]);
+  }, [isFullscreen, containerRef, toggleFullscreen]);
 
   const handleDoubleClick = useCallback(() => {
     toggleFullscreen();
@@ -98,6 +140,7 @@ export const useFullscreen = (containerRef: RefObject<HTMLElement | null>) => {
 
   return {
     isFullscreen,
+    isInFullscreenStack,
     fullscreenElement,
     isOverlayVisible,
     toggleFullscreen,

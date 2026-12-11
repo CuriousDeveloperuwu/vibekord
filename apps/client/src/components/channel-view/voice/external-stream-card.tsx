@@ -1,3 +1,4 @@
+import { StreamContextMenu } from '@/components/left-sidebar/stream-context-menu';
 import { UserBanner } from '@/components/user-banner';
 import {
   useVolumeControl,
@@ -78,6 +79,7 @@ const ExternalStreamControls = memo(
 
     return (
       <div
+        data-voice-overlay
         className={cn(
           'absolute top-0 right-0 z-10 justify-end',
           density.inset,
@@ -272,7 +274,7 @@ const ExternalStreamCard = memo(
 
     const mimeType = getConsumerCodec(streamId, StreamKind.EXTERNAL_VIDEO);
 
-    return (
+    const card = (
       <div
         ref={containerRef}
         className={cn(
@@ -373,6 +375,7 @@ const ExternalStreamCard = memo(
         )}
 
         <div
+          data-voice-overlay
           className={cn(
             'absolute bottom-0 left-0 right-0 z-10',
             density.inset,
@@ -421,6 +424,20 @@ const ExternalStreamCard = memo(
           </div>
         </div>
       </div>
+    );
+
+    return (
+      <StreamContextMenu
+        type="external"
+        pluginId={stream.pluginId}
+        streamKey={stream.key}
+        title={stream.title || 'External Stream'}
+        avatarUrl={stream.avatarUrl}
+        disabled={!stream.tracks?.audio}
+        asChild
+      >
+        {card}
+      </StreamContextMenu>
     );
   }
 );

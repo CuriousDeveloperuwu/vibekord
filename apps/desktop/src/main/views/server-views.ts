@@ -27,6 +27,7 @@ import { createLogger } from '../logs/logger';
 import { attachContextMenu } from '../menu/context-menu';
 import { notificationSchema } from '../notifications/notification-schema';
 import { showNotification } from '../notifications/show-notification';
+import { createLeagueCaptureFollow } from '../screen-share/league-capture-follow';
 import {
   startSystemAudio,
   stopSystemAudio
@@ -177,6 +178,7 @@ const createServerViews = (
   };
 
   const createView = (server: TServer) => {
+    const leagueFollow = createLeagueCaptureFollow(win);
     // one partition per server keeps logins and storage isolated from each other
     const serverSession = session.fromPartition(getPartition(server.id));
 
@@ -246,6 +248,7 @@ const createServerViews = (
 
     // no useSystemPicker: on macos 15+ it replaces this handler, and the loopback audio with it
     serverSession.setDisplayMediaRequestHandler(async (request, callback) => {
+      const followRequest = leagueFollow.begin();
       let source: DesktopCapturerSource | undefined;
 
       try {
@@ -272,6 +275,19 @@ const createServerViews = (
         return;
       }
 
+      if (
+        !view.webContents.isDestroyed() &&
+        request.frame === view.webContents.mainFrame
+      ) {
+        await leagueFollow.confirm(source, followRequest);
+      }
+      if (
+        !leagueFollow.isCurrent(followRequest.generation) ||
+        view.webContents.isDestroyed()
+      ) {
+        callback({});
+        return;
+      }
       displayCaptureAt.set(server.id, Date.now());
 
       // loopback records everything playing on windows and macos 14.2+ (which needs
@@ -377,6 +393,7 @@ const createServerViews = (
         connectedClients.delete(server.id);
         mismatches.delete(server.id);
         voiceServerIds.delete(server.id);
+        leagueFollow.cancel();
         displayCaptureAt.delete(server.id);
         applyBackgroundThrottling(server.id);
 
@@ -488,6 +505,29 @@ const createServerViews = (
       getHotkeyCapabilities
     );
 
+    // Only the main frame of this particular server view may use its lease.
+    view.webContents.ipc.handle(
+      BridgeChannel.PREPARE_LEAGUE_CAPTURE,
+      (event) =>
+        event.senderFrame === view.webContents.mainFrame &&
+        leagueFollow.prepare()
+    );
+    view.webContents.ipc.handle(
+      BridgeChannel.GET_LEAGUE_CAPTURE_TARGET,
+      (event, currentSourceId: unknown) =>
+        event.senderFrame === view.webContents.mainFrame
+          ? leagueFollow.getTarget(
+              typeof currentSourceId === 'string' ? currentSourceId : undefined
+            )
+          : null
+    );
+    view.webContents.ipc.handle(BridgeChannel.END_LEAGUE_CAPTURE, (event) => {
+      if (event.senderFrame === view.webContents.mainFrame)
+        leagueFollow.cancel();
+    });
+    view.webContents.on('destroyed', leagueFollow.cancel);
+    view.webContents.on('render-process-gone', leagueFollow.cancel);
+
     view.webContents.ipc.handle(BridgeChannel.START_SYSTEM_AUDIO, () => {
       const capturedAt = displayCaptureAt.get(server.id);
 
@@ -514,6 +554,8 @@ const createServerViews = (
 
       if (value) {
         voiceServerIds.add(server.id);
+      } else {
+        leagueFollow.cancel();
       }
 
       applyBackgroundThrottling(server.id);

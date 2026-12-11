@@ -1,10 +1,10 @@
-appId: com.sharkord.Sharkord
-productName: Sharkord
+appId: com.vibekord.Vibekord
+productName: Vibekord
 # static appimage runtime, works with fuse3 and does not need libfuse.so.2
 toolsets:
   appimage: "1.0.3"
 extraMetadata:
-  name: sharkord-app
+  name: vibekord-app
 artifactName: ${productName}-${version}-${os}-${arch}.${ext}
 directories:
   buildResources: build
@@ -14,7 +14,7 @@ npmRebuild: false
 asarUnpack:
   - out/main/chunks/*.png
 protocols:
-  - name: Sharkord
+  - name: Vibekord
     schemes:
       - sharkord
 electronFuses:
@@ -27,11 +27,11 @@ mac:
   category: public.app-category.social-networking
   extendInfo:
     NSMicrophoneUsageDescription:
-      Sharkord uses the microphone for voice channels.
+      Vibekord uses the microphone for voice channels.
     NSCameraUsageDescription:
-      Sharkord uses the camera for video in voice channels.
+      Vibekord uses the camera for video in voice channels.
     NSAudioCaptureUsageDescription:
-      Sharkord captures system audio when you share your screen with sound.
+      Vibekord captures system audio when you share your screen with sound.
   target:
     - target: dmg
       arch: [arm64, x64]
@@ -40,7 +40,7 @@ mac:
 linux:
   category: Network
   target: AppImage
-  executableName: sharkord
+  executableName: vibekord
   syncDesktopName: true
 win:
   target:
@@ -48,7 +48,7 @@ win:
     - msi
 publish:
   provider: github
-  owner: Sharkord
-  repo: sharkord-desktop
+  owner: CuriousDeveloperuwu
+  repo: vibekord
   releaseType: draft
-  updaterCacheDirName: sharkord-app-updater
+  updaterCacheDirName: vibekord-app-updater

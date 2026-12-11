@@ -1,122 +1,170 @@
+import { useCurrentVoiceChannelId } from '@/features/server/channels/hooks';
 import { useVoiceUsersByChannelId } from '@/features/server/hooks';
 import { useOwnUserId } from '@/features/server/users/hooks';
 import {
   useHideNonVideoParticipants,
   useHideOwnScreenShare,
+  useHidePausedStreams,
+  useVoice,
   useVoiceChannelExternalStreamsList
 } from '@/features/server/voice/hooks';
-import { memo, useMemo } from 'react';
+import { StreamKind } from '@sharkord/shared';
+import { memo, useMemo, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ControlsBar } from './controls-bar';
 import { ExternalStreamCard } from './external-stream-card';
+import './fullscreen-overlay.css';
+import { useFullscreen } from './hooks/use-fullscreen';
 import { usePinCardController } from './hooks/use-pin-card-controller';
 import { ScreenShareCard } from './screen-share-card';
 import { VoiceGrid } from './voice-grid';
+import {
+  getVisiblePinnedCardId,
+  getVisibleVoiceCards
+} from './voice-stage-layout';
 import { VoiceUserCard } from './voice-user-card';
 
 type TChannelProps = {
   channelId: number;
 };
 
+type TVoiceUser = ReturnType<typeof useVoiceUsersByChannelId>[number];
+type TExternalStream = ReturnType<
+  typeof useVoiceChannelExternalStreamsList
+>[number];
+type TStageCard = {
+  id: string;
+  hasVideo: boolean;
+  paused: boolean;
+} & (
+  | { type: 'user' | 'screen'; user: TVoiceUser }
+  | { type: 'external'; stream: TExternalStream }
+);
+
 const VoiceChannel = memo(({ channelId }: TChannelProps) => {
+  const { t } = useTranslation('common');
   const voiceUsers = useVoiceUsersByChannelId(channelId);
   const externalStreams = useVoiceChannelExternalStreamsList(channelId);
-  const { pinnedCard, pinCard, unpinCard, isPinned } = usePinCardController();
+  const { pinnedCard, pinCard, unpinCard } = usePinCardController();
   const hideNonVideoParticipants = useHideNonVideoParticipants();
   const hideOwnScreenShare = useHideOwnScreenShare();
   const ownUserId = useOwnUserId();
-  const isAnyCardPinned = pinnedCard !== undefined;
+  const currentVoiceChannelId = useCurrentVoiceChannelId();
+  const { isStreamPaused } = useVoice();
+  const stageRef = useRef<HTMLDivElement>(null);
+  const {
+    isFullscreen,
+    isInFullscreenStack: isGridFullscreen,
+    isOverlayVisible,
+    toggleFullscreen
+  } = useFullscreen(stageRef);
+  const hidePausedStreams = useHidePausedStreams();
 
-  const cards = useMemo(() => {
-    const cards: React.ReactNode[] = [];
+  const { visibleCards, hiddenPausedCount } = useMemo(() => {
+    const candidates: TStageCard[] = [];
+    const isOwnChannel = currentVoiceChannelId === channelId;
 
-    // Check if there are any video streams at all
-    const hasAnyVideoStreams =
-      voiceUsers.some(
-        (user) => user.state.webcamEnabled || user.state.sharingScreen
-      ) || externalStreams.some((stream) => stream.tracks.video);
+    for (const user of voiceUsers) {
+      const remote = isOwnChannel && user.id !== ownUserId;
+      candidates.push({
+        id: `user-${user.id}`,
+        type: 'user',
+        user,
+        hasVideo: user.state.webcamEnabled,
+        paused: remote && isStreamPaused(user.id, StreamKind.VIDEO)
+      });
 
-    // Only apply the filter if there are some video streams
-    const shouldFilterNonVideo = hideNonVideoParticipants && hasAnyVideoStreams;
-
-    voiceUsers.forEach((voiceUser) => {
-      const userCardId = `user-${voiceUser.id}`;
-      const hasVideo = voiceUser.state.webcamEnabled;
-
-      // Only show user card if not filtering, or if they have video
-      if (!shouldFilterNonVideo || hasVideo) {
-        cards.push(
-          <VoiceUserCard
-            key={userCardId}
-            userId={voiceUser.id}
-            channelId={channelId}
-            isPinned={isPinned(userCardId)}
-            isAnyCardPinned={isAnyCardPinned}
-            cardId={userCardId}
-            onPin={pinCard}
-            onUnpin={unpinCard}
-            voiceUser={voiceUser}
-          />
-        );
+      if (
+        user.state.sharingScreen &&
+        !(hideOwnScreenShare && user.id === ownUserId)
+      ) {
+        candidates.push({
+          id: `screen-share-${user.id}`,
+          type: 'screen',
+          user,
+          hasVideo: true,
+          paused: remote && isStreamPaused(user.id, StreamKind.SCREEN)
+        });
       }
+    }
 
-      // Screen shares always have video, so always show them
-      const shouldHideOwnScreenShare =
-        hideOwnScreenShare && voiceUser.id === ownUserId;
-      if (voiceUser.state.sharingScreen && !shouldHideOwnScreenShare) {
-        const screenShareCardId = `screen-share-${voiceUser.id}`;
+    for (const stream of externalStreams) {
+      candidates.push({
+        id: `external-stream-${stream.streamId}`,
+        type: 'external',
+        stream,
+        hasVideo: !!stream.tracks.video,
+        paused:
+          isOwnChannel &&
+          isStreamPaused(stream.streamId, StreamKind.EXTERNAL_VIDEO)
+      });
+    }
 
-        cards.push(
-          <ScreenShareCard
-            key={screenShareCardId}
-            userId={voiceUser.id}
-            isPinned={isPinned(screenShareCardId)}
-            isAnyCardPinned={isAnyCardPinned}
-            cardId={screenShareCardId}
-            onPin={pinCard}
-            onUnpin={unpinCard}
-            showPinControls
-          />
-        );
-      }
-    });
-
-    externalStreams.forEach((stream) => {
-      const externalStreamCardId = `external-stream-${stream.streamId}`;
-      const hasVideo = stream.tracks.video;
-
-      // Only show external stream card if not filtering, or if it has video
-      if (!shouldFilterNonVideo || hasVideo) {
-        cards.push(
-          <ExternalStreamCard
-            key={externalStreamCardId}
-            streamId={stream.streamId}
-            stream={stream}
-            isPinned={isPinned(externalStreamCardId)}
-            isAnyCardPinned={isAnyCardPinned}
-            cardId={externalStreamCardId}
-            onPin={pinCard}
-            onUnpin={unpinCard}
-            showPinControls
-          />
-        );
-      }
-    });
-
-    return cards;
+    return getVisibleVoiceCards(
+      candidates,
+      hideNonVideoParticipants,
+      hidePausedStreams
+    );
   }, [
     voiceUsers,
     externalStreams,
     channelId,
-    isPinned,
-    pinCard,
-    unpinCard,
+    currentVoiceChannelId,
+    ownUserId,
     hideNonVideoParticipants,
     hideOwnScreenShare,
-    ownUserId,
-    isAnyCardPinned
+    hidePausedStreams,
+    isStreamPaused
   ]);
 
-  if (voiceUsers.length === 0) {
+  const visiblePinnedId = getVisiblePinnedCardId(
+    visibleCards,
+    pinnedCard?.id,
+    isGridFullscreen
+  );
+  const cards = visibleCards.map((card) => {
+    const pinProps = {
+      cardId: card.id,
+      isPinned: visiblePinnedId === card.id,
+      isAnyCardPinned: visiblePinnedId !== undefined,
+      onPin: pinCard,
+      onUnpin: unpinCard,
+      showPinControls: !isGridFullscreen
+    };
+
+    if (card.type === 'external') {
+      return (
+        <ExternalStreamCard
+          key={card.id}
+          streamId={card.stream.streamId}
+          stream={card.stream}
+          {...pinProps}
+        />
+      );
+    }
+
+    if (card.type === 'screen') {
+      return (
+        <ScreenShareCard key={card.id} userId={card.user.id} {...pinProps} />
+      );
+    }
+
+    return (
+      <VoiceUserCard
+        key={card.id}
+        channelId={channelId}
+        userId={card.user.id}
+        voiceUser={card.user}
+        {...pinProps}
+      />
+    );
+  });
+
+  if (
+    voiceUsers.length === 0 &&
+    externalStreams.length === 0 &&
+    !isGridFullscreen
+  ) {
     return (
       <div className="flex-1 flex items-center justify-center">
         <div className="text-center">
@@ -132,9 +180,34 @@ const VoiceChannel = memo(({ channelId }: TChannelProps) => {
   }
 
   return (
-    <div className="flex flex-col min-h-0 w-full flex-1 relative bg-background overflow-hidden group/voice-stage">
-      <VoiceGrid pinnedCardId={pinnedCard?.id}>{cards}</VoiceGrid>
-      <ControlsBar channelId={channelId} />
+    <div
+      ref={stageRef}
+      data-grid-fullscreen={isGridFullscreen || undefined}
+      data-grid-idle={(isFullscreen && !isOverlayVisible) || undefined}
+      className="flex flex-col min-h-0 w-full flex-1 relative bg-background overflow-hidden group/voice-stage"
+    >
+      {cards.length > 0 ? (
+        <VoiceGrid
+          pinnedCardId={visiblePinnedId}
+          className={isGridFullscreen ? 'flex-1 gap-0.5 p-0' : 'flex-1'}
+        >
+          {cards}
+        </VoiceGrid>
+      ) : (
+        <div className="flex flex-1 min-h-0 items-center justify-center p-4 text-center text-sm text-muted-foreground">
+          {t(
+            hiddenPausedCount > 0
+              ? 'allPausedStreamsHidden'
+              : 'noVisibleVoiceTiles'
+          )}
+        </div>
+      )}
+      <ControlsBar
+        channelId={channelId}
+        isGridFullscreen={isGridFullscreen}
+        onToggleGridFullscreen={toggleFullscreen}
+        hiddenPausedCount={hiddenPausedCount}
+      />
     </div>
   );
 });

@@ -53,6 +53,12 @@ const produceRoute = protectedProcedure
       message: 'Producer transport not found'
     });
 
+    invariant(
+      !Array.isArray(input.rtpParameters?.encodings) ||
+        input.rtpParameters.encodings.length <= 1,
+      { code: 'BAD_REQUEST', message: 'Simulcast is not supported' }
+    );
+
     const producer = await producerTransport.produce({
       kind: getMediasoupKind(input.kind),
       rtpParameters: input.rtpParameters,

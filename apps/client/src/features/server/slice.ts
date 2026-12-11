@@ -94,6 +94,7 @@ export interface IServerState {
   pluginsMetadata: TPluginMetadata[];
   pluginCommands: TCommandsMapByPlugin;
   hideNonVideoParticipants: boolean;
+  hidePausedStreams: boolean;
   showUserBannersInVoice: boolean;
   hideOwnScreenShare: boolean;
   alwaysShowVoiceControls: boolean;
@@ -153,6 +154,9 @@ const initialState: IServerState = {
     LocalStorageKey.HIDE_NON_VIDEO_PARTICIPANTS,
     false
   ),
+  hidePausedStreams: getLocalStorageItemBool(
+    LocalStorageKey.HIDE_PAUSED_STREAMS
+  ),
   showUserBannersInVoice: getLocalStorageItemBool(
     LocalStorageKey.VOICE_CHAT_SHOW_USER_BANNERS,
     true
@@ -191,7 +195,8 @@ export const serverSlice = createSlice({
     resetState: (state) => {
       Object.assign(state, {
         ...initialState,
-        info: state.info
+        info: state.info,
+        hidePausedStreams: state.hidePausedStreams
       });
     },
     setConnected: (state, action: PayloadAction<boolean>) => {
@@ -906,6 +911,9 @@ export const serverSlice = createSlice({
     },
     setHideNonVideoParticipants: (state, action: PayloadAction<boolean>) => {
       state.hideNonVideoParticipants = action.payload;
+    },
+    setHidePausedStreams: (state, action: PayloadAction<boolean>) => {
+      state.hidePausedStreams = action.payload;
     },
     setShowUserBannersInVoice: (state, action: PayloadAction<boolean>) => {
       state.showUserBannersInVoice = action.payload;

@@ -86,12 +86,41 @@ export const ScreenShareStatsSection = memo(
     let encoderKind: TEncoderKind | undefined;
 
     if (encoderImplementation) {
-      encoderKind = getEncoderKind(encoderImplementation);
+      encoderKind = getEncoderKind(
+        encoderImplementation,
+        screenShare.powerEfficientEncoder
+      );
     }
 
     return (
       <StatsSection title={t('screenShare')} icon={MonitorUp}>
         {codec && <StatsRow label={t('codec')} value={getCodecLabel(codec)} />}
+        {screenShare.codecParameters && (
+          <StatsRow
+            label={t('codecParameters', { defaultValue: 'Codec parameters' })}
+            value={screenShare.codecParameters}
+          />
+        )}
+        {screenShare.powerEfficientEncoder !== undefined && (
+          <StatsRow
+            label={t('powerEfficientEncoder', {
+              defaultValue: 'Power-efficient encoder'
+            })}
+            value={String(screenShare.powerEfficientEncoder)}
+          />
+        )}
+        {screenShare.captureFrameRate !== undefined && (
+          <StatsRow
+            label={t('captureFps', { defaultValue: 'Capture FPS' })}
+            value={`${Math.round(screenShare.captureFrameRate)} fps`}
+          />
+        )}
+        {screenShare.averageEncodeTimeMs !== undefined && (
+          <StatsRow
+            label={t('averageEncodeTime', { defaultValue: 'Mean encode time' })}
+            value={`${screenShare.averageEncodeTimeMs.toFixed(1)} ms`}
+          />
+        )}
         {encoderKind && (
           <StatsRow
             label={t('encoder')}

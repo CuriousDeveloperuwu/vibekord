@@ -32,9 +32,8 @@ type TUploadFileOptions = {
 };
 
 const uploadFile = async (file: File, options?: TUploadFileOptions) => {
-  const url = getServerUrl();
-
   return new Promise<TTempFile | undefined>((resolve) => {
+    const url = getServerUrl();
     const xhr = new XMLHttpRequest();
 
     xhr.open('POST', `${url}/upload`);
@@ -66,31 +65,52 @@ const uploadFile = async (file: File, options?: TUploadFileOptions) => {
       });
     }
 
+    const fail = () => {
+      toast.error(i18next.t('uploadFailed', { ns: 'common' }));
+      resolve(undefined);
+    };
+
     xhr.addEventListener('load', () => {
       if (xhr.status >= 200 && xhr.status < 300) {
-        const tempFile: TTempFile = JSON.parse(xhr.responseText);
-
-        resolve(tempFile);
-      } else {
         try {
-          const errorData = JSON.parse(xhr.responseText);
+          const tempFile: TTempFile = JSON.parse(xhr.responseText);
 
-          toast.error(errorData.error || xhr.statusText);
+          if (
+            !tempFile ||
+            typeof tempFile.id !== 'string' ||
+            !tempFile.id ||
+            typeof tempFile.originalName !== 'string' ||
+            typeof tempFile.extension !== 'string' ||
+            !Number.isFinite(tempFile.size)
+          ) {
+            fail();
+            return;
+          }
+
+          resolve(tempFile);
         } catch {
-          toast.error(xhr.statusText);
+          fail();
         }
-
-        resolve(undefined);
+        return;
       }
-    });
 
-    xhr.addEventListener('error', () => {
-      toast.error(i18next.t('uploadFailed', { ns: 'common' }));
-
+      try {
+        const errorData = JSON.parse(xhr.responseText);
+        toast.error(errorData?.error || xhr.statusText || `HTTP ${xhr.status}`);
+      } catch {
+        toast.error(xhr.statusText || `HTTP ${xhr.status}`);
+      }
       resolve(undefined);
     });
 
+    xhr.addEventListener('error', fail);
+    xhr.addEventListener('abort', fail);
+    xhr.addEventListener('timeout', fail);
     xhr.send(file);
+  }).catch(() => {
+    // Synchronous XHR errors (e.g. an unreadable dropped file) also settle.
+    toast.error(i18next.t('uploadFailed', { ns: 'common' }));
+    return undefined;
   });
 };
 

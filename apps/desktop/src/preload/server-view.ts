@@ -11,6 +11,14 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import { BridgeChannel } from '../shared/bridge-channels';
 
 const bridge: TDesktopBridge = {
+  prepareLeagueCapture: () =>
+    ipcRenderer.invoke(BridgeChannel.PREPARE_LEAGUE_CAPTURE),
+  getLeagueCaptureTarget: (currentSourceId) =>
+    ipcRenderer.invoke(
+      BridgeChannel.GET_LEAGUE_CAPTURE_TARGET,
+      currentSourceId
+    ),
+  endLeagueCapture: () => ipcRenderer.invoke(BridgeChannel.END_LEAGUE_CAPTURE),
   getServerListVisible: () =>
     ipcRenderer.invoke(BridgeChannel.GET_RAIL_VISIBLE),
   onServerListVisibleChange: (listener) => {

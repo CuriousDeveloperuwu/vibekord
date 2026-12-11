@@ -121,7 +121,10 @@ const VoiceGrid = memo(
 
     if (pinnedCardId && pinnedCard) {
       return (
-        <div className={cn('flex flex-col h-full', className)}>
+        <div
+          ref={containerRef}
+          className={cn('flex flex-col size-full min-h-0 min-w-0', className)}
+        >
           <div className="flex-1 p-3 min-h-0 relative">
             {pinnedCard}
             <div className="flex w-full justify-center absolute bottom-0 left-0 right-0 mb-5 pointer-events-none">
@@ -158,7 +161,10 @@ const VoiceGrid = memo(
               )}
             >
               {regularCards.map((card, index) => (
-                <div key={index} className="shrink-0 w-40 h-24">
+                <div
+                  key={isValidElement(card) ? card.key : index}
+                  className="shrink-0 w-40 h-24"
+                >
                   {card}
                 </div>
               ))}
@@ -168,7 +174,7 @@ const VoiceGrid = memo(
       );
     }
 
-    const rows = Math.ceil(regularCards.length / gridCols);
+    const rows = Math.max(1, Math.ceil(regularCards.length / gridCols));
     const lastRowCount = regularCards.length % gridCols || gridCols;
     const lastRowOffset =
       lastRowCount < gridCols ? ((gridCols - lastRowCount) / 2) * 100 : 0;
@@ -177,15 +183,16 @@ const VoiceGrid = memo(
     return (
       <div
         ref={containerRef}
-        className={cn('grid size-full gap-3 p-3', className)}
+        className={cn('grid size-full min-h-0 min-w-0 gap-3 p-3', className)}
         style={{
-          gridTemplateColumns: `repeat(${gridCols}, 1fr)`,
-          gridTemplateRows: `repeat(${rows}, 1fr)`
+          gridTemplateColumns: `repeat(${gridCols}, minmax(0, 1fr))`,
+          gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))`
         }}
       >
         {regularCards.map((card, index) => (
           <div
             key={isValidElement(card) ? card.key : index}
+            className="min-h-0 min-w-0"
             style={
               lastRowOffset && index >= lastRowStart
                 ? { transform: `translateX(${lastRowOffset}%)` }

@@ -67,6 +67,7 @@ export const useScreenShareZoom = () => {
 
   const handleMouseDown = useCallback(
     (e: React.MouseEvent) => {
+      if (e.button !== 0) return;
       if (isZoomEnabled && zoom > 1) {
         setIsDragging(true);
         setDragStart({ x: e.clientX - position.x, y: e.clientY - position.y });

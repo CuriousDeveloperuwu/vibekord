@@ -13,6 +13,7 @@ import {
 import { randomUUIDv7 } from 'bun';
 import { createHash } from 'crypto';
 import { eq } from 'drizzle-orm';
+import { createReadStream } from 'fs';
 import fs from 'fs/promises';
 import path from 'path';
 import { db } from '../db';
@@ -53,11 +54,13 @@ const OPTIMIZABLE_IMAGE_EXTENSIONS = new Set([
   '.avif'
 ]);
 
-const md5File = async (path: string): Promise<string> => {
-  const file = await fs.readFile(path);
+const md5File = async (filePath: string): Promise<string> => {
   const hash = createHash('md5');
 
-  hash.update(file);
+  // Hash incrementally instead of allocating a buffer the size of the upload.
+  for await (const chunk of createReadStream(filePath)) {
+    hash.update(chunk);
+  }
 
   return hash.digest('hex');
 };
@@ -312,13 +315,22 @@ class FileManager {
         path.extname(tempFile.originalName)
       );
 
+      // Finish fallible operations before committing the new metadata. Otherwise
+      // the catch block can delete the optimized file that tempFile now points to.
+      const optimizedMd5 = await md5File(optimizedPath);
       tempFile.path = optimizedPath;
       tempFile.size = optimizedStats.size;
-      tempFile.md5 = await md5File(optimizedPath);
+      tempFile.md5 = optimizedMd5;
       tempFile.extension = '.webp';
       tempFile.originalName = `${originalBaseName}.webp`;
 
-      await fs.unlink(previousPath);
+      // Failure to remove the original must not invalidate the usable new file.
+      await fs.unlink(previousPath).catch((error: unknown) => {
+        logger.warn(
+          'Failed to remove original image: %s',
+          getErrorMessage(error)
+        );
+      });
     } catch (error) {
       logger.error(
         `Image optimization failed for ${tempFile.originalName}: ${getErrorMessage(error)}`

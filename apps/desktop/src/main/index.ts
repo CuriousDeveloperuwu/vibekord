@@ -293,6 +293,15 @@ if (hasLock) {
   initLogger();
   registerProtocol();
 
+  // Feature status is available after Chromium initializes its GPU process.
+  app.on('gpu-info-update', () => {
+    console.info('[GPU] Chromium feature status', {
+      platform: process.platform,
+      hardwareAccelerationEnabled: app.isHardwareAccelerationEnabled(),
+      features: app.getGPUFeatureStatus()
+    });
+  });
+
   // macos delivers links through this event, also before the app is ready
   app.on('open-url', (event, link) => {
     event.preventDefault();

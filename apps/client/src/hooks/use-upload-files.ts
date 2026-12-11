@@ -1,5 +1,6 @@
 import { useChannelById } from '@/features/server/channels/hooks';
 import { useCan, usePublicServerSettings } from '@/features/server/hooks';
+import { collectTransferFiles } from '@/helpers/collect-transfer-files';
 import { uploadFile, type TUploadProgress } from '@/helpers/upload-file';
 import { isPreviewable, Permission, type TTempFile } from '@sharkord/shared';
 import {
@@ -32,6 +33,11 @@ const useUploadFiles = (
 
   const [files, setFiles] = useState<TTempFile[]>([]);
   const filesRef = useRef<TTempFile[]>([]);
+  // Retain original File handles, not copies of their contents, for one safe retry.
+  const sourcesRef = useRef(new Map<string, File>());
+  const generationRef = useRef(0);
+  const uploadingRef = useRef(false);
+  const hasPendingUploads = useCallback(() => uploadingRef.current, []);
   const [uploading, setUploading] = useState(false);
   const [uploadingSize, setUploadingSize] = useState(0);
   const [uploadSpeed, setUploadSpeed] = useState(0);
@@ -57,9 +63,7 @@ const useUploadFiles = (
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // hackers gonna hack
-  filesRef.current = files;
-  previewUrlsRef.current = previewUrls;
+  // File mutations update filesRef synchronously; do not overwrite it on render.
 
   const takeAllowedFiles = useCallback(
     (filesToUpload: File[]) => {
@@ -88,7 +92,9 @@ const useUploadFiles = (
   );
 
   const removeFile = useCallback((id: string) => {
-    setFiles((prevFiles) => prevFiles.filter((file) => file.id !== id));
+    sourcesRef.current.delete(id);
+    filesRef.current = filesRef.current.filter((file) => file.id !== id);
+    setFiles(filesRef.current);
     setDisplayOrder((prev) => prev.filter((orderId) => orderId !== id));
 
     const url = previewUrlsRef.current[id];
@@ -96,21 +102,23 @@ const useUploadFiles = (
     if (url) {
       URL.revokeObjectURL(url);
 
-      setPreviewUrls((prev) => {
-        const next = { ...prev };
-
-        delete next[id];
-
-        return next;
-      });
+      const next = { ...previewUrlsRef.current };
+      delete next[id];
+      previewUrlsRef.current = next;
+      setPreviewUrls(next);
     }
   }, []);
 
   const clearFiles = useCallback(() => {
+    generationRef.current += 1;
+    uploadingRef.current = false;
+    sourcesRef.current.clear();
+    filesRef.current = [];
     for (const url of Object.values(previewUrlsRef.current)) {
       URL.revokeObjectURL(url);
     }
 
+    previewUrlsRef.current = {};
     setFiles([]);
     setPendingUploads([]);
     setPreviewUrls({});
@@ -121,6 +129,51 @@ const useUploadFiles = (
     loadedPerFileRef.current = {};
     totalLoadedRef.current = 0;
     pendingToFileRef.current = {};
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      generationRef.current += 1;
+      sourcesRef.current.clear();
+      for (const url of Object.values(previewUrlsRef.current)) {
+        URL.revokeObjectURL(url);
+      }
+    };
+  }, []);
+
+  // Only called after the server explicitly rejects the whole batch in preflight.
+  // Keep the draft unchanged if any replacement upload fails.
+  const refreshFiles = useCallback(async (originals: TTempFile[]) => {
+    const generation = generationRef.current;
+    const sources = originals.map((file) => sourcesRef.current.get(file.id));
+    if (!sources.every((file): file is File => file !== undefined)) return;
+
+    const refreshed = await Promise.all(
+      sources.map((file) => uploadFile(file))
+    );
+    if (
+      generation !== generationRef.current ||
+      !refreshed.every((file): file is TTempFile => file !== undefined)
+    )
+      return;
+
+    const replacements = new Map(
+      originals.map((file, i) => [file.id, refreshed[i].id])
+    );
+    sourcesRef.current = new Map(
+      refreshed.map((file, i) => [file.id, sources[i]])
+    );
+    previewUrlsRef.current = Object.fromEntries(
+      Object.entries(previewUrlsRef.current).map(([id, url]) => [
+        replacements.get(id) ?? id,
+        url
+      ])
+    );
+    setPreviewUrls(previewUrlsRef.current);
+    setDisplayOrder((prev) => prev.map((id) => replacements.get(id) ?? id));
+    filesRef.current = refreshed;
+    setFiles(refreshed);
+    return refreshed;
   }, []);
 
   const checkUploadPermissions = useCallback(() => {
@@ -166,6 +219,15 @@ const useUploadFiles = (
 
   const processFiles = useCallback(
     async (filesToUpload: File[]) => {
+      if (!filesToUpload.length || !checkUploadPermissions()) return;
+      if (uploadingRef.current) {
+        toast.warning(
+          t('uploadInProgress', {
+            defaultValue: 'Please wait for the current upload to finish.'
+          })
+        );
+        return;
+      }
       const allowed = takeAllowedFiles(filesToUpload);
 
       if (!allowed.length) return;
@@ -184,6 +246,8 @@ const useUploadFiles = (
 
       if (!withinLimit.length) return;
 
+      uploadingRef.current = true;
+      const generation = ++generationRef.current;
       setUploading(true);
       setUploadSpeed(0);
 
@@ -201,7 +265,7 @@ const useUploadFiles = (
         const ext = parts.length > 1 ? `.${parts.pop()}` : '';
 
         return {
-          id: `pending-${Date.now()}-${i}`,
+          id: `pending-${generation}-${i}`,
           name: file.name,
           size: file.size,
           extension: ext,
@@ -220,6 +284,7 @@ const useUploadFiles = (
         const pendingId = pendingEntries[i].id;
 
         const onProgress = (progress: TUploadProgress) => {
+          if (generation !== generationRef.current) return;
           setPendingUploads((prev) =>
             prev.map((p) =>
               p.id === pendingId ? { ...p, progress: progress.percent } : p
@@ -249,6 +314,11 @@ const useUploadFiles = (
         };
 
         const result = await uploadFile(file, { onProgress });
+        if (generation !== generationRef.current) {
+          const url = pendingEntries[i].previewUrl;
+          if (url) URL.revokeObjectURL(url);
+          return;
+        }
 
         // remove this pending entry and immediately add completed file
         setPendingUploads((prev) => prev.filter((p) => p.id !== pendingId));
@@ -270,7 +340,11 @@ const useUploadFiles = (
         const previewUrl = pendingEntries[i].previewUrl;
 
         if (previewUrl) {
-          setPreviewUrls((prev) => ({ ...prev, [result.id]: previewUrl }));
+          previewUrlsRef.current = {
+            ...previewUrlsRef.current,
+            [result.id]: previewUrl
+          };
+          setPreviewUrls(previewUrlsRef.current);
         }
 
         // swap pendingId with real fileId in display order
@@ -280,19 +354,28 @@ const useUploadFiles = (
           prev.map((id) => (id === pendingId ? result.id : id))
         );
 
-        // add to files immediately so it appears right away
-        setFiles((prev) => [...prev, result]);
+        sourcesRef.current.set(result.id, file);
+        // Update the ref immediately: a second batch must see the occupied slots.
+        filesRef.current = [...filesRef.current, result];
+        setFiles(filesRef.current);
       });
 
       await Promise.all(uploadPromises);
 
+      if (generation !== generationRef.current) return;
+      uploadingRef.current = false;
       setUploading(false);
       setUploadingSize((size) => size - total);
       setUploadSpeed(0);
       loadedPerFileRef.current = {};
       totalLoadedRef.current = 0;
     },
-    [takeAllowedFiles, settings?.storageUploadMaxFileSize]
+    [
+      checkUploadPermissions,
+      takeAllowedFiles,
+      settings?.storageUploadMaxFileSize,
+      t
+    ]
   );
 
   const onFileDialogChange = useCallback(
@@ -311,69 +394,34 @@ const useUploadFiles = (
 
     if (!container || !settings?.storageUploadEnabled || disabled) return;
 
-    const handlePaste = async (event: ClipboardEvent) => {
-      const items = event.clipboardData?.items ?? [];
-      const hasFiles = Array.from(items).some((item) => item.kind === 'file');
-
-      if (hasFiles && !checkUploadPermissions()) return;
-
-      const filesToUpload: File[] = [];
-
-      for (let i = 0; i < items.length; i++) {
-        if (items[i].kind !== 'file') continue;
-
-        const pastedFile = items[i].getAsFile();
-
-        if (!pastedFile) continue;
-
-        filesToUpload.push(pastedFile);
-      }
-
-      await processFiles(filesToUpload);
+    const handlePaste = (event: ClipboardEvent) => {
+      const filesToUpload = collectTransferFiles(event.clipboardData);
+      if (!filesToUpload.length) return;
+      event.preventDefault();
+      event.stopPropagation();
+      void processFiles(filesToUpload);
     };
 
-    const handleDrop = async (event: DragEvent) => {
+    const handleDrop = (event: DragEvent) => {
+      const filesToUpload = collectTransferFiles(event.dataTransfer);
+      if (!filesToUpload.length) return;
       event.preventDefault();
-
-      const items = event.dataTransfer?.items ?? [];
-      const dFiles = event.dataTransfer?.files ?? [];
-      const hasFiles =
-        Array.from(items).some((item) => item.kind === 'file') ||
-        dFiles.length > 0;
-
-      if (hasFiles && !checkUploadPermissions()) return;
-
-      const filesToUpload: File[] = [];
-
-      if (items) {
-        for (let i = 0; i < items.length; i++) {
-          if (items[i].kind === 'file') {
-            const file = items[i].getAsFile();
-
-            if (file) filesToUpload.push(file);
-          }
-        }
-      } else {
-        for (let i = 0; i < dFiles.length; i++) {
-          filesToUpload.push(dFiles[i]);
-        }
-      }
-
-      await processFiles(filesToUpload);
+      event.stopPropagation();
+      void processFiles(filesToUpload);
     };
 
     const handleDragOver = (event: DragEvent) => {
       event.preventDefault();
     };
 
-    container.addEventListener('paste', handlePaste);
+    container.addEventListener('paste', handlePaste, true);
     container.addEventListener('dragover', handleDragOver);
-    container.addEventListener('drop', handleDrop);
+    container.addEventListener('drop', handleDrop, true);
 
     return () => {
-      container.removeEventListener('paste', handlePaste);
+      container.removeEventListener('paste', handlePaste, true);
       container.removeEventListener('dragover', handleDragOver);
-      container.removeEventListener('drop', handleDrop);
+      container.removeEventListener('drop', handleDrop, true);
     };
   }, [
     checkUploadPermissions,
@@ -449,6 +497,8 @@ const useUploadFiles = (
       displayItems,
       removeFile,
       clearFiles,
+      refreshFiles,
+      hasPendingUploads,
       uploading,
       uploadingSize,
       uploadSpeed,
@@ -460,6 +510,8 @@ const useUploadFiles = (
       displayItems,
       removeFile,
       clearFiles,
+      refreshFiles,
+      hasPendingUploads,
       uploading,
       uploadingSize,
       uploadSpeed,

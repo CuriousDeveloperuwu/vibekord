@@ -63,6 +63,9 @@ export const voiceReactionsSelector = (state: IRootState, userId: number) =>
 export const hideNonVideoParticipantsSelector = (state: IRootState) =>
   state.server.hideNonVideoParticipants;
 
+export const hidePausedStreamsSelector = (state: IRootState) =>
+  state.server.hidePausedStreams;
+
 export const showUserBannersInVoiceSelector = (state: IRootState) =>
   state.server.showUserBannersInVoice;
 

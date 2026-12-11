@@ -2,15 +2,18 @@ import {
   setAlwaysShowVoiceControls,
   setHideNonVideoParticipants,
   setHideOwnScreenShare,
+  setHidePausedStreams,
   setShowUserBannersInVoice
 } from '@/features/server/voice/actions';
 import {
   useAlwaysShowVoiceControls,
   useHideNonVideoParticipants,
   useHideOwnScreenShare,
+  useHidePausedStreams,
   useShowUserBannersInVoice
 } from '@/features/server/voice/hooks';
 import {
+  Button,
   IconButton,
   Popover,
   PopoverContent,
@@ -19,12 +22,23 @@ import {
   Tooltip
 } from '@sharkord/ui';
 import { Settings } from 'lucide-react';
-import { memo, useCallback } from 'react';
+import { memo, useCallback, useId } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useFullscreenPortalContainer } from './hooks/use-fullscreen';
 
-const VoiceOptionsController = memo(() => {
-  const { t } = useTranslation('topbar');
+type TVoiceOptionsControllerProps = {
+  placement?: 'top' | 'bottom';
+  onOpenChange?: (open: boolean) => void;
+  hiddenPausedCount?: number;
+};
+
+const VoiceOptionsController = memo((props: TVoiceOptionsControllerProps) => {
+  const { placement = 'top', onOpenChange, hiddenPausedCount = 0 } = props;
+  const id = useId();
+  const fullscreenContainer = useFullscreenPortalContainer();
+  const { t } = useTranslation(['topbar', 'common']);
   const hideNonVideoParticipants = useHideNonVideoParticipants();
+  const hidePausedStreams = useHidePausedStreams();
   const showUserBanners = useShowUserBannersInVoice();
   const hideOwnScreenShare = useHideOwnScreenShare();
   const alwaysShowVoiceControls = useAlwaysShowVoiceControls();
@@ -49,18 +63,34 @@ const VoiceOptionsController = memo(() => {
   );
 
   return (
-    <Popover>
+    <Popover onOpenChange={onOpenChange}>
       <Tooltip content={t('voiceOptions')}>
         <PopoverTrigger asChild>
-          <IconButton
-            icon={Settings}
-            variant="ghost"
-            size="sm"
-            aria-label={t('voiceOptions')}
-          />
+          {placement === 'bottom' ? (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="rounded size-8 hover:bg-muted/60"
+              aria-label={t('voiceOptions')}
+            >
+              <Settings className="size-4" />
+            </Button>
+          ) : (
+            <IconButton
+              icon={Settings}
+              variant="ghost"
+              size="sm"
+              aria-label={t('voiceOptions')}
+            />
+          )}
         </PopoverTrigger>
       </Tooltip>
-      <PopoverContent align="end" className="w-80">
+      <PopoverContent
+        align={placement === 'bottom' ? 'center' : 'end'}
+        side={placement === 'bottom' ? 'top' : 'bottom'}
+        className="w-80"
+        container={fullscreenContainer}
+      >
         <div className="space-y-3">
           <h4 className="font-medium text-sm cursor-default mb-3">
             {t('voiceOptions')}
@@ -76,9 +106,33 @@ const VoiceOptionsController = memo(() => {
               {t('hideNonVideoParticipants')}
             </span>
             <Switch
-              id="hide-non-video"
+              id={`${id}-hide-non-video`}
               checked={hideNonVideoParticipants}
               onCheckedChange={handleToggleHideNonVideo}
+            />
+          </div>
+
+          <div className="flex items-center justify-between space-x-3">
+            <label
+              htmlFor={`${id}-hide-paused-streams`}
+              className="text-sm text-foreground cursor-pointer select-none flex-1"
+            >
+              {t('common:hidePausedStreams')}
+              {hiddenPausedCount > 0 && (
+                <span
+                  className="block text-xs text-muted-foreground"
+                  aria-live="polite"
+                >
+                  {t('common:hiddenPausedStreams', {
+                    count: hiddenPausedCount
+                  })}
+                </span>
+              )}
+            </label>
+            <Switch
+              id={`${id}-hide-paused-streams`}
+              checked={hidePausedStreams}
+              onCheckedChange={setHidePausedStreams}
             />
           </div>
 
@@ -90,7 +144,7 @@ const VoiceOptionsController = memo(() => {
               {t('displayUserBanners')}
             </span>
             <Switch
-              id="show-user-banners"
+              id={`${id}-show-user-banners`}
               checked={showUserBanners}
               onCheckedChange={handleToggleShowUserBanners}
             />
@@ -106,7 +160,7 @@ const VoiceOptionsController = memo(() => {
               {t('alwaysShowVoiceControls')}
             </span>
             <Switch
-              id="always-show-voice-controls"
+              id={`${id}-always-show-voice-controls`}
               checked={alwaysShowVoiceControls}
               onCheckedChange={handleToggleAlwaysShowVoiceControls}
             />
@@ -122,7 +176,7 @@ const VoiceOptionsController = memo(() => {
               {t('hideOwnScreenShare')}
             </span>
             <Switch
-              id="hide-own-screen-share"
+              id={`${id}-hide-own-screen-share`}
               checked={hideOwnScreenShare}
               onCheckedChange={handleToggleHideOwnScreenShare}
             />

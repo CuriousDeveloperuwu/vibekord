@@ -44,7 +44,21 @@ export type TDesktopHotkeyError = {
   reason: TDesktopHotkeyErrorReason;
 };
 
+export type TLeagueCaptureTarget = {
+  captureId: number;
+  initialSourceId: string;
+  sourceId: string | null;
+  sourceIds: string[];
+  verified: boolean;
+};
+
 export type TDesktopBridge = {
+  // Optional: old desktop apps and official clients keep bridge version 1.
+  prepareLeagueCapture?: () => Promise<boolean>;
+  getLeagueCaptureTarget?: (
+    currentSourceId?: string
+  ) => Promise<TLeagueCaptureTarget | null>;
+  endLeagueCapture?: () => Promise<void>;
   getServerListVisible: () => Promise<boolean>;
   onServerListVisibleChange: (
     listener: (visible: boolean) => void

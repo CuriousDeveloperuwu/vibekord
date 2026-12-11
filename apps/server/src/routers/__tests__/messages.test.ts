@@ -959,7 +959,7 @@ describe('messages router', () => {
 
     const before = await tdb.select().from(messages);
 
-    // no temp file with this id exists, so saveFile rejects
+    // no temp file with this id exists, so attachment preflight rejects
     await expect(
       caller.messages.send({
         channelId: 1,
@@ -974,6 +974,49 @@ describe('messages router', () => {
     expect(after.some((m) => m.content?.includes('should not survive'))).toBe(
       false
     );
+  });
+
+  test('should preserve valid attachments when a later ID is missing', async () => {
+    const { caller, mockedToken } = await initTest();
+    await tdb.update(settings).set({ storageMaxFilesPerMessage: 2 }).execute();
+    const response = await uploadFile(
+      new File(['attachment data'], 'retry.txt', { type: 'text/plain' }),
+      mockedToken
+    );
+    expect(response.status).toBe(200);
+    const temp = (await response.json()) as { id: string };
+    const before = await tdb.select().from(files);
+
+    await expect(
+      caller.messages.send({
+        channelId: 1,
+        content: 'attachment retry',
+        files: [temp.id, 'missing-temp-file-id']
+      })
+    ).rejects.toThrow('Temporary attachment missing or expired.');
+    expect(await tdb.select().from(files)).toEqual(before);
+
+    await expect(
+      caller.messages.send({
+        channelId: 1,
+        content: 'duplicate attachment',
+        files: [temp.id, temp.id]
+      })
+    ).rejects.toThrow('Duplicate attachment IDs');
+
+    const messageId = await sendMessage(caller, {
+      channelId: 1,
+      content: 'valid retry',
+      files: [temp.id]
+    });
+    const page = await caller.messages.get({
+      channelId: 1,
+      cursor: null,
+      limit: 50
+    });
+    expect(
+      page.messages.find((message) => message.id === messageId)?.files.length
+    ).toBe(1);
   });
 
   test('should not skip messages that share a millisecond across a page boundary', async () => {

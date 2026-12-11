@@ -1,6 +1,8 @@
+import { useVolumeControl } from '@/components/voice-provider/volume-control-context';
 import { useVoiceChannelExternalStreamsList } from '@/features/server/voice/hooks';
 import { memo } from 'react';
 import { useVoiceRefs } from './hooks/use-voice-refs';
+import { StreamAudio } from './stream-audio';
 
 type TExternalAudioStreamProps = {
   streamId: number;
@@ -10,23 +12,20 @@ type TExternalAudioStreamProps = {
 
 const ExternalAudioStream = memo(
   ({ streamId, pluginId, streamKey }: TExternalAudioStreamProps) => {
-    const { externalAudioRef, hasExternalAudioStream } = useVoiceRefs(
-      streamId,
-      { pluginId, streamKey }
-    );
+    const { externalAudioRef, externalAudioStream } = useVoiceRefs(streamId, {
+      pluginId,
+      streamKey
+    });
+    const { getExternalVolumeKey } = useVolumeControl();
 
-    return (
-      <>
-        {hasExternalAudioStream && (
-          <audio
-            ref={externalAudioRef}
-            className="hidden"
-            autoPlay
-            data-stream-id={streamId}
-          />
-        )}
-      </>
-    );
+    return externalAudioStream ? (
+      <StreamAudio
+        audioRef={externalAudioRef}
+        stream={externalAudioStream}
+        volumeKey={getExternalVolumeKey(pluginId, streamKey)}
+        data-stream-id={streamId}
+      />
+    ) : null;
   }
 );
 

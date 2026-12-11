@@ -1,0 +1,19 @@
+/* A fullscreen grid fills the viewport without reserving space for controls. */
+[data-grid-fullscreen='true'] {
+  background: black;
+}
+
+/* Mouse inactivity, not hover, controls visibility. Keep open menus usable.
+   Touch devices retain controls so the exit button is always accessible. */
+@media (hover: hover) and (pointer: fine) {
+  [data-grid-idle='true']:not(:has([data-state='open']:is([data-slot='popover-content'], [data-slot='context-menu-content'], [data-slot='dropdown-menu-content'], [data-slot='dialog-content']))),
+  [data-grid-idle='true']:not(:has([data-state='open']:is([data-slot='popover-content'], [data-slot='context-menu-content'], [data-slot='dropdown-menu-content'], [data-slot='dialog-content']))) * {
+    cursor: none !important;
+  }
+
+  [data-grid-idle='true']:not(:has([data-state='open']:is([data-slot='popover-content'], [data-slot='context-menu-content'], [data-slot='dropdown-menu-content'], [data-slot='dialog-content']))) [data-voice-overlay] {
+    visibility: hidden !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+  }
+}

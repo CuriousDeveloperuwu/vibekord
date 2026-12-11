@@ -1,5 +1,6 @@
 import { UserAvatar } from '@/components/user-avatar';
 import { useStreamVolumeControl } from '@/components/voice-provider/hooks/use-stream-volume-control';
+import { MAX_STREAM_VOLUME } from '@/helpers/stream-volume';
 import {
   Button,
   ContextMenu,
@@ -7,13 +8,13 @@ import {
   ContextMenuTrigger,
   Slider
 } from '@sharkord/ui';
-import { Router, Volume2, VolumeX } from 'lucide-react';
+import { Monitor, Router, Volume2, VolumeX } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 type TUserContextMenuProps = {
-  type: 'user';
+  type: 'user' | 'screen';
   userId: number;
   name: string;
 };
@@ -28,23 +29,26 @@ type TExternalContextMenuProps = {
 
 type TStreamContextMenuProps = {
   children: ReactNode;
+  asChild?: boolean;
+  disabled?: boolean;
 } & (TUserContextMenuProps | TExternalContextMenuProps);
 
 const StreamContextMenu = (props: TStreamContextMenuProps) => {
   const { t } = useTranslation('sidebar');
+  const [portalContainer, setPortalContainer] = useState<HTMLElement>();
 
   const { volume, isMuted, setVolume, toggleMute } = useStreamVolumeControl(
-    props.type === 'user'
-      ? { type: 'user', userId: props.userId }
-      : {
+    props.type === 'external'
+      ? {
           type: 'external',
           pluginId: props.pluginId,
           streamKey: props.streamKey
         }
+      : { type: props.type, userId: props.userId }
   );
 
   const header = useMemo(() => {
-    if (props.type === 'user') {
+    if (props.type !== 'external') {
       return (
         <>
           <UserAvatar
@@ -54,6 +58,7 @@ const StreamContextMenu = (props: TStreamContextMenuProps) => {
             showStatusBadge={false}
           />
           <span className="text-sm truncate flex-1">{props.name}</span>
+          {props.type === 'screen' && <Monitor className="size-4 shrink-0" />}
         </>
       );
     }
@@ -75,9 +80,19 @@ const StreamContextMenu = (props: TStreamContextMenuProps) => {
   }, [props]);
 
   return (
-    <ContextMenu>
-      <ContextMenuTrigger>{props.children}</ContextMenuTrigger>
-      <ContextMenuContent className="w-64">
+    <ContextMenu
+      onOpenChange={(open) => {
+        if (!open) return;
+        const fullscreen = document.fullscreenElement;
+        setPortalContainer(
+          fullscreen instanceof HTMLElement ? fullscreen : undefined
+        );
+      }}
+    >
+      <ContextMenuTrigger asChild={props.asChild} disabled={props.disabled}>
+        {props.children}
+      </ContextMenuTrigger>
+      <ContextMenuContent className="w-64" container={portalContainer}>
         <div className="px-3 py-3">
           <div className="flex items-center gap-2 mb-3">
             {header}
@@ -99,12 +114,14 @@ const StreamContextMenu = (props: TStreamContextMenuProps) => {
             value={[volume]}
             onValueChange={([val]) => setVolume(val ?? 0)}
             min={0}
-            max={100}
+            max={MAX_STREAM_VOLUME}
             step={1}
           />
           <div className="mt-2 flex items-center justify-between">
             <span className="text-xs text-muted-foreground">
-              {t('userVolume')}
+              {props.type === 'user'
+                ? t('userVolume')
+                : t('streamVolume', { defaultValue: 'Stream volume' })}
             </span>
             <span className="text-xs text-muted-foreground">{volume}%</span>
           </div>

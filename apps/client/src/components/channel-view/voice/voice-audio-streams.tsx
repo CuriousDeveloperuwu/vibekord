@@ -1,26 +1,25 @@
+import { useVolumeControl } from '@/components/voice-provider/volume-control-context';
 import { useVoiceUsersByChannelId } from '@/features/server/hooks';
 import { memo } from 'react';
 import { useVoiceRefs } from './hooks/use-voice-refs';
+import { StreamAudio } from './stream-audio';
 
 type TVoiceUserAudioStreamProps = {
   userId: number;
 };
 
 const VoiceUserAudioStream = memo(({ userId }: TVoiceUserAudioStreamProps) => {
-  const { audioRef, hasAudioStream } = useVoiceRefs(userId);
+  const { audioRef, audioStream } = useVoiceRefs(userId);
+  const { getUserVolumeKey } = useVolumeControl();
 
-  return (
-    <>
-      {hasAudioStream && (
-        <audio
-          ref={audioRef}
-          className="hidden"
-          autoPlay
-          data-user-id={userId}
-        />
-      )}
-    </>
-  );
+  return audioStream ? (
+    <StreamAudio
+      audioRef={audioRef}
+      stream={audioStream}
+      volumeKey={getUserVolumeKey(userId)}
+      data-user-id={userId}
+    />
+  ) : null;
 });
 
 type TVoiceAudioStreamsProps = {

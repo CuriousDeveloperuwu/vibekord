@@ -51,7 +51,11 @@ type TMessageComposeProps = {
   channelId: number;
   message: string;
   onMessageChange: (value: string) => void;
-  onSend: (message: string, files: TTempFile[]) => Promise<boolean>;
+  onSend: (
+    message: string,
+    files: TTempFile[],
+    refreshAttachments: () => Promise<TTempFile[] | undefined>
+  ) => Promise<boolean>;
   onTyping: () => void;
   typingUsers: TJoinedPublicUser[];
   showPluginSlot?: boolean;
@@ -142,12 +146,14 @@ const MessageCompose = memo(
       displayItems,
       removeFile,
       clearFiles,
+      refreshFiles,
+      hasPendingUploads,
       uploading,
       uploadingSize,
       uploadSpeed,
       openFileDialog,
       fileInputProps
-    } = useUploadFiles(channelId, containerRef, !canSendMessages);
+    } = useUploadFiles(channelId, containerRef, !canSendMessages || sending);
 
     useFileAwareHeight({
       containerRef,
@@ -167,6 +173,7 @@ const MessageCompose = memo(
       if (
         (isEmptyMessage(message) && !files.length) ||
         !canSendMessages ||
+        hasPendingUploads() ||
         sendingRef.current
       ) {
         return;
@@ -189,10 +196,13 @@ const MessageCompose = memo(
       setSending(true);
       sendingRef.current = true;
 
-      const success = await onSend(message, files);
-
-      sendingRef.current = false;
-      setSending(false);
+      let success = false;
+      try {
+        success = await onSend(message, files, () => refreshFiles(files));
+      } finally {
+        sendingRef.current = false;
+        setSending(false);
+      }
 
       if (success) {
         clearFiles();
@@ -213,6 +223,8 @@ const MessageCompose = memo(
       canSendMessages,
       onSend,
       clearFiles,
+      refreshFiles,
+      hasPendingUploads,
       containerRef,
       inputDefaultMaxHeightVh,
       t
@@ -324,7 +336,7 @@ const MessageCompose = memo(
                     key={item.id}
                     item={item}
                     onRemove={
-                      item.file
+                      item.file && !sending
                         ? () => onRemoveFileClick(item.file!.id)
                         : undefined
                     }

@@ -123,9 +123,45 @@ describe('env overrides are validated', () => {
     expect(applyOverrides).toThrow();
   });
 
-  test('should reject an invalid webRtc override', () => {
+  test('should allow zero to disable the incoming bitrate limit', () => {
     setEnv('SHARKORD_WEBRTC_MAX_BITRATE', '0');
 
+    expect(applyOverrides().webRtc.maxBitrate).toBe(0);
+  });
+
+  test('should reject invalid incoming bitrate overrides', () => {
+    setEnv('SHARKORD_WEBRTC_MAX_BITRATE', '-1');
+    expect(applyOverrides).toThrow();
+
+    setEnv('SHARKORD_WEBRTC_MAX_BITRATE', '1.5');
+    expect(applyOverrides).toThrow();
+  });
+
+  test('should default to unlimited transport bitrates', () => {
+    expect(defaultConfig.webRtc.maxBitrate).toBe(0);
+    expect(defaultConfig.webRtc.maxOutgoingBitrate).toBe(0);
+  });
+
+  test('should allow a separate outgoing WebRTC bitrate', () => {
+    setEnv('SHARKORD_WEBRTC_MAX_BITRATE', '30000000');
+    setEnv('SHARKORD_WEBRTC_MAX_OUTGOING_BITRATE', '60000000');
+
+    expect(applyOverrides().webRtc.maxBitrate).toBe(30000000);
+    expect(applyOverrides().webRtc.maxOutgoingBitrate).toBe(60000000);
+  });
+
+  test('should allow unlimited outgoing bitrate with a capped incoming bitrate', () => {
+    setEnv('SHARKORD_WEBRTC_MAX_BITRATE', '30000000');
+    setEnv('SHARKORD_WEBRTC_MAX_OUTGOING_BITRATE', '0');
+
+    expect(applyOverrides().webRtc.maxOutgoingBitrate).toBe(0);
+  });
+
+  test('should reject invalid outgoing bitrate overrides', () => {
+    setEnv('SHARKORD_WEBRTC_MAX_OUTGOING_BITRATE', '-1');
+    expect(applyOverrides).toThrow();
+
+    setEnv('SHARKORD_WEBRTC_MAX_OUTGOING_BITRATE', '1.5');
     expect(applyOverrides).toThrow();
   });
 

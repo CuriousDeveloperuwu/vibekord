@@ -2,6 +2,7 @@ import {
   useVolumeControl,
   type TVolumeKey
 } from '@/components/voice-provider/volume-control-context';
+import { MAX_STREAM_VOLUME } from '@/helpers/stream-volume';
 import {
   IconButton,
   Popover,
@@ -13,6 +14,7 @@ import {
 import { Volume2, VolumeX } from 'lucide-react';
 import type { MouseEvent as ReactMouseEvent } from 'react';
 import { memo, useCallback } from 'react';
+import { useFullscreenPortalContainer } from './hooks/use-fullscreen';
 
 type TVolumeButtonProps = {
   volumeKey: TVolumeKey;
@@ -29,6 +31,7 @@ const VolumeButton = memo(
     portalContainer
   }: TVolumeButtonProps) => {
     const { getVolume, setVolume, toggleMute } = useVolumeControl();
+    const fullscreenContainer = useFullscreenPortalContainer();
     const volume = getVolume(volumeKey);
     const isMuted = volume === 0;
 
@@ -63,7 +66,7 @@ const VolumeButton = memo(
           side="top"
           className="w-48 p-3"
           onClick={stopPropagation}
-          container={portalContainer}
+          container={fullscreenContainer ?? portalContainer}
         >
           <div className="flex items-center gap-2">
             <IconButton
@@ -77,7 +80,7 @@ const VolumeButton = memo(
               value={[volume]}
               onValueChange={handleVolumeChange}
               min={0}
-              max={100}
+              max={MAX_STREAM_VOLUME}
               step={1}
               className="flex-1 cursor-pointer"
             />

@@ -18,6 +18,7 @@ import { Plus, Smile } from 'lucide-react';
 import { memo, useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
+import { useFullscreenPortalContainer } from './hooks/use-fullscreen';
 
 type TReactionOptionProps = {
   emoji: string;
@@ -48,6 +49,7 @@ ReactionOption.displayName = 'ReactionOption';
 
 const ReactionsButton = memo(() => {
   const { t } = useTranslation('common');
+  const fullscreenContainer = useFullscreenPortalContainer();
   const [open, setOpen] = useState(false);
   const [showAllEmojis, setShowAllEmojis] = useState(false);
 
@@ -99,7 +101,12 @@ const ReactionsButton = memo(() => {
           </Button>
         </PopoverTrigger>
       </Tooltip>
-      <PopoverContent className={contentClass} align="center" sideOffset={12}>
+      <PopoverContent
+        className={contentClass}
+        align="center"
+        sideOffset={12}
+        container={fullscreenContainer}
+      >
         {showAllEmojis ? (
           <EmojiPickerPanel onEmojiSelect={handlePickerSelect} />
         ) : (

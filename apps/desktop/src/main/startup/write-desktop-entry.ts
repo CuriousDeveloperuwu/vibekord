@@ -12,7 +12,7 @@ const logger = createLogger('desktop-entry');
 const ICON_SIZE = 512;
 
 // marks the entry as the app's own, anything without it came from an installer and is left alone
-const GENERATED_MARKER = 'X-Sharkord-Generated=true';
+const GENERATED_MARKER = 'X-Vibekord-Generated=true';
 
 const getDataDir = () =>
   process.env.XDG_DATA_HOME ?? path.join(os.homedir(), '.local', 'share');
@@ -73,7 +73,7 @@ const writeDesktopEntry = (iconPath: string) => {
   const content = [
     '[Desktop Entry]',
     'Type=Application',
-    'Name=Sharkord',
+    'Name=Vibekord',
     `Exec=${getDesktopExec()} %u`,
     `Icon=${APP_ID}`,
     'NoDisplay=true',

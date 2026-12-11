@@ -6,6 +6,7 @@ import {
   LocalStorageKey,
   setLocalStorageItemAsJSON
 } from '@/helpers/storage';
+import { normalizeStreamVolume } from '@/helpers/stream-volume';
 import {
   createContext,
   memo,
@@ -89,14 +90,15 @@ const VolumeControlProvider = memo(
     );
 
     const setVolume = useCallback((key: TVolumeKey, volume: number) => {
+      const normalized = normalizeStreamVolume(volume);
       setVolumes((prev) => {
-        const next = { ...prev, [key]: volume };
+        const next = { ...prev, [key]: normalized };
         saveVolumesToStorage(next);
         return next;
       });
 
-      if (volume > 0) {
-        previousVolumesRef.current[key] = volume;
+      if (normalized > 0) {
+        previousVolumesRef.current[key] = normalized;
       }
     }, []);
 

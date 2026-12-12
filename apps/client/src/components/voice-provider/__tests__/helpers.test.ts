@@ -121,6 +121,10 @@ const h264ConstrainedBaseline = videoCodec('video/H264', {
 const h264High = videoCodec('video/H264', { 'profile-level-id': '640032' });
 const h264Main = videoCodec('video/H264', { 'profile-level-id': '4d0032' });
 
+const h264ConstrainedHigh = videoCodec('video/H264', {
+  'profile-level-id': '640c1f'
+});
+
 const chromiumCapabilities: RtpCapabilities = {
   codecs: [vp9, h264ConstrainedBaseline, h264High, h264Main]
 };
@@ -145,6 +149,40 @@ describe('getPreferredScreenCodec', () => {
     expect(
       getPreferredScreenCodec(chromiumCapabilities, VideoCodec.H264_HIGH)
     ).toBe(h264High);
+  });
+
+  test('should prefer constrained high when both high profiles are available', () => {
+    expect(
+      getPreferredScreenCodec(
+        {
+          codecs: [
+            h264ConstrainedBaseline,
+            h264Main,
+            h264High,
+            h264ConstrainedHigh
+          ]
+        },
+        VideoCodec.H264_HIGH
+      )
+    ).toBe(h264ConstrainedHigh);
+  });
+
+  test('should use constrained high when it is the only supported high profile', () => {
+    expect(
+      getPreferredScreenCodec(
+        { codecs: [h264ConstrainedBaseline, h264ConstrainedHigh] },
+        VideoCodec.H264_HIGH
+      )
+    ).toBe(h264ConstrainedHigh);
+  });
+
+  test('should preserve baseline for plain h264 with constrained high available', () => {
+    expect(
+      getPreferredScreenCodec(
+        { codecs: [h264ConstrainedBaseline, h264ConstrainedHigh] },
+        VideoCodec.H264
+      )
+    ).toBe(h264ConstrainedBaseline);
   });
 
   test('should prefer high even when main is listed first', () => {

@@ -44,6 +44,31 @@ let nextChannelId = 9000;
 
 const createRuntime = () => new VoiceRuntime(nextChannelId++);
 
+describe('VoiceRuntime H264 profiles', () => {
+  test('should advertise all four supported H264 profiles', async () => {
+    const runtime = createRuntime();
+
+    try {
+      await runtime.init();
+
+      const profiles =
+        runtime
+          .getRouter()
+          .rtpCapabilities.codecs?.filter(
+            (codec) => codec.mimeType.toLowerCase() === 'video/h264'
+          )
+          .map((codec) => codec.parameters?.['profile-level-id']) ?? [];
+
+      expect(profiles).toContain('42e01f');
+      expect(profiles).toContain('640032');
+      expect(profiles).toContain('640c32');
+      expect(profiles).toContain('4d0032');
+    } finally {
+      await runtime.destroy();
+    }
+  });
+});
+
 describe('VoiceRuntime destroy', () => {
   test('should announce the users still in the channel', async () => {
     const runtime = createRuntime();

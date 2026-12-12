@@ -286,6 +286,9 @@ const getPreferredScreenCodec = (
   );
 
   return (
+    h264Codecs.find((codec) =>
+      getH264ProfileLevelId(codec).startsWith('640c')
+    ) ??
     h264Codecs.find((codec) => getH264ProfileLevelId(codec).startsWith('64')) ??
     h264Codecs.find((codec) => getH264ProfileLevelId(codec).startsWith('4d')) ??
     h264Codecs[0]

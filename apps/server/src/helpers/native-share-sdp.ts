@@ -9,7 +9,7 @@ import type {
   RtpParameters
 } from 'mediasoup/types';
 
-// Deliberately narrow WHIP ingest: one H.264 video track and at most one
+// Deliberately narrow WHIP ingest: one H.264 or AV1 video track and at most one
 // Opus audio track, one BUNDLE transport, no simulcast or ICE restarts.
 // This parser handles the SDP subset emitted by OBS/libdatachannel; it is
 // not a general-purpose JSEP implementation.
@@ -204,7 +204,6 @@ const parseNativeOffer = (sdp: string, caps: RtpCapabilities): TNativeOffer => {
     usedSsrcs.add(ssrc);
 
     let codec: RtpCodecParameters | undefined;
-    const mimeType = kind === 'video' ? 'video/H264' : 'audio/opus';
     for (const rawPt of payloads) {
       requireSdp(
         /^\d+$/.test(rawPt) && Number(rawPt) <= 127,
@@ -216,12 +215,21 @@ const parseNativeOffer = (sdp: string, caps: RtpCapabilities): TNativeOffer => {
       );
       if (!mapping) continue;
       const format = mapping.slice(`a=rtpmap:${rawPt} `.length).toLowerCase();
-      if (format !== (kind === 'video' ? 'h264/90000' : 'opus/48000/2'))
-        continue;
+      const mimeType =
+        kind === 'video'
+          ? format === 'h264/90000'
+            ? 'video/H264'
+            : format === 'av1/90000'
+              ? 'video/AV1'
+              : undefined
+          : format === 'opus/48000/2'
+            ? 'audio/opus'
+            : undefined;
+      if (!mimeType) continue;
       const fmtp = section.find((line) => line.startsWith(`a=fmtp:${rawPt} `));
       const offered = parameters(fmtp?.slice(`a=fmtp:${rawPt} `.length) ?? '');
       const selectedParams: Record<string, string | number> = {};
-      if (kind === 'video') {
+      if (mimeType === 'video/H264') {
         if (offered['packetization-mode'] !== 1) continue;
         const profile = String(
           offered['profile-level-id'] ?? '42e01f'
@@ -231,6 +239,21 @@ const parseNativeOffer = (sdp: string, caps: RtpCapabilities): TNativeOffer => {
         selectedParams['profile-level-id'] = profile;
         if (offered['level-asymmetry-allowed'] === 1)
           selectedParams['level-asymmetry-allowed'] = 1;
+      } else if (mimeType === 'video/AV1') {
+        // AV1 Main profile only. Do not invent capabilities not offered by OBS.
+        if ((offered.profile ?? 0) !== 0) continue;
+        const level = offered['level-idx'];
+        const tier = offered.tier;
+        if (
+          level !== undefined &&
+          (typeof level !== 'number' || level < 0 || level > 23)
+        )
+          continue;
+        if (tier !== undefined && tier !== 0 && tier !== 1) continue;
+        for (const key of ['profile', 'level-idx', 'tier']) {
+          if (typeof offered[key] === 'number')
+            selectedParams[key] = offered[key];
+        }
       } else {
         for (const key of [
           'minptime',
@@ -253,11 +276,21 @@ const parseNativeOffer = (sdp: string, caps: RtpCapabilities): TNativeOffer => {
           c.mimeType.toLowerCase() === mimeType.toLowerCase() &&
           (kind === 'audio'
             ? c.channels === 2
-            : c.parameters?.['packetization-mode'] === 1 &&
-              String(c.parameters?.['profile-level-id'])
-                .slice(0, 4)
-                .toLowerCase() ===
-                String(selectedParams['profile-level-id']).slice(0, 4))
+            : mimeType === 'video/AV1'
+              ? (c.parameters?.profile ?? 0) === 0 &&
+                (typeof c.parameters?.['level-idx'] !== 'number' ||
+                  typeof selectedParams['level-idx'] !== 'number' ||
+                  c.parameters['level-idx'] >= selectedParams['level-idx']) &&
+                (typeof c.parameters?.tier !== 'number' ||
+                  c.parameters.tier >=
+                    (typeof selectedParams.tier === 'number'
+                      ? selectedParams.tier
+                      : 0))
+              : c.parameters?.['packetization-mode'] === 1 &&
+                String(c.parameters?.['profile-level-id'])
+                  .slice(0, 4)
+                  .toLowerCase() ===
+                  String(selectedParams['profile-level-id']).slice(0, 4))
       );
       if (!supported) continue;
       const offeredFeedback = new Set(
@@ -286,7 +319,7 @@ const parseNativeOffer = (sdp: string, caps: RtpCapabilities): TNativeOffer => {
     }
     requireSdp(
       codec,
-      `Unsupported ${kind} codec: use H.264 packetization-mode 1 and Opus`
+      `Unsupported ${kind} codec: use H.264 packetization-mode 1, AV1 Main or Opus`
     );
     requireSdp(
       !usedPayloads.has(codec.payloadType),

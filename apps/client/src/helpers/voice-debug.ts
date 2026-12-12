@@ -92,6 +92,13 @@ let events: TVoiceDebugEvent[] = [];
 let nextEventId = 0;
 let source: TVoiceDebugSource | undefined;
 
+// In-process only: benchmarks inspect the existing consumer, never create
+// another transport, producer, track or synthetic loopback connection.
+const getBenchmarkConsumer = (remoteId: number, kind: string) =>
+  source?.().consumers.find(
+    (entry) => entry.remoteId === remoteId && entry.kind === kind
+  )?.consumer;
+
 // producers, transports and media streams are circular and enormous, so anything that is
 // not a plain object is reduced to its class name
 const serialize = (value: unknown): string | undefined => {
@@ -343,6 +350,7 @@ if (typeof window !== 'undefined') {
 export {
   clearVoiceDebugEvents,
   collectVoiceDebugSnapshot,
+  getBenchmarkConsumer,
   getVoiceDebugEvents,
   pushVoiceDebugEvent,
   registerVoiceDebugSource

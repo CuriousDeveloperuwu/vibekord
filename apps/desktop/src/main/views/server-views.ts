@@ -29,6 +29,12 @@ import { notificationSchema } from '../notifications/notification-schema';
 import { showNotification } from '../notifications/show-notification';
 import { createLeagueCaptureFollow } from '../screen-share/league-capture-follow';
 import {
+  canUseNativeCapture,
+  listNativeAudioApplications,
+  startNativeCapture,
+  stopNativeCapture
+} from '../screen-share/native-capture';
+import {
   startSystemAudio,
   stopSystemAudio
 } from '../screen-share/system-audio';
@@ -368,6 +374,77 @@ const createServerViews = (
 
     attachContextMenu(view.webContents);
 
+    const captureOwner = view.webContents.id;
+    const stopCapture = () => void stopNativeCapture(captureOwner);
+    view.webContents.ipc.handle(
+      BridgeChannel.NATIVE_CAPTURE_AVAILABLE,
+      (event) =>
+        !!event.senderFrame &&
+        event.senderFrame === view.webContents.mainFrame &&
+        activeId === server.id &&
+        voiceServerIds.has(server.id) &&
+        connectedClients.has(server.id) &&
+        connectionStates.get(server.id) === 'connected' &&
+        isSameOrigin(server.url, event.senderFrame.url) &&
+        canUseNativeCapture(server.url)
+    );
+    view.webContents.ipc.handle(
+      BridgeChannel.START_NATIVE_CAPTURE,
+      async (
+        event,
+        token: unknown,
+        profile?: unknown,
+        codec?: unknown,
+        bitrate?: unknown,
+        audio?: unknown
+      ) => {
+        if (
+          !event.senderFrame ||
+          event.senderFrame !== view.webContents.mainFrame ||
+          activeId !== server.id ||
+          !voiceServerIds.has(server.id) ||
+          !connectedClients.has(server.id) ||
+          connectionStates.get(server.id) !== 'connected' ||
+          !canUseNativeCapture(server.url) ||
+          !isSameOrigin(server.url, event.senderFrame.url)
+        ) {
+          throw new Error(
+            'Native OBS capture is only available in the active supported voice session'
+          );
+        }
+        await startNativeCapture(
+          captureOwner,
+          server.url,
+          token,
+          profile,
+          codec,
+          bitrate,
+          audio
+        );
+      }
+    );
+    view.webContents.ipc.handle(BridgeChannel.LIST_NATIVE_AUDIO, (event) => {
+      if (
+        event.senderFrame !== view.webContents.mainFrame ||
+        activeId !== server.id ||
+        !voiceServerIds.has(server.id) ||
+        !connectedClients.has(server.id) ||
+        connectionStates.get(server.id) !== 'connected' ||
+        !canUseNativeCapture(server.url) ||
+        !event.senderFrame ||
+        !isSameOrigin(server.url, event.senderFrame.url)
+      )
+        return [];
+      return listNativeAudioApplications();
+    });
+    view.webContents.ipc.handle(BridgeChannel.STOP_NATIVE_CAPTURE, (event) => {
+      if (event.senderFrame === view.webContents.mainFrame) {
+        return stopNativeCapture(captureOwner);
+      }
+    });
+    view.webContents.on('destroyed', stopCapture);
+    view.webContents.on('render-process-gone', stopCapture);
+
     view.webContents.ipc.on(BridgeChannel.CLIENT_CONNECTED, () => {
       connectedClients.add(server.id);
       changed();
@@ -416,6 +493,7 @@ const createServerViews = (
         }
 
         connectionStates.set(server.id, parsed.data);
+        if (parsed.data !== 'connected') stopCapture();
         changed();
       }
     );
@@ -438,6 +516,7 @@ const createServerViews = (
         mismatches.delete(server.id);
         voiceServerIds.delete(server.id);
         leagueFollow.cancel();
+        stopCapture();
         displayCaptureAt.delete(server.id);
         applyBackgroundThrottling(server.id);
 
@@ -600,6 +679,7 @@ const createServerViews = (
         voiceServerIds.add(server.id);
       } else {
         leagueFollow.cancel();
+        stopCapture();
       }
 
       applyBackgroundThrottling(server.id);

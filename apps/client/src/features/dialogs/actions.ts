@@ -1,4 +1,5 @@
 import { Dialog } from '@/components/dialogs/dialogs';
+import type { TScreenShareChoice } from '@/components/dialogs/screen-share-options/types';
 import type { TRequestImageCrop } from '@/helpers/crop-image';
 import type { TDeviceSettings } from '@/types';
 import type { TGenericObject } from '@sharkord/shared';
@@ -130,15 +131,21 @@ export const resetDialogs = () => {
   store.dispatch(dialogSliceActions.resetDialogs());
 };
 
+let screenShareRequestId = 0;
+
 export const requestScreenShareOptions = async ({
-  settings
+  settings,
+  nativeAvailable = false
 }: {
   settings: TDeviceSettings;
-}): Promise<TDeviceSettings | null> => {
+  nativeAvailable?: boolean;
+}): Promise<TScreenShareChoice | null> => {
   return new Promise((resolve) => {
     openDialog(Dialog.SCREEN_SHARE_OPTIONS, {
+      key: `screen-share-${++screenShareRequestId}`,
       settings,
-      onConfirm: (chosen: TDeviceSettings) => {
+      nativeAvailable,
+      onConfirm: (chosen: TScreenShareChoice) => {
         closeDialogs();
         resolve(chosen);
       },

@@ -107,7 +107,7 @@ const nativeShareDelete = (
     if (!/^[a-f0-9-]{36}$/.test(id))
       throw new NativeShareError(404, 'OBS session not found');
     deleteNativeShare(bearer(req), id);
-    res.writeHead(204, { 'Cache-Control': 'no-store' });
+    res.writeHead(200, { 'Cache-Control': 'no-store' });
     res.end();
   } catch (error) {
     handleError(res, error);

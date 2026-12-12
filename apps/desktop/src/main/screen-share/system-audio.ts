@@ -119,4 +119,71 @@ const stopSystemAudio = (id: string) => {
   logger.info('unlinked system audio', { serverId: id });
 };
 
-export { startSystemAudio, stopSystemAudio };
+// Native shares use the same singleton patch bay as Chromium, but a distinct
+// owner lease. Never create an unfiltered monitor or fall back to a microphone.
+const listNativeAudioApplications = (): string[] => {
+  const bay = loadPatchBay();
+  if (!bay) return [];
+  const ownBinary = path.basename(process.execPath);
+  return [
+    ...new Set(
+      bay
+        .list(['application.process.binary', 'media.class'])
+        .filter((node) => node['media.class'] === 'Stream/Output/Audio')
+        .map((node) => node['application.process.binary'])
+        .filter(
+          (binary) =>
+            typeof binary === 'string' &&
+            binary.length > 0 &&
+            binary.length <= 256 &&
+            // eslint-disable-next-line no-control-regex -- reject control characters in application names
+            !/[\x00-\x1f\x7f]/.test(binary) &&
+            binary !== ownBinary
+        )
+    )
+  ]
+    .sort()
+    .slice(0, 100);
+};
+
+const startNativeAudio = (id: string, selection: string) => {
+  const bay = loadPatchBay();
+  if (!bay || ownerId !== null) return false;
+
+  const binary = selection.startsWith('app:') ? selection.slice(4) : undefined;
+  if (
+    selection !== 'system' &&
+    (!binary || !listNativeAudioApplications().includes(binary))
+  ) {
+    return false;
+  }
+  const include = binary
+    ? [
+        {
+          ...ALL_OUTPUTS_RULES.include[0],
+          'application.process.binary': binary
+        }
+      ]
+    : ALL_OUTPUTS_RULES.include;
+  let linked = false;
+  try {
+    linked = bay.link({
+      ...ALL_OUTPUTS_RULES,
+      include,
+      exclude: [...getOwnAudioNodes(), { 'media.class': 'Stream/Input/Audio' }],
+      ignore_devices: true,
+      mute: false
+    });
+    if (linked) ownerId = id;
+    return linked;
+  } finally {
+    if (!linked) bay.unlink();
+  }
+};
+
+export {
+  listNativeAudioApplications,
+  startNativeAudio,
+  startSystemAudio,
+  stopSystemAudio
+};

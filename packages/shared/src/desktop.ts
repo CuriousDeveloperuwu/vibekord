@@ -59,6 +59,29 @@ export type TDesktopBridge = {
     currentSourceId?: string
   ) => Promise<TLeagueCaptureTarget | null>;
   endLeagueCapture?: () => Promise<void>;
+  // Experimental, optional for bridge v1 compatibility.
+  nativeCaptureAvailable?: () => Promise<boolean>;
+  startNativeCapture?: (token: string) => Promise<void>;
+  startNativeCaptureWithProfile?: (
+    token: string,
+    profile: import('./native-capture').TNativeCaptureProfile,
+    codec: import('./native-capture').TNativeCaptureCodec
+  ) => Promise<void>;
+  startNativeCaptureWithBitrate?: (
+    token: string,
+    profile: import('./native-capture').TNativeCaptureProfile,
+    codec: import('./native-capture').TNativeCaptureCodec,
+    bitrate: number
+  ) => Promise<void>;
+  startNativeCaptureWithAudio?: (
+    token: string,
+    profile: import('./native-capture').TNativeCaptureProfile,
+    codec: import('./native-capture').TNativeCaptureCodec,
+    bitrate: number,
+    audio: string
+  ) => Promise<void>;
+  listNativeAudioApplications?: () => Promise<string[]>;
+  stopNativeCapture?: () => Promise<void>;
   getServerListVisible: () => Promise<boolean>;
   onServerListVisibleChange: (
     listener: (visible: boolean) => void

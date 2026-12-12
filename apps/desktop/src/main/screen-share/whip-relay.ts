@@ -1,0 +1,285 @@
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import {
+  createServer,
+  request as httpRequest,
+  type IncomingMessage
+} from 'node:http';
+import { request as httpsRequest } from 'node:https';
+import type { AddressInfo } from 'node:net';
+
+const WHIP_PATH = '/whip/native';
+const MAX_SDP_BYTES = 32 * 1024;
+const REQUEST_TIMEOUT_MS = 6000;
+const LOCAL_BODY_TIMEOUT_MS = 5000;
+const RESOURCE_PATH =
+  /^\/whip\/native\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+
+// Only the configured server origin is accepted. TLS errors are never bypassed.
+const getWhipEndpoint = (serverUrl: string) => {
+  const url = new URL(serverUrl);
+  if (url.username || url.password) throw new Error('Invalid WHIP origin');
+  if (
+    url.protocol !== 'https:' &&
+    !(
+      url.protocol === 'http:' &&
+      ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
+    )
+  ) {
+    throw new Error('Native OBS requires HTTPS outside loopback');
+  }
+  // Do not let a modified hosts/DNS entry turn plain HTTP into a remote hop.
+  if (url.protocol === 'http:' && url.hostname === 'localhost')
+    url.hostname = '127.0.0.1';
+  return new URL(WHIP_PATH, url.origin);
+};
+
+const getResource = (endpoint: URL, location: unknown) => {
+  if (typeof location !== 'string') throw new Error('Invalid WHIP resource');
+  const resource = new URL(location, endpoint);
+  if (
+    resource.origin !== endpoint.origin ||
+    resource.username ||
+    resource.password ||
+    resource.search ||
+    resource.hash ||
+    !RESOURCE_PATH.test(resource.pathname)
+  ) {
+    throw new Error('Invalid WHIP resource');
+  }
+  return resource;
+};
+
+// A socket inactivity timeout alone can be extended indefinitely by a
+// slow-drip body. Bound the total read duration, not just idle gaps.
+const readBody = async (
+  request: IncomingMessage,
+  timeoutMs = REQUEST_TIMEOUT_MS
+) => {
+  const chunks: Buffer[] = [];
+  let length = 0;
+  const timer = setTimeout(
+    () => request.destroy(new Error('WHIP body timed out')),
+    timeoutMs
+  );
+  timer.unref();
+  try {
+    for await (const chunk of request) {
+      const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      length += bytes.length;
+      if (length > MAX_SDP_BYTES) throw new Error('WHIP body too large');
+      chunks.push(bytes);
+    }
+    return Buffer.concat(chunks);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+// Node's request API does not follow redirects. No cookies, proxy headers,
+// arbitrary request headers or renderer-supplied destination are forwarded.
+const exchange = (
+  url: URL,
+  method: 'POST' | 'DELETE',
+  token: string,
+  body?: Buffer,
+  onHeaders?: (status: number, location: unknown) => void
+) =>
+  new Promise<{
+    status: number;
+    location: unknown;
+    contentType: unknown;
+    body: Buffer;
+  }>((resolve, reject) => {
+    const request = (url.protocol === 'https:' ? httpsRequest : httpRequest)(
+      url,
+      {
+        method,
+        agent: false,
+        rejectUnauthorized: true,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          ...(body
+            ? {
+                'Content-Type': 'application/sdp',
+                'Content-Length': body.length
+              }
+            : {})
+        }
+      },
+      (response) => {
+        try {
+          // Record the resource even if its answer is later truncated, invalid
+          // or times out. It can then be removed with the same scoped bearer.
+          onHeaders?.(response.statusCode ?? 0, response.headers.location);
+        } catch (error) {
+          response.destroy();
+          reject(error);
+          return;
+        }
+        void readBody(response).then(
+          (bytes) =>
+            resolve({
+              status: response.statusCode ?? 0,
+              location: response.headers.location,
+              contentType: response.headers['content-type'],
+              body: bytes
+            }),
+          (error) => {
+            response.destroy();
+            reject(error);
+          }
+        );
+      }
+    );
+    const timer = setTimeout(
+      () => request.destroy(new Error('WHIP request timed out')),
+      REQUEST_TIMEOUT_MS
+    );
+    request.once('close', () => clearTimeout(timer));
+    request.once('error', reject);
+    request.end(body);
+  });
+
+const isSdp = (value: unknown) =>
+  typeof value === 'string' &&
+  value.split(';')[0]?.trim().toLowerCase() === 'application/sdp';
+
+// A fresh local bearer is distinct from the server bearer. libobs can only
+// reach this loopback listener; it never learns the actual server credential.
+const createWhipRelay = async (serverUrl: string, serverToken: string) => {
+  const endpoint = getWhipEndpoint(serverUrl);
+  if (!/^[a-f0-9]{64}$/i.test(serverToken))
+    throw new Error('Invalid WHIP bearer');
+  const token = randomBytes(32).toString('hex');
+  const authorization = Buffer.from(`Bearer ${token}`);
+  let resource: URL | undefined;
+  let used = false;
+  let closing = false;
+  let port = 0;
+  let operation: Promise<void> | undefined;
+  let closePromise: Promise<void> | undefined;
+  const removeResource = async () => {
+    if (!resource) return;
+    const current = resource;
+    const reply = await exchange(current, 'DELETE', serverToken);
+    if (![200, 204, 404].includes(reply.status))
+      throw new Error('WHIP DELETE rejected');
+    resource = undefined;
+  };
+  const server = createServer(
+    { requestTimeout: 8000, headersTimeout: 5000 },
+    (req, res) => {
+      const auth = Buffer.from(req.headers.authorization ?? '');
+      if (
+        closing ||
+        req.socket.remoteAddress !== '127.0.0.1' ||
+        req.headers.host !== `127.0.0.1:${port}` ||
+        auth.length !== authorization.length ||
+        !timingSafeEqual(auth, authorization)
+      ) {
+        res.writeHead(403, { Connection: 'close' }).end();
+        return;
+      }
+      if (operation) {
+        res.writeHead(409, { Connection: 'close' }).end();
+        return;
+      }
+      req.setTimeout(5000, () => req.destroy());
+      const handle = async () => {
+        if (
+          req.method === 'POST' &&
+          req.url === WHIP_PATH &&
+          !used &&
+          isSdp(req.headers['content-type'])
+        ) {
+          used = true;
+          const body = await readBody(req, LOCAL_BODY_TIMEOUT_MS);
+          if (!body.length || closing) throw new Error('Invalid WHIP offer');
+          let answered = false;
+          try {
+            const reply = await exchange(
+              endpoint,
+              'POST',
+              serverToken,
+              body,
+              (status, location) => {
+                if (status === 201) resource = getResource(endpoint, location);
+              }
+            );
+            if (reply.status !== 201 || !resource)
+              throw new Error('WHIP POST rejected');
+            if (!isSdp(reply.contentType) || !reply.body.length)
+              throw new Error('Invalid WHIP answer');
+            if (res.destroyed || closing)
+              throw new Error('WHIP client disconnected');
+            // Rewrite even an absolute Location so OBS cannot contact another host.
+            res
+              .writeHead(201, {
+                'Content-Type': 'application/sdp',
+                Location: `http://127.0.0.1:${port}${resource.pathname}`,
+                'Cache-Control': 'no-store',
+                Connection: 'close'
+              })
+              .end(reply.body);
+            answered = true;
+          } finally {
+            // Do not wait for a failed helper's eventual exit if the upstream
+            // resource is already known. close() retries a failed DELETE.
+            if (!answered && resource)
+              await removeResource().catch(() => undefined);
+          }
+        } else if (
+          req.method === 'DELETE' &&
+          resource &&
+          req.url === resource.pathname
+        ) {
+          await removeResource();
+          res.writeHead(200, { Connection: 'close' }).end();
+        } else {
+          res.writeHead(404, { Connection: 'close' }).end();
+        }
+      };
+      operation = handle()
+        .catch(() => {
+          if (!res.destroyed && !res.headersSent)
+            res.writeHead(502, { Connection: 'close' }).end();
+        })
+        .finally(() => {
+          operation = undefined;
+        });
+    }
+  );
+  server.maxConnections = 8;
+  server.keepAliveTimeout = 1000;
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      server.off('error', reject);
+      port = (server.address() as AddressInfo).port;
+      resolve();
+    });
+  });
+  const close = () => {
+    if (closePromise) return closePromise;
+    closing = true;
+    closePromise = (async () => {
+      const stopped = new Promise<void>((resolve) =>
+        server.close(() => resolve())
+      );
+      server.closeAllConnections();
+      await operation;
+      try {
+        await removeResource();
+      } finally {
+        await stopped;
+      }
+    })();
+    return closePromise;
+  };
+  server.on('error', () => {
+    void close().catch(() => undefined);
+  });
+  return { port, token, close };
+};
+
+export { createWhipRelay, getResource, getWhipEndpoint };

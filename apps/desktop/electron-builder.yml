@@ -42,6 +42,12 @@ linux:
   target: AppImage
   executableName: vibekord
   syncDesktopName: true
+  # Only the explicitly staged runtime is included; never the build directory.
+  extraResources:
+    - from: native/capture
+      to: native-capture
+      filter:
+        - runtime/**
 win:
   target:
     - nsis

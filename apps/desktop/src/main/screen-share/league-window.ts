@@ -46,7 +46,8 @@ export const matchLeagueWindows = (
   const result: TLeagueWindow[] = [];
   for (const source of sources) {
     const handle = /^window:(\d+):0$/.exec(source.id)?.[1];
-    if (!handle || !isLeagueWindowTitle(source.name)) continue;
+    if (!handle || handle === '0' || !isLeagueWindowTitle(source.name))
+      continue;
     const matches = owners.filter((owner) => owner.id === handle);
     if (matches.length !== 1) continue;
     const identity = getLeagueIdentity(matches[0].executable, platform);
@@ -55,11 +56,24 @@ export const matchLeagueWindows = (
   return result;
 };
 
+// A process without a window (HWND 0) is useful only as a lifecycle hint,
+// never as permission to capture. Only the locally verified installation counts.
+export const hasLeagueGameProcess = (
+  owners: TWindowOwner[],
+  root: string,
+  platform: string
+) =>
+  owners.some(({ executable }) => {
+    const identity = getLeagueIdentity(executable, platform);
+    return identity?.root === root && identity.role === 'game';
+  });
+
 // Prefer the game, then the lobby. Ambiguous new windows are not auto-selected.
 export const pickLeagueWindow = (
   windows: TLeagueWindow[],
   root: string,
-  previousId: string
+  previousId: string,
+  holdGame = false
 ): string | null => {
   const eligible = windows.filter((window) => window.root === root);
   for (const role of ['game', 'client'] as const) {
@@ -67,6 +81,7 @@ export const pickLeagueWindow = (
     const previous = matches.find((window) => window.sourceId === previousId);
     if (previous) return previous.sourceId;
     if (matches.length === 1) return matches[0].sourceId;
+    if (role === 'game' && holdGame) return null;
     if (matches.length > 1) {
       return (
         eligible.find((window) => window.sourceId === previousId)?.sourceId ??

@@ -1,0 +1,245 @@
+import { test } from 'bun:test';
+import assert from 'node:assert/strict';
+import { createServer, type RequestListener } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { createWhipRelay, getResource, getWhipEndpoint } from '../whip-relay';
+
+const bearer = 'a'.repeat(64);
+const resource = '/whip/native/01234567-89ab-cdef-0123-456789abcdef';
+const listen = async (handler: RequestListener) => {
+  const server = createServer(handler);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  return {
+    origin,
+    close: () => {
+      server.closeAllConnections();
+      return new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  };
+};
+const post = (
+  relay: Awaited<ReturnType<typeof createWhipRelay>>,
+  token = relay.token,
+  body = 'v=0\r\n'
+) =>
+  fetch(`http://127.0.0.1:${relay.port}/whip/native`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/sdp'
+    },
+    body,
+    redirect: 'manual'
+  });
+
+test('only HTTPS and literal loopback HTTP; resource stays on the exact origin', () => {
+  assert.equal(
+    getWhipEndpoint('https://example.test/other').href,
+    'https://example.test/whip/native'
+  );
+  assert.equal(
+    getWhipEndpoint('http://localhost:4991').href,
+    'http://127.0.0.1:4991/whip/native'
+  );
+  for (const url of [
+    'http://example.test',
+    'file:///tmp/x',
+    'https://user:pass@example.test'
+  ]) {
+    assert.throws(() => getWhipEndpoint(url));
+  }
+  const endpoint = getWhipEndpoint('https://example.test');
+  assert.equal(
+    getResource(endpoint, resource).href,
+    `https://example.test${resource}`
+  );
+  for (const location of [
+    `https://evil.test${resource}`,
+    `http://example.test${resource}`,
+    `https://example.test:444${resource}`,
+    `${resource}?token=x`,
+    `${resource}#x`,
+    '/other'
+  ]) {
+    assert.throws(() => getResource(endpoint, location));
+  }
+});
+
+test('relay substitutes a private token, rewrites Location, and deletes on exit', async () => {
+  const methods: string[] = [];
+  const authorizations: (string | undefined)[] = [];
+  const upstream = await listen((req, res) => {
+    methods.push(req.method ?? '');
+    authorizations.push(req.headers.authorization);
+    req.resume();
+    req.once('end', () => {
+      if (req.method === 'POST')
+        res
+          .writeHead(201, {
+            'Content-Type': 'application/sdp',
+            Location: resource
+          })
+          .end('v=0\r\n');
+      else res.writeHead(204).end();
+    });
+  });
+  const relay = await createWhipRelay(upstream.origin, bearer);
+  try {
+    assert.notEqual(relay.token, bearer);
+    assert.equal((await post(relay, bearer)).status, 403);
+    assert.equal(methods.length, 0);
+    const reply = await post(relay);
+    assert.equal(reply.status, 201);
+    assert.equal(
+      reply.headers.get('location'),
+      `http://127.0.0.1:${relay.port}${resource}`
+    );
+    assert.equal(await reply.text(), 'v=0\r\n');
+    assert.equal((await post(relay)).status, 404);
+    await relay.close();
+    assert.deepEqual(methods, ['POST', 'DELETE']);
+    assert.deepEqual(authorizations, [`Bearer ${bearer}`, `Bearer ${bearer}`]);
+  } finally {
+    await relay.close();
+    await upstream.close();
+  }
+});
+
+test('rejects redirects and cross-origin Location without sending the bearer there', async () => {
+  let unexpectedRequests = 0;
+  const target = await listen((_req, res) => {
+    unexpectedRequests++;
+    res.writeHead(200).end();
+  });
+  try {
+    for (const status of [307, 201]) {
+      const upstream = await listen((req, res) => {
+        req.resume();
+        res
+          .writeHead(status, {
+            'Content-Type': 'application/sdp',
+            Location: `${target.origin}${resource}`
+          })
+          .end('v=0\r\n');
+      });
+      const relay = await createWhipRelay(upstream.origin, bearer);
+      try {
+        const reply = await post(relay);
+        assert.equal(reply.status, 502);
+        assert.equal(reply.headers.get('location'), null);
+      } finally {
+        await relay.close();
+        await upstream.close();
+      }
+    }
+    assert.equal(unexpectedRequests, 0);
+  } finally {
+    await target.close();
+  }
+});
+
+test('explicit DELETE works with the OBS 200 response contract', async () => {
+  let deletes = 0;
+  const upstream = await listen((req, res) => {
+    req.resume();
+    if (req.method === 'POST')
+      res
+        .writeHead(201, {
+          'Content-Type': 'application/sdp',
+          Location: resource
+        })
+        .end('v=0\r\n');
+    else {
+      deletes++;
+      res.writeHead(204).end();
+    }
+  });
+  const relay = await createWhipRelay(upstream.origin, bearer);
+  try {
+    const reply = await post(relay);
+    await reply.text();
+    const result = await fetch(reply.headers.get('location')!, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${relay.token}` }
+    });
+    assert.equal(result.status, 200);
+    await relay.close();
+    assert.equal(deletes, 1);
+  } finally {
+    await relay.close();
+    await upstream.close();
+  }
+});
+
+test('rejects oversized offers before reaching the server', async () => {
+  let requests = 0;
+  const upstream = await listen((_req, res) => {
+    requests++;
+    res.writeHead(500).end();
+  });
+  const relay = await createWhipRelay(upstream.origin, bearer);
+  try {
+    // The local HTTP connection may be closed while rejecting the body.
+    const response = await post(relay, relay.token, 'x'.repeat(32769)).catch(
+      () => undefined
+    );
+    if (response) assert.equal(response.status, 502);
+    assert.equal(requests, 0);
+  } finally {
+    await relay.close();
+    await upstream.close();
+  }
+});
+
+test('removes a known upstream resource when its SDP answer is invalid', async () => {
+  let deletes = 0;
+  const upstream = await listen((req, res) => {
+    req.resume();
+    if (req.method === 'POST')
+      res
+        .writeHead(201, { 'Content-Type': 'text/plain', Location: resource })
+        .end('invalid');
+    else {
+      deletes++;
+      res.writeHead(204).end();
+    }
+  });
+  const relay = await createWhipRelay(upstream.origin, bearer);
+  try {
+    assert.equal((await post(relay)).status, 502);
+    assert.equal(deletes, 1);
+    await relay.close();
+    assert.equal(deletes, 1);
+  } finally {
+    await relay.close();
+    await upstream.close();
+  }
+});
+
+test('removes a known resource even when the answer connection is truncated', async () => {
+  let deletes = 0;
+  const upstream = await listen((req, res) => {
+    req.resume();
+    if (req.method === 'POST') {
+      res.writeHead(201, {
+        'Content-Type': 'application/sdp',
+        Location: resource,
+        'Content-Length': 1024
+      });
+      res.write('v=0\r\n');
+      setTimeout(() => res.destroy(), 100);
+    } else {
+      deletes++;
+      res.writeHead(204).end();
+    }
+  });
+  const relay = await createWhipRelay(upstream.origin, bearer);
+  try {
+    assert.equal((await post(relay)).status, 502);
+    assert.equal(deletes, 1);
+  } finally {
+    await relay.close();
+    await upstream.close();
+  }
+});

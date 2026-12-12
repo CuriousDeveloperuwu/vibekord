@@ -19,6 +19,38 @@ const bridge: TDesktopBridge = {
       currentSourceId
     ),
   endLeagueCapture: () => ipcRenderer.invoke(BridgeChannel.END_LEAGUE_CAPTURE),
+  nativeCaptureAvailable: () =>
+    ipcRenderer.invoke(BridgeChannel.NATIVE_CAPTURE_AVAILABLE),
+  startNativeCapture: (token) =>
+    ipcRenderer.invoke(BridgeChannel.START_NATIVE_CAPTURE, token),
+  startNativeCaptureWithProfile: (token, profile, codec) =>
+    ipcRenderer.invoke(
+      BridgeChannel.START_NATIVE_CAPTURE,
+      token,
+      profile,
+      codec
+    ),
+  startNativeCaptureWithBitrate: (token, profile, codec, bitrate) =>
+    ipcRenderer.invoke(
+      BridgeChannel.START_NATIVE_CAPTURE,
+      token,
+      profile,
+      codec,
+      bitrate
+    ),
+  startNativeCaptureWithAudio: (token, profile, codec, bitrate, audio) =>
+    ipcRenderer.invoke(
+      BridgeChannel.START_NATIVE_CAPTURE,
+      token,
+      profile,
+      codec,
+      bitrate,
+      audio
+    ),
+  listNativeAudioApplications: () =>
+    ipcRenderer.invoke(BridgeChannel.LIST_NATIVE_AUDIO),
+  stopNativeCapture: () =>
+    ipcRenderer.invoke(BridgeChannel.STOP_NATIVE_CAPTURE),
   getServerListVisible: () =>
     ipcRenderer.invoke(BridgeChannel.GET_RAIL_VISIBLE),
   onServerListVisibleChange: (listener) => {

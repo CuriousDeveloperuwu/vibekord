@@ -1,0 +1,380 @@
+import {
+  isNativeCaptureBitrate,
+  isNativeCaptureCodec,
+  isNativeCaptureProfile,
+  NATIVE_CAPTURE_PROFILES
+} from '@sharkord/shared';
+import { app } from 'electron';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { accessSync, constants } from 'node:fs';
+import path from 'node:path';
+import { createInterface } from 'node:readline';
+import { createLogger } from '../logs/logger';
+import {
+  listNativeAudioApplications,
+  startNativeAudio,
+  stopSystemAudio
+} from './system-audio';
+import { createWhipRelay, getWhipEndpoint } from './whip-relay';
+
+const logger = createLogger('native-capture');
+const START_TIMEOUT_MS = 155_000;
+const STOP_TIMEOUT_MS = 45_000;
+
+// The renderer cannot supply a path, command, arguments, or endpoint.
+const packagedRuntime = () =>
+  path.join(process.resourcesPath, 'native-capture/runtime');
+
+const helperPath = () =>
+  app.isPackaged
+    ? path.join(packagedRuntime(), 'bin/vibekord-capture')
+    : path.join(app.getAppPath(), 'native/capture/build/vibekord-capture');
+
+const canUseNativeCapture = (url: string) => {
+  try {
+    if (
+      process.platform !== 'linux' ||
+      process.env.XDG_SESSION_TYPE !== 'wayland'
+    )
+      return false;
+    getWhipEndpoint(url);
+    accessSync(helperPath(), constants.X_OK);
+    if (app.isPackaged)
+      accessSync(
+        path.join(packagedRuntime(), 'runtime-layout-v1'),
+        constants.R_OK
+      );
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+type TCapture = {
+  owner: number;
+  child: ChildProcess;
+  closed: Promise<void>;
+  stopping: boolean;
+  stopTimer?: ReturnType<typeof setTimeout>;
+};
+
+// One helper across all server views. Retain the lease until the process exits.
+let capture: TCapture | undefined;
+let pending:
+  { owner: number; cancelled: boolean; done: Promise<void> } | undefined;
+
+const stopNativeCapture = async (owner: number) => {
+  if (pending?.owner === owner) {
+    pending.cancelled = true;
+    await pending.done;
+  }
+  const current = capture;
+  if (!current || current.owner !== owner) return;
+
+  if (!current.stopping) {
+    current.stopping = true;
+    current.child.stdin?.end();
+    current.stopTimer = setTimeout(() => {
+      logger.warn('native helper stop timed out; terminating');
+      current.child.kill('SIGKILL');
+    }, STOP_TIMEOUT_MS);
+    current.stopTimer.unref();
+  }
+
+  await current.closed;
+};
+
+const startNativeCapture = async (
+  owner: number,
+  serverUrl: string,
+  token: unknown,
+  profile: unknown = '720p60',
+  codec: unknown = 'h264',
+  bitrate?: unknown,
+  audio: unknown = 'off'
+) => {
+  if (!isNativeCaptureProfile(profile) || !isNativeCaptureCodec(codec)) {
+    throw new Error('Unsupported native capture profile or codec');
+  }
+  const selectedBitrate =
+    bitrate === undefined
+      ? NATIVE_CAPTURE_PROFILES.find(({ id }) => id === profile)?.bitrate
+      : bitrate;
+  if (!isNativeCaptureBitrate(selectedBitrate)) {
+    throw new Error('Invalid native capture bitrate');
+  }
+  if (typeof token !== 'string' || !/^[a-f0-9]{64}$/i.test(token)) {
+    throw new Error('Invalid native capture token');
+  }
+  if (
+    typeof audio !== 'string' ||
+    (audio !== 'off' &&
+      audio !== 'system' &&
+      (!audio.startsWith('app:') || audio.length > 260))
+  ) {
+    throw new Error('Unsupported native audio selection');
+  }
+  if (capture || pending)
+    throw new Error('A native capture helper is already running');
+  if (!canUseNativeCapture(serverUrl)) {
+    throw new Error(
+      'Native OBS requires a supported Wayland runtime and HTTPS (or loopback)'
+    );
+  }
+  const executable = helperPath();
+  try {
+    accessSync(executable, constants.X_OK);
+  } catch {
+    throw new Error('Native OBS helper is missing; build it with CMake first');
+  }
+
+  const audioOwner = `native:${owner}`;
+  if (audio !== 'off' && !startNativeAudio(audioOwner, audio)) {
+    throw new Error('Selected PipeWire audio is unavailable or already in use');
+  }
+  const releaseAudio = () => {
+    try {
+      if (audio !== 'off') stopSystemAudio(audioOwner);
+    } catch {
+      logger.warn('native audio cleanup failed');
+    }
+  };
+  // Reserve before the asynchronous relay bind, including cancellation during bind.
+  let finishPending!: () => void;
+  const reservation = {
+    owner,
+    cancelled: false,
+    done: new Promise<void>((resolve) => {
+      finishPending = resolve;
+    })
+  };
+  pending = reservation;
+  let relay: Awaited<ReturnType<typeof createWhipRelay>>;
+  let child: ReturnType<typeof spawn>;
+  try {
+    relay = await createWhipRelay(serverUrl, token);
+    if (reservation.cancelled) {
+      await relay.close();
+      throw new Error('Native OBS capture cancelled');
+    }
+  } catch {
+    releaseAudio();
+    pending = undefined;
+    finishPending();
+    throw new Error('Could not prepare WHIP relay');
+  }
+  try {
+    child = spawn(
+      executable,
+      [
+        '--whip-managed',
+        profile,
+        codec,
+        String(selectedBitrate),
+        audio === 'off' ? 'off' : 'venmic',
+        String(relay.port)
+      ],
+      {
+        cwd: app.isPackaged ? packagedRuntime() : path.dirname(executable),
+        stdio: ['pipe', 'pipe', 'ignore'],
+        shell: false,
+        env: {
+          ...process.env,
+          ...(app.isPackaged
+            ? { LD_LIBRARY_PATH: path.join(packagedRuntime(), 'lib') }
+            : {}),
+          NO_PROXY: '127.0.0.1',
+          no_proxy: '127.0.0.1'
+        }
+      }
+    );
+  } catch {
+    await relay.close().catch(() => undefined);
+    releaseAudio();
+    pending = undefined;
+    finishPending();
+    throw new Error('Could not launch native OBS capture');
+  }
+  // The explicitly configured stdio descriptors are pipes. Keep the lease
+  // until the child has closed, including asynchronous spawn failures.
+  const stdin = child.stdin!;
+  const stdout = child.stdout!;
+  let finish!: () => void;
+  const closed = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const current: TCapture = { owner, child, closed, stopping: false };
+  capture = current;
+  pending = undefined;
+  finishPending();
+
+  // Do not forward arbitrary libobs output or credentials to a renderer or log.
+  // Only recognize fixed, versioned protocol markers from our helper.
+  const lines = createInterface({ input: stdout });
+  let protocolReady = false;
+  let streaming = false;
+  let noHardwareEncoder = false;
+  let audioReady = audio === 'off';
+  let backend: string | undefined;
+  let shutdown = false;
+  let success = false;
+  const ready = new Promise<void>((resolve, reject) => {
+    const deadline = setTimeout(() => {
+      void stopNativeCapture(owner);
+    }, START_TIMEOUT_MS);
+    deadline.unref();
+
+    lines.on('line', (line) => {
+      if (line === 'managed\t1') protocolReady = true;
+      if (
+        protocolReady &&
+        !streaming &&
+        !current.stopping &&
+        line === 'managed\tno-hardware-encoder'
+      ) {
+        noHardwareEncoder = true;
+      }
+      if (line === 'managed\taudio-enabled' && protocolReady) audioReady = true;
+      if (
+        protocolReady &&
+        streaming &&
+        !current.stopping &&
+        line === 'managed\tmedia-stalled'
+      ) {
+        logger.warn(
+          'native video or network output stopped progressing; ending the share'
+        );
+      }
+      if (
+        protocolReady &&
+        streaming &&
+        process.env.VIBEKORD_NATIVE_CAPTURE_DEBUG === '1'
+      ) {
+        const sample =
+          /^managed\tprogress\t(\d{1,15})\t(\d{1,15})\t(\d{1,15})\t(\d{1,15})\t(\d{1,15})$/.exec(
+            line
+          );
+        if (sample) {
+          const [
+            elapsedMs,
+            encodedFrames,
+            sentBytes,
+            attemptedFrames,
+            laggedFrames
+          ] = sample.slice(1).map(Number);
+          logger.info('native capture progress (cumulative)', {
+            elapsedMs,
+            encodedFrames,
+            sentBytes,
+            attemptedFrames,
+            laggedFrames
+          });
+        }
+      }
+      if (line === 'shutdown\tok') shutdown = true;
+      if (
+        protocolReady &&
+        [
+          'managed\tencoder\tnvenc',
+          'managed\tencoder\tqsv',
+          'managed\tencoder\tvaapi',
+          'managed\tencoder\tamf'
+        ].includes(line)
+      ) {
+        backend = line.split('\t')[2];
+      }
+      if (line === 'whip-managed\tok') success = true;
+      // Fixed numeric diagnostics only, no raw helper output or bearer.
+      const metrics =
+        /^managed\tmetrics\t(\d{1,15})\t(\d{1,15})\t(\d{1,15})\t(\d{1,15})\t(\d{1,15})$/.exec(
+          line
+        );
+      if (protocolReady && streaming && metrics) {
+        const [
+          afterFirstPacketMs,
+          outputFramesTotal,
+          attemptedFrames,
+          laggedFrames,
+          mediaBytes
+        ] = metrics.slice(1).map(Number);
+        logger.info('native stream totals', {
+          profile,
+          codec,
+          bitrate: selectedBitrate,
+          audio: audio !== 'off',
+          afterFirstPacketMs,
+          outputFramesTotal,
+          attemptedFrames,
+          laggedFrames,
+          mediaBytes
+        });
+      }
+      if (line === 'managed\tstreaming' && protocolReady && !current.stopping) {
+        if (!audioReady) {
+          void stopNativeCapture(owner);
+          return;
+        }
+        streaming = true;
+        clearTimeout(deadline);
+        logger.info('native helper is streaming', {
+          profile,
+          codec,
+          backend,
+          bitrate: selectedBitrate,
+          audio: audio !== 'off'
+        });
+        resolve();
+      }
+    });
+
+    child.once('error', () => {
+      logger.warn('native helper process error');
+      void stopNativeCapture(owner);
+    });
+    stdin.on('error', () => {
+      void stopNativeCapture(owner);
+    });
+    child.once('close', async (code) => {
+      clearTimeout(deadline);
+      clearTimeout(current.stopTimer);
+      lines.close();
+      try {
+        await relay.close();
+      } catch {
+        logger.warn(
+          'WHIP resource cleanup failed; server transport timeout will apply'
+        );
+      }
+      releaseAudio();
+      if (capture === current) capture = undefined;
+      finish();
+      if (code === 0 && shutdown && success) {
+        logger.info('native helper stopped cleanly');
+      } else {
+        logger.warn('native helper exited without a confirmed clean shutdown', {
+          code
+        });
+      }
+      if (!streaming)
+        reject(
+          new Error(
+            noHardwareEncoder && !current.stopping
+              ? 'VIBEKORD_NATIVE_NO_HARDWARE_ENCODER'
+              : 'Native OBS capture cancelled or failed to start'
+          )
+        );
+    });
+  });
+
+  // Only the relay token is sent through stdin; the server bearer stays in main.
+  // Keep the pipe open until explicit stop or parent death.
+  stdin.write(`${relay.token}\n`);
+  await ready;
+};
+
+export {
+  canUseNativeCapture,
+  listNativeAudioApplications,
+  startNativeCapture,
+  stopNativeCapture
+};

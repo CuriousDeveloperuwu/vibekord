@@ -152,7 +152,7 @@ const ScreenShareCard = memo(
           <Monitor className="size-6" />
           <p>OBS is sharing your screen</p>
           <p className="text-xs text-white/70">
-            Preview in OBS · viewers see the normal screen share
+            Local preview unavailable · viewers see the normal screen share
           </p>
         </div>
       );

@@ -202,7 +202,8 @@ const startNativeShare = async (s: TSession, sdp: string) => {
       logger.info('[OBS WHIP] DTLS user=%d state=%s', s.userId, state);
       if (state === 'connected') {
         clearTimeout(s.timer);
-        // Temporary, bounded diagnostics for the native-ingress proof of concept.
+        // Compact summaries by default; full worker dumps are opt-in.
+        const verbose = process.env.SHARKORD_NATIVE_RTP_DEBUG === 'true';
         let sampling = false;
         let samples = 0;
         let keyframesSeen = 0;
@@ -222,22 +223,25 @@ const startNativeShare = async (s: TSession, sdp: string) => {
           try {
             const producer = s.published.get(StreamKind.SCREEN);
             if (!producer || producer.closed) return;
-            const [transportStats, producerStats] = await Promise.all([
-              transport.getStats(),
-              producer.getStats()
-            ]);
+            const producerStats = await producer.getStats();
+            const transportStats = verbose
+              ? await transport.getStats()
+              : undefined;
             if (transport.closed || producer.closed) return;
-            logger.info(
-              '[OBS RTP] ingress user=%d %s',
-              s.userId,
-              JSON.stringify({
-                transport: transportStats,
-                codec: producer.rtpParameters.codecs[0],
-                paused: producer.paused,
-                keyframesSeen,
-                streams: producerStats
-              })
-            );
+            if (verbose) {
+              logger.info(
+                '[OBS RTP] ingress user=%d %s',
+                s.userId,
+                JSON.stringify({
+                  transport: transportStats,
+                  codec: producer.rtpParameters.codecs[0],
+                  paused: producer.paused,
+                  keyframesSeen,
+                  streams: producerStats
+                })
+              );
+            }
+            const viewerSummary: string[] = [];
             const viewers = s.runtime
               .getState()
               .users.filter(({ userId }) => userId !== s.userId)
@@ -249,7 +253,9 @@ const startNativeShare = async (s: TSession, sdp: string) => {
                 StreamKind.SCREEN
               );
               if (!consumer || consumer.closed) {
-                logger.info('[OBS RTP] viewer=%d no video consumer', userId);
+                viewerSummary.push(`${userId}:no-consumer`);
+                if (verbose)
+                  logger.info('[OBS RTP] viewer=%d no video consumer', userId);
                 continue;
               }
               const viewerTransport = s.runtime.getConsumerTransport(userId);
@@ -286,18 +292,36 @@ const startNativeShare = async (s: TSession, sdp: string) => {
                     );
                   });
               }
+              viewerSummary.push(
+                `${userId}:${consumer.paused || consumer.producerPaused ? 'paused' : dtlsState}/${Math.round((outbound?.bitrate ?? 0) / 1000)}kbps`
+              );
+              if (verbose) {
+                logger.info(
+                  '[OBS RTP] viewer=%d %s',
+                  userId,
+                  JSON.stringify({
+                    paused: consumer.paused,
+                    producerPaused: consumer.producerPaused,
+                    iceState,
+                    dtlsState,
+                    keyframesSeen,
+                    codec: consumer.rtpParameters.codecs[0],
+                    streams
+                  })
+                );
+              }
+            }
+            if (!verbose && (samples === 1 || samples % 5 === 0)) {
+              const inbound = producerStats.find(
+                (stat) => stat.type === 'inbound-rtp'
+              );
               logger.info(
-                '[OBS RTP] viewer=%d %s',
-                userId,
-                JSON.stringify({
-                  paused: consumer.paused,
-                  producerPaused: consumer.producerPaused,
-                  iceState,
-                  dtlsState,
-                  keyframesSeen,
-                  codec: consumer.rtpParameters.codecs[0],
-                  streams
-                })
+                '[OBS RTP] user=%d codec=%s ingress=%d kbps keyframes=%d viewers=%s',
+                s.userId,
+                producer.rtpParameters.codecs[0]?.mimeType ?? 'unknown',
+                Math.round((inbound?.bitrate ?? 0) / 1000),
+                keyframesSeen,
+                viewerSummary.join(', ') || 'none'
               );
             }
           } catch {

@@ -2,10 +2,13 @@ import { useDevices } from '@/components/devices-provider/hooks/use-devices';
 import { usePushToTalkActive } from '@/features/app/hooks';
 import { requestScreenShareOptions } from '@/features/dialogs/actions';
 import { useCurrentVoiceChannelId } from '@/features/server/channels/hooks';
+import { currentVoiceChannelIdSelector } from '@/features/server/channels/selectors';
 import { SoundType } from '@/features/server/types';
 import { updateOwnVoiceState } from '@/features/server/voice/actions';
 import { useOwnVoiceState } from '@/features/server/voice/hooks';
+import { store } from '@/features/store';
 import { voiceLogger } from '@/helpers/browser-logger';
+import { getDesktopApi } from '@/helpers/desktop-api';
 import { isDesktopApp } from '@/helpers/is-desktop-app';
 import { playSound } from '@/helpers/sounds';
 import { getTRPCClient } from '@/lib/trpc';
@@ -281,7 +284,13 @@ const useVoiceControls = ({
     const trpc = getTRPCClient();
     if (ownVoiceState.nativeScreenShare) {
       try {
+        const channelId = currentVoiceChannelIdSelector(store.getState());
+        await getDesktopApi()?.stopNativeCapture?.();
+        if (currentVoiceChannelIdSelector(store.getState()) !== channelId)
+          return;
         await trpc.voice.stopNativeShare.mutate();
+        if (currentVoiceChannelIdSelector(store.getState()) !== channelId)
+          return;
         updateOwnVoiceState({ nativeScreenShare: false, sharingScreen: false });
         playSound(SoundType.OWN_USER_STOPPED_SCREENSHARE);
       } catch (error) {
@@ -296,20 +305,99 @@ const useVoiceControls = ({
     let screenShareOptions: TScreenShareOptions | undefined;
 
     if (newState && isDesktopApp()) {
-      const chosen = await requestScreenShareOptions({ settings: devices });
-
-      if (!chosen) {
-        isTogglingScreenShare.current = false;
-
+      const channelId = currentVoiceChannelIdSelector(store.getState());
+      const desktop = getDesktopApi();
+      let issued = false;
+      let nativeStart = false;
+      try {
+        const nativeAvailable =
+          !!desktop?.startNativeCaptureWithAudio &&
+          !!desktop.stopNativeCapture &&
+          (await desktop.nativeCaptureAvailable?.().catch(() => false)) ===
+            true;
+        if (currentVoiceChannelIdSelector(store.getState()) !== channelId)
+          return;
+        let chosen = await requestScreenShareOptions({
+          settings: devices,
+          nativeAvailable
+        });
+        if (
+          !chosen ||
+          currentVoiceChannelIdSelector(store.getState()) !== channelId
+        )
+          return;
+        if (chosen.engine === 'obs') {
+          nativeStart = true;
+          if (!channelId || !desktop?.startNativeCaptureWithAudio) return;
+          const { token } = await trpc.voice.createNativeShare.mutate();
+          issued = true;
+          if (currentVoiceChannelIdSelector(store.getState()) !== channelId)
+            return;
+          try {
+            await desktop.startNativeCaptureWithAudio(
+              token,
+              chosen.profile,
+              chosen.codec,
+              chosen.bitrate,
+              chosen.audio
+            );
+            if (currentVoiceChannelIdSelector(store.getState()) === channelId) {
+              playSound(SoundType.OWN_USER_STARTED_SCREENSHARE);
+            }
+            // Native state is published by the server, not optimistically set here.
+            return;
+          } catch (error) {
+            // Only a known hardware failure triggers fallback. A dismissed
+            // portal, denied permission or network failure must not open another picker.
+            if (
+              !(error instanceof Error) ||
+              !error.message.endsWith('VIBEKORD_NATIVE_NO_HARDWARE_ENCODER')
+            )
+              throw error;
+            if (currentVoiceChannelIdSelector(store.getState()) !== channelId)
+              return;
+            await trpc.voice.stopNativeShare.mutate();
+            issued = false;
+            nativeStart = false;
+            if (currentVoiceChannelIdSelector(store.getState()) !== channelId)
+              return;
+            toast.info(
+              'No working OBS hardware encoder. Choose Chromium settings to continue.'
+            );
+            // Audio is deliberately off initially: an application-only OBS
+            // selection is not equivalent to Chromium system audio.
+            chosen = await requestScreenShareOptions({
+              settings: { ...devices, shareSystemAudio: false },
+              nativeAvailable: false
+            });
+            if (
+              !chosen ||
+              currentVoiceChannelIdSelector(store.getState()) !== channelId
+            )
+              return;
+          }
+        }
+        if (chosen.engine !== 'chromium') return;
+        saveDevices(chosen.settings);
+        screenShareOptions = {
+          settings: chosen.settings,
+          systemAudio: chosen.settings.shareSystemAudio
+        };
+      } catch (error) {
+        if (
+          nativeStart &&
+          issued &&
+          currentVoiceChannelIdSelector(store.getState()) === channelId
+        ) {
+          await trpc.voice.stopNativeShare.mutate().catch(() => undefined);
+        }
+        toast.error(
+          getTrpcError(error, t('common:failedUpdateScreenShareState'))
+        );
         return;
+      } finally {
+        if (!screenShareOptions) isTogglingScreenShare.current = false;
       }
-
-      saveDevices(chosen);
-
-      screenShareOptions = {
-        settings: chosen,
-        systemAudio: chosen.shareSystemAudio
-      };
     }
 
     voiceLogger.info('screen: toggle requested', { sharing: newState });

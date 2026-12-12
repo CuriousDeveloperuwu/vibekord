@@ -89,6 +89,7 @@ import {
 import { useVoiceEvents } from './hooks/use-voice-events';
 import { useVoiceHotkeys } from './hooks/use-voice-hotkeys';
 import { useVoiceSessionRecovery } from './hooks/use-voice-session-recovery';
+import { preferScreenShareFrameRate } from './screen-share-degradation';
 import { maintainScreenShare } from './screen-share-recovery';
 import { VoiceStatsContext } from './stats-context';
 import { VolumeControlProvider } from './volume-control-context';
@@ -1239,6 +1240,23 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
           });
 
           setScreenShareProducer(localScreenShareProducer.current);
+
+          if (screenSettings.screenContentHint === 'motion') {
+            void preferScreenShareFrameRate(
+              localScreenShareProducer.current?.rtpSender,
+              screenSettings.screenContentHint
+            )
+              .then((applied) => {
+                voiceLogger.info('screen: motion framerate preference', {
+                  applied
+                });
+              })
+              .catch(() => {
+                voiceLogger.warn(
+                  'screen: motion framerate preference unavailable'
+                );
+              });
+          }
 
           localScreenShareProducer.current?.observer.on('close', async () => {
             voiceLogger.info('screen: producer closed');

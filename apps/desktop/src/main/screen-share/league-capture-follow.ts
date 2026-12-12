@@ -9,6 +9,7 @@ import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import {
+  hasLeagueGameProcess,
   isLeagueWindowTitle,
   matchLeagueWindows,
   pickLeagueWindow,
@@ -23,7 +24,7 @@ const IDENTITY_REFRESH_MS = 8_000;
 const WINDOWS_OWNERS = `
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $rows = @(Get-Process -Name 'LeagueClientUx','League of Legends' -ErrorAction SilentlyContinue | ForEach-Object {
-  if ($_.MainWindowHandle -ne 0 -and $_.Path) {
+  if ($_.Path) {
     @{ id = $_.MainWindowHandle.ToInt64().ToString(); executable = $_.Path }
   }
 })
@@ -85,7 +86,14 @@ export const createLeagueCaptureFollow = (win: BrowserWindow) => {
   let generation = 0;
   let preparedUntil = 0;
   let lease:
-    { id: number; root: string; initial: string; last: string } | undefined;
+    | {
+        id: number;
+        root: string;
+        initial: string;
+        last: string;
+        lastRole: 'client' | 'game';
+      }
+    | undefined;
   let cache:
     | {
         signature: string;
@@ -149,11 +157,27 @@ export const createLeagueCaptureFollow = (win: BrowserWindow) => {
         noLink: true
       });
       if (response !== 0 || request.generation !== generation) return;
+      // The user may spend time in the consent dialog. Verify the owner again
+      // rather than granting a lease to an HWND that has since been reused.
+      const confirmed = matchLeagueWindows(
+        [source],
+        await readOwners(),
+        process.platform
+      )[0];
+      if (
+        !confirmed ||
+        confirmed.root !== verified.root ||
+        confirmed.role !== verified.role ||
+        request.generation !== generation ||
+        win.isDestroyed()
+      )
+        return;
       lease = {
         id: generation,
         root: verified.root,
         initial: source.id,
-        last: source.id
+        last: source.id,
+        lastRole: verified.role
       };
     } catch {
       // Identity discovery is optional: ordinary capture must still work.
@@ -197,13 +221,26 @@ export const createLeagueCaptureFollow = (win: BrowserWindow) => {
         Date.now() - cache.at >= IDENTITY_REFRESH_MS ||
         cache.target !== currentSourceId
       ) {
-        const windows = matchLeagueWindows(
-          sources,
-          await readOwners(),
-          process.platform
-        );
+        const owners = await readOwners();
+        const windows = matchLeagueWindows(sources, owners, process.platform);
         if (lease !== active) return null;
-        const target = pickLeagueWindow(windows, active.root, active.last);
+        // Windows reports the game process even between window recreation and
+        // teardown. Do not bounce to the lobby just because its HWND vanished.
+        // This is a process-lifecycle hint, not the Riot client gameflow API.
+        const holdGame =
+          process.platform === 'win32' &&
+          active.lastRole === 'game' &&
+          hasLeagueGameProcess(owners, active.root, process.platform);
+        const target = pickLeagueWindow(
+          windows,
+          active.root,
+          active.last,
+          holdGame
+        );
+        const selected = windows.find(
+          (window) => window.sourceId === target && window.root === active.root
+        );
+        if (selected) active.lastRole = selected.role;
         cache = {
           signature,
           at: Date.now(),

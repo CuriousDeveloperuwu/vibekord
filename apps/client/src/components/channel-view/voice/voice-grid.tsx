@@ -99,109 +99,106 @@ const VoiceGrid = memo(
       return cols;
     }, [children, containerSize]);
 
-    const { pinnedCard, regularCards } = useMemo(() => {
-      const childArray = Array.isArray(children) ? children : [children];
+    const pinnedIndex = children.findIndex(
+      (card) => isValidElement(card) && card.key === pinnedCardId
+    );
+    const hasPinnedCard = pinnedIndex !== -1;
+    const regularCount = children.length - (hasPinnedCard ? 1 : 0);
+    const showParticipants =
+      hasPinnedCard && regularCount > 0 && !hideParticipants;
 
-      if (pinnedCardId) {
-        const pinned = childArray.find(
-          (child: ReactNode) =>
-            isValidElement(child) && child.key === pinnedCardId
-        );
-
-        const regular = childArray.filter(
-          (child: ReactNode) =>
-            !isValidElement(child) || child.key !== pinnedCardId
-        );
-
-        return { pinnedCard: pinned, regularCards: regular };
-      }
-
-      return { pinnedCard: null, regularCards: childArray };
-    }, [children, pinnedCardId]);
-
-    if (pinnedCardId && pinnedCard) {
-      return (
-        <div
-          ref={containerRef}
-          className={cn('flex flex-col size-full min-h-0 min-w-0', className)}
-        >
-          <div className="flex-1 p-3 min-h-0 relative">
-            {pinnedCard}
-            <div className="flex w-full justify-center absolute bottom-0 left-0 right-0 mb-5 pointer-events-none">
-              <Tooltip content={t('toggleParticipants')}>
-                <button
-                  className={cn(
-                    'inline-flex items-center justify-center rounded px-3 py-2 gap-1',
-                    'pointer-events-auto shadow-xl transition-all',
-                    'bg-black/70 hover:bg-black/80',
-                    'hidden group-hover/voice-stage:inline-flex pointer-coarse:inline-flex'
-                  )}
-                  onClick={handleToggleParticipants}
-                  aria-label={t('toggleParticipants')}
-                >
-                  <Users className="size-3" />
-                  <ChevronDown
-                    className={cn(
-                      'size-3 transition-transform duration-300 ease-in-out -mr-0.5',
-                      hideParticipants && 'rotate-180'
-                    )}
-                  />
-                </button>
-              </Tooltip>
-            </div>
-          </div>
-          {regularCards.length > 0 && (
-            <div
-              className={cn(
-                'flex shrink-0 justify-center-safe gap-2 p-3 overflow-x-auto',
-                'transition-all duration-300 ease-in-out',
-                hideParticipants
-                  ? 'max-h-0 p-0 mt-0 opacity-0'
-                  : 'max-h-full p-3 -mt-3 opacity-100'
-              )}
-            >
-              {regularCards.map((card, index) => (
-                <div
-                  key={isValidElement(card) ? card.key : index}
-                  className="shrink-0 w-40 h-24"
-                >
-                  {card}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      );
-    }
-
-    const rows = Math.max(1, Math.ceil(regularCards.length / gridCols));
-    const lastRowCount = regularCards.length % gridCols || gridCols;
+    const rows = Math.max(1, Math.ceil(children.length / gridCols));
+    const lastRowCount = children.length % gridCols || gridCols;
     const lastRowOffset =
       lastRowCount < gridCols ? ((gridCols - lastRowCount) / 2) * 100 : 0;
-    const lastRowStart = regularCards.length - lastRowCount;
+    const lastRowStart = children.length - lastRowCount;
 
+    useLayoutEffect(() => {
+      if (containerRef.current) containerRef.current.scrollLeft = 0;
+    }, [pinnedCardId, showParticipants]);
+
+    // Keep every keyed card under the same parent and in its original DOM
+    // order. Moving between two React subtrees resets the video element and
+    // its visibility observer, which can pause the receive consumer.
     return (
       <div
         ref={containerRef}
-        className={cn('grid size-full min-h-0 min-w-0 gap-3 p-3', className)}
+        className={cn(
+          'grid size-full min-h-0 min-w-0 p-3',
+          hasPinnedCard ? 'gap-2 overflow-x-auto overflow-y-hidden' : 'gap-3',
+          className
+        )}
         style={{
-          gridTemplateColumns: `repeat(${gridCols}, minmax(0, 1fr))`,
-          gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))`
+          containerType: hasPinnedCard ? 'inline-size' : undefined,
+          gridTemplateColumns: hasPinnedCard
+            ? showParticipants
+              ? `minmax(0, 1fr) repeat(${regularCount}, 10rem) minmax(0, 1fr)`
+              : 'minmax(0, 1fr)'
+            : `repeat(${gridCols}, minmax(0, 1fr))`,
+          gridTemplateRows: hasPinnedCard
+            ? showParticipants
+              ? 'minmax(0, 1fr) 6rem'
+              : 'minmax(0, 1fr)'
+            : `repeat(${rows}, minmax(0, 1fr))`
         }}
       >
-        {regularCards.map((card, index) => (
-          <div
-            key={isValidElement(card) ? card.key : index}
-            className="min-h-0 min-w-0"
-            style={
-              lastRowOffset && index >= lastRowStart
-                ? { transform: `translateX(${lastRowOffset}%)` }
-                : undefined
-            }
-          >
-            {card}
-          </div>
-        ))}
+        {children.map((card, index) => {
+          const isPinned = index === pinnedIndex;
+          const regularIndex = index < pinnedIndex ? index : index - 1;
+
+          return (
+            <div
+              key={isValidElement(card) ? card.key : index}
+              className={cn(
+                'min-h-0 min-w-0',
+                isPinned && 'sticky left-0 z-10',
+                hasPinnedCard && !isPinned && !showParticipants && 'hidden'
+              )}
+              style={
+                isPinned
+                  ? {
+                      gridColumn: '1 / -1',
+                      gridRow: 1,
+                      // Keep the main tile as wide as the viewport of the
+                      // grid, not the horizontally scrollable tile strip.
+                      width: '100cqw',
+                      justifySelf: 'start'
+                    }
+                  : hasPinnedCard
+                    ? { gridColumn: regularIndex + 2, gridRow: 2 }
+                    : lastRowOffset && index >= lastRowStart
+                      ? { transform: `translateX(${lastRowOffset}%)` }
+                      : undefined
+              }
+            >
+              {card}
+              {isPinned && regularCount > 0 && (
+                <div className="flex w-full justify-center absolute bottom-0 left-0 right-0 mb-2 pointer-events-none">
+                  <Tooltip content={t('toggleParticipants')}>
+                    <button
+                      className={cn(
+                        'inline-flex items-center justify-center rounded px-3 py-2 gap-1',
+                        'pointer-events-auto shadow-xl transition-all',
+                        'bg-black/70 hover:bg-black/80',
+                        'hidden group-hover/voice-stage:inline-flex pointer-coarse:inline-flex'
+                      )}
+                      onClick={handleToggleParticipants}
+                      aria-label={t('toggleParticipants')}
+                    >
+                      <Users className="size-3" />
+                      <ChevronDown
+                        className={cn(
+                          'size-3 transition-transform duration-300 ease-in-out -mr-0.5',
+                          hideParticipants && 'rotate-180'
+                        )}
+                      />
+                    </button>
+                  </Tooltip>
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
     );
   }

@@ -11,6 +11,7 @@ import {
 } from '@/features/app/selectors';
 import { store } from '@/features/store';
 import { voiceLogger } from '@/helpers/browser-logger';
+import { getDesktopApi } from '@/helpers/desktop-api';
 import { playSound } from '@/helpers/sounds';
 import {
   LocalStorageKey,
@@ -89,6 +90,10 @@ export const addUserToVoiceChannel = (
 };
 
 const clearLocalVoiceSession = (): void => {
+  // Stop the helper immediately even if a channel switch is batched by React.
+  void getDesktopApi()
+    ?.stopNativeCapture?.()
+    .catch(() => undefined);
   const state = store.getState();
 
   const selectedChannelId = selectedChannelIdSelector(state);
@@ -229,6 +234,11 @@ export const updateVoiceUserState = (
         nativeScreenShare: newState.nativeScreenShare,
         sharingScreen: !!newState.sharingScreen
       });
+      if (!newState.nativeScreenShare) {
+        void getDesktopApi()
+          ?.stopNativeCapture?.()
+          .catch(() => undefined);
+      }
     }
   }
 };

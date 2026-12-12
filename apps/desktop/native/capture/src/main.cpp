@@ -1,0 +1,486 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#include <obs.h>
+#include <obs-encoder.h>
+#ifndef _WIN32
+#include <obs-nix-platform.h>
+#endif
+#include <util/base.h>
+
+#include "capture-smoke.h"
+#include "capture-profile.h"
+#include "hardware-encoders.h"
+#include "managed-input.h"
+
+#ifdef _WIN32
+#include <windows.h>
+#include <random>
+#else
+#include <X11/Xlib.h>
+#include <wayland-client.h>
+#endif
+
+#include <array>
+#include <charconv>
+#include <cstdarg>
+#include <csignal>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <utility>
+
+namespace fs = std::filesystem;
+
+namespace {
+
+// libobs takes UTF-8 bytes through const char*, while C++20 and later
+// return std::u8string from filesystem::path::u8string().
+std::string pathUtf8(const fs::path& path)
+{
+    const auto bytes = path.u8string();
+    return std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+}
+
+// Keep logs separate from the probe's inventory on stdout.
+void obsLog(int level, const char* format, va_list args, void*)
+{
+    std::fprintf(stderr, "[libobs:%d] ", level);
+    std::vfprintf(stderr, format, args);
+    std::fputc('\n', stderr);
+}
+
+#ifndef _WIN32
+bool hasEnv(const char* name)
+{
+    const char* value = std::getenv(name);
+    return value && *value;
+}
+
+class DisplayConnection {
+public:
+    DisplayConnection()
+    {
+        const char* session = std::getenv("XDG_SESSION_TYPE");
+        const bool wayland = (session && std::string_view(session) == "wayland") ||
+            ((!session || std::string_view(session) != "x11") &&
+             (hasEnv("WAYLAND_DISPLAY") || hasEnv("WAYLAND_SOCKET")));
+        if (wayland) {
+            wayland_ = wl_display_connect(nullptr);
+            if (!wayland_) {
+                throw std::runtime_error("Cannot connect to the Wayland display");
+            }
+            obs_set_nix_platform(OBS_NIX_PLATFORM_WAYLAND);
+            obs_set_nix_platform_display(wayland_);
+            kind_ = "wayland";
+        } else {
+            if (!XInitThreads()) {
+                throw std::runtime_error("XInitThreads failed");
+            }
+            x11_ = XOpenDisplay(nullptr);
+            if (!x11_) {
+                throw std::runtime_error("Cannot connect to the X11 display");
+            }
+            obs_set_nix_platform(OBS_NIX_PLATFORM_X11_EGL);
+            obs_set_nix_platform_display(x11_);
+            kind_ = "x11";
+        }
+    }
+
+    ~DisplayConnection()
+    {
+        obs_set_nix_platform_display(nullptr);
+        if (wayland_) wl_display_disconnect(wayland_);
+        if (x11_) XCloseDisplay(x11_);
+    }
+
+    DisplayConnection(const DisplayConnection&) = delete;
+    DisplayConnection& operator=(const DisplayConnection&) = delete;
+    const char* kind() const { return kind_; }
+
+private:
+    wl_display* wayland_ = nullptr;
+    Display* x11_ = nullptr;
+    const char* kind_ = nullptr;
+};
+
+#else
+class DisplayConnection {
+public:
+    const char* kind() const { return "windows"; }
+};
+#endif
+
+// Do not read or modify the user's OBS Studio configuration.
+class ProbeConfig {
+public:
+    ProbeConfig()
+    {
+#ifdef _WIN32
+        std::random_device random;
+        for (unsigned attempt = 0; attempt < 16; ++attempt) {
+            auto candidate = fs::temp_directory_path() / ("vibekord-capture-" + std::to_string(random()) + "-" + std::to_string(random()));
+            if (fs::create_directory(candidate)) {
+                directory_ = std::move(candidate);
+                path_ = pathUtf8(directory_);
+                return;
+            }
+        }
+        throw std::runtime_error("Cannot create a temporary OBS configuration directory");
+#else
+        std::string pattern = (fs::temp_directory_path() / "vibekord-capture-XXXXXX").string();
+        if (!mkdtemp(pattern.data())) {
+            throw std::runtime_error("Cannot create a temporary OBS configuration directory");
+        }
+        directory_ = fs::path(pattern);
+        path_ = pathUtf8(directory_);
+#endif
+    }
+    ~ProbeConfig()
+    {
+        std::error_code error;
+        fs::remove_all(directory_, error);
+        if (error) std::cerr << "Could not remove temporary configuration: " << error.message() << '\n';
+    }
+    ProbeConfig(const ProbeConfig&) = delete;
+    ProbeConfig& operator=(const ProbeConfig&) = delete;
+    const char* path() const { return path_.c_str(); }
+private:
+    fs::path directory_;
+    std::string path_;
+};
+
+class ObsSession {
+public:
+    explicit ObsSession(const char* configPath)
+    {
+        if (!obs_startup("en-US", configPath, nullptr)) {
+            throw std::runtime_error("obs_startup failed");
+        }
+    }
+    ~ObsSession() { obs_shutdown(); }
+    ObsSession(const ObsSession&) = delete;
+    ObsSession& operator=(const ObsSession&) = delete;
+};
+
+struct ModulePaths {
+    fs::path libraries;
+    fs::path data;
+};
+
+fs::path bundledRuntime()
+{
+#ifdef _WIN32
+    std::wstring name(32768, L'\0');
+    const DWORD length = GetModuleFileNameW(nullptr, name.data(), static_cast<DWORD>(name.size()));
+    if (!length || length >= name.size()) throw std::runtime_error("Cannot locate capture executable");
+    name.resize(length);
+    const fs::path executable(name);
+#else
+    const auto executable = fs::read_symlink("/proc/self/exe");
+#endif
+    const auto root = executable.parent_path().parent_path();
+    if (fs::is_regular_file(root / "runtime-layout-v1")) return root;
+    return {};
+}
+
+ModulePaths modulePaths(const fs::path& runtime)
+{
+    if (!runtime.empty()) {
+        return {runtime / "modules", runtime / "share/obs/obs-plugins"};
+    }
+    if (std::string_view(VIBEKORD_OBS_MODULE_DIR).size()) {
+        return {VIBEKORD_OBS_MODULE_DIR, VIBEKORD_OBS_MODULE_DATA_DIR};
+    }
+#ifdef _WIN32
+    throw std::runtime_error("Windows requires an explicitly staged OBS runtime or both module directory overrides");
+#else
+    // OBS 33 reorganized the core modules. Support the legacy layout too.
+    const std::array<ModulePaths, 2> layouts{{
+        {"/usr/lib/obs-modules/core", "/usr/share/obs/obs-modules/core"},
+        {"/usr/lib/obs-plugins", "/usr/share/obs/obs-plugins"}
+    }};
+    for (const auto& layout : layouts) {
+        if (fs::is_directory(layout.libraries) && fs::is_directory(layout.data)) {
+            return layout;
+        }
+    }
+    throw std::runtime_error("OBS module directories not found; configure both VIBEKORD_OBS_MODULE_DIR and VIBEKORD_OBS_MODULE_DATA_DIR");
+#endif
+}
+
+bool loadModule(const ModulePaths& paths, const char* id)
+{
+#ifdef _WIN32
+    const auto library = paths.libraries / (std::string(id) + ".dll");
+#else
+    const auto library = paths.libraries / (std::string(id) + ".so");
+#endif
+    const auto data = paths.data / id;
+    if (!fs::is_regular_file(library)) {
+        std::cout << "module\t" << id << "\tmissing\n";
+        return false;
+    }
+    obs_module_t* module = nullptr;
+    const auto libraryPath = pathUtf8(library);
+    const auto dataPath = pathUtf8(data);
+    const int result = obs_open_module(&module, libraryPath.c_str(), dataPath.c_str());
+    if (result != MODULE_SUCCESS || !module) {
+        std::cout << "module\t" << id << "\topen-failed\t" << result << '\n';
+        return false;
+    }
+    if (!obs_init_module(module)) {
+        std::cout << "module\t" << id << "\tinit-failed\n";
+        return false;
+    }
+    std::cout << "module\t" << id << "\tloaded\n";
+    return true;
+}
+
+void initMedia(const CaptureProfile& profile, const fs::path& runtime)
+{
+    obs_video_info video{};
+#ifdef _WIN32
+    const std::string graphics = runtime.empty() ? VIBEKORD_OBS_GRAPHICS :
+        pathUtf8(runtime / "bin/libobs-d3d11.dll");
+#else
+    const std::string graphics = runtime.empty() ? VIBEKORD_OBS_GRAPHICS :
+        pathUtf8(runtime / "lib/libobs-opengl.so");
+#endif
+    video.graphics_module = graphics.c_str();
+    video.fps_num = profile.fps;
+    video.fps_den = 1;
+    video.base_width = profile.width;
+    video.base_height = profile.height;
+    video.output_width = profile.width;
+    video.output_height = profile.height;
+    video.output_format = VIDEO_FORMAT_NV12;
+    video.adapter = 0;
+    video.gpu_conversion = true;
+    video.colorspace = VIDEO_CS_709;
+    video.range = VIDEO_RANGE_PARTIAL;
+    video.scale_type = OBS_SCALE_BILINEAR;
+    const int result = obs_reset_video(&video);
+    if (result != OBS_VIDEO_SUCCESS) {
+        throw std::runtime_error("obs_reset_video failed: " + std::to_string(result));
+    }
+
+    obs_audio_info audio{};
+    audio.samples_per_sec = 48000;
+    audio.speakers = SPEAKERS_STEREO;
+    if (!obs_reset_audio(&audio)) {
+        throw std::runtime_error("obs_reset_audio failed");
+    }
+}
+
+using EnumTypes = bool (*)(size_t, const char**);
+size_t printTypes(const char* kind, EnumTypes enumerate)
+{
+    size_t index = 0;
+    const char* id = nullptr;
+    for (; enumerate(index, &id); ++index) {
+        if (id) std::cout << kind << '\t' << id << '\n';
+    }
+    return index;
+}
+
+bool hasCaptureType(bool wayland)
+{
+    const char* id = nullptr;
+    for (size_t index = 0; obs_enum_input_types(index, &id); ++index) {
+        if (!id) continue;
+        const std::string_view type(id);
+#ifdef _WIN32
+        (void)wayland;
+        if (type == "monitor_capture") return true;
+#else
+        if (type == "pipewire-screen-capture-source" ||
+            type == "pipewire-desktop-capture-source" ||
+            type == "pipewire-window-capture-source") {
+            return true;
+        }
+        if (!wayland && (type == "xshm_input" || type == "xshm_input_v2" ||
+                         type == "xcomposite_input")) {
+            return true;
+        }
+#endif
+    }
+    return false;
+}
+
+void run(std::string_view command, const char* whipToken,
+         const CaptureProfile& profile, std::string_view codec, bool audio,
+         const char* endpoint)
+{
+#ifdef _WIN32
+    // Windows SDK and deployed libobs must come from the same OBS build.
+    if (obs_get_version() != LIBOBS_API_VER) throw std::runtime_error("Windows OBS SDK/runtime version mismatch");
+#endif
+    const auto runtime = bundledRuntime();
+    const auto paths = modulePaths(runtime);
+    ProbeConfig config;
+    DisplayConnection display;
+    // Destruction order matters: libobs shuts down before the display/config.
+    {
+        ObsSession obs(config.path());
+        if (!runtime.empty()) {
+            // Supply core shader/effect data when the host has no OBS installed.
+            const auto coreDataPath = pathUtf8(runtime / "share/obs/libobs/");
+            obs_add_data_path(coreDataPath.c_str());
+        }
+        initMedia(profile, runtime);
+        std::cout << "libobs\t" << obs_get_version_string() << '\n';
+        std::cout << "platform\t" << display.kind() << '\n';
+        std::cout << "media\tinitialized\n";
+
+        // Fixed allowlist: never scan/load arbitrary user-installed plugins.
+#ifdef _WIN32
+        const bool captureModule = loadModule(paths, "win-capture");
+        if (audio) throw std::runtime_error("Windows native audio is not implemented");
+#else
+        const bool captureModule = loadModule(paths, "linux-pipewire");
+#endif
+        if (command != "--probe") {
+            if (!captureModule) throw std::runtime_error("Native capture module unavailable");
+            const char* encoder = nullptr;
+            bool ffmpeg = false;
+            if (command == "--whip-managed") {
+                // Registration is an availability hint, not proof that a device
+                // can encode the requested profile. The capture code probes it.
+                loadModule(paths, "obs-nvenc");
+                loadModule(paths, "obs-qsv11");
+                ffmpeg = loadModule(paths, "obs-ffmpeg");
+                encoder = codec.data(); // validated H.264 / AV1 request
+            } else if (command == "--encode-smoke" || command == "--encode-smoke-av1" || whipToken) {
+                if (!loadModule(paths, "obs-nvenc")) throw std::runtime_error("NVENC module unavailable");
+                encoder = nvencEncoder(command == "--encode-smoke-av1" ? "av1" : codec);
+            }
+            if (whipToken && !loadModule(paths, "obs-webrtc")) {
+                throw std::runtime_error("OBS WHIP module unavailable");
+            }
+            if (audio && (!ffmpeg || !loadModule(paths, "linux-pulseaudio"))) {
+                throw std::runtime_error("Native audio modules unavailable");
+            }
+            obs_post_load_modules();
+            if (command == "--whip-managed") {
+                bool registered = false;
+                for (const auto& candidate : hardwareEncoders(codec)) {
+                    if (!candidate.id) continue;
+                    const char* actual = obs_get_encoder_codec(candidate.id);
+                    if (actual && codec == actual &&
+                        (obs_get_encoder_caps(candidate.id) & OBS_ENCODER_CAP_PASS_TEXTURE)) {
+                        registered = true;
+                        break;
+                    }
+                }
+                if (!registered) {
+                    std::cout << "managed\tno-hardware-encoder\n" << std::flush;
+                    throw std::runtime_error("No hardware encoder registered for the requested codec");
+                }
+            }
+            runCaptureSmoke(encoder, whipToken, command == "--whip-managed", profile.bitrate, audio, endpoint);
+        } else {
+#ifndef _WIN32
+            const bool x11 = loadModule(paths, "linux-capture");
+#endif
+            for (const char* id : {"obs-x264", "obs-ffmpeg", "obs-nvenc", "obs-qsv11", "obs-webrtc"}) {
+                loadModule(paths, id);
+            }
+            obs_post_load_modules();
+
+            printTypes("input", obs_enum_input_types);
+            const auto encoders = printTypes("encoder", obs_enum_encoder_types);
+            printTypes("output", obs_enum_output_types);
+            const bool wayland = std::string_view(display.kind()) == "wayland";
+#ifdef _WIN32
+            const bool capture = captureModule;
+#else
+            const bool capture = wayland ? captureModule : (x11 || captureModule);
+#endif
+            if (!capture || !hasCaptureType(wayland) || encoders == 0) {
+                throw std::runtime_error("No compatible screen capture type or encoder type registered");
+            }
+        }
+    }
+    std::cout << "shutdown\tok\n";
+    std::cout << command.substr(2) << "\tok\n";
+}
+
+} // namespace
+
+int main(int argc, char** argv)
+{
+    const std::string_view command = argc >= 2 ? argv[1] : "";
+    const bool profiled = command == "--whip-managed" && (argc >= 4 && argc <= 7);
+    if ((argc != 2 && !profiled) ||
+        (command != "--probe" && command != "--capture-smoke" &&
+         command != "--encode-smoke" && command != "--encode-smoke-av1" &&
+         command != "--whip-smoke" && command != "--whip-managed")) {
+        const bool help = argc == 2 && std::string_view(argv[1]) == "--help";
+        auto& stream = help ? std::cout : std::cerr;
+        stream << "Usage: vibekord-capture --probe | --capture-smoke | --encode-smoke | --encode-smoke-av1 | --whip-smoke | --whip-managed [profile codec [bitrate-kbps [off|venmic [relay-port]]]] | --help\n";
+        return help ? EXIT_SUCCESS : EXIT_FAILURE;
+    }
+    base_set_log_handler(obsLog, nullptr);
+    try {
+        auto profile = getCaptureProfile(profiled ? argv[2] : "720p60");
+        if (argc >= 5) profile.bitrate = parseCaptureBitrate(argv[4]);
+        const std::string_view audioMode = argc >= 6 ? argv[5] : "off";
+        if (audioMode != "off" && audioMode != "venmic") {
+            throw std::runtime_error("Unsupported audio mode");
+        }
+        std::string endpoint = "http://127.0.0.1:4991/whip/native";
+        if (argc == 7) {
+            const std::string_view text = argv[6];
+            unsigned port = 0;
+            const auto result = std::from_chars(text.data(), text.data() + text.size(), port);
+            if (result.ec != std::errc{} || result.ptr != text.data() + text.size() || port == 0 || port > 65535) {
+                throw std::runtime_error("Invalid local relay port");
+            }
+            endpoint = "http://127.0.0.1:" + std::to_string(port) + "/whip/native";
+        }
+        const std::string_view codec = profiled ? argv[3] : "h264";
+        if (profiled) (void)hardwareEncoders(codec);
+        std::string token;
+        const bool managed = command == "--whip-managed";
+        if (managed) {
+            if (!isManagedPipe(managedStdin)) {
+                throw std::runtime_error("Managed WHIP requires a supervisor stdin pipe");
+            }
+            // The supervisor may die while OBS is logging. Do not let a
+            // broken stdout/stderr pipe kill us before OBS cleans up.
+#ifndef _WIN32
+            if (std::signal(SIGPIPE, SIG_IGN) == SIG_ERR) {
+                throw std::runtime_error("Cannot ignore SIGPIPE");
+            }
+#endif
+        }
+        if (command == "--whip-smoke" || managed) {
+            // Exactly one 64-digit bearer from stdin. Never accept it in argv,
+            // the environment, settings files or diagnostic output.
+            for (size_t i = 0; i < 64; ++i) {
+                const int c = std::cin.get();
+                if (c < 0 || !((c >= '0' && c <= '9') ||
+                               (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) {
+                    throw std::runtime_error("Expected a 64-digit hexadecimal WHIP token on stdin");
+                }
+                token.push_back(static_cast<char>(c));
+            }
+            if (std::cin.get() != '\n') throw std::runtime_error("Expected newline after WHIP token");
+        }
+        if (managed) {
+            std::cout << "managed\t1\n" << std::flush;
+            if (managedInputStopped(managedStdin)) {
+                std::cout << "managed\tcancelled\n";
+                return EXIT_SUCCESS;
+            }
+        }
+        run(command, token.empty() ? nullptr : token.c_str(), profile, codec, audioMode == "venmic", endpoint.c_str());
+        return EXIT_SUCCESS;
+    } catch (const std::exception& error) {
+        std::cerr << "[vibekord-capture] " << error.what() << '\n';
+        return EXIT_FAILURE;
+    }
+}

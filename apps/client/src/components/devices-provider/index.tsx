@@ -35,7 +35,7 @@ const getDefaultDeviceSettings = (): TDeviceSettings => ({
   webcamResolution: Resolution['720p'],
   webcamFramerate: 30,
   echoCancellation: true,
-  noiseSuppression: NoiseSuppression.RNNOISE,
+  noiseSuppression: NoiseSuppression.DEEPFILTERNET,
   autoGainControl: true,
   noiseGateEnabled: false,
   noiseGateThresholdDb: MICROPHONE_GATE_DEFAULT_THRESHOLD_DB,
@@ -243,11 +243,15 @@ const DevicesProvider = memo(({ children }: TDevicesProviderProps) => {
 
         const rawNs = savedSettings.noiseSuppression as unknown;
         const noiseSuppression: NoiseSuppression =
-          noiseSuppressionValues.includes(rawNs as string)
-            ? (rawNs as NoiseSuppression)
-            : rawNs === true
-              ? NoiseSuppression.STANDARD
-              : NoiseSuppression.NONE;
+          rawNs === NoiseSuppression.DTLN || rawNs === undefined
+            ? NoiseSuppression.DEEPFILTERNET
+            : noiseSuppressionValues.includes(rawNs as string)
+              ? (rawNs as NoiseSuppression)
+              : rawNs === true
+                ? NoiseSuppression.STANDARD
+                : rawNs === false
+                  ? NoiseSuppression.NONE
+                  : NoiseSuppression.DEEPFILTERNET;
 
         const restrictOwnAudio = defaultDeviceSettings.restrictOwnAudio
           ? (savedSettings.restrictOwnAudio ?? true)

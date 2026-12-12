@@ -3,6 +3,11 @@
 Guide for AI agents working on Sharkord. Read [CONTRIBUTING.md](CONTRIBUTING.md) for
 project scope and PR rules — this file covers how the code is organized.
 
+For Vibekord development, also read [ROADMAP.md](ROADMAP.md) before changing code.
+Keep its feature inventory and verification statuses current. The final Codex
+full-project audit must follow the roadmap’s cleanup rules, preserve existing
+features and user data, and record regression-test evidence before release.
+
 Core principle from CONTRIBUTING: **no over-engineering**. Follow the existing pattern,
 add the smallest thing that works, don't introduce unneeded abstractions or dependencies for a
 single use case, only if absolutely necessary. If you find yourself writing a lot of new code, check if it can be

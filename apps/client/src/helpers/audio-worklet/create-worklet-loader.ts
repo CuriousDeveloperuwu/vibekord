@@ -14,40 +14,10 @@ const isAudioWorkletSupported = () => {
   );
 };
 
-const createWorkletLoader = ({
-  url,
-  cacheName,
-  errorLabel
-}: TWorkletLoaderOptions) => {
-  let sourceUrlPromise: Promise<string> | null = null;
-
+// Let the HTTP cache handle asset revalidation. A rejected CacheStorage
+// promise or stale blob must not permanently poison later calls.
+const createWorkletLoader = ({ url, errorLabel }: TWorkletLoaderOptions) => {
   const loadPromises = new WeakMap<BaseAudioContext, Promise<void>>();
-
-  const getSourceUrl = (): Promise<string> => {
-    if (!cacheName) return Promise.resolve(url);
-
-    if (!sourceUrlPromise) {
-      sourceUrlPromise = caches
-        .open(cacheName)
-        .then(async (cache) => {
-          let response = await cache.match(url);
-
-          if (!response) {
-            await cache.add(url);
-            response = await cache.match(url);
-          }
-
-          if (!response) {
-            throw new Error(`failed to cache ${errorLabel} worklet`);
-          }
-
-          return response.blob();
-        })
-        .then((blob) => URL.createObjectURL(blob));
-    }
-
-    return sourceUrlPromise;
-  };
 
   const ensureLoaded = async (audioContext: AudioContext) => {
     if (!isAudioWorkletSupported()) {
@@ -57,9 +27,10 @@ const createWorkletLoader = ({
     let loadPromise = loadPromises.get(audioContext);
 
     if (!loadPromise) {
-      loadPromise = getSourceUrl().then((sourceUrl) =>
-        audioContext.audioWorklet.addModule(sourceUrl)
-      );
+      loadPromise = audioContext.audioWorklet.addModule(url).catch((error) => {
+        loadPromises.delete(audioContext);
+        throw new Error(`Failed to load ${errorLabel} worklet`, { cause: error });
+      });
 
       loadPromises.set(audioContext, loadPromise);
     }

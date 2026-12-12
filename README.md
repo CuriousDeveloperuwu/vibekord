@@ -148,7 +148,34 @@ Use the root `bun run test` command rather than a single root `bun test`. For se
 
 See the inherited [development guide](DEVELOPMENT.md) and [contributing guide](CONTRIBUTING.md) for workspace conventions. Some instructions there still refer to upstream Sharkord releases and require adaptation before publishing fork-specific builds.
 
+## Voice and audio development
+
+The 0045–0047b patch series extends the outgoing microphone pipeline. The
+following items are prepared development changes, not a guarantee of release
+availability or verified runtime quality.
+
+| Patch | Scope |
+| --- | --- |
+| 0045 / 0045a | DeepFilterNet3 WASM, RNNoise fallback and TypeScript statistics fix |
+| 0046 | Internal 48 kHz processing, resampling, DTLN migration, failover and actual DSP status |
+| 0047 | Live DSP switching, parametric ten-band EQ, gain, compressor, sample-peak limiter, noise gate and local A/B test |
+| 0047b | Local vocal EQ presets, custom profiles, curve preview, headroom and compatible Equalizer APO / EasyEffects / Vibekord file exchange |
+
+A local build of 0045 was reported successful, and the app did not crash;
+actual noise suppression effectiveness and complete build/runtime testing of
+the entire series remain to be verified. EQ affects only outgoing microphone
+audio. Playback EQ and online community profile libraries are out of scope.
+
 ## Roadmap
+
+See the [complete project roadmap](ROADMAP.md) for patches 0045–0089, feature
+inventory, verification status, acceptance criteria and the final Codex
+full-project audit and cleanup. The roadmap includes advanced voice processing,
+League Client/Game capture switching, HDR-to-SDR tone mapping, major measured
+Electron/Chromium performance improvements, Firefox WebRTC/Opus compatibility,
+Windows/Linux packaging and regression tests. Existing features must be retained.
+
+### Existing streaming work to validate and extend
 
 - Validate built-in OBS/WHIP ingestion on real clients, including permissions, disconnects and cleanup.
 - Integrate a native capture/encoding helper so OBS Studio does not need to be open separately; retain Chromium as a fallback.

@@ -12,6 +12,8 @@ import {
   getNoiseGateWorkletAvailabilitySnapshot,
   subscribeNoiseGateWorkletAvailability
 } from '@/helpers/audio-worklet/noise-gate-worklet';
+import { formatMicrophoneDspStatus, testMicDspStatus } from '@/helpers/audio-worklet/microphone-dsp-status';
+import { VoiceEffectsSettings, MicrophoneMonitorSwitch } from './voice-effects-settings';
 import { isDesktopApp } from '@/helpers/is-desktop-app';
 import { CoreHotkeyAction } from '@/lib/hotkeys/actions';
 import { NoiseSuppression, Resolution, type TDeviceSettings } from '@/types';
@@ -79,6 +81,9 @@ const Devices = memo(() => {
     getNoiseGateWorkletAvailabilitySnapshot
   );
   const isNoiseGateAvailable = noiseGateWorkletAvailability.available;
+  const micDspStatus = useSyncExternalStore(
+    testMicDspStatus.subscribe, testMicDspStatus.getSnapshot, testMicDspStatus.getSnapshot
+  );
 
   const {
     testAudioRef,
@@ -327,11 +332,11 @@ const Devices = memo(() => {
                   <SelectItem value={NoiseSuppression.STANDARD}>
                     {t('standard')}
                   </SelectItem>
+                  <SelectItem value={NoiseSuppression.DEEPFILTERNET}>
+                    DeepFilterNet3 ({t('experimental')})
+                  </SelectItem>
                   <SelectItem value={NoiseSuppression.RNNOISE}>
                     RNNoise ({t('experimental')})
-                  </SelectItem>
-                  <SelectItem value={NoiseSuppression.DTLN}>
-                    DTLN ({t('experimental')})
                   </SelectItem>
                 </SelectGroup>
               </SelectContent>
@@ -429,9 +434,17 @@ const Devices = memo(() => {
               <AlertDescription>{microphoneTestError}</AlertDescription>
             </Alert>
           )}
+          {micDspStatus.phase !== 'idle' && (
+            <p className="text-xs" role="status">
+              DSP: {formatMicrophoneDspStatus(micDspStatus)}
+              {micDspStatus.inputSampleRate ? ` · Input: ${micDspStatus.inputSampleRate} Hz` : ''}
+            </p>
+          )}
 
+          <MicrophoneMonitorSwitch isTesting={isTesting} />
           <audio ref={testAudioRef} className="hidden" />
         </Group>
+        <VoiceEffectsSettings />
       </div>
 
       <Separator />

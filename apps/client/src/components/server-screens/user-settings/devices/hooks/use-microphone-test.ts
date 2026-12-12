@@ -14,6 +14,9 @@ import {
   postNoiseGateWorkletConfig
 } from '@/helpers/audio-worklet/noise-gate-worklet';
 import { createNsChain } from '@/helpers/audio-worklet/ns-worklet';
+import { createMicrophoneAudioContext, MICROPHONE_SAMPLE_RATE } from '@/helpers/audio-worklet/microphone-context';
+import { testMicDspStatus } from '@/helpers/audio-worklet/microphone-dsp-status';
+import { createLocalMicrophoneMonitor, testMonitorStore } from '@/helpers/audio-worklet/microphone-monitor';
 
 import { NoiseSuppression } from '@/types';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -112,7 +115,6 @@ const useMicrophoneTest = ({
     const hasSpecificDevice =
       microphoneId && microphoneId !== DEFAULT_DEVICE_NAME;
 
-    const useDtln = noiseSuppression === NoiseSuppression.DTLN;
     const useStandardNs = noiseSuppression === NoiseSuppression.STANDARD;
 
     return {
@@ -120,7 +122,7 @@ const useMicrophoneTest = ({
       autoGainControl,
       echoCancellation,
       noiseSuppression: useStandardNs,
-      sampleRate: useDtln ? 16000 : 48000,
+      sampleRate: { ideal: MICROPHONE_SAMPLE_RATE },
       channelCount: 1
     };
   }, [microphoneId, autoGainControl, echoCancellation, noiseSuppression]);
@@ -161,7 +163,9 @@ const useMicrophoneTest = ({
       audioContextRef.current = null;
     }
 
-    nsAudioContextsRef.current.forEach((ctx) => ctx.close());
+    testMicDspStatus.reset();
+    testMonitorStore.set(false);
+    nsAudioContextsRef.current.forEach((ctx) => void ctx.close().catch(() => undefined));
     nsAudioContextsRef.current = [];
 
     audioLevelRef.current = 0;
@@ -206,6 +210,8 @@ const useMicrophoneTest = ({
 
       let stream: MediaStream | null = null;
       let audioContext: AudioContext | null = null;
+      let localNsContexts: AudioContext[] = [];
+      let localNsTrack: MediaStreamTrack | undefined;
       let destination: MediaStreamAudioDestinationNode | null = null;
       let audioElement: HTMLAudioElement | null = null;
       let localMeterWorkletNode: AudioWorkletNode | null = null;
@@ -230,28 +236,21 @@ const useMicrophoneTest = ({
           localNoiseGateWorkletNode.port.onmessage = null;
           localNoiseGateWorkletNode.disconnect();
           localNoiseGateWorkletNode = null;
-        } else if (noiseGateWorkletNodeRef.current) {
-          noiseGateWorkletNodeRef.current.port.onmessage = null;
-          noiseGateWorkletNodeRef.current.disconnect();
-          noiseGateWorkletNodeRef.current = null;
         }
 
         if (localMeterWorkletNode) {
           localMeterWorkletNode.port.onmessage = null;
           localMeterWorkletNode.disconnect();
           localMeterWorkletNode = null;
-        } else if (meterWorkletNodeRef.current) {
-          meterWorkletNodeRef.current.port.onmessage = null;
-          meterWorkletNodeRef.current.disconnect();
-          meterWorkletNodeRef.current = null;
         }
 
         if (audioContext) {
-          audioContext.close();
+          void audioContext.close().catch(() => undefined);
         }
-
-        nsAudioContextsRef.current.forEach((ctx) => ctx.close());
-        nsAudioContextsRef.current = [];
+        localNsTrack?.stop();
+        localNsContexts.forEach((ctx) => void ctx.close().catch(() => undefined));
+        localNsContexts = [];
+        destination?.stream.getTracks().forEach((track) => track.stop());
       };
 
       try {
@@ -266,48 +265,18 @@ const useMicrophoneTest = ({
           return false;
         }
 
-        let processedStream: MediaStream = stream;
-
-        if (
-          noiseSuppression === NoiseSuppression.DTLN ||
-          noiseSuppression === NoiseSuppression.RNNOISE
-        ) {
-          try {
-            const chain = await createNsChain(noiseSuppression, stream);
-
-            nsAudioContextsRef.current = chain.contexts;
-
-            processedStream = new MediaStream([chain.outputTrack]);
-          } catch (nsError) {
-            console.error('Noise suppression failed:', nsError);
-          }
-        }
+        const chain = await createNsChain(noiseSuppression, stream, 'test');
+        localNsContexts = chain.contexts;
+        localNsTrack = chain.outputTrack;
+        const processedStream = new MediaStream([chain.outputTrack]);
 
         if (isStaleRequest()) {
           cleanupLocalResources();
-
           return false;
         }
 
-        audioContext = new window.AudioContext();
-
-        let source: AudioNode =
-          audioContext.createMediaStreamSource(processedStream);
-
-        // DTLN outputs mono; duplicate ch0 to ch1 so the loopback plays centred
-        const needsMonoToStereo = noiseSuppression === NoiseSuppression.DTLN;
-
-        if (needsMonoToStereo) {
-          const splitter = audioContext.createChannelSplitter(2);
-          const merger = audioContext.createChannelMerger(2);
-
-          source.connect(splitter);
-
-          splitter.connect(merger, 0, 0);
-          splitter.connect(merger, 0, 1);
-
-          source = merger;
-        }
+        audioContext = createMicrophoneAudioContext();
+        const source = audioContext.createMediaStreamSource(processedStream);
 
         const delay = audioContext.createDelay(1);
 
@@ -374,6 +343,11 @@ const useMicrophoneTest = ({
         }
 
         let currentAudioNode: AudioNode = source;
+        if (noiseGateWorkletNode) {
+          currentAudioNode.connect(noiseGateWorkletNode);
+          currentAudioNode = noiseGateWorkletNode;
+        }
+        currentAudioNode = createLocalMicrophoneMonitor(audioContext, stream, currentAudioNode);
 
         if (meterWorkletNode) {
           currentAudioNode.connect(meterWorkletNode);
@@ -384,17 +358,12 @@ const useMicrophoneTest = ({
           analyser.minDecibels = ANALYZER_MIN_DECIBELS;
           analyser.maxDecibels = ANALYZER_MAX_DECIBELS;
           analyser.smoothingTimeConstant = ANALYZER_SMOOTHING_TIME_CONSTANT;
-
-          source.connect(analyser);
-        }
-
-        if (noiseGateWorkletNode) {
-          currentAudioNode.connect(noiseGateWorkletNode);
-          currentAudioNode = noiseGateWorkletNode;
+          currentAudioNode.connect(analyser);
         }
 
         currentAudioNode.connect(delay);
         delay.connect(destination);
+        await audioContext.resume();
 
         if (testAudioRef.current) {
           audioElement = testAudioRef.current;
@@ -418,6 +387,7 @@ const useMicrophoneTest = ({
         }
 
         mediaStreamRef.current = stream;
+        nsAudioContextsRef.current = localNsContexts;
         audioContextRef.current = audioContext;
         meterWorkletNodeRef.current = meterWorkletNode;
         noiseGateWorkletNodeRef.current = noiseGateWorkletNode;

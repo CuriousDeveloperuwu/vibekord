@@ -13,7 +13,9 @@ import {
   markNoiseGateWorkletUnavailable,
   postNoiseGateWorkletConfig
 } from '@/helpers/audio-worklet/noise-gate-worklet';
-import { createNsChain } from '@/helpers/audio-worklet/ns-worklet';
+import { createNsChain, type TNsChain } from '@/helpers/audio-worklet/ns-worklet';
+import { createMicrophoneAudioContext, MICROPHONE_SAMPLE_RATE } from '@/helpers/audio-worklet/microphone-context';
+import { voiceMicDspStatus } from '@/helpers/audio-worklet/microphone-dsp-status';
 import { playSound } from '@/helpers/sounds';
 
 import { voiceLogger } from '@/helpers/browser-logger';
@@ -590,6 +592,15 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
     resetStats,
     setScreenShareProducer
   } = useTransportStats();
+  const micCaptureGenerationRef = useRef(0);
+  const micDspChainRef = useRef<TNsChain | null>(null);
+  const liveDspSettingsRef = useRef({
+    mode: devices.noiseSuppression,
+    autoGainControl: devices.autoGainControl,
+    echoCancellation: devices.echoCancellation,
+    gateEnabled: !!devices.noiseGateEnabled,
+    gateThresholdDb: devices.noiseGateThresholdDb ?? MICROPHONE_GATE_DEFAULT_THRESHOLD_DB
+  });
   const rawMicrophoneStreamRef = useRef<MediaStream | null>(null);
   const transmitMicrophoneTrackRef = useRef<MediaStreamTrack | null>(null);
   const microphoneNoiseGateAudioContextRef = useRef<AudioContext | null>(null);
@@ -613,6 +624,9 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
 
   const cleanupMicProcessingResources = useCallback(() => {
     voiceLogger.info('mic: releasing capture resources');
+    micCaptureGenerationRef.current++;
+    micDspChainRef.current = null;
+    voiceMicDspStatus.reset();
 
     if (microphoneNoiseGateWorkletNodeRef.current) {
       microphoneNoiseGateWorkletNodeRef.current.disconnect();
@@ -642,35 +656,38 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
   }, [ownVoiceState.micMuted, syncTransmitMicrophoneTrackState]);
 
   useEffect(() => {
-    if (!microphoneNoiseGateWorkletNodeRef.current) return;
-
-    postNoiseGateWorkletConfig(microphoneNoiseGateWorkletNodeRef.current, {
-      enabled: devices.noiseGateEnabled ?? true,
-      holdMs: MICROPHONE_GATE_CLOSE_HOLD_MS
-    });
-  }, [devices.noiseGateEnabled]);
-
-  useEffect(() => {
-    if (!microphoneNoiseGateWorkletNodeRef.current) return;
-
-    postNoiseGateWorkletConfig(microphoneNoiseGateWorkletNodeRef.current, {
-      thresholdDb: clampMicrophoneDecibels(
-        devices.noiseGateThresholdDb ?? MICROPHONE_GATE_DEFAULT_THRESHOLD_DB
-      )
-    });
-  }, [devices.noiseGateThresholdDb]);
+    const next = {
+      mode: devices.noiseSuppression,
+      autoGainControl: devices.autoGainControl,
+      echoCancellation: devices.echoCancellation,
+      gateEnabled: !!devices.noiseGateEnabled,
+      gateThresholdDb: devices.noiseGateThresholdDb ?? MICROPHONE_GATE_DEFAULT_THRESHOLD_DB
+    };
+    const previous = liveDspSettingsRef.current;
+    liveDspSettingsRef.current = next;
+    if (previous.mode !== next.mode || previous.autoGainControl !== next.autoGainControl ||
+        previous.echoCancellation !== next.echoCancellation) {
+      void micDspChainRef.current?.updateSettings(next.mode, next);
+    }
+    if (microphoneNoiseGateWorkletNodeRef.current) {
+      postNoiseGateWorkletConfig(microphoneNoiseGateWorkletNodeRef.current, {
+        enabled: next.gateEnabled,
+        thresholdDb: clampMicrophoneDecibels(next.gateThresholdDb),
+        holdMs: MICROPHONE_GATE_CLOSE_HOLD_MS
+      });
+    }
+  }, [devices.noiseSuppression, devices.autoGainControl, devices.echoCancellation,
+    devices.noiseGateEnabled, devices.noiseGateThresholdDb]);
 
   const startMicStream = useCallback(async () => {
+    cleanupMicProcessingResources();
+    const generation = micCaptureGenerationRef.current;
+    const isStale = () => micCaptureGenerationRef.current !== generation;
     try {
       voiceLogger.info('mic: starting');
-      cleanupMicProcessingResources();
 
-      const useNsChain =
-        devices.noiseSuppression === NoiseSuppression.DTLN ||
-        devices.noiseSuppression === NoiseSuppression.RNNOISE;
       const useStandardNs =
         devices.noiseSuppression === NoiseSuppression.STANDARD;
-      const useDtln = devices.noiseSuppression === NoiseSuppression.DTLN;
 
       const hasSpecificMic =
         !!devices.microphoneId && devices.microphoneId !== 'default';
@@ -683,7 +700,7 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
           autoGainControl: devices.autoGainControl,
           echoCancellation: devices.echoCancellation,
           noiseSuppression: useStandardNs,
-          sampleRate: useDtln ? 16000 : undefined,
+          sampleRate: { ideal: MICROPHONE_SAMPLE_RATE },
           channelCount: 1
         },
         video: false
@@ -695,6 +712,10 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
 
       const rawStream =
         await navigator.mediaDevices.getUserMedia(micStreamConstraints);
+      if (isStale()) {
+        rawStream.getTracks().forEach((track) => track.stop());
+        return;
+      }
 
       voiceLogger.info('mic: stream obtained', {
         trackId: rawStream.getAudioTracks()[0]?.id,
@@ -708,23 +729,36 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
       if (rawAudioTrack) {
         const shouldUseNoiseGate = !!devices.noiseGateEnabled;
         const noiseGateAvailability = getNoiseGateWorkletAvailabilitySnapshot();
-        let transmitTrack: MediaStreamTrack = rawAudioTrack;
-        let transmitStream: MediaStream = rawStream;
+        const initialDsp = liveDspSettingsRef.current;
+        const chain = await createNsChain(initialDsp.mode, rawStream, 'voice', initialDsp);
+        if (isStale() || rawMicrophoneStreamRef.current !== rawStream) {
+          chain.outputTrack.stop();
+          chain.contexts.forEach((ctx) => void ctx.close().catch(() => undefined));
+          return;
+        }
+        nsAudioContextsRef.current = chain.contexts;
+        micDspChainRef.current = chain;
+        const latestDsp = liveDspSettingsRef.current;
+        if (latestDsp.mode !== initialDsp.mode ||
+            latestDsp.autoGainControl !== initialDsp.autoGainControl ||
+            latestDsp.echoCancellation !== initialDsp.echoCancellation) {
+          void chain.updateSettings(latestDsp.mode, latestDsp);
+        }
+        let transmitTrack = chain.outputTrack;
+        let transmitStream = new MediaStream([transmitTrack]);
+        voiceLogger.info('mic: 48 kHz noise suppression pipeline created');
 
-        if (shouldUseNoiseGate && noiseGateAvailability.available) {
+        if (noiseGateAvailability.available) {
           let audioContext: AudioContext | null = null;
 
           try {
-            audioContext = new window.AudioContext();
-            const source = audioContext.createMediaStreamSource(rawStream);
+            audioContext = createMicrophoneAudioContext();
+            const source = audioContext.createMediaStreamSource(transmitStream);
             const noiseGateNode = await createNoiseGateWorkletNode(
               audioContext,
               {
-                enabled: true,
-                thresholdDb: clampMicrophoneDecibels(
-                  devices.noiseGateThresholdDb ??
-                    MICROPHONE_GATE_DEFAULT_THRESHOLD_DB
-                ),
+                enabled: liveDspSettingsRef.current.gateEnabled,
+                thresholdDb: clampMicrophoneDecibels(liveDspSettingsRef.current.gateThresholdDb),
                 holdMs: MICROPHONE_GATE_CLOSE_HOLD_MS
               }
             );
@@ -732,12 +766,23 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
 
             source.connect(noiseGateNode);
             noiseGateNode.connect(destination);
+            await audioContext.resume();
+            if (isStale()) {
+              destination.stream.getTracks().forEach((track) => track.stop());
+              await audioContext.close().catch(() => undefined);
+              return;
+            }
 
             const processedTrack = destination.stream.getAudioTracks()[0];
 
             if (processedTrack) {
               microphoneNoiseGateAudioContextRef.current = audioContext;
               microphoneNoiseGateWorkletNodeRef.current = noiseGateNode;
+              postNoiseGateWorkletConfig(noiseGateNode, {
+                enabled: liveDspSettingsRef.current.gateEnabled,
+                thresholdDb: clampMicrophoneDecibels(liveDspSettingsRef.current.gateThresholdDb),
+                holdMs: MICROPHONE_GATE_CLOSE_HOLD_MS
+              });
               transmitTrack = processedTrack;
               transmitStream = destination.stream;
             } else {
@@ -770,27 +815,10 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
           );
         }
 
-        if (useNsChain) {
-          voiceLogger.info('mic: setting up noise suppression', {
-            type: devices.noiseSuppression
-          });
-
-          try {
-            const chain = await createNsChain(
-              devices.noiseSuppression,
-              transmitStream
-            );
-            nsAudioContextsRef.current = chain.contexts;
-            transmitTrack = chain.outputTrack;
-            transmitStream = new MediaStream([chain.outputTrack]);
-            voiceLogger.info('mic: noise suppression ready');
-          } catch (nsError) {
-            voiceLogger.warn('mic: noise suppression setup failed', {
-              error: nsError
-            });
-          }
+        if (isStale()) {
+          transmitTrack.stop();
+          return;
         }
-
         transmitMicrophoneTrackRef.current = transmitTrack;
         setLocalAudioStream(transmitStream);
         syncTransmitMicrophoneTrackState();
@@ -805,7 +833,7 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
           throw new Error('Producer transport is not available');
         }
 
-        localAudioProducer.current = await producerTransport.current.produce({
+        const audioProducer = await producerTransport.current.produce({
           track: transmitTrack,
           codecOptions: {
             opusStereo: false,
@@ -816,6 +844,11 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
           },
           appData: { kind: StreamKind.AUDIO }
         });
+        if (isStale()) {
+          audioProducer.close();
+          return;
+        }
+        localAudioProducer.current = audioProducer;
 
         voiceLogger.info('mic: producer created', {
           producerId: localAudioProducer.current.id
@@ -839,6 +872,7 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
         });
 
         rawAudioTrack.onended = () => {
+          if (isStale()) return;
           voiceLogger.warn('mic: track ended, cleaning up');
 
           transmitStream.getAudioTracks().forEach((track) => {
@@ -854,6 +888,7 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
         throw new Error('Failed to obtain audio track from microphone');
       }
     } catch (error) {
+      if (isStale()) return;
       cleanupMicProcessingResources();
       setLocalAudioStream(undefined);
       voiceLogger.error('mic: start failed', error);

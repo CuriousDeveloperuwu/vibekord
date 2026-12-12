@@ -1,9 +1,8 @@
-import { useDevices } from '@/components/devices-provider/hooks/use-devices';
 import { Dialog } from '@/components/dialogs/dialogs';
 import { useVoiceStats } from '@/components/voice-provider/stats-context';
 import { openDialog } from '@/features/dialogs/actions';
 import { formatBigNumber } from '@/helpers/format-big-number';
-import { NoiseSuppression } from '@/types';
+import { formatMicrophoneDspStatus, voiceMicDspStatus } from '@/helpers/audio-worklet/microphone-dsp-status';
 import {
   IconButton,
   Popover,
@@ -12,7 +11,7 @@ import {
 } from '@sharkord/ui';
 import { filesize } from 'filesize';
 import { ArrowDown, ArrowUp, Mic, Sigma, Stethoscope } from 'lucide-react';
-import { memo, useCallback } from 'react';
+import { memo, useCallback, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatRate } from './helpers';
 import { StatsEmpty, StatsRow, StatsSection } from './parts';
@@ -20,13 +19,6 @@ import { ScreenShareStatsSection } from './screen-share-stats';
 
 type TStatsPopoverProps = {
   children: React.ReactNode;
-};
-
-const NOISE_SUPPRESSION_LABEL_KEYS: Record<NoiseSuppression, string> = {
-  [NoiseSuppression.NONE]: 'settings:noiseSuppressionNone',
-  [NoiseSuppression.STANDARD]: 'settings:noiseSuppressionStandardName',
-  [NoiseSuppression.RNNOISE]: 'settings:noiseSuppressionRnnoiseName',
-  [NoiseSuppression.DTLN]: 'settings:noiseSuppressionDtlnName'
 };
 
 const StatsContent = memo(() => {
@@ -40,9 +32,9 @@ const StatsContent = memo(() => {
     currentBitrateSent,
     currentBitrateReceived
   } = useVoiceStats();
-  const { devices } = useDevices();
-  const hasNoiseSuppression =
-    devices.noiseSuppression !== NoiseSuppression.NONE;
+  const micDspStatus = useSyncExternalStore(
+    voiceMicDspStatus.subscribe, voiceMicDspStatus.getSnapshot, voiceMicDspStatus.getSnapshot
+  );
 
   const handleOpenDiagnostics = useCallback(() => {
     openDialog(Dialog.VOICE_DEBUG);
@@ -107,12 +99,15 @@ const StatsContent = memo(() => {
             )}
           </StatsSection>
         </div>
-        {hasNoiseSuppression && (
+        {micDspStatus.phase !== 'idle' && (
           <StatsSection title={t('microphone')} icon={Mic}>
             <StatsRow
               label={t('noiseSuppression')}
-              value={t(NOISE_SUPPRESSION_LABEL_KEYS[devices.noiseSuppression])}
+              value={formatMicrophoneDspStatus(micDspStatus)}
             />
+            {micDspStatus.inputSampleRate && (
+              <StatsRow label="Input" value={`${micDspStatus.inputSampleRate} Hz`} />
+            )}
           </StatsSection>
         )}
         {screenShare && <ScreenShareStatsSection screenShare={screenShare} />}

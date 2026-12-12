@@ -1,24 +1,19 @@
-import { createDtlnChain } from '@/helpers/audio-worklet/dtln-worklet';
-import { createRnnoiseChain } from '@/helpers/audio-worklet/rnnoise-worklet';
-import { NoiseSuppression } from '@/types';
+import { createDeepFilterNetChain, type TCaptureDspSettings } from '@/helpers/audio-worklet/deepfilternet-worklet';
+import type { NoiseSuppression } from '@/types';
+import type { TMicrophoneDspScope } from './microphone-dsp-status';
 
 export type TNsChain = {
   outputTrack: MediaStreamTrack;
   contexts: AudioContext[];
+  updateSettings: (mode: NoiseSuppression, capture?: TCaptureDspSettings) => Promise<void>;
 };
 
-const createNsChain = async (
+// All modes, including off and browser-only, share the stable 48 kHz graph.
+const createNsChain = (
   noiseSuppression: NoiseSuppression,
-  stream: MediaStream
-): Promise<TNsChain> => {
-  switch (noiseSuppression) {
-    case NoiseSuppression.DTLN:
-      return createDtlnChain(stream);
-    case NoiseSuppression.RNNOISE:
-      return createRnnoiseChain(stream);
-    default:
-      throw new Error(`no ns chain for ${noiseSuppression}`);
-  }
-};
+  stream: MediaStream,
+  scope: TMicrophoneDspScope,
+  capture?: TCaptureDspSettings
+): Promise<TNsChain> => createDeepFilterNetChain(stream, noiseSuppression, scope, capture);
 
 export { createNsChain };

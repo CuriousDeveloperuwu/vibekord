@@ -68,17 +68,11 @@ const SupressionHelp = memo(() => {
               <td className="px-2 py-2">{t('noiseSuppressionRnnoiseNotes')}</td>
             </tr>
             <tr className="align-top">
-              <td className="px-2 py-2 font-medium">
-                {t('noiseSuppressionDtlnName')}
-              </td>
-              <td className="px-2 py-2">
-                {t('noiseSuppressionDtlnMemoryUsage')}
-              </td>
-              <td className="px-2 py-2">{t('noiseSuppressionDtlnCpuUsage')}</td>
-              <td className="px-2 py-2">
-                {t('noiseSuppressionDtlnVoiceQuality')}
-              </td>
-              <td className="px-2 py-2">{t('noiseSuppressionDtlnNotes')}</td>
+              <td className="px-2 py-2 font-medium">DeepFilterNet3</td>
+              <td className="px-2 py-2">—</td>
+              <td className="px-2 py-2">—</td>
+              <td className="px-2 py-2">48 kHz fullband</td>
+              <td className="px-2 py-2">RNNoise / WebRTC fallback</td>
             </tr>
           </tbody>
         </table>

@@ -62,7 +62,9 @@ export enum NoiseSuppression {
   NONE = 'none',
   STANDARD = 'standard',
   RNNOISE = 'rnnoise',
-  DTLN = 'dtln'
+  // Legacy persisted value only; migrated to DeepFilterNet3.
+  DTLN = 'dtln',
+  DEEPFILTERNET = 'deepfilternet'
 }
 
 export type TDeviceSettings = {

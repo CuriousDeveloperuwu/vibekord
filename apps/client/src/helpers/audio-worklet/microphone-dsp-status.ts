@@ -1,16 +1,26 @@
-import { formatEchoCancellation, type TEchoCancellationState } from './speech-cleanup';
+import type { TEchoCancellationState } from './speech-cleanup';
 
 export type TMicrophoneDspScope = 'voice' | 'test';
 export type TMicrophoneDspEngine = 'deep' | 'rnnoise' | 'browser' | 'none';
+export type TMicrophoneFallbackReason = 'overload' | 'initialization' | 'processor';
+export type TMicrophoneProcessingLoad = {
+  p95Load: number;
+  frames: number;
+  slowFrames: number;
+};
 export type TMicrophoneDspStatus = {
   phase: 'idle' | 'starting' | 'switching' | 'active' | 'failed' | 'paused';
   engine?: TMicrophoneDspEngine;
+  requestedEngine?: TMicrophoneDspEngine;
   sampleRate?: number;
   inputSampleRate?: number;
-  fallback?: boolean;
   echoCancellation?: TEchoCancellationState;
   echoCancellationRequested?: boolean;
   strongCleanup?: boolean;
+  clipping?: boolean;
+  overloadLoad?: number;
+  fallbackReason?: TMicrophoneFallbackReason;
+  processingLoad?: TMicrophoneProcessingLoad;
 };
 
 const idle: TMicrophoneDspStatus = { phase: 'idle' };
@@ -20,10 +30,13 @@ const createStatusStore = () => {
   const listeners = new Set<() => void>();
   const publish = (next: TMicrophoneDspStatus) => {
     if (status.phase === next.phase && status.engine === next.engine &&
+        status.requestedEngine === next.requestedEngine &&
         status.sampleRate === next.sampleRate && status.inputSampleRate === next.inputSampleRate &&
-        status.fallback === next.fallback && status.echoCancellation === next.echoCancellation &&
+        status.echoCancellation === next.echoCancellation &&
         status.echoCancellationRequested === next.echoCancellationRequested &&
-        status.strongCleanup === next.strongCleanup) return;
+        status.strongCleanup === next.strongCleanup &&
+        status.clipping === next.clipping && status.overloadLoad === next.overloadLoad &&
+        status.fallbackReason === next.fallbackReason && status.processingLoad === next.processingLoad) return;
     status = next;
     listeners.forEach((listener) => listener());
   };
@@ -34,9 +47,9 @@ const createStatusStore = () => {
     },
     getSnapshot: () => status,
     reset: () => { generation++; publish(idle); },
-    begin: () => {
+    begin: (requestedEngine?: TMicrophoneDspEngine) => {
       const token = ++generation;
-      publish({ phase: 'starting' });
+      publish({ phase: 'starting', requestedEngine });
       return {
         isCurrent: () => generation === token,
         update: (next: TMicrophoneDspStatus) => {
@@ -54,20 +67,3 @@ export const voiceMicDspStatus = createStatusStore();
 export const testMicDspStatus = createStatusStore();
 export const microphoneDspStore = (scope: TMicrophoneDspScope) =>
   scope === 'voice' ? voiceMicDspStatus : testMicDspStatus;
-
-const labels: Record<TMicrophoneDspEngine, string> = {
-  deep: 'DeepFilterNet3', rnnoise: 'RNNoise', browser: 'WebRTC NS',
-  none: 'App noise suppression off'
-};
-
-export const formatMicrophoneDspStatus = (status: TMicrophoneDspStatus) => {
-  switch (status.phase) {
-    case 'idle': return 'Inactive';
-    case 'starting': return 'Initializing…';
-    case 'switching': return 'Switching DSP — muted';
-    case 'failed': return 'DSP failed — muted';
-    case 'paused': return 'Audio context paused';
-    case 'active':
-      return `${status.engine ? labels[status.engine] : 'Unknown'}${status.fallback ? ' (fallback)' : ''} · ${status.sampleRate === 48000 ? '48 kHz' : 'Unknown rate'}${status.strongCleanup ? ' · Strong cleanup' : ''}${status.echoCancellation ? ` · ${formatEchoCancellation(status.echoCancellation, status.echoCancellationRequested)}` : ''}`;
-  }
-};

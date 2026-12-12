@@ -1,7 +1,7 @@
 import { voiceEffectsStore } from '@/helpers/audio-worklet/voice-effects';
 import { getLocalStorageItemAsJSON, LocalStorageKey } from '@/helpers/storage';
 import type { TDeviceSettings } from '@/types';
-import { parseGlobalMediaPreferences, pickGlobalDeviceSettings } from '@sharkord/shared';
+import { GLOBAL_MEDIA_SETTINGS_VERSION, parseGlobalMediaPreferences, pickGlobalDeviceSettings } from '@sharkord/shared';
 import { loadLocalEqProfiles } from './vocal-eq-profiles';
 
 type TDevices = readonly (MediaDeviceInfo | undefined)[];
@@ -14,7 +14,7 @@ export const exportMediaPreferences = (settings: TDeviceSettings, inputs: TDevic
   const local = getLocalStorageItemAsJSON<TDeviceSettings>(LocalStorageKey.DEVICES_SETTINGS, settings) ?? settings;
   const devices = pickGlobalDeviceSettings(local);
   const checked = parseGlobalMediaPreferences({
-    version: 1, devices, effects: voiceEffectsStore.getLocalSnapshot(), profiles: loadLocalEqProfiles(),
+    version: GLOBAL_MEDIA_SETTINGS_VERSION, devices, effects: voiceEffectsStore.getLocalSnapshot(), profiles: loadLocalEqProfiles(), microphoneEqBindings: [],
     preferredDevices: {
       microphone: labelFor(local.microphoneId, inputs), playback: labelFor(local.playbackId, outputs), webcam: labelFor(local.webcamId, cameras)
     }

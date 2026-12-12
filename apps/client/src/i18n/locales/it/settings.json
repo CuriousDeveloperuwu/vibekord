@@ -1,4 +1,40 @@
 {
+  "browserGainLabel": "Guadagno automatico del browser",
+  "micStatus": {
+    "activeProcessing": "Riduzione del rumore attiva",
+    "phase": {
+      "starting": "Avvio…",
+      "switching": "Cambio in corso, microfono disattivato",
+      "failed": "Riduzione del rumore non riuscita, microfono disattivato",
+      "paused": "Elaborazione in pausa",
+      "unknown": "Sconosciuta"
+    },
+    "fallback": {
+      "overload": "Filtro alternativo in uso dopo un sovraccarico.",
+      "initialization": "Impossibile avviare il filtro selezionato.",
+      "processor": "Il filtro selezionato ha smesso di funzionare."
+    },
+    "overloadLoad": "Carico al momento del sovraccarico: {{value}}",
+    "processingLoad": "Carico di elaborazione (95° percentile)",
+    "slowFrames": "Frame elaborati lentamente",
+    "requested": "Selezionato per le chiamate",
+    "active": "Attivo durante il test",
+    "inputRate": "Frequenza di campionamento in ingresso",
+    "contextRate": "Frequenza di campionamento di elaborazione",
+    "unknown": "Sconosciuta"
+  },
+  "micCalibration": {
+    "start": "Calibra microfono",
+    "quiet": "Rimani in silenzio per un momento.",
+    "speech": "Ora parla al tuo volume abituale.",
+    "failed": "Impossibile misurare correttamente rumore e voce. Riprova.",
+    "apply": "Applica le impostazioni suggerite",
+    "undo": "Annulla modifica",
+    "result": "Guadagno {{gainDb}} dB · Soglia del gate {{noiseGateThresholdDb}} dBFS"
+  },
+  "adaptiveGain": "Guadagno adattivo del microfono",
+  "microphoneClipping": "Ingresso del microfono saturo",
+  "deEsser": "Riduzione delle sibilanti",
   "cancel": "Annulla",
   "saveChanges": "Salva modifiche",
   "userSettingsTitle": "Impostazioni utente",

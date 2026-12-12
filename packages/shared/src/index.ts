@@ -18,4 +18,5 @@ export * from './types';
 export * from './voice';
 export * from './vocal-eq';
 export * from './voice-effects-config';
+export * from './microphone-calibration';
 export * from './global-media-preferences';

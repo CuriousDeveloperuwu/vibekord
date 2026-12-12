@@ -17,14 +17,77 @@ feature to revisit only during the final cleanup.
 - **Verified**: acceptance tests recorded against the relevant revision.
 
 The active fork development branch is `vibekord-dev`. Audio patches 0045–0047b
-were supplied separately for the local working tree; verify their presence and
-test status before treating them as implemented. The inherited `development`
+are present in `vibekord-dev` as of `603ba3a9`. The inherited `development`
 branch is not the authoritative fork baseline.
 Apply and validate in order; patch identifiers are roadmap identifiers, not
 SQLite migration numbers or release versions. Keep this file and the README
 updated when scope or verification changes. Preserve the upstream-compatible
 protocol baseline at every patch; new features must not require both peers to
 run Vibekord unless they are explicitly negotiated extensions.
+
+### Smoke check through 0049g
+
+On 2026-12-12, a source review of `603ba3a9` on `vibekord-dev` found the
+0045–0049g changes in the checkout, including the 0045a DeepFilterNet3 label.
+`bun run check-types` and `bun run --filter client build` passed. With local
+sockets available, `bun run test` passed (272 client, 246 shared, 206 desktop,
+2048 server; 2 shared tests skipped). Existing tests cover EQ import, cleanup
+settings and AEC reporting, capability
+negotiation, shared stream quality, media preferences and desktop autosave.
+`bun run lint` reported seven client errors (microphone callbacks and DSP
+function names interpreted as hooks) and one desktop effect cleanup error.
+The experimental stronger cleanup and AEC configuration in 0048–0049 are
+implemented. Real microphone and listening checks, independent dereverberation,
+desktop device and capture checks, and pinned Sharkord interoperability remain
+open.
+
+### Active implementation goal through 0058
+
+Implement and validate 0050–0058 in order on `vibekord-dev`. Start with the
+0049d compatibility gate and track implementation and verification per patch.
+Use automated regressions for reproducible behavior and record any remaining
+real-device or upstream checks explicitly.
+
+For local desktop smoke tests, build the server binary for the revision under
+test, then run these commands from the repository root in separate terminals.
+The server starts with a fresh data directory and a temporary local password
+can be chosen during setup.
+
+```bash
+env SHARKORD_DATA_PATH="$(mktemp -d)" \
+  SHARKORD_HOST=127.0.0.1 \
+  SHARKORD_WEBRTC_PORT=40200 \
+  SHARKORD_WEBRTC_ANNOUNCED_ADDRESS=127.0.0.1 \
+  SHARKORD_AUTOUPDATE=false \
+  ./apps/server/build/out/sharkord-linux-x64
+```
+
+```bash
+bun run --filter '@sharkord/desktop' dev
+```
+
+The 0049d validation uses Sharkord commit
+`052f836235fe9128fbf896aea85db225ab731ab2`, the upstream parent of the fork's
+last upstream merge. On 2026-12-12, its client production build passed and
+its source server returned HTTP 200 from `/healthz` on port 4992. The existing
+Vibekord Linux x64 binary also returned HTTP 200 on port 4991 with fresh
+data. Electron dev launched with a temporary `XDG_CONFIG_HOME` after removing
+the inherited `ELECTRON_RUN_AS_NODE` variable. Both sources use desktop bridge
+version 1. A local tRPC WebSocket smoke test passed for all four client/server
+pairings using the reference and fork tRPC client packages. It covered
+registration/login, handshake, server join, voice join, WebRTC producer
+transport creation and voice leave. Only the fork-to-fork join acknowledged
+Vibekord capabilities. Both production web builds also passed login and
+rendered the server view against both production servers in isolated Electron
+browser sessions. The mixed pairings loaded the other build's static assets
+while keeping login and WebSocket traffic on the target server. The Sharkord
+Linux x64 binary used the local mediasoup 3.32.2 worker. Actual media flow
+in mixed rooms and desktop bridge acceptance were tracked separately through
+0058 below.
+
+The eight client and desktop lint errors noted above were corrected in the
+working tree. Workspace lint, type checks and the regression suite passed
+again (2,772 passed, two skipped).
 
 ## Cross-cutting requirement — Sharkord interoperability
 
@@ -165,15 +228,14 @@ locale input, desktop sync and upstream interoperability before sign-off.
 | Patch | Scope | Status |
 | --- | --- | --- |
 | 0045 | DeepFilterNet3 WASM/worklet integration, RNNoise fallback and capture/test wiring | Reported: applied; Vite build succeeded; user reported no crash. Audio effectiveness unverified. |
-| 0045a | Add DeepFilterNet3 to statistics label mapping to resolve TS2741 | Prepared hotfix; successful recheck not recorded |
-| 0046 | 48 kHz microphone contexts, automatic resampling, DeepFilterNet3 default for new settings, DTLN migration, actual engine/rate status and failover | Prepared |
-| 0047 | Live DSP switching, gain, ten-band parametric EQ, compressor, sample-peak limiter, noise gate and local A/B test | Prepared |
-| 0047b | Local vocal EQ presets, custom profiles, file import/export, curve preview and headroom | Prepared |
+| 0045a | Add DeepFilterNet3 to statistics label mapping to resolve TS2741 | Present; type check passed at `603ba3a9` |
+| 0046 | 48 kHz microphone contexts, automatic resampling, DeepFilterNet3 default for new settings, DTLN migration, actual engine/rate status and failover | Present; real audio path pending |
+| 0047 | Live DSP switching, gain, ten-band parametric EQ, compressor, sample-peak limiter, noise gate and local A/B test | Present; real audio path pending |
+| 0047b | Local vocal EQ presets, custom profiles, file import/export, curve preview and headroom | Present; EQ tests passed; UI and listening checks pending |
 | 0047c | Consolidated roadmap, README and agent handover rules | Documentation only |
 
-**Before adding 0048:** apply the outstanding patches in order, resolve type,
-lint and build failures, and exercise the real audio path (not just mocked
-AudioWorklets). Check the actual active engine, listen to processed versus
+**Remaining audio validation:** resolve lint failures and exercise the real
+audio path. Check the actual active engine, listen to processed versus
 unprocessed input, and verify failover, mute, PTT and disconnect behavior.
 
 Known limitations to verify or address: old DTLN assets may still remain;
@@ -215,12 +277,51 @@ and clearly report the failure. No cloud DSP or GPU requirement for voice.
 | --- | --- | --- |
 | 0048–0049 | Experimental stronger DeepFilterNet3 cleanup and verified browser AEC configuration (combined patch); independent dereverberation remains open | Compare room-hall reduction against balanced mode without unacceptable artifacts/latency; test speaker playback, double-talk, headphones, browser AEC and device changes; configuration reporting is not proof of AEC effectiveness |
 | 0049b | Global desktop media preferences, shared Voice & Audio / Camera & Streaming UI, local browser fallback and explicit migration | Initial per-server opt-in replaced by desktop-wide defaults in 0049g; verify origin isolation, media permission, backup migration, device matching, DSP sync and restart persistence |
-| 0050 | Adaptive de-esser | Reduce sibilance without dulling speech; adjustable and bypassable |
-| 0051 | Adaptive AGC and clipping detection | Coordinate browser and app gain; indicate input clipping and avoid gain pumping |
-| 0052 | Microphone calibration | Local noise-floor and speech-level measurement, reversible suggested settings |
-| 0053 | Voice activity detection and noise gate | Preserve quiet speech and PTT, avoid chopping words, test noisy and quiet rooms |
+| 0050 | Adaptive de-esser | Implemented in the working tree. Adjustable 0–12 dB in browser and desktop settings. Synthetic and Electron AudioWorklet checks passed; real speech listening checks pending. |
+| 0051 | Adaptive AGC and clipping detection | Implemented in the working tree. Synthetic and Electron AudioWorklet checks passed; live capture and speech listening checks pending. |
+| 0052 | Microphone calibration | Implemented in browser and desktop settings. Synthetic capture and cancellation passed in Electron; physical microphones and noisy rooms remain open. |
+| 0053 | Voice activity detection and noise gate | Implemented in the working tree. Synthetic onset, word gap, noise and bypass checks passed. Live room and PTT acceptance remains open. |
 
-0048–0049 and 0049b: prepared, not fully runtime-verified; remaining rows planned. The user reported that the EQ settings became visible after rebuilding the server. If stronger
+0048–0049 and 0049b: implemented in `603ba3a9`; runtime acceptance remains open.
+For 0050, the de-esser uses band and broadband energy
+to engage attenuation before EQ in the outgoing and processed test path.
+Zero bypasses it and old backups default to zero. Unit tests cover the bypass,
+strength, quiet treble, low-frequency preservation and backup compatibility.
+Electron offline rendering measured 8.00 dB attenuation at 6.5 kHz with the
+control set to 8 dB. Workspace lint, type checks and the client build passed.
+Older Vibekord clients that strictly parse the version-1 desktop media payload
+need compatibility coverage as part of 0058.
+
+For 0051, app gain is opt-in. The browser gain request is suspended when the
+app worklet is available, and app gain starts only when capture reports that
+browser gain is off. Clipping is measured on the capture input before app
+effects and shown in the processed test and in-call statistics. The diagnostic
+input is excluded from transmitted audio. Electron offline rendering verified
+a gradual 0.030 to 0.060 amplitude increase and clipping enter/clear events
+from an independent input. Unit tests cover quiet intervals, loud input,
+bypass and isolation. Workspace lint, type checks and the client build passed.
+
+For 0052, calibration reads local microphone levels during quiet and speaking
+phases, then suggests gain and a gate threshold with explicit apply and undo.
+It retains no audio and leaves the gate's on/off setting as selected.
+Unit tests cover headroom and rejection of unusable measurements. Electron
+fake-device capture produced a suggestion and released every track after
+completion and cancellation. The browser uses its existing settings form for
+the gate threshold, and the desktop uses its existing autosave for both values.
+
+For 0053, the gate combines the manual threshold with a simple voiced-onset
+detector, 15 ms lookahead and a 220 ms close hold. It bypasses the gate when
+push-to-talk is active while the existing transmit mute state stays in control.
+The test meter reads the processed signal before gating. Unit tests cover
+quiet onsets, short gaps, below-threshold noise, and a flush on bypass.
+Electron offline rendering verified two quiet voiced segments surrounded by
+closed-gate background. Client build and all 279 client tests passed, including
+the earlier EQ tests after making the new worklet URLs usable under Bun.
+This detector is heuristic. Speech and mixed noise in real rooms still need
+listening tests.
+
+The user reported that the EQ settings became visible
+after rebuilding the server. If stronger
 DeepFilterNet3 attenuation does not meet the hall-reduction acceptance criteria,
 evaluate a dedicated low-latency dereverberation model before closing this goal.
 Include a high-pass/rumble filter through the existing EQ,
@@ -230,13 +331,79 @@ not an unrelated second EQ implementation.
 
 | Patch | Scope | Acceptance |
 | --- | --- | --- |
-| 0054 | Adaptive DSP performance | Detect actual missed processing deadlines/overload; stable fallback and recovery without oscillation |
-| 0055 | Device-specific microphone profiles | Extend 0049b with automatic per-device profile selection, unambiguous hardware matching and safe fallback |
-| 0056 | Unified voice-processing settings | Build on 0049b: consistent labels, responsive UI, accessibility, live microphone diagnostics/test in the desktop shell and clear active engine vs requested engine |
-| 0057 | Audio diagnostics | Actual sample rate, engine, fallback reason, clipping and processing metrics; no microphone recording by default |
-| 0058 | Settings versioning and migration | Extend the version-1 desktop settings backup and explicit migration in 0049b; preserve preferences across updates and handle invalid values safely |
+| 0054 | Adaptive DSP performance | Implemented in the working tree. Measured-load callback and retry policy tested; real overloaded calls still need validation. |
+| 0055 | Device-specific microphone profiles | Implemented for saved outgoing EQ profiles. Exact-label matching and backup tests passed; physical hotplug acceptance is open. |
+| 0056 | Unified voice-processing settings | Implemented with shared accessible controls and separate requested and active suppression labels. Offline desktop UI and synthetic microphone smoke test passed. |
+| 0057 | Audio diagnostics | Implemented. Browser microphone test and call statistics show actual rates, engine, fallback reason, clipping and measured DeepFilterNet load. |
+| 0058 | Settings versioning and migration | Implemented. Version-1 backups migrate to version 2. Migration, disk preservation and legacy/current desktop bridge smoke tests passed. |
 
-All rows planned. Scope is outgoing microphone EQ only. No headphone/playback
+For 0054, DeepFilterNet reports measured processing
+load after two consecutive overloaded windows. The microphone stays on the
+existing RNNoise/WebRTC fallback while waiting to retry after 30 seconds and,
+if needed, after 120 seconds of audio-context time. A third overload leaves
+the fallback selected for the capture. Switching the preferred engine clears
+the retry budget. The browser's measured load is an overload signal rather
+than a device-level underrun count. Unit tests cover the bounded retry policy.
+Electron ran the built DeepFilterNet worklet with a deliberately low threshold
+and delivered an overload callback with measured load 0.0695. Workspace lint,
+type checks, the client build and 281 client tests passed.
+
+For 0055, the desktop can bind a saved EQ profile to an explicitly selected
+microphone. An approved server view receives only the resulting EQ settings
+when its isolated device enumeration finds one exact match. OS default,
+missing or ambiguous hardware, absent profiles and unapproved origins use the
+appropriate default EQ. The local backup preserves bindings. Unit tests cover
+privacy, exact matching and backup validation. An Electron fake-device test
+confirmed isolated enumeration ignores overrides from the page. Physical
+hotplug with specific hardware remains open.
+
+For 0056, browser and desktop share labelled suppression, echo cancellation,
+browser gain and noise gate controls. Both tests display the selected and
+actual suppression modes and capture and processing rates. The desktop test
+continues to use local capture, including WebRTC suppression when selected.
+The browser retains its processed A/B test. The built desktop passed an
+offline Playwright/Electron smoke test using a fake 48 kHz microphone: with
+DeepFilterNet3 selected for calls, the local test reported suppression off
+and stopped cleanly. Lint, type checks and browser and desktop builds passed.
+
+For 0057, the browser keeps per-capture diagnostics in memory. Load at
+overload, 95th-percentile processing load and slow-frame counts come from
+the DeepFilterNet worklet. It emits its first load report after ten seconds
+of processed audio. The desktop input test also displays clipping sampled
+from its local analyser. Diagnostics never record or transmit audio.
+An Electron smoke test with the built worklet reported 9.35% p95 load and
+1 slow frame out of 1,000 on the test host. The status-store test covers
+deduplicated updates and stale capture rejection. Workspace lint, type
+checks, both builds and all 282 client tests passed.
+
+For 0058, desktop media backups now use version 2. Version-1 backups retain
+devices, tuning and profiles, with defaults for newly added controls.
+Unknown versions and invalid imports are rejected. Unreadable records already
+on disk survive unrelated desktop saves. The fork uses desktop bridge version
+2 and still accepts the upstream version-1 client contract. Version-1 readers
+receive the original field set. Both versions keep the EQ library and
+device bindings in the desktop shell.
+
+On 2026-12-12, fresh Linux test servers and isolated Electron profiles passed
+login and bridge connection for current fork desktop/client, current fork
+desktop with Sharkord client `052f8362`, Sharkord desktop `052f8362` with
+current fork client, and current fork desktop with the pre-0050 fork client.
+Separate Electron calls verified both media payload shapes. The workspace
+suite passed with 2,789 tests and two skips. The client and desktop builds
+passed, and `bun run magic` passed on an isolated copy of the working tree.
+On 2026-12-12, a mixed room containing the current fork web client and
+Sharkord web client `052f8362` was tested against both production Linux
+servers. With a synthetic microphone, both clients sent Opus RTP and received
+more than ten Opus packets with nonzero decoded audio energy on each server.
+Synthetic screen video and a separate Opus screen-audio track also arrived
+on both server builds with both clients sending in turn. Sharkord sent three
+VP8 simulcast encodings. Vibekord sent one VP9 encoding. The receiver decoded
+video frames and reported no live video track after each share stopped.
+The fork receiver sometimes logged a late visibility update after its
+consumer had already closed. Physical audio quality, device hotplug, native
+capture and platform-specific PTT checks remain open.
+
+Scope is outgoing microphone EQ only. No headphone/playback
 EQ, AutoEq catalogue, community profile library, or remote profile requests.
 Retain local Natural, Broadcast, Studio, Deep Voice, Gaming, Podcast, Anti-Muddy,
 Anti-Harsh and Flat presets and compatible Equalizer APO, EasyEffects and native

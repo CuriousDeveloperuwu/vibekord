@@ -1,4 +1,40 @@
 {
+  "browserGainLabel": "Tarayıcının otomatik kazancı",
+  "micStatus": {
+    "activeProcessing": "Etkin gürültü azaltma",
+    "phase": {
+      "starting": "Başlatılıyor…",
+      "switching": "Geçiş yapılıyor, mikrofon sessizde",
+      "failed": "Gürültü azaltma başarısız, mikrofon sessizde",
+      "paused": "İşleme duraklatıldı",
+      "unknown": "Bilinmiyor"
+    },
+    "fallback": {
+      "overload": "Aşırı yük nedeniyle yedek filtre kullanılıyor.",
+      "initialization": "Seçilen filtre başlatılamadı.",
+      "processor": "Seçilen filtre çalışmayı durdurdu."
+    },
+    "overloadLoad": "Aşırı yük anındaki yük: {{value}}",
+    "processingLoad": "İşleme yükü (95. yüzdelik)",
+    "slowFrames": "Yavaş işlenen kareler",
+    "requested": "Aramalar için seçilen",
+    "active": "Testte etkin",
+    "inputRate": "Giriş örnekleme hızı",
+    "contextRate": "İşleme örnekleme hızı",
+    "unknown": "Bilinmiyor"
+  },
+  "micCalibration": {
+    "start": "Mikrofonu kalibre et",
+    "quiet": "Bir süre sessiz kalın.",
+    "speech": "Şimdi normal ses düzeyinizde konuşun.",
+    "failed": "Gürültü ve konuşma düzeyi ölçülemedi. Tekrar deneyin.",
+    "apply": "Önerilen ayarları uygula",
+    "undo": "Geri al",
+    "result": "Kazanç {{gainDb}} dB · Gürültü kapısı eşiği {{noiseGateThresholdDb}} dBFS"
+  },
+  "adaptiveGain": "Uyarlanabilir mikrofon kazancı",
+  "microphoneClipping": "Mikrofon girişi kırpılıyor",
+  "deEsser": "Islık seslerini azaltma",
   "cancel": "İptal",
   "saveChanges": "Değişiklikleri Kaydet",
   "userSettingsTitle": "Kullanıcı Ayarları",

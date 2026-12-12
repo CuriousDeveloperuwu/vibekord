@@ -2,6 +2,7 @@ import { useCurrentVoiceChannelId } from '@/features/server/channels/hooks';
 import { store } from '@/features/store';
 import { SoundType } from '@/features/server/types';
 import { updateOwnVoiceState } from '@/features/server/voice/actions';
+import { usePushToTalkActive } from '@/features/app/hooks';
 import { useOwnVoiceState } from '@/features/server/voice/hooks';
 import {
   clampMicrophoneDecibels,
@@ -242,6 +243,7 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
   >({});
   const currentVoiceChannelId = useCurrentVoiceChannelId();
   const ownVoiceState = useOwnVoiceState();
+  const pushToTalk = usePushToTalkActive();
   const { devices } = useDevices();
   const { isScreenShareSupported } = useScreenShareSupport();
 
@@ -600,7 +602,7 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
     mode: devices.noiseSuppression,
     autoGainControl: devices.autoGainControl,
     echoCancellation: devices.echoCancellation,
-    gateEnabled: !!devices.noiseGateEnabled,
+    gateEnabled: !!devices.noiseGateEnabled && !pushToTalk,
     gateThresholdDb: devices.noiseGateThresholdDb ?? MICROPHONE_GATE_DEFAULT_THRESHOLD_DB
   });
   const rawMicrophoneStreamRef = useRef<MediaStream | null>(null);
@@ -662,7 +664,7 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
       mode: devices.noiseSuppression,
       autoGainControl: devices.autoGainControl,
       echoCancellation: devices.echoCancellation,
-      gateEnabled: !!devices.noiseGateEnabled,
+      gateEnabled: !!devices.noiseGateEnabled && !pushToTalk,
       gateThresholdDb: devices.noiseGateThresholdDb ?? MICROPHONE_GATE_DEFAULT_THRESHOLD_DB
     };
     const previous = liveDspSettingsRef.current;
@@ -679,7 +681,7 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
       });
     }
   }, [devices.noiseSuppression, devices.autoGainControl, devices.echoCancellation,
-    devices.noiseGateEnabled, devices.noiseGateThresholdDb]);
+    devices.noiseGateEnabled, devices.noiseGateThresholdDb, pushToTalk]);
 
   const startMicStream = useCallback(async () => {
     cleanupMicProcessingResources();
@@ -729,9 +731,9 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
       const rawAudioTrack = rawStream.getAudioTracks()[0];
 
       if (rawAudioTrack) {
-        const shouldUseNoiseGate = !!devices.noiseGateEnabled;
         const noiseGateAvailability = getNoiseGateWorkletAvailabilitySnapshot();
         const initialDsp = liveDspSettingsRef.current;
+        const shouldUseNoiseGate = initialDsp.gateEnabled;
         const chain = await createNsChain(initialDsp.mode, rawStream, 'voice', initialDsp);
         if (isStale() || rawMicrophoneStreamRef.current !== rawStream) {
           chain.outputTrack.stop();
@@ -765,6 +767,7 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
               }
             );
             const destination = audioContext.createMediaStreamDestination();
+            destination.channelCount = 1;
 
             source.connect(noiseGateNode);
             noiseGateNode.connect(destination);
@@ -904,9 +907,7 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
     devices.microphoneId,
     devices.autoGainControl,
     devices.echoCancellation,
-    devices.noiseSuppression,
-    devices.noiseGateEnabled,
-    devices.noiseGateThresholdDb
+    devices.noiseSuppression
   ]);
 
   const startWebcamStream = useCallback(async () => {

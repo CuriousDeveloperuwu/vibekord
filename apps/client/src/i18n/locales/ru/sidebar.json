@@ -1,4 +1,5 @@
 {
+  "microphoneClipping": "Перегрузка входа микрофона",
   "server": "Сервер",
   "addCategory": "Добавить категорию",
   "serverSettings": "Настройки сервера",

@@ -1,4 +1,5 @@
 {
+  "microphoneClipping": "Mikrofon girişi kırpılıyor",
   "server": "Sunucu",
   "addCategory": "Kategori Ekle",
   "serverSettings": "Sunucu Ayarları",

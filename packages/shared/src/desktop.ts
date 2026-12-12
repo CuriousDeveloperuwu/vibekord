@@ -53,7 +53,7 @@ export type TLeagueCaptureTarget = {
 };
 
 export type TDesktopBridge = {
-  getGlobalMediaPreferences?: () => Promise<import('./global-media-preferences').TSharedMediaPreferences | null>;
+  getGlobalMediaPreferences?: () => Promise<import('./global-media-preferences').TDesktopMediaPreferencesPayload | null>;
   openMediaSettings?: () => Promise<void>;
   desktopSettingsInRail?: boolean;
   // Optional: old desktop apps and official clients keep bridge version 1.
@@ -121,16 +121,9 @@ export type TDesktopBridge = {
   ) => () => void;
 };
 
-// must match exactly between the desktop app and a server's client
-// this will be changed in the future for a better versioning scheme
-// a bump splits every desktop app from every server on another version, so only bump when
-// there is no way around it. if a change can stay compatible without being super hacky, do
-// that instead and list the cleanup it leaves behind below, so it ships with the next bump
-//
-// pending for version 2:
-// - remove 'needs-modifier' from DESKTOP_HOTKEY_ERROR_REASONS and its client translation,
-//   the desktop app no longer sends it but version 1 apps still do
-export const DESKTOP_BRIDGE_VERSION = 1;
+// the upstream bridge contract stays available alongside the versioned fork media settings
+export const LEGACY_DESKTOP_BRIDGE_VERSION = 1;
+export const DESKTOP_BRIDGE_VERSION = 2;
 
 // this should NEVER change, it is how every client and desktop app of any version find
 export type TDesktopEntry = {

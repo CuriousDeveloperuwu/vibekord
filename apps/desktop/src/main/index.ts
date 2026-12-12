@@ -97,10 +97,10 @@ const start = () => {
       controller.select(serverId);
     },
     isMediaAllowed: (serverId) => controller.isMediaAllowed(serverId),
-    getGlobalMediaPreferences: (serverId) => {
+    getGlobalMediaPreferences: (serverId, microphoneLabels) => {
       const { servers, settings } = controller.getState();
       if (!servers.some((server) => server.id === serverId)) return null;
-      return desktopMediaForServer(settings.globalMedia, controller.isMediaAllowed(serverId));
+      return desktopMediaForServer(settings.globalMedia, controller.isMediaAllowed(serverId), microphoneLabels);
     },
     onOpenMediaSettings: () => controller.setSettingsOpen(true, 'voice-audio'),
     requestMediaAccess: (server) => confirmMediaAccess(win, controller, server),

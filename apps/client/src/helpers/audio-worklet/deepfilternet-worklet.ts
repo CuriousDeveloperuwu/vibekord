@@ -1,10 +1,13 @@
 import { NoiseSuppression } from '@/types';
 import { toast } from 'sonner';
 import { createMicrophoneAudioContext } from './microphone-context';
+import { createDspOverloadRecovery } from './dsp-overload-recovery';
 import {
   microphoneDspStore,
   type TMicrophoneDspEngine,
-  type TMicrophoneDspScope
+  type TMicrophoneDspScope,
+  type TMicrophoneFallbackReason,
+  type TMicrophoneProcessingLoad
 } from './microphone-dsp-status';
 import { createRnnoiseNode } from './rnnoise-worklet';
 import { createVoiceEffects, voiceEffectsStore } from './voice-effects';
@@ -24,8 +27,13 @@ const createDeepFilterNetChain = async (
   scope: TMicrophoneDspScope,
   initialCapture?: TCaptureDspSettings
 ) => {
-  const status = microphoneDspStore(scope).begin();
+  let preferred = engineFor(requested);
+  const status = microphoneDspStore(scope).begin(preferred);
   const rawTrack = stream.getAudioTracks()[0];
+  const performanceRecovery = createDspOverloadRecovery();
+  let overloadLoad: number | undefined;
+  let fallbackReason: TMicrophoneFallbackReason | undefined;
+  let processingLoad: TMicrophoneProcessingLoad | undefined;
   let ctx: AudioContext | undefined;
   let outputTrack: MediaStreamTrack | undefined;
   let disposeActive: (() => void) | undefined;
@@ -34,9 +42,10 @@ const createDeepFilterNetChain = async (
   let finished = false;
   let captureWatch: ReturnType<typeof setInterval> | undefined;
   let removeRawListener: (() => void) | undefined;
-  let preferred = engineFor(requested);
   let capture = initialCapture;
   let strongCleanup = voiceEffectsStore.getSnapshot().strongCleanup;
+  let adaptiveGain = voiceEffectsStore.getSnapshot().adaptiveGain;
+  let adaptiveGainAvailable = false;
   let unsubscribeCleanup: (() => void) | undefined;
   let epoch = 0;
   let queue = Promise.resolve();
@@ -62,7 +71,14 @@ const createDeepFilterNetChain = async (
   };
   const fail = (error: unknown) => {
     disconnectActive();
-    status.update({ phase: 'failed', sampleRate: ctx?.sampleRate });
+    status.update({
+      phase: 'failed',
+      sampleRate: ctx?.sampleRate,
+      inputSampleRate: rawTrack?.getSettings().sampleRate,
+      requestedEngine: preferred,
+      fallbackReason,
+      overloadLoad
+    });
     console.error('Microphone DSP failed:', error);
     if (status.isCurrent()) toast.error('Noise suppression failed. Microphone unavailable.');
   };
@@ -76,7 +92,14 @@ const createDeepFilterNetChain = async (
     destination.channelCount = 1;
     outputTrack = destination.stream.getAudioTracks()[0];
     if (!outputTrack) throw new Error('No processed microphone track');
-    const effects = createVoiceEffects(context);
+    let clipping = false;
+    const effects = createVoiceEffects(context, stream, (detected) => {
+      clipping = detected;
+      reportActive();
+    }, (available) => {
+      adaptiveGainAvailable = available;
+      if (adaptiveGain) schedule(activate);
+    });
     disposeEffects = effects.dispose;
     effects.output.connect(destination);
 
@@ -88,11 +111,16 @@ const createDeepFilterNetChain = async (
     };
     const reportActive = () => {
       if (!active || !isLive()) return;
+      const settings = rawTrack.getSettings();
+      effects.setBrowserGainOff(settings.autoGainControl === false);
       status.update({
         phase: context.state === 'running' ? 'active' : 'paused',
-        engine: active, sampleRate: context.sampleRate,
-        inputSampleRate: rawTrack.getSettings().sampleRate,
-        fallback: active !== preferred,
+        engine: active, requestedEngine: preferred, sampleRate: context.sampleRate,
+        inputSampleRate: settings.sampleRate,
+        clipping,
+        overloadLoad,
+        fallbackReason,
+        processingLoad,
         echoCancellation: readEchoCancellation(rawTrack),
         echoCancellationRequested: capture?.echoCancellation,
         strongCleanup: active === 'deep' && strongCleanup
@@ -128,6 +156,11 @@ const createDeepFilterNetChain = async (
             return;
           }
           reportActive();
+          if (context.state === 'running' && engine !== preferred &&
+              performanceRecovery.retryWhenDue(context.currentTime * 1000)) {
+            overloadLoad = undefined;
+            schedule(activate);
+          }
         }, 500);
         if (engine !== preferred) toast.warning(`Noise suppression fallback: ${engine === 'rnnoise' ? 'RNNoise' : 'WebRTC'}`);
       } catch (error) {
@@ -146,16 +179,21 @@ const createDeepFilterNetChain = async (
         await rawTrack.applyConstraints({ ...rawTrack.getConstraints(), ...changes });
       }
       ensureCurrent(token);
-      if (options) await applyOptionalCapturePreferences(rawTrack, options, () => ensureCurrent(token));
+      if (options) {
+        await applyOptionalCapturePreferences(rawTrack, {
+          ...options,
+          autoGainControl: options.autoGainControl && !(adaptiveGain && adaptiveGainAvailable)
+        }, () => ensureCurrent(token));
+      }
       ensureCurrent(token);
       const applied = rawTrack.getSettings().noiseSuppression;
       if (enable ? applied !== true : applied === true) throw new Error('Browser noise suppression setting was not applied');
     };
-    const useBrowser = async (token: number) => {
+    const activateBrowser = async (token: number) => {
       await configureBrowser(token, true, capture);
       connect(token, 'browser');
     };
-    const useRnnoise = async (token: number) => {
+    const activateRnnoise = async (token: number) => {
       const node = await createRnnoiseNode(context);
       const dispose = () => { node.disconnect(); node.port.close(); };
       if (!current(token)) { dispose(); ensureCurrent(token); }
@@ -164,7 +202,7 @@ const createDeepFilterNetChain = async (
       });
       connect(token, 'rnnoise', node, dispose);
     };
-    const useDeep = async (token: number) => {
+    const activateDeepFilterNet = async (token: number) => {
       const { createDeepFilterNetAudioWorklet } = await import('@workadventure/noise-suppression/deepfilternet');
       ensureCurrent(token);
       const worklet = await createDeepFilterNetAudioWorklet(context, {
@@ -172,7 +210,17 @@ const createDeepFilterNetChain = async (
         ...speechCleanupLimits(strongCleanup),
         pauseGateLookaheadFrames: 1, maxLoad: 0.7,
         onOverload: (load) => {
-          if (current(token) && active === 'deep') runtimeFallback(load);
+          if (!current(token) || active !== 'deep') return;
+          overloadLoad = load;
+          fallbackReason = 'overload';
+          performanceRecovery.recordOverload(context.currentTime * 1000);
+          schedule((next) => fallback(next, false));
+        },
+        loadReportAfterMs: 10000,
+        onLoadReport: ({ p95Load, frames, slowFrames }) => {
+          if (!current(token) || active !== 'deep') return;
+          processingLoad = { p95Load, frames, slowFrames };
+          reportActive();
         }
       });
       let connected = false;
@@ -194,18 +242,19 @@ const createDeepFilterNetChain = async (
       if (!skipRnnoise && current(token)) {
         try {
           await configureBrowser(token, false, capture);
-          await useRnnoise(token);
+          await activateRnnoise(token);
           return;
         }
         catch (error) { if (current(token)) console.warn('RNNoise fallback failed:', error); }
       }
-      if (current(token)) await useBrowser(token);
+      if (current(token)) await activateBrowser(token);
     };
     const schedule = (operation: (token: number) => Promise<void>) => {
       if (!isLive()) return Promise.resolve();
       const token = ++epoch;
       disconnectActive();
-      status.update({ phase: 'switching', sampleRate: context.sampleRate });
+      processingLoad = undefined;
+      status.update({ phase: 'switching', sampleRate: context.sampleRate, requestedEngine: preferred });
       queue = queue.catch(() => undefined).then(async () => {
         if (!current(token)) return;
         try { await operation(token); }
@@ -215,20 +264,27 @@ const createDeepFilterNetChain = async (
     };
     const runtimeFallback = (reason: unknown, skipRnnoise = false) => {
       console.warn('Noise suppression engine failed:', reason);
+      fallbackReason ??= 'processor';
       void schedule((token) => fallback(token, skipRnnoise));
     };
     const activate = async (token: number) => {
       const target = preferred;
-      if (target === 'browser') { await useBrowser(token); return; }
+      if (performanceRecovery.isOverloaded()) {
+        await fallback(token, false);
+        return;
+      }
+      fallbackReason = undefined;
+      if (target === 'browser') { await activateBrowser(token); return; }
       try {
         await configureBrowser(token, false, capture);
         if (target === 'none') { connect(token, 'none'); return; }
-        if (target === 'rnnoise') await useRnnoise(token);
-        else await useDeep(token);
+        if (target === 'rnnoise') await activateRnnoise(token);
+        else await activateDeepFilterNet(token);
       } catch (error) {
         if (!current(token)) return;
         if (target === 'none') throw error;
         console.warn('Requested DSP failed:', error);
+        fallbackReason = 'initialization';
         await fallback(token, target === 'rnnoise');
       }
     };
@@ -236,16 +292,23 @@ const createDeepFilterNetChain = async (
       const target = engineFor(mode);
       if (target === preferred && options?.autoGainControl === capture?.autoGainControl &&
           options?.echoCancellation === capture?.echoCancellation && active) return queue;
+      if (target !== preferred) {
+        performanceRecovery.reset();
+        overloadLoad = undefined;
+      }
       preferred = target;
       capture = options;
       return schedule(activate);
     };
     unsubscribeCleanup = voiceEffectsStore.subscribe(() => {
-      const next = voiceEffectsStore.getSnapshot().strongCleanup;
-      if (next === strongCleanup) return;
-      strongCleanup = next;
-      // Only DeepFilterNet consumes these options. Never add a second denoiser.
-      if (preferred === 'deep') void schedule(activate);
+      const settings = voiceEffectsStore.getSnapshot();
+      const gainChanged = settings.adaptiveGain !== adaptiveGain;
+      const cleanupChanged = settings.strongCleanup !== strongCleanup;
+      adaptiveGain = settings.adaptiveGain;
+      strongCleanup = settings.strongCleanup;
+      if (gainChanged || (cleanupChanged && preferred === 'deep')) {
+        schedule(activate);
+      }
     });
     await context.resume();
     if (!isLive()) throw new Error('Microphone capture ended');

@@ -150,9 +150,8 @@ See the inherited [development guide](DEVELOPMENT.md) and [contributing guide](C
 
 ## Voice and audio development
 
-The 0045–0049 patch series extends the outgoing microphone pipeline. The
-following items are prepared development changes, not a guarantee of release
-availability or verified runtime quality.
+The 0045–0049 patch series extends the outgoing microphone pipeline and is
+present on `vibekord-dev`.
 
 | Patch | Scope |
 | --- | --- |
@@ -163,10 +162,10 @@ availability or verified runtime quality.
 | 0048–0049 | Experimental stronger DeepFilterNet3 cleanup, browser AEC configuration checks and diagnostics; dedicated dereverberation remains open |
 | 0049b | Global desktop media preferences, Voice & Audio, Camera and Streaming settings, explicit local migration and per-server opt-in |
 
-A local build of 0045 was reported successful, and the app did not crash;
-actual noise suppression effectiveness and complete build/runtime testing of
-the entire series remain to be verified. EQ affects only outgoing microphone
-audio. Playback EQ and online community profile libraries are out of scope.
+The client build and workspace type checks passed at `603ba3a9`. See the
+[roadmap smoke check](ROADMAP.md#smoke-check-through-0049g) for test results and
+open runtime checks, including actual noise suppression effectiveness. EQ
+affects only outgoing microphone audio.
 
 ### Sharkord compatibility (roadmap)
 
@@ -209,6 +208,14 @@ browser-only installations retain their own settings. The desktop input test
 measures the local capture level; the existing client test remains available
 for listening to the processed output. The complete Electron and cross-server
 runtime test matrix remains open.
+
+Voice settings include a de-esser, adaptive microphone gain, input clipping
+indication and a local calibration that suggests gain and noise gate values.
+The desktop can assign a saved EQ profile to an explicitly selected
+microphone. Media backups use version 2 and can import version-1 backups.
+The desktop and client still support the Sharkord version-1 bridge.
+See the [roadmap checks through 0058](ROADMAP.md#phase-3--audio-intelligence-and-usability)
+for the tested versions and remaining device checks.
 
 ### Unified streaming settings (0049f)
 

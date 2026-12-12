@@ -2,7 +2,8 @@ import { Dialog } from '@/components/dialogs/dialogs';
 import { useVoiceStats } from '@/components/voice-provider/stats-context';
 import { openDialog } from '@/features/dialogs/actions';
 import { formatBigNumber } from '@/helpers/format-big-number';
-import { formatMicrophoneDspStatus, voiceMicDspStatus } from '@/helpers/audio-worklet/microphone-dsp-status';
+import { voiceMicDspStatus } from '@/helpers/audio-worklet/microphone-dsp-status';
+import { MicrophoneDiagnostics } from '@/components/microphone-diagnostics';
 import {
   IconButton,
   Popover,
@@ -101,13 +102,7 @@ const StatsContent = memo(() => {
         </div>
         {micDspStatus.phase !== 'idle' && (
           <StatsSection title={t('microphone')} icon={Mic}>
-            <StatsRow
-              label={t('noiseSuppression')}
-              value={formatMicrophoneDspStatus(micDspStatus)}
-            />
-            {micDspStatus.inputSampleRate && (
-              <StatsRow label="Input" value={`${micDspStatus.inputSampleRate} Hz`} />
-            )}
+            <div className="px-2"><MicrophoneDiagnostics status={micDspStatus} /></div>
           </StatsSection>
         )}
         {screenShare && <ScreenShareStatsSection screenShare={screenShare} />}

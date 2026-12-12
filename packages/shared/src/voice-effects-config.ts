@@ -2,6 +2,8 @@ import { flatBands, isEqType, type TEqBand } from './vocal-eq';
 
 export type TVoiceEffects = {
   strongCleanup: boolean;
+  deEsserDb: number;
+  adaptiveGain: boolean;
   eqEnabled: boolean;
   bands: TEqBand[];
   preampDb: number;
@@ -15,6 +17,8 @@ export type TVoiceEffects = {
 };
 export const createDefaultVoiceEffects = (): TVoiceEffects => ({
   strongCleanup: false,
+  deEsserDb: 0,
+  adaptiveGain: false,
   eqEnabled: false,
   bands: flatBands(),
   preampDb: 0,
@@ -34,6 +38,8 @@ export const normalizeVoiceEffects = (value: unknown): TVoiceEffects => {
   const v = value && typeof value === 'object' ? value as Partial<TVoiceEffects> : {};
   return {
     strongCleanup: v.strongCleanup === true,
+    deEsserDb: number(v.deEsserDb, 0, 0, 12),
+    adaptiveGain: v.adaptiveGain === true,
     eqEnabled: v.eqEnabled === true,
     bands: d.bands.map((band, i) => ({
       type: isEqType(v.bands?.[i]?.type) ? v.bands![i]!.type : 'peaking',

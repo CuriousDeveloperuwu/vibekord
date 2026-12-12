@@ -1,4 +1,5 @@
 {
+  "microphoneClipping": "Entrada del micrófono saturada",
   "server": "Servidor",
   "addCategory": "Añadir categoría",
   "serverSettings": "Ajustes del servidor",

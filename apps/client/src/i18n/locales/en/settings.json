@@ -1,4 +1,40 @@
 {
+  "browserGainLabel": "Browser automatic gain",
+  "micStatus": {
+    "activeProcessing": "Active suppression",
+    "phase": {
+      "starting": "Starting…",
+      "switching": "Switching, microphone muted",
+      "failed": "Suppression failed, microphone muted",
+      "paused": "Processing paused",
+      "unknown": "Unknown"
+    },
+    "fallback": {
+      "overload": "Using a fallback after processing overload.",
+      "initialization": "The selected filter could not start.",
+      "processor": "The selected filter stopped working."
+    },
+    "overloadLoad": "Load at overload: {{value}}",
+    "processingLoad": "Processing load (95th percentile)",
+    "slowFrames": "Slow processing frames",
+    "requested": "Selected for calls",
+    "active": "Active in test",
+    "inputRate": "Input sample rate",
+    "contextRate": "Processing sample rate",
+    "unknown": "Unknown"
+  },
+  "micCalibration": {
+    "start": "Calibrate microphone",
+    "quiet": "Stay quiet for a moment.",
+    "speech": "Now speak at your usual volume.",
+    "failed": "Could not measure a usable noise and speech level. Try again.",
+    "apply": "Apply suggested settings",
+    "undo": "Undo",
+    "result": "Gain {{gainDb}} dB · Gate threshold {{noiseGateThresholdDb}} dBFS"
+  },
+  "adaptiveGain": "Adaptive microphone gain",
+  "microphoneClipping": "Microphone input clipping",
+  "deEsser": "De-esser",
   "cancel": "Cancel",
   "saveChanges": "Save Changes",
   "userSettingsTitle": "User Settings",

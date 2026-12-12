@@ -345,12 +345,7 @@ const useMicrophoneTest = ({
         }
 
         let currentAudioNode: AudioNode = source;
-        if (noiseGateWorkletNode) {
-          currentAudioNode.connect(noiseGateWorkletNode);
-          currentAudioNode = noiseGateWorkletNode;
-        }
-        currentAudioNode = createLocalMicrophoneMonitor(audioContext, stream, currentAudioNode);
-
+        // the gate control must show the signal entering the gate, including while it is closed
         if (meterWorkletNode) {
           currentAudioNode.connect(meterWorkletNode);
           currentAudioNode = meterWorkletNode;
@@ -361,7 +356,14 @@ const useMicrophoneTest = ({
           analyser.maxDecibels = ANALYZER_MAX_DECIBELS;
           analyser.smoothingTimeConstant = ANALYZER_SMOOTHING_TIME_CONSTANT;
           currentAudioNode.connect(analyser);
+          currentAudioNode = analyser;
         }
+
+        if (noiseGateWorkletNode) {
+          currentAudioNode.connect(noiseGateWorkletNode);
+          currentAudioNode = noiseGateWorkletNode;
+        }
+        currentAudioNode = createLocalMicrophoneMonitor(audioContext, stream, currentAudioNode);
 
         currentAudioNode.connect(delay);
         delay.connect(destination);
@@ -426,7 +428,9 @@ const useMicrophoneTest = ({
       }
     },
     [
+      autoGainControl,
       cleanup,
+      echoCancellation,
       getAudioConstraints,
       noiseSuppression,
       playbackId,

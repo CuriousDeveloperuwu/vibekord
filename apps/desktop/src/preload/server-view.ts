@@ -1,5 +1,6 @@
 import {
   DESKTOP_BRIDGE_VERSION,
+  LEGACY_DESKTOP_BRIDGE_VERSION,
   getDesktopMismatch,
   type TDesktopBridge,
   type TDesktopEntry,
@@ -9,6 +10,8 @@ import {
 } from '@sharkord/shared';
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import { BridgeChannel } from '../shared/bridge-channels';
+
+let mediaBridgeVersion: number = LEGACY_DESKTOP_BRIDGE_VERSION;
 
 const bridge: TDesktopBridge = {
   prepareLeagueCapture: () =>
@@ -53,7 +56,7 @@ const bridge: TDesktopBridge = {
     ipcRenderer.invoke(BridgeChannel.LIST_NATIVE_AUDIO),
   stopNativeCapture: () =>
     ipcRenderer.invoke(BridgeChannel.STOP_NATIVE_CAPTURE),
-  getGlobalMediaPreferences: () => ipcRenderer.invoke(BridgeChannel.GET_GLOBAL_MEDIA),
+  getGlobalMediaPreferences: () => ipcRenderer.invoke(BridgeChannel.GET_GLOBAL_MEDIA, mediaBridgeVersion),
   openMediaSettings: () => ipcRenderer.invoke(BridgeChannel.OPEN_MEDIA_SETTINGS),
   desktopSettingsInRail: true,
   getServerListVisible: () =>
@@ -145,7 +148,10 @@ const entry: TDesktopEntry = {
 
     isClaimed = true;
 
-    const mismatch = getDesktopMismatch(DESKTOP_BRIDGE_VERSION, clientVersion);
+    // upstream clients can still claim the original bridge contract
+    const mismatch = clientVersion === LEGACY_DESKTOP_BRIDGE_VERSION
+      ? undefined
+      : getDesktopMismatch(DESKTOP_BRIDGE_VERSION, clientVersion);
 
     if (mismatch) {
       ipcRenderer.send(BridgeChannel.CLIENT_MISMATCH, mismatch);
@@ -153,6 +159,7 @@ const entry: TDesktopEntry = {
       return undefined;
     }
 
+    mediaBridgeVersion = clientVersion;
     ipcRenderer.send(BridgeChannel.CLIENT_CONNECTED);
 
     return bridge;

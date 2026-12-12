@@ -1,12 +1,13 @@
 import {
   createDefaultVoiceEffects,
   GLOBAL_CODECS, GLOBAL_CONTENT_HINTS, GLOBAL_CURSORS, GLOBAL_MEDIA_FILE_LIMIT,
-  GLOBAL_NOISE_MODES, GLOBAL_RESOLUTIONS, normalizeVoiceEffects, parseGlobalMediaPreferences, normalizeDesktopMedia,
-  type TGlobalDeviceSettings, type TGlobalMediaPreferences, type TPreferredDevices,
+  GLOBAL_RESOLUTIONS, normalizeVoiceEffects, parseGlobalMediaPreferences, normalizeDesktopMedia,
+  type TGlobalDeviceSettings, type TGlobalMediaPreferences, type TMicrophoneCalibration, type TPreferredDevices,
   streamBitrateBounds, STREAM_MAX_FPS
 } from '@sharkord/shared';
-import { Button, SettingsSection, VoiceEffectsEditor, StreamValueSlider, Switch } from '@sharkord/ui';
-import { useEffect, useRef, useState } from 'react';
+import { Button, SettingsSection, VoiceCaptureSettings, VoiceEffectsEditor, StreamValueSlider, Switch, type TNoiseMode } from '@sharkord/ui';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useGlobalMediaDraft } from './use-global-media-draft';
 import { useLocalMediaDevices } from './use-local-media-devices';
 import { DesktopMicrophoneTest } from './desktop-microphone-test';
@@ -47,14 +48,49 @@ const download = (value: TGlobalMediaPreferences) => {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 export const GlobalMediaSettings = ({ settings, section }: { settings: TDesktopSettings; servers: TServer[]; section: 'voice' | 'camera' | 'streaming' }) => {
+  const { t } = useTranslation();
   const { draft, update: setDraft, error: saveError, retry } = useGlobalMediaDraft(settings);
+  const applyCalibration = useCallback(({ gainDb, noiseGateThresholdDb }: TMicrophoneCalibration) => {
+    setDraft(previous => ({
+      ...previous,
+      effects: { ...previous.effects, gainDb },
+      devices: { ...previous.devices, noiseGateThresholdDb }
+    }));
+  }, [setDraft]);
   const { devices, refresh, requestAccess, busy, error: deviceError } = useLocalMediaDevices(section !== 'streaming');
+  const microphone = draft.preferredDevices.microphone;
+  const profileNames = useMemo(() => draft.profiles
+    .map(({ name }) => name)
+    .filter((name, _, names) => names.indexOf(name) === names.lastIndexOf(name)), [draft.profiles]);
+  const namedInputs = devices.filter(device => device.kind === 'audioinput' && device.deviceId &&
+    device.deviceId !== 'default' && device.deviceId !== 'communications');
+  const canBindProfile = !!microphone && namedInputs.filter(device => device.label === microphone).length === 1;
+  const savedBinding = draft.microphoneEqBindings.find(({ deviceLabel }) => deviceLabel === microphone);
+  const boundName = savedBinding && profileNames.includes(savedBinding.profileName) ? savedBinding.profileName : '';
+  const bindMicrophoneProfile = useCallback((event: React.ChangeEvent<HTMLSelectElement>) => {
+    if (!microphone || !canBindProfile) return;
+    const profileName = event.currentTarget.value;
+    setDraft(previous => {
+      if (previous.preferredDevices.microphone !== microphone) return previous;
+      const next = previous.microphoneEqBindings.filter(({ deviceLabel }) => deviceLabel !== microphone);
+      if (profileName && profileNames.includes(profileName) && next.length < 50) {
+        next.push({ deviceLabel: microphone, profileName });
+      }
+      return { ...previous, microphoneEqBindings: next };
+    });
+  }, [canBindProfile, microphone, profileNames, setDraft]);
   const [error, setError] = useState('');
   const [importKey, setImportKey] = useState(0);
   const fileRef = useRef<HTMLInputElement>(null);
   const sequence = useRef(0);
   useEffect(() => () => { sequence.current += 1; }, []);
-  const patch = <K extends keyof TGlobalDeviceSettings>(key: K, value: TGlobalDeviceSettings[K]) => setDraft(previous => ({ ...previous, devices: { ...previous.devices, [key]: value } }));
+  const patch = useCallback(<K extends keyof TGlobalDeviceSettings>(key: K, value: TGlobalDeviceSettings[K]) => {
+    setDraft(previous => ({ ...previous, devices: { ...previous.devices, [key]: value } }));
+  }, [setDraft]);
+  const setSuppression = useCallback((value: TNoiseMode) => patch('noiseSuppression', value), [patch]);
+  const setEcho = useCallback((checked: boolean) => patch('echoCancellation', checked), [patch]);
+  const setBrowserGain = useCallback((checked: boolean) => patch('autoGainControl', checked), [patch]);
+  const setGate = useCallback((checked: boolean) => patch('noiseGateEnabled', checked), [patch]);
   const prefer = (key: keyof TPreferredDevices, value: string) => setDraft(previous => ({ ...previous, preferredDevices: { ...previous.preferredDevices, [key]: value } }));
   const importFile = async (file: File) => {
     const request = ++sequence.current;
@@ -71,18 +107,45 @@ export const GlobalMediaSettings = ({ settings, section }: { settings: TDesktopS
     <div className="space-y-4" key={importKey}>
       {section === 'voice' ? <>
         <PreferredDevice devices={devices} kind="audioinput" label="Microphone" value={draft.preferredDevices.microphone} onChange={value => prefer('microphone', value)} />
+        {canBindProfile && profileNames.length > 0 && (
+          <label className="flex flex-col gap-1 text-sm">
+            {t('microphoneEqProfile')}
+            <select className={fieldClass} value={boundName} onChange={bindMicrophoneProfile}>
+              <option value="">{t('useDefaultEq')}</option>
+              {profileNames.map(name => <option key={name} value={name}>{name}</option>)}
+            </select>
+          </label>
+        )}
         <PreferredDevice devices={devices} kind="audiooutput" label="Playback device" value={draft.preferredDevices.playback} onChange={value => prefer('playback', value)} />
         {!devices.some(device => device.kind === 'audioinput' && device.label) &&
           <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void requestAccess('audio')}>Enable audio devices</Button>}
-        <Choice label="Noise suppression" options={GLOBAL_NOISE_MODES} value={d.noiseSuppression} onChange={value => patch('noiseSuppression', value)} />
-        <Toggle label="Echo cancellation" checked={d.echoCancellation} onChange={value => patch('echoCancellation', value)} />
-        <Toggle label="Browser automatic gain control" checked={d.autoGainControl} onChange={value => patch('autoGainControl', value)} />
-        <Toggle label="Noise gate" checked={d.noiseGateEnabled} onChange={value => patch('noiseGateEnabled', value)} />
+        <VoiceCaptureSettings
+          settings={d}
+          labels={{
+            suppression: t('noiseSuppressionLabel'),
+            off: t('noiseSuppressionNone'),
+            echoCancellation: t('echoCancellationLabel'),
+            browserGain: t('browserGainLabel'),
+            gate: t('noiseGateLabel')
+          }}
+          onSuppressionChange={setSuppression}
+          onEchoChange={setEcho}
+          onBrowserGainChange={setBrowserGain}
+          onGateChange={setGate}
+        />
         <DesktopMicrophoneTest devices={devices} microphone={draft.preferredDevices.microphone} playback={draft.preferredDevices.playback}
-          settings={d} onThresholdChange={value => patch('noiseGateThresholdDb', value)} onDevicesChanged={refresh} />
-        <VoiceEffectsEditor settings={draft.effects} savedProfiles={draft.profiles}
+          settings={d} gainDb={draft.effects.gainDb} onCalibration={applyCalibration}
+          onThresholdChange={value => patch('noiseGateThresholdDb', value)} onDevicesChanged={refresh} />
+        <VoiceEffectsEditor settings={draft.effects} deEsserLabel={t('deEsser')}
+          adaptiveGainLabel={t('adaptiveGain')} savedProfiles={draft.profiles}
           onApply={value => setDraft(previous => ({ ...previous, effects: normalizeVoiceEffects({ ...previous.effects, ...value }) }))}
-          onSaveProfiles={profiles => setDraft(previous => ({ ...previous, profiles }))}
+          onSaveProfiles={profiles => setDraft(previous => ({
+            ...previous,
+            profiles,
+            microphoneEqBindings: previous.microphoneEqBindings.filter(({ profileName }) =>
+              profiles.some(({ name }) => name === profileName)
+            )
+          }))}
           onReset={() => setDraft(previous => ({ ...previous, effects: createDefaultVoiceEffects() }))} />
       </> : section === 'camera' ? <>
         <PreferredDevice devices={devices} kind="videoinput" label="Camera" value={draft.preferredDevices.webcam} onChange={value => prefer('webcam', value)} />

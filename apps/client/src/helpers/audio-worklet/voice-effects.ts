@@ -1,3 +1,5 @@
+import { createDeEsserWorklet } from './de-esser-worklet';
+import { createMicrophoneGainWorklet } from './microphone-gain-worklet';
 import { EQ_FREQUENCIES, effectivePreamp, hasGain, webAudioQ } from './eq-profiles';
 export type { TEqBand } from './eq-profiles';
 export { EQ_FREQUENCIES } from './eq-profiles';
@@ -34,8 +36,12 @@ export const voiceEffectsStore = {
 };
 export const dbToLinear = (db: number) => Math.pow(10, db / 20);
 
-// Native Web Audio nodes; the only input is the selected denoiser's output.
-export const createVoiceEffects = (ctx: AudioContext) => {
+export const createVoiceEffects = (
+  ctx: AudioContext,
+  stream: MediaStream,
+  onClipping: (clipping: boolean) => void,
+  onGainAvailability: (available: boolean) => void
+) => {
   const input = ctx.createGain();
   const output = ctx.createGain();
   const eq = EQ_FREQUENCIES.map(() => {
@@ -58,12 +64,36 @@ export const createVoiceEffects = (ctx: AudioContext) => {
   const nodes: AudioNode[] = [input, eqPreamp, ...eq, gain, compressor, peak, guard, output];
   let routing = '';
   let ceiling = 0;
+  let deEsser: AudioWorkletNode | undefined;
+  let deEsserRequested = false;
+  let microphoneGain: AudioWorkletNode | undefined;
+  let rawInput: MediaStreamAudioSourceNode | undefined;
+  let browserGainOff = false;
+  let disposed = false;
   const ramp = (param: AudioParam, value: number) => {
     param.cancelScheduledValues(ctx.currentTime);
     param.setTargetAtTime(value, ctx.currentTime, 0.015);
   };
   const apply = () => {
     const s = voiceEffectsStore.getSnapshot();
+    if (s.deEsserDb > 0 && !deEsserRequested) {
+      deEsserRequested = true;
+      createDeEsserWorklet(ctx).then((node) => {
+        if (disposed) return;
+        deEsser = node;
+        node.addEventListener('processorerror', () => {
+          node.disconnect();
+          deEsser = undefined;
+          if (!disposed) apply();
+        }, { once: true });
+        apply();
+      }).catch((error) => console.warn('De-esser unavailable:', error));
+    }
+    const reduction = deEsser?.parameters.get('reductionDb');
+    if (reduction) reduction.value = s.deEsserDb;
+    const adaptiveGain = microphoneGain?.parameters.get('enabled');
+    if (adaptiveGain) adaptiveGain.value = Number(s.adaptiveGain && browserGainOff);
+    const deEsserEnabled = !!deEsser && s.deEsserDb > 0;
     eq.forEach((node, i) => {
       const band = s.bands[i]!;
       if (node.type !== band.type) {
@@ -92,11 +122,17 @@ export const createVoiceEffects = (ctx: AudioContext) => {
       }
       guard.curve = curve;
     }
-    const next = `${s.eqEnabled}:${s.compressorEnabled}:${s.limiterEnabled}`;
+    const next = `${deEsserEnabled}:${!!microphoneGain}:${s.eqEnabled}:${s.compressorEnabled}:${s.limiterEnabled}`;
     if (next !== routing) {
       // Never disconnect output: its downstream destination stays attached.
       for (const node of nodes.slice(0, -1)) node.disconnect();
-      const path: AudioNode[] = [input, ...(s.eqEnabled ? [eqPreamp, ...eq] : []), gain];
+      deEsser?.disconnect();
+      microphoneGain?.disconnect();
+      const path: AudioNode[] = [input];
+      if (deEsser && deEsserEnabled) path.push(deEsser);
+      if (s.eqEnabled) path.push(eqPreamp, ...eq);
+      path.push(gain);
+      if (microphoneGain) path.push(microphoneGain);
       if (s.compressorEnabled) path.push(compressor);
       if (s.limiterEnabled) path.push(peak, guard);
       path.push(output);
@@ -106,8 +142,48 @@ export const createVoiceEffects = (ctx: AudioContext) => {
   };
   apply();
   const unsubscribe = voiceEffectsStore.subscribe(apply);
-  return { input, output, dispose: () => {
+  const releaseGain = () => {
+    rawInput?.disconnect();
+    microphoneGain?.disconnect();
+    microphoneGain?.port.close();
+    microphoneGain = undefined;
+  };
+  createMicrophoneGainWorklet(ctx).then((node) => {
+    if (disposed) {
+      node.port.close();
+      return;
+    }
+    microphoneGain = node;
+    // input one is used for diagnostics only and never mixed into the send path
+    rawInput = ctx.createMediaStreamSource(stream);
+    rawInput.connect(node, 0, 1);
+    node.port.onmessage = ({ data }) => {
+      if (!disposed && typeof data?.clipping === 'boolean') onClipping(data.clipping);
+    };
+    node.addEventListener('processorerror', () => {
+      releaseGain();
+      if (disposed) return;
+      onClipping(false);
+      apply();
+      onGainAvailability(false);
+    }, { once: true });
+    apply();
+    onGainAvailability(true);
+  }).catch((error) => {
+    releaseGain();
+    if (!disposed) apply();
+    console.warn('Microphone gain unavailable:', error);
+  });
+  const setBrowserGainOff = (off: boolean) => {
+    if (browserGainOff === off) return;
+    browserGainOff = off;
+    apply();
+  };
+  return { input, output, setBrowserGainOff, dispose: () => {
+    disposed = true;
     unsubscribe();
+    deEsser?.disconnect();
+    releaseGain();
     nodes.forEach((node) => node.disconnect());
   } };
 };

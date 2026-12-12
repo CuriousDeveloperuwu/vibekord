@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
+import { StreamValueSlider } from './stream-value-slider';
 import { Switch } from './switch';
 import type { TEqProfile, TVoiceEffects } from '@sharkord/shared';
 import { VocalEqProfiles } from './vocal-eq-profiles';
@@ -24,13 +25,22 @@ const NumberField = ({ label, value, min, max, step = 1, onChange }: {
   );
 };
 
-export const VoiceEffectsEditor = ({ settings: s, onApply: update, savedProfiles, onSaveProfiles, onReset }: {
+export const VoiceEffectsEditor = ({ settings: s, deEsserLabel, adaptiveGainLabel, onApply: update, savedProfiles, onSaveProfiles, onReset }: {
   settings: TVoiceEffects;
+  deEsserLabel: string;
+  adaptiveGainLabel: string;
   onApply: (patch: Partial<TVoiceEffects>) => void;
   savedProfiles: TEqProfile[];
   onSaveProfiles: (profiles: TEqProfile[]) => void;
   onReset: () => void;
 }) => {
+  const setDeEsser = useCallback((value: number) => {
+    update({ deEsserDb: value / 10 });
+  }, [update]);
+  const setAdaptiveGain = useCallback((adaptiveGain: boolean) => {
+    update({ adaptiveGain });
+  }, [update]);
+
   return (
     <section className="space-y-5 border-t border-border pt-5">
       <div className="space-y-3">
@@ -45,6 +55,12 @@ export const VoiceEffectsEditor = ({ settings: s, onApply: update, savedProfiles
           <Switch aria-label="Equalizer" checked={s.eqEnabled} onCheckedChange={(eqEnabled) => update({ eqEnabled })} />
         </div>
         <VocalEqProfiles settings={s} onApply={update} saved={savedProfiles} onSaveProfiles={onSaveProfiles} />
+        <StreamValueSlider label={deEsserLabel} value={s.deEsserDb * 10} min={0} max={120}
+          step={5} scale={10} unit="dB" onChange={setDeEsser} />
+        <div className="flex items-center justify-between gap-2 text-sm">
+          <span>{adaptiveGainLabel}</span>
+          <Switch aria-label={adaptiveGainLabel} checked={s.adaptiveGain} onCheckedChange={setAdaptiveGain} />
+        </div>
         <div className="flex items-center justify-between border-t border-border pt-4">
           <h3 className="text-base font-semibold">Compressor</h3>
           <Switch aria-label="Compressor" checked={s.compressorEnabled} onCheckedChange={(compressorEnabled) => update({ compressorEnabled })} />

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { createDefaultGlobalMediaPreferences } from '@sharkord/shared';
-import { mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
 import type { TServer } from '../../../shared/types';
@@ -48,6 +48,18 @@ describe('server store', () => {
   test('ignores malformed global media without resetting valid desktop settings', () => {
     writeFileSync(filePath, JSON.stringify({ settings: { autoStart: true, globalMedia: { version: 99 }, globalMediaServerIds: [null, 1, 'abc', 'abc'] } }));
     expect(readStore(filePath).settings).toEqual({ ...DEFAULT_SETTINGS, autoStart: true, globalMediaServerIds: ['abc'] });
+  });
+
+  test('preserves an unsupported media version on disk during unrelated saves', () => {
+    const globalMedia = { version: 3, effects: { gainDb: 5 } };
+    writeFileSync(filePath, JSON.stringify({ settings: { globalMedia } }));
+    const store = readStore(filePath);
+    expect(store.settings.globalMedia).toBeUndefined();
+    writeStore(filePath, { ...store, railHidden: true });
+    const saved = JSON.parse(readFileSync(filePath, 'utf8'));
+    expect(saved.settings.globalMedia).toEqual(globalMedia);
+    expect(saved.railHidden).toBe(true);
+    expect(saved).not.toHaveProperty('unreadableGlobalMedia');
   });
 
   test('starts empty and visible when nothing was saved yet', () => {

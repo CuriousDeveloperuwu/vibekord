@@ -1,6 +1,9 @@
 import {
   DESKTOP_CONNECTION_STATES,
   DESKTOP_MISMATCHES,
+  DESKTOP_BRIDGE_VERSION,
+  LEGACY_DESKTOP_BRIDGE_VERSION,
+  legacyDesktopMediaPreferences,
   type TDesktopConnectionState,
   type TDesktopMismatch,
   type TDesktopUnreadState,
@@ -118,7 +121,7 @@ type TServerViewsOptions = {
   pickSource: (sources: DesktopCapturerSource[]) => Promise<string | null>;
   pickAudio: (sources: TPickableSource[]) => Promise<string | null>;
   shouldCaptureAllAudioOutputs: () => boolean;
-  getGlobalMediaPreferences: (serverId: string) => TSharedMediaPreferences | null;
+  getGlobalMediaPreferences: (serverId: string, microphoneLabels?: readonly string[]) => TSharedMediaPreferences | null;
   onOpenMediaSettings: () => void;
 };
 
@@ -504,10 +507,37 @@ const createServerViews = (
       clearSystemAudio();
       void stopNativeCapture(captureOwner);
     };
-    view.webContents.ipc.handle(BridgeChannel.GET_GLOBAL_MEDIA, (event) => {
+    view.webContents.ipc.handle(BridgeChannel.GET_GLOBAL_MEDIA, async (event, version: unknown = LEGACY_DESKTOP_BRIDGE_VERSION) => {
+      if (version !== LEGACY_DESKTOP_BRIDGE_VERSION && version !== DESKTOP_BRIDGE_VERSION) return null;
       if (!event.senderFrame || event.senderFrame !== view.webContents.mainFrame ||
           !isSameOrigin(server.url, event.senderFrame.url)) return null;
-      return getGlobalMediaPreferences(server.id);
+      const initial = getGlobalMediaPreferences(server.id);
+      const serialize = (preferences: TSharedMediaPreferences | null) => {
+        if (preferences && version === LEGACY_DESKTOP_BRIDGE_VERSION) {
+          return legacyDesktopMediaPreferences(preferences);
+        }
+        return preferences;
+      };
+      if (!initial?.preferredDevices.microphone || !isMediaAllowed(server.id)) return serialize(initial);
+
+      let labels: string[] = [];
+      try {
+        // use the approved origin's device list without exposing salted identifiers
+        const result: unknown = await view.webContents.executeJavaScriptInIsolatedWorld(1001, [{
+          code: `navigator.mediaDevices.enumerateDevices().then(devices =>
+            devices.filter(device => device.kind === 'audioinput' && device.label &&
+              device.deviceId && device.deviceId !== 'default' && device.deviceId !== 'communications')
+              .map(device => device.label)
+          )`
+        }]);
+        if (Array.isArray(result) && result.every(label => typeof label === 'string')) labels = result;
+      } catch {
+        // an unavailable device list uses the global EQ
+      }
+
+      if (view.webContents.isDestroyed() || event.senderFrame !== view.webContents.mainFrame ||
+          !isSameOrigin(server.url, event.senderFrame.url)) return null;
+      return serialize(getGlobalMediaPreferences(server.id, labels));
     });
     view.webContents.ipc.handle(BridgeChannel.OPEN_MEDIA_SETTINGS, (event) => {
       if (event.senderFrame && event.senderFrame === view.webContents.mainFrame &&

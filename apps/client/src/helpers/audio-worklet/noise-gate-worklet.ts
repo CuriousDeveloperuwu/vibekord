@@ -95,7 +95,12 @@ const createNoiseGateWorkletNode = async (
 
   const node = new AudioWorkletNode(
     audioContext,
-    MICROPHONE_NOISE_GATE_WORKLET_NAME
+    MICROPHONE_NOISE_GATE_WORKLET_NAME,
+    {
+      channelCount: 1,
+      channelCountMode: 'explicit',
+      outputChannelCount: [1]
+    }
   );
 
   postNoiseGateWorkletConfig(node, {

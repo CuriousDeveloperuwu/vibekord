@@ -47,7 +47,8 @@ const createServerController = (
       selectedId,
       settings,
       mediaAllowedIds,
-      allowedLinkSchemes
+      allowedLinkSchemes,
+      unreadableGlobalMedia: stored.unreadableGlobalMedia
     });
   };
 

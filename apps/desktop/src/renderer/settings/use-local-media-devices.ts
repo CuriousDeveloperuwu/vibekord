@@ -16,12 +16,14 @@ export const useLocalMediaDevices = (enabled = true) => {
   }, []);
   useEffect(() => {
     if (!enabled) return;
-    if (!enabled) return;
-    if (!enabled) return;
     alive.current = true;
-    void refresh();
-    navigator.mediaDevices?.addEventListener('devicechange', refresh);
-    return () => { alive.current = false; refreshing.current++; navigator.mediaDevices?.removeEventListener('devicechange', refresh); };
+    const mediaDevices = navigator.mediaDevices;
+    refresh();
+    mediaDevices?.addEventListener('devicechange', refresh);
+    return () => {
+      alive.current = false;
+      mediaDevices?.removeEventListener('devicechange', refresh);
+    };
   }, [refresh, enabled]);
   const requestAccess = async (kind: 'audio' | 'video') => {
     setBusy(true); setError('');

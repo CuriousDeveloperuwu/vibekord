@@ -2,12 +2,15 @@ import { testMonitorStore } from '@/helpers/audio-worklet/microphone-monitor';
 import { voiceEffectsStore } from '@/helpers/audio-worklet/voice-effects';
 import { VoiceEffectsEditor } from '@sharkord/ui';
 import { useState, useSyncExternalStore } from 'react';
+import { useTranslation } from 'react-i18next';
 import { loadLocalEqProfiles, saveLocalEqProfiles } from './vocal-eq-profiles';
 
 export const VoiceEffectsSettings = () => {
+  const { t } = useTranslation('settings');
   const settings = useSyncExternalStore(voiceEffectsStore.subscribe, voiceEffectsStore.getSnapshot, voiceEffectsStore.getSnapshot);
   const [profiles, setProfiles] = useState(loadLocalEqProfiles);
-  return <VoiceEffectsEditor settings={settings} savedProfiles={profiles}
+  return <VoiceEffectsEditor settings={settings} deEsserLabel={t('deEsser')}
+    adaptiveGainLabel={t('adaptiveGain')} savedProfiles={profiles}
     onApply={(patch) => voiceEffectsStore.set({ ...voiceEffectsStore.getSnapshot(), ...patch })}
     onSaveProfiles={(next) => { saveLocalEqProfiles(next); setProfiles(next); }}
     onReset={voiceEffectsStore.reset} />;

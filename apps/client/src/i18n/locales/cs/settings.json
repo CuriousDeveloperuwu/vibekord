@@ -1,4 +1,40 @@
 {
+  "browserGainLabel": "Automatické zesílení prohlížeče",
+  "micStatus": {
+    "activeProcessing": "Aktivní potlačení hluku",
+    "phase": {
+      "starting": "Spouštění…",
+      "switching": "Přepínání, mikrofon ztlumen",
+      "failed": "Potlačení hluku selhalo, mikrofon ztlumen",
+      "paused": "Zpracování pozastaveno",
+      "unknown": "Neznámá"
+    },
+    "fallback": {
+      "overload": "Použit náhradní filtr kvůli přetížení.",
+      "initialization": "Zvolený filtr se nepodařilo spustit.",
+      "processor": "Zvolený filtr přestal fungovat."
+    },
+    "overloadLoad": "Zátěž při přetížení: {{value}}",
+    "processingLoad": "Zátěž zpracování (95. percentil)",
+    "slowFrames": "Pomalé rámce zpracování",
+    "requested": "Zvoleno pro hovory",
+    "active": "Aktivní při testu",
+    "inputRate": "Vzorkovací frekvence vstupu",
+    "contextRate": "Vzorkovací frekvence zpracování",
+    "unknown": "Neznámá"
+  },
+  "micCalibration": {
+    "start": "Kalibrovat mikrofon",
+    "quiet": "Chvíli zůstaňte potichu.",
+    "speech": "Teď mluvte normálním hlasem.",
+    "failed": "Hluk a řeč se nepodařilo rozlišit. Zkuste to znovu.",
+    "apply": "Použít doporučení",
+    "undo": "Vrátit změnu",
+    "result": "Zesílení {{gainDb}} dB · Práh brány {{noiseGateThresholdDb}} dBFS"
+  },
+  "adaptiveGain": "Adaptivní zesílení mikrofonu",
+  "microphoneClipping": "Přebuzený vstup mikrofonu",
+  "deEsser": "Potlačení sykavek",
   "cancel": "Zrušit",
   "saveChanges": "Uložit změny",
   "userSettingsTitle": "Nastavení uživatelů",

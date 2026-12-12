@@ -1,4 +1,40 @@
 {
+  "browserGainLabel": "Ganancia automática del navegador",
+  "micStatus": {
+    "activeProcessing": "Reducción de ruido activa",
+    "phase": {
+      "starting": "Iniciando…",
+      "switching": "Cambiando, micrófono silenciado",
+      "failed": "Falló la reducción de ruido, micrófono silenciado",
+      "paused": "Procesamiento en pausa",
+      "unknown": "Desconocida"
+    },
+    "fallback": {
+      "overload": "Se usa un filtro alternativo por sobrecarga.",
+      "initialization": "El filtro seleccionado no pudo iniciarse.",
+      "processor": "El filtro seleccionado dejó de funcionar."
+    },
+    "overloadLoad": "Carga al producirse la sobrecarga: {{value}}",
+    "processingLoad": "Carga de procesamiento (percentil 95)",
+    "slowFrames": "Tramas de procesamiento lentas",
+    "requested": "Seleccionado para llamadas",
+    "active": "Activo en la prueba",
+    "inputRate": "Frecuencia de muestreo de entrada",
+    "contextRate": "Frecuencia de muestreo de procesamiento",
+    "unknown": "Desconocida"
+  },
+  "micCalibration": {
+    "start": "Calibrar micrófono",
+    "quiet": "Quédate en silencio un momento.",
+    "speech": "Ahora habla a tu volumen habitual.",
+    "failed": "No se pudieron medir bien el ruido y la voz. Inténtalo de nuevo.",
+    "apply": "Aplicar ajustes sugeridos",
+    "undo": "Deshacer",
+    "result": "Ganancia {{gainDb}} dB · Umbral de puerta {{noiseGateThresholdDb}} dBFS"
+  },
+  "adaptiveGain": "Ganancia adaptativa del micrófono",
+  "microphoneClipping": "Entrada del micrófono saturada",
+  "deEsser": "Reducción de sibilancias",
   "cancel": "Cancelar",
   "saveChanges": "Guardar cambios",
   "userSettingsTitle": "Ajustes de usuario",

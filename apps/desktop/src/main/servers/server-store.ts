@@ -17,6 +17,7 @@ type TStore = {
   settings: TDesktopSettings;
   mediaAllowedIds: string[];
   allowedLinkSchemes: TAllowedLinkScheme[];
+  unreadableGlobalMedia?: unknown;
 };
 
 const serverSchema: z.ZodType<TServer> = z.object({
@@ -98,13 +99,19 @@ const readStore = (filePath: string): TStore => {
       allowedLinkSchemes
     } = parsed as Record<string, unknown>;
 
+    const parsedSettings = parseSettings(settings);
+    const storedGlobalMedia = z.object({ globalMedia: z.unknown().optional() }).safeParse(settings);
+    const unreadableGlobalMedia = storedGlobalMedia.success && !parsedSettings.globalMedia
+      ? storedGlobalMedia.data.globalMedia
+      : undefined;
     return {
       servers: keepValid(servers, serverSchema),
       railHidden: railHidden === true,
       selectedId: typeof selectedId === 'string' ? selectedId : null,
-      settings: parseSettings(settings),
+      settings: parsedSettings,
       mediaAllowedIds: keepValid(mediaAllowedIds, z.string()),
-      allowedLinkSchemes: keepValid(allowedLinkSchemes, allowedLinkSchemeSchema)
+      allowedLinkSchemes: keepValid(allowedLinkSchemes, allowedLinkSchemeSchema),
+      ...(unreadableGlobalMedia !== undefined ? { unreadableGlobalMedia } : {})
     };
   } catch {
     // a missing or corrupt file just means a fresh start
@@ -118,7 +125,9 @@ const writeStore = (filePath: string, store: TStore) => {
   // renamed into place so a crash mid-write cannot leave a corrupt file behind
   const tempPath = `${filePath}.tmp`;
 
-  writeFileSync(tempPath, JSON.stringify(store, null, 2));
+  const { unreadableGlobalMedia, settings, ...rest } = store;
+  const globalMedia = settings.globalMedia ?? unreadableGlobalMedia;
+  writeFileSync(tempPath, JSON.stringify({ ...rest, settings: { ...settings, globalMedia } }, null, 2));
   renameSync(tempPath, filePath);
 };
 

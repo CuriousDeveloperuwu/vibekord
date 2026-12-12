@@ -1,4 +1,40 @@
 {
+  "browserGainLabel": "浏览器自动增益",
+  "micStatus": {
+    "activeProcessing": "实际降噪模式",
+    "phase": {
+      "starting": "正在启动…",
+      "switching": "正在切换，麦克风已静音",
+      "failed": "降噪失败，麦克风已静音",
+      "paused": "处理已暂停",
+      "unknown": "未知"
+    },
+    "fallback": {
+      "overload": "处理过载，正在使用备用滤镜。",
+      "initialization": "无法启动所选滤镜。",
+      "processor": "所选滤镜已停止工作。"
+    },
+    "overloadLoad": "发生过载时的负载：{{value}}",
+    "processingLoad": "处理负载（第 95 百分位）",
+    "slowFrames": "处理较慢的音频帧",
+    "requested": "通话所选模式",
+    "active": "测试中的实际模式",
+    "inputRate": "输入采样率",
+    "contextRate": "处理采样率",
+    "unknown": "未知"
+  },
+  "micCalibration": {
+    "start": "校准麦克风",
+    "quiet": "请稍等片刻，保持安静。",
+    "speech": "现在请用平常的音量说话。",
+    "failed": "无法测得有效的噪声和语音音量。请重试。",
+    "apply": "应用建议设置",
+    "undo": "撤销",
+    "result": "增益 {{gainDb}} dB · 噪声门阈值 {{noiseGateThresholdDb}} dBFS"
+  },
+  "adaptiveGain": "自适应麦克风增益",
+  "microphoneClipping": "麦克风输入削波",
+  "deEsser": "齿音抑制",
   "cancel": "取消",
   "saveChanges": "保存更改",
   "userSettingsTitle": "用户设置",

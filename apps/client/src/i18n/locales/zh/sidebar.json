@@ -1,4 +1,5 @@
 {
+  "microphoneClipping": "麦克风输入削波",
   "server": "服务器",
   "addCategory": "添加分类",
   "serverSettings": "服务器设置",

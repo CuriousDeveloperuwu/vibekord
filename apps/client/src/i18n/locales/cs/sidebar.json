@@ -1,4 +1,5 @@
 {
+  "microphoneClipping": "Přebuzený vstup mikrofonu",
   "server": "Server",
   "addCategory": "Přidat kategorii",
   "serverSettings": "Nastavení serveru",

@@ -12,10 +12,13 @@ import {
   getNoiseGateWorkletAvailabilitySnapshot,
   subscribeNoiseGateWorkletAvailability
 } from '@/helpers/audio-worklet/noise-gate-worklet';
-import { formatMicrophoneDspStatus, testMicDspStatus } from '@/helpers/audio-worklet/microphone-dsp-status';
+import { testMicDspStatus } from '@/helpers/audio-worklet/microphone-dsp-status';
+import { MicrophoneDiagnostics } from '@/components/microphone-diagnostics';
 import { VoiceEffectsSettings, MicrophoneMonitorSwitch } from './voice-effects-settings';
 import { isDesktopApp } from '@/helpers/is-desktop-app';
 import { getDesktopApi } from '@/helpers/desktop-api';
+import { voiceEffectsStore } from '@/helpers/audio-worklet/voice-effects';
+import type { TMicrophoneCalibration } from '@sharkord/shared';
 import { exportMediaPreferences } from './export-media-preferences';
 import { CoreHotkeyAction } from '@/lib/hotkeys/actions';
 import { NoiseSuppression, Resolution, type TDeviceSettings } from '@/types';
@@ -25,6 +28,7 @@ import {
   Button,
   Group,
   LoadingCard,
+  MicrophoneCalibration,
   Select,
   SelectContent,
   SelectGroup,
@@ -33,7 +37,10 @@ import {
   SelectValue,
   Separator,
   SettingsSection,
-  Switch
+  Switch,
+  Tooltip,
+  VoiceCaptureSettings,
+  type TNoiseMode
 } from '@sharkord/ui';
 import { Info } from 'lucide-react';
 import {
@@ -89,6 +96,28 @@ const Devices = memo(() => {
     successMessage: t('deviceSettingsSaved'),
     errorMessage: t('failedSaveDeviceSettings')
   });
+  const voiceEffects = useSyncExternalStore(
+    voiceEffectsStore.subscribe, voiceEffectsStore.getSnapshot, voiceEffectsStore.getSnapshot
+  );
+  const applyCalibration = useCallback(({ gainDb, noiseGateThresholdDb }: TMicrophoneCalibration) => {
+    onChange('noiseGateThresholdDb', noiseGateThresholdDb);
+    voiceEffectsStore.set({ ...voiceEffectsStore.getSnapshot(), gainDb });
+  }, [onChange]);
+  const setSuppression = useCallback((value: TNoiseMode) => {
+    onChange('noiseSuppression', value as NoiseSuppression);
+  }, [onChange]);
+  const setEchoCancellation = useCallback((checked: boolean) => {
+    onChange('echoCancellation', checked);
+  }, [onChange]);
+  const setBrowserGain = useCallback((checked: boolean) => {
+    onChange('autoGainControl', checked);
+  }, [onChange]);
+  const setNoiseGate = useCallback((checked: boolean) => {
+    onChange('noiseGateEnabled', checked);
+  }, [onChange]);
+  const selectedSuppression = values.noiseSuppression === NoiseSuppression.DTLN
+    ? NoiseSuppression.DEEPFILTERNET
+    : values.noiseSuppression;
   const noiseGateWorkletAvailability = useSyncExternalStore(
     subscribeNoiseGateWorkletAvailability,
     getNoiseGateWorkletAvailabilitySnapshot,
@@ -336,79 +365,35 @@ const Devices = memo(() => {
             </SelectContent>
           </Select>
 
-          {!globalMedia ? <>
-          <Group
-            label={t('noiseSuppressionLabel')}
-            className="my-4"
-            help={<SupressionHelp />}
-          >
-            <Select
-              value={values.noiseSuppression}
-              onValueChange={(value) =>
-                onChange('noiseSuppression', value as NoiseSuppression)
-              }
-            >
-              <SelectTrigger className="w-full max-w-92">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectItem value={NoiseSuppression.NONE}>
-                    {t('noiseSuppressionNone')}
-                  </SelectItem>
-                  <SelectItem value={NoiseSuppression.STANDARD}>
-                    {t('standard')}
-                  </SelectItem>
-                  <SelectItem value={NoiseSuppression.DEEPFILTERNET}>
-                    DeepFilterNet3 ({t('experimental')})
-                  </SelectItem>
-                  <SelectItem value={NoiseSuppression.RNNOISE}>
-                    RNNoise ({t('experimental')})
-                  </SelectItem>
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </Group>
-
-          <div className="flex flex-wrap items-center gap-4">
-            <Group label={t('echoCancellationLabel')}>
-              <Switch
-                checked={!!values.echoCancellation}
-                onCheckedChange={(checked) =>
-                  onChange('echoCancellation', checked)
+          {!globalMedia && (
+            <>
+              <VoiceCaptureSettings
+                settings={{ ...values, noiseSuppression: selectedSuppression }}
+                labels={{
+                  suppression: t('noiseSuppressionLabel'),
+                  off: t('noiseSuppressionNone'),
+                  echoCancellation: t('echoCancellationLabel'),
+                  browserGain: t('browserGainLabel'),
+                  gate: t('noiseGateLabel')
+                }}
+                gateUnavailable={!isNoiseGateAvailable}
+                suppressionHelp={
+                  <Tooltip content={<SupressionHelp />}>
+                    <button type="button" aria-label={t('noiseSuppressionInfoTitle')}>
+                      <Info className="size-4 text-muted-foreground" />
+                    </button>
+                  </Tooltip>
                 }
+                onSuppressionChange={setSuppression}
+                onEchoChange={setEchoCancellation}
+                onBrowserGainChange={setBrowserGain}
+                onGateChange={setNoiseGate}
               />
-            </Group>
-
-            <Group label={t('autoGainControlLabel')}>
-              <Switch
-                checked={!!values.autoGainControl}
-                onCheckedChange={(checked) =>
-                  onChange('autoGainControl', checked)
-                }
-              />
-            </Group>
-
-            <Group label={t('noiseGateLabel')}>
-              <Switch
-                checked={values.noiseGateEnabled}
-                disabled={!isNoiseGateAvailable}
-                onCheckedChange={(checked) =>
-                  onChange('noiseGateEnabled', checked)
-                }
-              />
-            </Group>
-          </div>
-
-          {!isNoiseGateAvailable && (
-            <p className="text-xs text-muted-foreground">
-              {t('noiseGateUnavailable')}
-              {noiseGateWorkletAvailability.reason
-                ? ` ${noiseGateWorkletAvailability.reason}`
-                : ''}
-            </p>
+              {!isNoiseGateAvailable && (
+                <p className="text-xs text-muted-foreground">{t('noiseGateUnavailable')}</p>
+              )}
+            </>
           )}
-          </> : <p className="text-xs text-muted-foreground">Desktop noise suppression: {values.noiseSuppression} · AEC {values.echoCancellation ? 'on' : 'off'} · AGC {values.autoGainControl ? 'on' : 'off'}</p>}
         </Group>
 
         {hotkeysEnabled && <MicModeGroup />}
@@ -462,14 +447,27 @@ const Devices = memo(() => {
               <AlertDescription>{microphoneTestError}</AlertDescription>
             </Alert>
           )}
-          {micDspStatus.phase !== 'idle' && (
-            <p className="text-xs" role="status">
-              DSP: {formatMicrophoneDspStatus(micDspStatus)}
-              {micDspStatus.inputSampleRate ? ` · Input: ${micDspStatus.inputSampleRate} Hz` : ''}
-            </p>
-          )}
+          <MicrophoneDiagnostics status={micDspStatus} />
 
           <MicrophoneMonitorSwitch isTesting={isTesting} />
+          {!globalMedia && (
+            <MicrophoneCalibration
+              microphoneId={values.microphoneId ?? DEFAULT_NAME}
+              disabled={isTesting || !!currentVoiceChannelId}
+              current={{ gainDb: voiceEffects.gainDb, noiseGateThresholdDb: values.noiseGateThresholdDb ?? MICROPHONE_GATE_DEFAULT_THRESHOLD_DB }}
+              onApply={applyCalibration}
+              labels={{
+                start: t('micCalibration.start'),
+                quiet: t('micCalibration.quiet'),
+                speech: t('micCalibration.speech'),
+                failed: t('micCalibration.failed'),
+                apply: t('micCalibration.apply'),
+                undo: t('micCalibration.undo'),
+                cancel: t('cancel'),
+                result: (value) => t('micCalibration.result', value)
+              }}
+            />
+          )}
           <audio ref={testAudioRef} className="hidden" />
         </Group>
         {!globalMedia && <VoiceEffectsSettings />}

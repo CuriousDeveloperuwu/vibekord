@@ -1,4 +1,4 @@
-import { DESKTOP_BRIDGE_VERSION } from '@sharkord/shared';
+import { DESKTOP_BRIDGE_VERSION, LEGACY_DESKTOP_BRIDGE_VERSION } from '@sharkord/shared';
 
 const connectDesktop = () => {
   const entry = window.sharkordDesktop;
@@ -7,7 +7,10 @@ const connectDesktop = () => {
     return undefined;
   }
 
-  return entry.connect(DESKTOP_BRIDGE_VERSION);
+  const version = entry.version === LEGACY_DESKTOP_BRIDGE_VERSION
+    ? LEGACY_DESKTOP_BRIDGE_VERSION
+    : DESKTOP_BRIDGE_VERSION;
+  return entry.connect(version);
 };
 
 // keep this at the module level

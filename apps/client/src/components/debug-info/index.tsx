@@ -11,7 +11,7 @@ const getDesktopStatus = () => {
   }
 
   if (getDesktopApi()) {
-    return `connected, desktop features available (bridge v${DESKTOP_BRIDGE_VERSION})`;
+    return `connected, desktop features available (bridge v${entry.version})`;
   }
 
   const mismatch = getDesktopMismatch(entry.version, DESKTOP_BRIDGE_VERSION);

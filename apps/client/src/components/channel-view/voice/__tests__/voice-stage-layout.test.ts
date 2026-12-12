@@ -16,6 +16,19 @@ describe('voice stage visibility', () => {
       hiddenPausedCount: 1
     });
   });
+  test('new paused screen shares stay visible until the grace period expires', () => {
+    const fresh = { ...paused, graceSeconds: 5 };
+    const expired = { ...paused, graceSeconds: 0 };
+
+    expect(getVisibleVoiceCards([active, fresh], false, true)).toEqual({
+      visibleCards: [active, fresh],
+      hiddenPausedCount: 0
+    });
+    expect(getVisibleVoiceCards([active, expired], false, true)).toEqual({
+      visibleCards: [active],
+      hiddenPausedCount: 1
+    });
+  });
   test('show paused restores the card without resuming it', () => {
     expect(getVisibleVoiceCards([active, paused], false, false)).toEqual({
       visibleCards: [active, paused],

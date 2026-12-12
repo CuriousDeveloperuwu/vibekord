@@ -8,10 +8,11 @@ import { useStreamPause } from './hooks/use-stream-pause';
 type TPausedStreamOverlayProps = {
   streamId: number;
   kind: TPausableStreamKind;
+  graceSeconds?: number;
 };
 
 const PausedStreamOverlay = memo(
-  ({ streamId, kind }: TPausedStreamOverlayProps) => {
+  ({ streamId, kind, graceSeconds = 0 }: TPausedStreamOverlayProps) => {
     const { t } = useTranslation('common');
     const { isPaused, togglePause } = useStreamPause(streamId, kind);
 
@@ -20,9 +21,14 @@ const PausedStreamOverlay = memo(
     return (
       <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black text-white">
         <p className="text-sm text-white/70">{t('streamPaused')}</p>
+        {graceSeconds > 0 && (
+          <p className="text-xs tabular-nums text-white/70">
+            {t('newStreamHidesIn', { seconds: graceSeconds })}
+          </p>
+        )}
         <Button size="sm" variant="secondary" onClick={togglePause}>
           <Play />
-          {t('resumeStream')}
+          {t(graceSeconds > 0 ? 'watchStream' : 'resumeStream')}
         </Button>
       </div>
     );

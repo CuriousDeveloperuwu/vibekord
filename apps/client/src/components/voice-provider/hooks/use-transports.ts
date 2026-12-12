@@ -19,7 +19,11 @@ import {
   type Transport
 } from 'mediasoup-client/types';
 import { useCallback, useRef } from 'react';
-import { getInitialStreamPaused, getStoredStreamQuality } from '../helpers';
+import {
+  getInitialStreamPaused,
+  getStoredStreamQuality,
+  savePausedStreamToStorage
+} from '../helpers';
 
 type TUseTransportParams = {
   addRemoteUserStream: (
@@ -314,11 +318,15 @@ const useTransports = ({
         const pauseNewStreamsByDefault = pauseNewStreamsByDefaultSelector(
           store.getState()
         );
-        const paused = getInitialStreamPaused(
-          remoteId,
-          kind,
-          pauseNewStreamsByDefault
-        );
+        // A new screen share is opt-in, even if this user was watched before.
+        if (kind === StreamKind.SCREEN) {
+          savePausedStreamToStorage(remoteId, kind, true);
+        }
+
+        let paused =
+          kind === StreamKind.SCREEN ||
+          kind === StreamKind.SCREEN_AUDIO ||
+          getInitialStreamPaused(remoteId, kind, pauseNewStreamsByDefault);
 
         const {
           producerId,
@@ -417,6 +425,21 @@ const useTransports = ({
         });
 
         consumers.current[remoteId][consumerKind] = newConsumer;
+
+        // Audio can arrive after the viewer has explicitly opened the video.
+        // Always create it paused, then follow that screen's current choice.
+        if (
+          kind === StreamKind.SCREEN_AUDIO &&
+          consumers.current[remoteId]?.[StreamKind.SCREEN] &&
+          !getInitialStreamPaused(remoteId, kind, true)
+        ) {
+          await trpc.voice.setConsumerPaused.mutate({
+            remoteId,
+            kind,
+            paused: false
+          });
+          paused = false;
+        }
 
         setRemoteConsumerType(remoteId, kind, consumerType);
         setRemoteStreamQualityLayers(remoteId, kind, qualityLayers);

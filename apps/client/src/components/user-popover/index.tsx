@@ -11,10 +11,12 @@ import { UserPopoverContent } from './user-popover-content';
 
 type TUserPopoverProps = {
   userId: number;
+  voiceChannelId?: number;
   children: React.ReactNode;
 };
 
-const UserPopover = memo(({ userId, children }: TUserPopoverProps) => {
+const UserPopover = memo((props: TUserPopoverProps) => {
+  const { userId, voiceChannelId, children } = props;
   const user = useUserById(userId);
   const isWideScreen = useMediaQuery(MEDIA_QUERY.md);
 
@@ -28,7 +30,7 @@ const UserPopover = memo(({ userId, children }: TUserPopoverProps) => {
         align="start"
         side={isWideScreen ? 'right' : 'bottom'}
       >
-        <UserPopoverContent userId={userId} />
+        <UserPopoverContent userId={userId} voiceChannelId={voiceChannelId} />
       </PopoverContent>
     </Popover>
   );

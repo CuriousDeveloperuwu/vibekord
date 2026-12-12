@@ -1,8 +1,11 @@
 import { PluginSlotRenderer } from '@/components/plugin-slot-renderer';
 import { setModViewOpen, setSelectedDmChannelId } from '@/features/app/actions';
 import { setDmsOpen } from '@/features/server/actions';
+import { setSelectedChannelId } from '@/features/server/channels/actions';
+import { useCurrentVoiceChannelId } from '@/features/server/channels/hooks';
 import { usePublicServerSettings, useUserRoles } from '@/features/server/hooks';
 import { useIsOwnUser, useUserById } from '@/features/server/users/hooks';
+import { useVoice } from '@/features/server/voice/hooks';
 import { getFileUrl } from '@/helpers/get-file-url';
 import { getRenderedUsername } from '@/helpers/get-rendered-username';
 import { useDateLocale } from '@/hooks/use-date-locale';
@@ -11,13 +14,14 @@ import {
   DELETED_USER_IDENTITY_AND_NAME,
   Permission,
   PluginSlot,
+  StreamKind,
   TestId,
   UserStatus,
   getTrpcError
 } from '@sharkord/shared';
-import { IconButton, PopoverClose } from '@sharkord/ui';
+import { Button, IconButton, PopoverClose } from '@sharkord/ui';
 import { format } from 'date-fns';
-import { MessageSquare, ShieldCheck, Trash, UserCog } from 'lucide-react';
+import { MessageSquare, Play, ShieldCheck, Trash, UserCog } from 'lucide-react';
 import { memo, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
@@ -29,15 +33,33 @@ import { UserStatusBadge } from '../user-status';
 
 type TUserPopoverContentProps = {
   userId: number;
+  voiceChannelId?: number;
 };
 
-const UserPopoverContent = memo(({ userId }: TUserPopoverContentProps) => {
+const UserPopoverContent = memo((props: TUserPopoverContentProps) => {
+  const { userId, voiceChannelId } = props;
   const { t } = useTranslation();
   const dateLocale = useDateLocale();
   const user = useUserById(userId);
   const roles = useUserRoles(userId);
   const settings = usePublicServerSettings();
   const isOwnUser = useIsOwnUser(userId);
+  const currentVoiceChannelId = useCurrentVoiceChannelId();
+  const { remoteUserStreams, isStreamPaused, setStreamPaused } = useVoice();
+  const canWatchStream =
+    !isOwnUser &&
+    voiceChannelId !== undefined &&
+    voiceChannelId === currentVoiceChannelId &&
+    !!remoteUserStreams[userId]?.[StreamKind.SCREEN] &&
+    isStreamPaused(userId, StreamKind.SCREEN);
+
+  const onWatchStreamClick = useCallback(async () => {
+    if (!canWatchStream || voiceChannelId === undefined) return;
+
+    setDmsOpen(false);
+    setSelectedChannelId(voiceChannelId);
+    await setStreamPaused(userId, StreamKind.SCREEN, false);
+  }, [canWatchStream, voiceChannelId, userId, setStreamPaused]);
 
   const pluginProps = useMemo(() => ({ userId }), [userId]);
 
@@ -134,6 +156,14 @@ const UserPopoverContent = memo(({ userId }: TUserPopoverContentProps) => {
               {user.bio}
             </p>
           </div>
+        )}
+        {canWatchStream && (
+          <PopoverClose asChild>
+            <Button className="mt-3 w-full" onClick={onWatchStreamClick}>
+              <Play />
+              {t('watchStream')}
+            </Button>
+          </PopoverClose>
         )}
         <div className="flex justify-between items-center gap-3 mt-4 pt-3 border-t border-border">
           <p className="text-xs text-muted-foreground">

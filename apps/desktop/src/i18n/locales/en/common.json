@@ -81,7 +81,12 @@
   "sourcePicker": {
     "title": "Choose what to share",
     "screens": "Screens",
-    "windows": "Windows"
+    "windows": "Windows",
+    "audioTitle": "Choose audio to share",
+    "audioDescription": "Select the audio process for your game or window. Only active audio outputs are listed. System audio includes other applications.",
+    "audioSources": "Audio sources",
+    "systemAudio": "System audio (exclude Vibekord)",
+    "noAudio": "Continue without audio"
   },
   "settings": {
     "title": "Desktop settings",

@@ -1,3 +1,4 @@
+import { getScreenShareGraceSeconds } from '@/components/voice-provider/screen-share-grace';
 import { useCurrentVoiceChannelId } from '@/features/server/channels/hooks';
 import { useVoiceUsersByChannelId } from '@/features/server/hooks';
 import { useOwnUserId } from '@/features/server/users/hooks';
@@ -9,7 +10,7 @@ import {
   useVoiceChannelExternalStreamsList
 } from '@/features/server/voice/hooks';
 import { StreamKind } from '@sharkord/shared';
-import { memo, useMemo, useRef } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ControlsBar } from './controls-bar';
 import { ExternalStreamCard } from './external-stream-card';
@@ -36,6 +37,7 @@ type TStageCard = {
   id: string;
   hasVideo: boolean;
   paused: boolean;
+  graceSeconds?: number;
 } & (
   | { type: 'user' | 'screen'; user: TVoiceUser }
   | { type: 'external'; stream: TExternalStream }
@@ -50,7 +52,8 @@ const VoiceChannel = memo(({ channelId }: TChannelProps) => {
   const hideOwnScreenShare = useHideOwnScreenShare();
   const ownUserId = useOwnUserId();
   const currentVoiceChannelId = useCurrentVoiceChannelId();
-  const { isStreamPaused } = useVoice();
+  const { isStreamPaused, remoteUserStreams } = useVoice();
+  const [graceNow, setGraceNow] = useState(() => performance.now());
   const stageRef = useRef<HTMLDivElement>(null);
   const {
     isFullscreen,
@@ -59,6 +62,27 @@ const VoiceChannel = memo(({ channelId }: TChannelProps) => {
     toggleFullscreen
   } = useFullscreen(stageRef);
   const hidePausedStreams = useHidePausedStreams();
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+
+    const tick = () => {
+      const now = performance.now();
+      setGraceNow(now);
+
+      if (
+        Object.values(remoteUserStreams).some(
+          (streams) =>
+            getScreenShareGraceSeconds(streams[StreamKind.SCREEN], now) > 0
+        )
+      ) {
+        timer = setTimeout(tick, 100);
+      }
+    };
+
+    tick();
+    return () => clearTimeout(timer);
+  }, [remoteUserStreams]);
 
   const { visibleCards, hiddenPausedCount } = useMemo(() => {
     const candidates: TStageCard[] = [];
@@ -83,7 +107,13 @@ const VoiceChannel = memo(({ channelId }: TChannelProps) => {
           type: 'screen',
           user,
           hasVideo: true,
-          paused: remote && isStreamPaused(user.id, StreamKind.SCREEN)
+          paused: remote && isStreamPaused(user.id, StreamKind.SCREEN),
+          graceSeconds: remote
+            ? getScreenShareGraceSeconds(
+                remoteUserStreams[user.id]?.[StreamKind.SCREEN],
+                graceNow
+              )
+            : 0
         });
       }
     }
@@ -114,7 +144,9 @@ const VoiceChannel = memo(({ channelId }: TChannelProps) => {
     hideNonVideoParticipants,
     hideOwnScreenShare,
     hidePausedStreams,
-    isStreamPaused
+    isStreamPaused,
+    remoteUserStreams,
+    graceNow
   ]);
 
   const visiblePinnedId = getVisiblePinnedCardId(
@@ -145,7 +177,12 @@ const VoiceChannel = memo(({ channelId }: TChannelProps) => {
 
     if (card.type === 'screen') {
       return (
-        <ScreenShareCard key={card.id} userId={card.user.id} {...pinProps} />
+        <ScreenShareCard
+          key={card.id}
+          userId={card.user.id}
+          graceSeconds={hidePausedStreams ? card.graceSeconds : undefined}
+          {...pinProps}
+        />
       );
     }
 

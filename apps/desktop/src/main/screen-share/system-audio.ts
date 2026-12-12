@@ -3,9 +3,14 @@ import { app } from 'electron';
 import { createRequire } from 'module';
 import path from 'path';
 import { createLogger } from '../logs/logger';
+import {
+  getAudioProcesses,
+  getProcessAudioRule,
+  sameAudioProcess,
+  type TChromiumAudioSelection
+} from './chromium-audio-processes';
 
-// chromium can only record the whole default output on linux, which carries everyone's voices
-// back into the share. venmic builds a pipewire virtual microphone from every app except this one
+// Chromium on Linux uses a PipeWire virtual microphone with explicit audio scope.
 let patchBay: PatchBay | null | undefined;
 // the addon is commonjs without named exports, an es import would not see PatchBay
 const requireNative = createRequire(__filename);
@@ -75,36 +80,67 @@ const DEFAULT_SPEAKER_RULES = {
   only_default_speakers: true
 };
 
-const startSystemAudio = (id: string, allOutputs: boolean) => {
+const listChromiumAudioProcesses = () => {
   const bay = loadPatchBay();
+  if (!bay) return [];
 
-  if (!bay) {
+  // venmic requires every requested property to be non-empty. Some Wine
+  // streams have no application.name, so list them separately as well.
+  const properties = [
+    'application.process.binary',
+    'application.process.id',
+    'media.class'
+  ];
+  return getAudioProcesses(
+    [...bay.list(properties), ...bay.list([...properties, 'application.name'])],
+    getOwnAudioNodes()
+  );
+};
+
+const startSystemAudio = (
+  id: string,
+  allOutputs: boolean,
+  selection: TChromiumAudioSelection
+) => {
+  const bay = loadPatchBay();
+  if (!bay || ownerId !== null) return false;
+
+  // The chosen process may have disappeared while the picker was open.
+  // Never broaden a missing application selection to system audio.
+  if (
+    selection !== 'system' &&
+    !listChromiumAudioProcesses().some((node) =>
+      sameAudioProcess(node, selection)
+    )
+  ) {
     return false;
   }
 
-  if (ownerId !== null && ownerId !== id) {
-    logger.warn('another server is already capturing', { serverId: id });
+  const rules =
+    selection === 'system'
+      ? allOutputs
+        ? ALL_OUTPUTS_RULES
+        : DEFAULT_SPEAKER_RULES
+      : { ...ALL_OUTPUTS_RULES, include: [getProcessAudioRule(selection)] };
 
-    return false;
+  let linked = false;
+  try {
+    linked = bay.link({
+      ...rules,
+      exclude: [...getOwnAudioNodes(), { 'media.class': 'Stream/Input/Audio' }],
+      ignore_devices: true,
+      mute: false
+    });
+    if (linked) ownerId = id;
+    logger.info('linked Chromium share audio', {
+      serverId: id,
+      scope: selection === 'system' ? 'system' : 'application',
+      linked
+    });
+    return linked;
+  } finally {
+    if (!linked) bay.unlink();
   }
-
-  const rules = allOutputs ? ALL_OUTPUTS_RULES : DEFAULT_SPEAKER_RULES;
-
-  const linked = bay.link({
-    ...rules,
-    // recording streams, our own microphone among them, are not system audio
-    exclude: [...getOwnAudioNodes(), { 'media.class': 'Stream/Input/Audio' }],
-    ignore_devices: true,
-    mute: false
-  });
-
-  logger.info('linked system audio', { serverId: id, allOutputs, linked });
-
-  if (linked) {
-    ownerId = id;
-  }
-
-  return linked;
 };
 
 // only the server that started the capture may end it
@@ -182,6 +218,7 @@ const startNativeAudio = (id: string, selection: string) => {
 };
 
 export {
+  listChromiumAudioProcesses,
   listNativeAudioApplications,
   startNativeAudio,
   startSystemAudio,

@@ -60,13 +60,14 @@ type TUpdateState = {
 type TPickableSource = {
   id: string;
   name: string;
-  kind: 'screen' | 'window';
+  kind: 'screen' | 'window' | 'audio';
   thumbnail: string;
 };
 
 type TSourcePickRequest = {
   requestId: number;
   sources: TPickableSource[];
+  audio?: boolean;
 };
 
 type TDesktopApi = {

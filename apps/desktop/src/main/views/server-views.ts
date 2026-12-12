@@ -6,6 +6,7 @@ import {
   type TDesktopUnreadState
 } from '@sharkord/shared';
 import {
+  app,
   desktopCapturer,
   session,
   shell,
@@ -17,7 +18,11 @@ import path from 'path';
 import { z } from 'zod';
 import { BridgeChannel } from '../../shared/bridge-channels';
 import { RAIL_WIDTH } from '../../shared/constants';
-import type { TServer, TServerStatus } from '../../shared/types';
+import type {
+  TPickableSource,
+  TServer,
+  TServerStatus
+} from '../../shared/types';
 import {
   clearServerHotkeys,
   getHotkeyCapabilities,
@@ -27,6 +32,7 @@ import { createLogger } from '../logs/logger';
 import { attachContextMenu } from '../menu/context-menu';
 import { notificationSchema } from '../notifications/notification-schema';
 import { showNotification } from '../notifications/show-notification';
+import type { TChromiumAudioSelection } from '../screen-share/chromium-audio-processes';
 import { createLeagueCaptureFollow } from '../screen-share/league-capture-follow';
 import {
   canUseNativeCapture,
@@ -35,9 +41,11 @@ import {
   stopNativeCapture
 } from '../screen-share/native-capture';
 import {
+  listChromiumAudioProcesses,
   startSystemAudio,
   stopSystemAudio
 } from '../screen-share/system-audio';
+import { resolveWindowsAudioDeviceId } from '../screen-share/windows-application-audio';
 import { checkForUpdatesIfStale } from '../updater/auto-updater';
 import { classifyLink } from './classify-link';
 
@@ -107,6 +115,7 @@ type TServerViewsOptions = {
   requestMediaAccess: (server: TServer) => Promise<boolean>;
   requestExternalLink: (server: TServer, url: string) => Promise<boolean>;
   pickSource: (sources: DesktopCapturerSource[]) => Promise<string | null>;
+  pickAudio: (sources: TPickableSource[]) => Promise<string | null>;
   shouldCaptureAllAudioOutputs: () => boolean;
 };
 
@@ -121,6 +130,7 @@ const createServerViews = (
     requestMediaAccess,
     requestExternalLink,
     pickSource,
+    pickAudio,
     shouldCaptureAllAudioOutputs
   }: TServerViewsOptions
 ) => {
@@ -169,7 +179,6 @@ const createServerViews = (
   const connectedClients = new Set<string>();
   const mismatches = new Map<string, TDesktopMismatch>();
   const waiters = new Set<() => void>();
-  const displayCaptureAt = new Map<string, number>();
   // insertion ordered, the last one joined voice most recently
   const voiceServerIds = new Set<string>();
   let activeId: string | null = null;
@@ -215,6 +224,14 @@ const createServerViews = (
 
   const createView = (server: TServer) => {
     const leagueFollow = createLeagueCaptureFollow(win);
+    let audioGeneration = 0;
+    let pendingAudio:
+      { at: number; selection: TChromiumAudioSelection } | undefined;
+    const clearSystemAudio = () => {
+      audioGeneration += 1;
+      pendingAudio = undefined;
+      stopSystemAudio(server.id);
+    };
     // one partition per server keeps logins and storage isolated from each other
     const serverSession = session.fromPartition(getPartition(server.id));
 
@@ -294,6 +311,8 @@ const createServerViews = (
 
     // no useSystemPicker: on macos 15+ it replaces this handler, and the loopback audio with it
     serverSession.setDisplayMediaRequestHandler(async (request, callback) => {
+      const generation = ++audioGeneration;
+      pendingAudio = undefined;
       const followRequest = leagueFollow.begin();
       let source: DesktopCapturerSource | undefined;
 
@@ -329,17 +348,117 @@ const createServerViews = (
       }
       if (
         !leagueFollow.isCurrent(followRequest.generation) ||
-        view.webContents.isDestroyed()
+        view.webContents.isDestroyed() ||
+        generation !== audioGeneration
       ) {
         callback({});
         return;
       }
-      displayCaptureAt.set(server.id, Date.now());
 
-      // loopback records everything playing on windows and macos 14.2+ (which needs
-      // NSAudioCaptureUsageDescription or the track arrives silent), linux uses the virtual microphone
-      const canLoopback =
-        process.platform === 'win32' || process.platform === 'darwin';
+      const canPickAudio = () =>
+        generation === audioGeneration &&
+        !view.webContents.isDestroyed() &&
+        !!request.frame &&
+        request.frame === view.webContents.mainFrame &&
+        activeId === server.id &&
+        voiceServerIds.has(server.id) &&
+        connectedClients.has(server.id) &&
+        connectionStates.get(server.id) === 'connected' &&
+        isSameOrigin(server.url, request.frame.url);
+
+      // The Wayland portal does not identify the audio process behind a window.
+      // Let the user authorize its exact audio scope in the trusted local shell.
+      if (process.platform === 'linux' && request.audioRequested) {
+        if (!canPickAudio()) {
+          callback({});
+          return;
+        }
+
+        try {
+          const processes = listChromiumAudioProcesses();
+          const sources: TPickableSource[] = processes.map(
+            (process, index) => ({
+              id: `audio:${index}`,
+              name: `${process.name} (PID ${process.pid})`,
+              kind: 'audio',
+              thumbnail: ''
+            })
+          );
+          sources.push({
+            id: 'audio:system',
+            name: '',
+            kind: 'audio',
+            thumbnail: ''
+          });
+          const picked = await pickAudio(sources);
+
+          if (
+            !canPickAudio() ||
+            !leagueFollow.isCurrent(followRequest.generation)
+          ) {
+            callback({});
+            return;
+          }
+
+          const index = sources.findIndex(({ id }) => id === picked);
+          const selection =
+            picked === 'audio:system' ? 'system' : processes[index];
+          if (selection !== undefined) {
+            pendingAudio = { at: Date.now(), selection };
+          }
+        } catch (error) {
+          screenShareLogger.error('application audio selection failed', error);
+          if (
+            !canPickAudio() ||
+            !leagueFollow.isCurrent(followRequest.generation)
+          ) {
+            callback({});
+            return;
+          }
+          // Continue with video only. Never fall back to all audio.
+        }
+      }
+
+      if (process.platform === 'win32' && request.audioRequested) {
+        if (!canPickAudio()) {
+          callback({});
+          return;
+        }
+
+        const audio = await resolveWindowsAudioDeviceId(source.id, () => [
+          process.pid,
+          ...app.getAppMetrics().map(({ pid }) => pid)
+        ]);
+        if (
+          !canPickAudio() ||
+          !leagueFollow.isCurrent(followRequest.generation)
+        ) {
+          callback({});
+          return;
+        }
+
+        screenShareLogger.info('Windows capture started', {
+          serverId: server.id,
+          audio: audio
+            ? source.id.startsWith('screen:')
+              ? 'system-excluding-own'
+              : 'application'
+            : 'none'
+        });
+
+        // Electron 44.10.2 forwards an arbitrary audio device ID to Chromium
+        // (electron_browser_context.cc). Its public types only expose loopback
+        // literals, so keep the undocumented escape hatch isolated here.
+        if (audio) {
+          callback({ video: source, audio: audio as 'loopback' });
+        } else {
+          callback({ video: source });
+        }
+        return;
+      }
+
+      // macOS 14.2+ uses system loopback; Linux uses the virtual microphone.
+      const canLoopback = process.platform === 'darwin';
 
       const isLoopback = request.audioRequested && canLoopback;
 
@@ -375,7 +494,10 @@ const createServerViews = (
     attachContextMenu(view.webContents);
 
     const captureOwner = view.webContents.id;
-    const stopCapture = () => void stopNativeCapture(captureOwner);
+    const stopCapture = () => {
+      clearSystemAudio();
+      void stopNativeCapture(captureOwner);
+    };
     view.webContents.ipc.handle(
       BridgeChannel.NATIVE_CAPTURE_AVAILABLE,
       (event) =>
@@ -517,10 +639,8 @@ const createServerViews = (
         voiceServerIds.delete(server.id);
         leagueFollow.cancel();
         stopCapture();
-        displayCaptureAt.delete(server.id);
         applyBackgroundThrottling(server.id);
 
-        stopSystemAudio(server.id);
         clearServerHotkeys(server.id);
         changed();
       }
@@ -651,21 +771,30 @@ const createServerViews = (
     view.webContents.on('destroyed', leagueFollow.cancel);
     view.webContents.on('render-process-gone', leagueFollow.cancel);
 
-    view.webContents.ipc.handle(BridgeChannel.START_SYSTEM_AUDIO, () => {
-      const capturedAt = displayCaptureAt.get(server.id);
-
+    view.webContents.ipc.handle(BridgeChannel.START_SYSTEM_AUDIO, (event) => {
       if (
-        capturedAt === undefined ||
-        Date.now() - capturedAt > SYSTEM_AUDIO_WINDOW_MS
+        !event.senderFrame ||
+        event.senderFrame !== view.webContents.mainFrame ||
+        !isSameOrigin(server.url, event.senderFrame.url) ||
+        activeId !== server.id ||
+        !voiceServerIds.has(server.id) ||
+        !connectedClients.has(server.id) ||
+        connectionStates.get(server.id) !== 'connected'
       ) {
-        screenShareLogger.warn('system audio refused outside a capture', {
-          serverId: server.id
-        });
-
         return false;
       }
 
-      return startSystemAudio(server.id, shouldCaptureAllAudioOutputs());
+      const authorized = pendingAudio;
+      pendingAudio = undefined;
+      if (!authorized || Date.now() - authorized.at > SYSTEM_AUDIO_WINDOW_MS) {
+        return false;
+      }
+
+      return startSystemAudio(
+        server.id,
+        shouldCaptureAllAudioOutputs(),
+        authorized.selection
+      );
     });
 
     view.webContents.ipc.on(BridgeChannel.SET_VOICE_ACTIVE, (_event, value) => {
@@ -686,8 +815,8 @@ const createServerViews = (
       onChange();
     });
 
-    view.webContents.ipc.handle(BridgeChannel.STOP_SYSTEM_AUDIO, () => {
-      stopSystemAudio(server.id);
+    view.webContents.ipc.handle(BridgeChannel.STOP_SYSTEM_AUDIO, (event) => {
+      if (event.senderFrame === view.webContents.mainFrame) clearSystemAudio();
     });
 
     view.webContents.ipc.on(
@@ -877,7 +1006,6 @@ const createServerViews = (
     connectedClients.delete(id);
     mismatches.delete(id);
     voiceServerIds.delete(id);
-    displayCaptureAt.delete(id);
     // releases anything still waiting on this server to settle
     changed();
 

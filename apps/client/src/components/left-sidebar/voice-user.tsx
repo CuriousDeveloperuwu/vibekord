@@ -76,7 +76,6 @@ const VoiceUser = memo(
           <UserAvatar
             userId={user.id}
             className="h-5 w-5"
-            showUserPopover={true}
             showStatusBadge={false}
           />
         </span>
@@ -133,7 +132,9 @@ const VoiceUser = memo(
 
     return (
       <StreamContextMenu type="user" userId={user.id} name={user.name}>
-        <UserPopover userId={user.id}>{userRow}</UserPopover>
+        <UserPopover userId={user.id} voiceChannelId={channelId}>
+          {userRow}
+        </UserPopover>
       </StreamContextMenu>
     );
   }

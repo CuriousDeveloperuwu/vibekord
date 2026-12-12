@@ -44,14 +44,21 @@ const SourcePicker = memo(() => {
     };
   }, [request, answer]);
 
-  const { screens, windows } = useMemo(() => {
+  const { screens, windows, audioSources } = useMemo(() => {
     const sources = request ? request.sources : [];
 
     return {
       screens: sources.filter(({ kind }) => kind === 'screen'),
-      windows: sources.filter(({ kind }) => kind === 'window')
+      windows: sources.filter(({ kind }) => kind === 'window'),
+      audioSources: sources
+        .filter(({ kind }) => kind === 'audio')
+        .map((source) =>
+          source.id === 'audio:system'
+            ? { ...source, name: t('sourcePicker.systemAudio') }
+            : source
+        )
     };
-  }, [request]);
+  }, [request, t]);
 
   if (!request) {
     return null;
@@ -60,7 +67,14 @@ const SourcePicker = memo(() => {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-8">
       <div className="flex max-h-full w-full max-w-3xl flex-col gap-4 rounded-lg border border-border bg-background p-6">
-        <h1 className="text-lg font-semibold">{t('sourcePicker.title')}</h1>
+        <h1 className="text-lg font-semibold">
+          {t(request.audio ? 'sourcePicker.audioTitle' : 'sourcePicker.title')}
+        </h1>
+        {request.audio && (
+          <p className="text-sm text-muted-foreground">
+            {t('sourcePicker.audioDescription')}
+          </p>
+        )}
         <div className="flex flex-col gap-4 overflow-y-auto">
           <SourceGroup
             title={t('sourcePicker.screens')}
@@ -72,9 +86,14 @@ const SourcePicker = memo(() => {
             sources={windows}
             onPick={answer}
           />
+          <SourceGroup
+            title={t('sourcePicker.audioSources')}
+            sources={audioSources}
+            onPick={answer}
+          />
         </div>
         <Button variant="ghost" className="self-end" onClick={handleCancel}>
-          {t('cancel')}
+          {t(request.audio ? 'sourcePicker.noAudio' : 'cancel')}
         </Button>
       </div>
     </div>

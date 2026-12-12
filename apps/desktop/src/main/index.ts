@@ -100,6 +100,7 @@ const start = () => {
     requestExternalLink: (server, url) =>
       confirmExternalLink(win, controller, server, url),
     pickSource: sourcePicker.pick,
+    pickAudio: sourcePicker.pickAudio,
     shouldCaptureAllAudioOutputs: () => {
       const { settings } = controller.getState();
 

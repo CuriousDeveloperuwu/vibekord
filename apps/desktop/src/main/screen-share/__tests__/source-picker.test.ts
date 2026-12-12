@@ -124,4 +124,23 @@ describe('source picker', () => {
     expect(await picked).toBeNull();
     expect(openStates).toEqual([true, false]);
   });
+
+  test('audio selection only accepts an offered source in the current request', async () => {
+    const { picker, sent } = createPicker();
+    const source = {
+      id: 'audio:0',
+      name: 'Game',
+      kind: 'audio' as const,
+      thumbnail: ''
+    };
+    const picked = picker.pickAudio([source]);
+    expect(sent[0]).toEqual({ requestId: 1, sources: [source], audio: true });
+    picker.answer(1, 'audio:system');
+    expect(await picked).toBeNull();
+
+    const next = picker.pickAudio([source]);
+    picker.answer(1, 'audio:0');
+    picker.answer(2, 'audio:0');
+    expect(await next).toBe('audio:0');
+  });
 });

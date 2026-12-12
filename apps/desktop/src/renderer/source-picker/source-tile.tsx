@@ -1,3 +1,4 @@
+import { Volume2 } from 'lucide-react';
 import { memo, useCallback } from 'react';
 import type { TPickableSource } from '../../shared/types';
 
@@ -16,13 +17,24 @@ const SourceTile = memo(({ source, onPick }: TSourceTileProps) => {
       type="button"
       onClick={handleClick}
       className="flex flex-col gap-2 rounded-md border border-border bg-card p-2 text-left transition-colors hover:border-primary focus-visible:border-primary focus-visible:outline-none"
+      title={source.name}
     >
-      <img
-        src={source.thumbnail}
-        alt=""
-        className="aspect-video w-full rounded-sm bg-black object-contain"
-      />
-      <span className="truncate text-sm">{source.name}</span>
+      {source.kind === 'audio' ? (
+        <Volume2 className="size-6 text-muted-foreground" />
+      ) : (
+        <img
+          src={source.thumbnail}
+          alt=""
+          className="aspect-video w-full rounded-sm bg-black object-contain"
+        />
+      )}
+      <span
+        className={
+          source.kind === 'audio' ? 'break-all text-sm' : 'truncate text-sm'
+        }
+      >
+        {source.name}
+      </span>
     </button>
   );
 });

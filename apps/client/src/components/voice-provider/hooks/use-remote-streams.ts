@@ -1,6 +1,7 @@
 import type { TRemoteStreams, TRemoteUserStreamKinds } from '@/types';
 import { StreamKind } from '@sharkord/shared';
 import { useCallback, useState } from 'react';
+import { markNewScreenShare } from '../screen-share-grace';
 
 export type TExternalStreamState = {
   audioStream?: MediaStream;
@@ -107,6 +108,8 @@ const useRemoteStreams = () => {
 
   const addRemoteUserStream = useCallback(
     (userId: number, stream: MediaStream, kind: TRemoteUserStreamKinds) => {
+      if (kind === StreamKind.SCREEN) markNewScreenShare(stream);
+
       setRemoteUserStreams((prev) => {
         const newState = { ...prev };
 

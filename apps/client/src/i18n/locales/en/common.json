@@ -127,6 +127,8 @@
   "pauseStream": "Pause stream",
   "resumeStream": "Resume stream",
   "streamPaused": "Stream paused",
+  "watchStream": "Watch stream",
+  "newStreamHidesIn": "Hides in {{seconds}}s",
   "viewingOlderMessages": "Viewing older messages, jump to the latest",
   "noChannelAccessTitle": "No access to this chat",
   "noChannelAccessDescription": "You are in this voice channel, but you do not have permission to read its messages.",

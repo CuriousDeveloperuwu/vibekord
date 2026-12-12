@@ -46,6 +46,7 @@ type TScreenShareCardProps = {
   className?: string;
   showPinControls: boolean;
   isAnyCardPinned?: boolean;
+  graceSeconds?: number;
 };
 
 const ScreenShareCard = memo(
@@ -57,7 +58,8 @@ const ScreenShareCard = memo(
     onUnpin,
     className,
     showPinControls = true,
-    isAnyCardPinned = false
+    isAnyCardPinned = false,
+    graceSeconds
   }: TScreenShareCardProps) => {
     const user = useUserById(userId);
     const ownUserId = useOwnUserId();
@@ -197,7 +199,11 @@ const ScreenShareCard = memo(
         />
 
         {!isOwnUser && (
-          <PausedStreamOverlay streamId={userId} kind={StreamKind.SCREEN} />
+          <PausedStreamOverlay
+            streamId={userId}
+            kind={StreamKind.SCREEN}
+            graceSeconds={graceSeconds}
+          />
         )}
 
         {isUnplayable && <UnplayableStreamOverlay title={user.name} />}

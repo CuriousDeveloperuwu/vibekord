@@ -40,7 +40,7 @@ const createSourcePicker = (
     resolve(sourceId);
   };
 
-  const pick = (sources: DesktopCapturerSource[]) =>
+  const pickSources = (sources: TPickableSource[], audio = false) =>
     new Promise<string | null>((resolve) => {
       finish(null);
 
@@ -57,9 +57,15 @@ const createSourcePicker = (
       setOpen(true);
       shellContents.send(IpcChannel.SOURCE_PICK_REQUESTED, {
         requestId,
-        sources: sources.map(toPickableSource)
+        sources,
+        ...(audio ? { audio: true } : {})
       });
     });
+
+  const pick = (sources: DesktopCapturerSource[]) =>
+    pickSources(sources.map(toPickableSource));
+
+  const pickAudio = (sources: TPickableSource[]) => pickSources(sources, true);
 
   const answer = (requestId: number, sourceId: string | null) => {
     if (!pending || pending.requestId !== requestId) {
@@ -75,7 +81,7 @@ const createSourcePicker = (
     finish(null);
   };
 
-  return { pick, answer, cancel };
+  return { pick, pickAudio, answer, cancel };
 };
 
 type TSourcePicker = ReturnType<typeof createSourcePicker>;

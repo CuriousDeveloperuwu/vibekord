@@ -2,6 +2,7 @@ type TVoiceStageCard = {
   id: string;
   hasVideo: boolean;
   paused: boolean;
+  graceSeconds?: number;
 };
 
 const getVisibleVoiceCards = <T extends TVoiceStageCard>(
@@ -15,7 +16,9 @@ const getVisibleVoiceCards = <T extends TVoiceStageCard>(
       ? cards.filter((card) => card.hasVideo)
       : cards;
   const visibleCards = hidePausedStreams
-    ? eligible.filter((card) => !card.hasVideo || !card.paused)
+    ? eligible.filter(
+        (card) => !card.hasVideo || !card.paused || (card.graceSeconds ?? 0) > 0
+      )
     : eligible;
 
   return {

@@ -1,127 +1,168 @@
 <div align="center">
-  <h1>Sharkord</h1>
-  <p><strong>A lightweight, self-hosted real-time communication platform</strong></p>
+  <h1>Vibekord</h1>
+  <p><strong>A streaming-focused, AI-assisted fork of Sharkord</strong></p>
+  <p>Self-hosted voice, video, text chat and screen sharing, built for small groups.</p>
 
-[![Version](https://img.shields.io/github/v/release/Sharkord/sharkord)](https://github.com/Sharkord/sharkord/releases)
-[![License](https://img.shields.io/github/license/Sharkord/sharkord)](LICENSE)
-[![Downloads](https://img.shields.io/github/downloads/Sharkord/sharkord/total)](https://github.com/Sharkord/sharkord/releases)
-[![Last Commit](https://img.shields.io/github/last-commit/Sharkord/sharkord)](https://github.com/Sharkord/sharkord/commits)
+[![License](https://img.shields.io/github/license/CuriousDeveloperuwu/vibekord)](LICENSE)
+[![Last Commit](https://img.shields.io/github/last-commit/CuriousDeveloperuwu/vibekord/vibekord-dev)](https://github.com/CuriousDeveloperuwu/vibekord/commits/vibekord-dev)
 
-[Documentation](https://sharkord.com/docs) •
-[Live Demo](https://demo.sharkord.com) •
-[Desktop App](https://github.com/Sharkord/sharkord-desktop/releases/latest) •
-[Supporters](#supporters)
-
-[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/B0B71U3476)
+[Development branch](https://github.com/CuriousDeveloperuwu/vibekord/tree/vibekord-dev) •
+[Issues](https://github.com/CuriousDeveloperuwu/vibekord/issues) •
+[Upstream Sharkord](https://github.com/Sharkord/sharkord)
 
 </div>
 
-> [!NOTE]
-> Sharkord is in alpha. Bugs, incomplete features and breaking changes are to be expected.
-
-Sharkord brings the most important Discord-like features to your own
-infrastructure: voice, video and screen sharing, text channels and direct
-messages, without the bloat or surveillance. You can run the server as a
-standalone binary or in a Docker container. You have full control over your data
-and infrastructure.
-
-![Sharkord Screenshot](https://i.imgur.com/urO9vKC.png)
-
-## Features
-
-- **Voice channels** with video and screen sharing, over a built-in mediasoup
-  SFU
-- **Text channels** grouped into categories, with threads, replies, reactions,
-  pins and search
-- **Direct messages** between members
-- **Roles and permissions**, with per-channel overrides for individual roles and
-  users
-- **Custom emoji**, mentions and channel references
-- **Invites** with usage limits and automatic role assignment
-- **File uploads** with per-user storage quotas and optional signed URLs
-- **Plugins** that extend both server and client, through the
-  [plugin SDK](packages/plugin-sdk)
-
-## Running a server
-
-### Binary
-
-Download the binary for your platform from the
-[latest release](https://github.com/Sharkord/sharkord/releases/latest):
-
-| Platform              | File                       |
-| --------------------- | -------------------------- |
-| Linux x64             | `sharkord-linux-x64`       |
-| Linux arm64           | `sharkord-linux-arm64`     |
-| macOS (Apple Silicon) | `sharkord-macos-arm64`     |
-| macOS (Intel)         | `sharkord-macos-x64`       |
-| Windows x64           | `sharkord-windows-x64.exe` |
-
-For example, on Linux x64:
-
-```bash
-curl -L https://github.com/sharkord/sharkord/releases/latest/download/sharkord-linux-x64 -o sharkord
-chmod +x sharkord
-./sharkord
-```
-
-### Docker
-
-The image is available for amd64 and arm64:
-
-```bash
-docker run \
-  -p 4991:4991/tcp \
-  -p 40000:40000/tcp \
-  -p 40000:40000/udp \
-  -v ./data:/home/bun/.config/sharkord \
-  --name sharkord \
-  sharkord/sharkord:latest
-```
-
-Port `4991` serves the web client and the API, port `40000` (TCP and UDP)
-carries voice and video.
-
-### First launch
-
 > [!WARNING]
-> On first launch, Sharkord creates a secret token and prints it to
-> the console. It is both the credential that grants owner access and the key
-> your server signs every session and file URL with, so anyone who obtains it
-> can take ownership **and** impersonate any account. Keep it out of logs,
-> screenshots and issue reports, store it securely, and do not lose it.
+> Vibekord is an experimental, independently maintained fork. The active development branch is `vibekord-dev`. Changes are AI-assisted and reviewed and tested incrementally. This is not an official Sharkord release, and production readiness or seamless upgrades from Sharkord are not guaranteed. Back up your server data before testing a migration.
 
-Open [http://localhost:4991](http://localhost:4991) in your browser, or replace
-`localhost` with the server's IP address or domain if it runs on another
-machine. You can also add the server to the
-[desktop app](https://github.com/Sharkord/sharkord-desktop/releases/latest).
+## About
 
-See the [documentation](https://sharkord.com/docs) for configuration, reverse
-proxies and troubleshooting.
+Vibekord keeps Sharkord's lightweight, self-hosted communication platform while focusing on smooth, high-quality screen sharing, gaming, multi-stream viewing and desktop usability. The goal is to improve the streaming experience without sacrificing control over your own infrastructure.
 
-## Contributing
+### Core features inherited from Sharkord
 
-Contributions are welcome. Read the [Contributing Guide](CONTRIBUTING.md) first,
-and [Development](DEVELOPMENT.md) for running Sharkord locally.
+- Voice channels, webcams and screen sharing through a built-in mediasoup SFU.
+- Text channels, categories, threads, replies, reactions, pins and search.
+- Direct messages, custom emoji, mentions and channel references.
+- Roles, per-channel permissions, invites and file uploads.
+- Extensible server and client plugins through the [plugin SDK](packages/plugin-sdk).
 
-## License
+### What Vibekord changes
 
-MIT, see [LICENSE](LICENSE).
+| Area | Changes |
+| --- | --- |
+| Streaming | Single-encoding user streams instead of sender-side simulcast; WebRTC congestion control remains enabled. |
+| Bandwidth | Independently configurable incoming and outgoing WebRTC bitrate caps, disabled by default on new configurations. |
+| Codecs | Improved H.264 profile selection and Constrained High negotiation; existing codec fallbacks retained. |
+| GPU diagnostics | Desktop GPU feature diagnostics, browser software-rendering warnings, and live encoder/decoder information where exposed by WebRTC. |
+| Benchmarks | Local synthetic WebRTC benchmark with codec comparison and estimated quality scoring. |
+| Voice layout | Multi-stream fullscreen, immersive controls, and options to hide paused streams. |
+| Audio | Independent user and stream volume controls up to 200%, with Web Audio amplification above 100%. |
+| League of Legends | Experimental automatic capture recovery and Client/Game window switching on Windows and macOS. |
+| Efficiency | Reduced audio-level polling frequency and streaming file hashing to reduce peak memory use. |
+| Uploads | Improved attachment handling and retry of missing or expired temporary uploads. |
+| Desktop | Vibekord branding and version 0.1.0; desktop auto-updates are currently disabled. |
 
-## Acknowledgments
+Hardware acceleration depends on the platform, GPU, drivers, codec and negotiated profile. The diagnostics do not force hardware encoding or decoding. The server forwards encoded video; it does not transcode unsupported codecs for viewers. Legacy clients attempting to send multiple encodings may be rejected.
 
-Built with [Bun](https://bun.sh), [tRPC](https://trpc.io),
-[mediasoup](https://mediasoup.org), [Drizzle ORM](https://orm.drizzle.team),
-[React](https://react.dev), [Radix UI](https://www.radix-ui.com),
-[shadcn/ui](https://ui.shadcn.com) and [Tailwind CSS](https://tailwindcss.com).
+## Experimental OBS / WHIP backend (patch 0023)
 
-## Supporters
+The next streaming backend uses OBS Studio's native capture and encoding pipeline instead of Chromium's encoder. Patch 0023 introduces a built-in WHIP ingest endpoint that assigns the stream to your own screen share in the current voice channel, without a Streamer plugin, extra bot or separate participant.
 
-Thanks to everyone who has supported Sharkord on
-[Ko-fi](https://ko-fi.com/B0B71U3476)! These are the public supporters. A big
-thank you as well to everyone who chose to support anonymously. You are not
-listed here, but your support means just as much.
+Both engines are intended to remain available. Chromium is the existing browser-compatible engine. OBS is the experimental native capture/encoding path, with a separate media transport from the microphone and webcam. The server forwards the encoded media without re-encoding it.
 
-<a href="https://ko-fi.com/B0B71U3476"><img src="https://sharkord.com/supporters.png" alt="Sharkord supporters" /></a>
+**Status:** patch 0023 requires local build and real OBS streaming validation. OBS Studio must still run separately. An embedded `libobs` helper, automatic source selection and an integrated A/B benchmark are planned, not implemented.
 
-[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/B0B71U3476)
+### Testing the OBS backend
+
+Once patch 0023 is applied and the Vibekord server and web client have been rebuilt:
+
+1. Join a voice channel with server-wide and channel-level screen sharing permission.
+2. Open **OBS** in the voice control bar and prepare an OBS screen share.
+3. Copy the WHIP URL and the one-time bearer token into OBS under **Settings → Stream → WHIP**. The token must be used within five minutes. Generate a fresh token before reconnecting.
+4. Configure a single H.264 video stream (start with Baseline, no B-frames), with optional Opus audio. Start streaming from OBS.
+5. Stop the stream in OBS or use Vibekord's stop control. Leaving the voice channel ends the session.
+
+The endpoint is `/whip/native`. Use HTTPS for remote connections; plain HTTP is restricted to local loopback testing. Keep bearer tokens private and never include them in logs or screenshots. The initial implementation is deliberately limited to one H.264 video track and at most one Opus audio track, without simulcast.
+
+### Early performance observations
+
+An informal comparison on an official Sharkord server using OBS through the upstream Streamer plugin observed minimum frame rates of 12 FPS for regular Sharkord capture and 57 FPS for OBS/WHIP. This motivates the native backend; it is **not** a controlled benchmark of Vibekord or a measured performance guarantee for patch 0023.
+
+For reproducible testing, use the same moving source, codec/profile, resolution, target FPS, bitrate, server and receiver. Run engines sequentially, alternate their order, and record capture, encoded and received FPS, frame drops, latency, CPU/GPU usage and the effect on game FPS.
+
+## Build and run from source
+
+Requirements: [Bun](https://bun.sh/) and a supported build environment. Commands below work in fish and other common shells.
+
+```sh
+git clone --branch vibekord-dev https://github.com/CuriousDeveloperuwu/vibekord.git
+cd vibekord
+bun install
+bun run --filter 'client' build
+bun run --filter '@sharkord/server' build
+```
+
+Server binaries are written to `apps/server/build/out/` and currently retain their upstream filenames:
+
+| Platform | Binary |
+| --- | --- |
+| Linux x64 | `sharkord-linux-x64` |
+| Linux arm64 | `sharkord-linux-arm64` |
+| Windows x64 | `sharkord-windows-x64.exe` |
+| macOS arm64 | `sharkord-macos-arm64` |
+
+For an isolated local test on Linux x64 (fish):
+
+```fish
+set -l test_data (mktemp -d)
+echo "Test data: $test_data"
+env SHARKORD_DATA_PATH=$test_data \
+    SHARKORD_HOST=127.0.0.1 \
+    SHARKORD_PORT=4991 \
+    SHARKORD_WEBRTC_PORT=40200 \
+    SHARKORD_WEBRTC_ANNOUNCED_ADDRESS=127.0.0.1 \
+    SHARKORD_AUTOUPDATE=false \
+    ./apps/server/build/out/sharkord-linux-x64
+```
+
+Open [http://localhost:4991](http://localhost:4991) in your browser or add that address to the desktop client. This example creates a fresh data directory; reuse the printed path for a persistent test instance. The chosen ports must be free.
+
+> [!IMPORTANT]
+> On first launch, the server prints an owner secret token. It grants owner access and is also used to sign sessions and file URLs. Keep it private and store it securely. Never commit your server data, database, test data or credentials.
+
+For a remote deployment, the default HTTP/API port is `4991/tcp`, and the default WebRTC port is `40000/tcp` and `40000/udp`. Configure the announced address and trusted reverse proxy correctly for your network. Do not point an experimental build at live production data without a verified backup and rollback plan.
+
+### WebRTC bitrate limits
+
+The server retains the upstream `SHARKORD_` configuration prefix. Both values are in bit/s. Set them explicitly when migrating an existing configuration if you want to remove previously configured caps:
+
+| Environment variable | Value for no configured cap |
+| --- | --- |
+| `SHARKORD_WEBRTC_MAX_BITRATE` | `0` |
+| `SHARKORD_WEBRTC_MAX_OUTGOING_BITRATE` | `0` |
+
+This removes configured server-side limits, not the physical network constraints or WebRTC congestion control. The sender's chosen bitrate still applies.
+
+### Desktop client
+
+```sh
+bun run --filter '@sharkord/desktop' build
+bun run --filter '@sharkord/desktop' package:dev-linux
+```
+
+Windows and macOS packaging use `package:dev-win` and `package:dev-mac` respectively, on suitable build hosts with the required platform tools. These development scripts do not publish releases.
+
+The Electron desktop app loads the web client served by each connected server. To test Vibekord's frontend changes, connect to a server built from Vibekord; connecting the desktop app to an official Sharkord server still loads Sharkord's frontend.
+
+Use the source build for this development branch. Official Sharkord release binaries, Docker images and installers are upstream products, not Vibekord builds. The [upstream documentation](https://sharkord.com/docs) is useful for general configuration, but its release instructions and automatic updater workflow must not be assumed to publish or install Vibekord.
+
+## Development and testing
+
+```sh
+bun run magic
+bun run test
+```
+
+Use the root `bun run test` command rather than a single root `bun test`. For server-only tests, use `bun run --filter '@sharkord/server' test`. Make sure the configured test WebRTC port range is not occupied by another application.
+
+See the inherited [development guide](DEVELOPMENT.md) and [contributing guide](CONTRIBUTING.md) for workspace conventions. Some instructions there still refer to upstream Sharkord releases and require adaptation before publishing fork-specific builds.
+
+## Roadmap
+
+- Validate built-in OBS/WHIP ingestion on real clients, including permissions, disconnects and cleanup.
+- Integrate a native capture/encoding helper so OBS Studio does not need to be open separately; retain Chromium as a fallback.
+- Add automated A/B performance comparisons and interval-based capture/encode/decode/render telemetry.
+- Improve hardware codec compatibility across Windows, Linux and macOS.
+- Add Windows region capture and validate League of Legends capture switching.
+- Profile multi-stream rendering, memory usage and server worker scaling before further optimization.
+
+## License and credits
+
+Vibekord is based on [Sharkord](https://github.com/Sharkord/sharkord). The original project and its contributors deserve credit for the communication platform, architecture and inherited features. This fork retains the MIT license and original copyright notice in [LICENSE](LICENSE).
+
+[OBS Studio](https://github.com/obsproject/obs-studio) is a separate open-source project under the GPL. The experimental WHIP integration uses OBS as an external application; it does not bundle or embed `libobs`. Any future integration of OBS code must comply with its applicable license obligations.
+
+Built with [Bun](https://bun.sh), [tRPC](https://trpc.io), [mediasoup](https://mediasoup.org), [Drizzle ORM](https://orm.drizzle.team), [React](https://react.dev), [Radix UI](https://www.radix-ui.com), [shadcn/ui](https://ui.shadcn.com) and [Tailwind CSS](https://tailwindcss.com).
+
+Support the original Sharkord project on [Ko-fi](https://ko-fi.com/B0B71U3476).

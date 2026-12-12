@@ -2,7 +2,7 @@ import { StreamContextMenu } from '@/components/left-sidebar/stream-context-menu
 import { useVolumeControl } from '@/components/voice-provider/volume-control-context';
 import { useWebRtcSimulcastEnabled } from '@/features/server/hooks';
 import { useOwnUserId, useUserById } from '@/features/server/users/hooks';
-import { useVoice } from '@/features/server/voice/hooks';
+import { useOwnVoiceState, useVoice } from '@/features/server/voice/hooks';
 import { useIsHovered } from '@/hooks/use-is-hovered';
 import { useStreamQualityData } from '@/hooks/use-stream-quality-data';
 import { cn } from '@/lib/utils';
@@ -63,6 +63,7 @@ const ScreenShareCard = memo(
     const ownUserId = useOwnUserId();
     const { getUserScreenVolumeKey } = useVolumeControl();
     const isOwnUser = ownUserId === userId;
+    const { nativeScreenShare } = useOwnVoiceState();
     const webRtcSimulcastEnabled = useWebRtcSimulcastEnabled();
     const volumeKey = getUserScreenVolumeKey(userId);
 
@@ -140,6 +141,22 @@ const ScreenShareCard = memo(
       onMouseLeave();
     }, [handleMouseUp, onMouseLeave]);
 
+    if (user && isOwnUser && nativeScreenShare && !hasScreenShareStream) {
+      return (
+        <div
+          className={cn(
+            'flex size-full flex-col items-center justify-center gap-2 rounded bg-black text-white',
+            className
+          )}
+        >
+          <Monitor className="size-6" />
+          <p>OBS is sharing your screen</p>
+          <p className="text-xs text-white/70">
+            Preview in OBS · viewers see the normal screen share
+          </p>
+        </div>
+      );
+    }
     if (!user || (!hasScreenShareStream && !isUnplayable)) return null;
 
     const card = (

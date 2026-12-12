@@ -279,6 +279,20 @@ const useVoiceControls = ({
 
     const newState = !ownVoiceState.sharingScreen;
     const trpc = getTRPCClient();
+    if (ownVoiceState.nativeScreenShare) {
+      try {
+        await trpc.voice.stopNativeShare.mutate();
+        updateOwnVoiceState({ nativeScreenShare: false, sharingScreen: false });
+        playSound(SoundType.OWN_USER_STOPPED_SCREENSHARE);
+      } catch (error) {
+        toast.error(
+          getTrpcError(error, t('common:failedUpdateScreenShareState'))
+        );
+      } finally {
+        isTogglingScreenShare.current = false;
+      }
+      return;
+    }
     let screenShareOptions: TScreenShareOptions | undefined;
 
     if (newState && isDesktopApp()) {
@@ -346,6 +360,7 @@ const useVoiceControls = ({
   }, [
     t,
     ownVoiceState.sharingScreen,
+    ownVoiceState.nativeScreenShare,
     devices,
     saveDevices,
     startScreenShareStream,

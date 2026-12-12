@@ -44,7 +44,8 @@ const updateVoiceStateRoute = protectedProcedure
       delete validatedInput.webcamEnabled;
     }
 
-    if (!canShareScreen) {
+    if (!canShareScreen || runtime.hasNativeShareTransport(ctx.user.id)) {
+      // The native session owns its screen state; stale Chromium updates cannot clear it.
       delete validatedInput.sharingScreen;
     }
 

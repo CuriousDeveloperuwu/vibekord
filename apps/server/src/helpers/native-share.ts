@@ -1,0 +1,418 @@
+import {
+  ChannelPermission,
+  Permission,
+  ServerEvents,
+  StreamKind
+} from '@sharkord/shared';
+import type { Producer, WebRtcTransport } from 'mediasoup/types';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { publishVoicePresence } from '../db/publishers';
+import { channelUserCan } from '../db/queries/channels';
+import { getUserIdsWithPermission } from '../db/queries/roles';
+import { logger } from '../logger';
+import type { VoiceRuntime } from '../runtimes/voice';
+import { pubsub } from '../utils/pubsub';
+import { buildNativeAnswer, parseNativeOffer } from './native-share-sdp';
+
+const TOKEN_LIFETIME_MS = 5 * 60_000;
+const CONNECTION_TIMEOUT_MS = 25_000;
+const MAX_SESSIONS = 128;
+const hashToken = (token: string) =>
+  createHash('sha256').update(token).digest('hex');
+
+class NativeShareError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string
+  ) {
+    super(message);
+  }
+}
+
+type TSession = {
+  id: string;
+  userId: number;
+  runtime: VoiceRuntime;
+  member: NonNullable<ReturnType<VoiceRuntime['getUser']>>;
+  hash: string;
+  phase: 'issued' | 'starting' | 'active' | 'closed';
+  expiresAt: number;
+  timer?: ReturnType<typeof setTimeout>;
+  transport?: WebRtcTransport;
+  published: Map<StreamKind, Producer>;
+};
+
+const byUser = new Map<number, TSession>();
+const byToken = new Map<string, TSession>();
+const sameMember = (s: TSession) => s.runtime.getUser(s.userId) === s.member;
+const stillCurrent = (s: TSession) =>
+  s.phase !== 'closed' && byUser.get(s.userId) === s && sameMember(s);
+
+const publishState = (s: TSession) => {
+  void publishVoicePresence(s.runtime, ServerEvents.USER_VOICE_STATE_UPDATE, {
+    channelId: s.runtime.id,
+    userId: s.userId,
+    state: s.runtime.getUserState(s.userId)
+  }).catch(() =>
+    logger.warn('Native screen share presence publication failed')
+  );
+};
+
+const endSession = (s: TSession) => {
+  if (s.phase === 'closed') return;
+  logger.info(
+    '[OBS WHIP] Ending session: user=%d channel=%d phase=%s ice=%s dtls=%s transportClosed=%s sameMember=%s',
+    s.userId,
+    s.runtime.id,
+    s.phase,
+    s.transport?.iceState ?? 'none',
+    s.transport?.dtlsState ?? 'none',
+    s.transport?.closed ?? false,
+    sameMember(s)
+  );
+  s.phase = 'closed';
+  clearTimeout(s.timer);
+  if (byUser.get(s.userId) === s) byUser.delete(s.userId);
+  byToken.delete(s.hash);
+  // Closing our separate transport closes only the OBS producers.
+  s.transport?.close();
+  if (sameMember(s) && s.published.size) {
+    for (const [kind, producer] of s.published) {
+      pubsub.publishForChannel(
+        s.runtime.id,
+        ServerEvents.VOICE_PRODUCER_CLOSED,
+        {
+          channelId: s.runtime.id,
+          remoteId: s.userId,
+          kind,
+          producerId: producer.id
+        }
+      );
+    }
+    if (s.runtime.getUserState(s.userId).nativeScreenShare) {
+      s.runtime.updateUserState(s.userId, {
+        nativeScreenShare: false,
+        sharingScreen: !!s.runtime.getProducer(StreamKind.SCREEN, s.userId)
+      });
+      publishState(s);
+    }
+  }
+  s.published.clear();
+};
+
+const issueNativeShare = (runtime: VoiceRuntime, userId: number) => {
+  const member = runtime.getUser(userId);
+  if (!member) throw new NativeShareError(403, 'Join a voice channel first');
+  const previous = byUser.get(userId);
+  if (previous && stillCurrent(previous) && previous.phase !== 'issued') {
+    throw new NativeShareError(409, 'Stop the previous OBS share first');
+  }
+  if (previous) endSession(previous);
+  if (byUser.size >= MAX_SESSIONS)
+    throw new NativeShareError(503, 'Too many native share sessions');
+  if (
+    runtime.hasNativeShareTransport(userId) ||
+    runtime.getProducer(StreamKind.SCREEN, userId) ||
+    runtime.getProducer(StreamKind.SCREEN_AUDIO, userId)
+  ) {
+    throw new NativeShareError(409, 'Stop the current screen share first');
+  }
+  const token = randomBytes(32).toString('hex');
+  const s: TSession = {
+    id: randomUUID(),
+    runtime,
+    userId,
+    member,
+    hash: hashToken(token),
+    phase: 'issued',
+    expiresAt: Date.now() + TOKEN_LIFETIME_MS,
+    published: new Map()
+  };
+  byUser.set(userId, s);
+  byToken.set(s.hash, s);
+  s.timer = setTimeout(() => endSession(s), TOKEN_LIFETIME_MS);
+  s.timer.unref();
+  return { token, expiresAt: s.expiresAt };
+};
+
+const stopNativeShare = (runtime: VoiceRuntime, userId: number) => {
+  const s = byUser.get(userId);
+  if (s?.runtime === runtime) {
+    logger.info('[OBS WHIP] Stop requested user=%d', userId);
+    endSession(s);
+  }
+};
+
+const findByToken = (token: string | undefined) =>
+  token && /^[a-f0-9]{64}$/.test(token)
+    ? byToken.get(hashToken(token))
+    : undefined;
+
+// Claim before reading the HTTP body. Concurrent POSTs with the same token
+// cannot allocate two transports. Failed attempts require a fresh token.
+const claimNativeShare = (token: string | undefined) => {
+  const s = findByToken(token);
+  if (
+    !s ||
+    s.phase !== 'issued' ||
+    s.expiresAt <= Date.now() ||
+    !stillCurrent(s)
+  ) {
+    throw new NativeShareError(401, 'Invalid or expired OBS token');
+  }
+  s.phase = 'starting';
+  clearTimeout(s.timer);
+  s.timer = setTimeout(() => endSession(s), CONNECTION_TIMEOUT_MS);
+  s.timer.unref();
+  return s;
+};
+
+const assertCurrent = (s: TSession) => {
+  if (!stillCurrent(s))
+    throw new NativeShareError(409, 'Voice session changed');
+};
+
+const checkPermissions = async (s: TSession) => {
+  assertCurrent(s);
+  const [share, join, channel] = await Promise.all([
+    getUserIdsWithPermission([s.userId], Permission.SHARE_SCREEN),
+    getUserIdsWithPermission([s.userId], Permission.JOIN_VOICE_CHANNELS),
+    channelUserCan(s.runtime.id, s.userId, ChannelPermission.SHARE_SCREEN, {
+      ignoreView: true
+    })
+  ]);
+  assertCurrent(s);
+  if (!share.includes(s.userId) || !join.includes(s.userId) || !channel) {
+    throw new NativeShareError(403, 'Screen sharing is not permitted');
+  }
+};
+
+const startNativeShare = async (s: TSession, sdp: string) => {
+  await checkPermissions(s);
+  const offer = parseNativeOffer(sdp, s.runtime.getRouter().rtpCapabilities);
+  const { transport, params } = await s.runtime.createTransport();
+  s.transport = transport;
+  try {
+    assertCurrent(s);
+    if (!s.runtime.attachNativeShareTransport(s.userId, transport)) {
+      throw new NativeShareError(409, 'Another screen share is already active');
+    }
+    transport.observer.once('close', () => queueMicrotask(() => endSession(s)));
+    transport.on('dtlsstatechange', (state) => {
+      logger.info('[OBS WHIP] DTLS user=%d state=%s', s.userId, state);
+      if (state === 'connected') {
+        clearTimeout(s.timer);
+        // Temporary, bounded diagnostics for the native-ingress proof of concept.
+        let sampling = false;
+        let samples = 0;
+        let keyframesSeen = 0;
+        const requests = new Map<string, number>();
+        const video = s.published.get(StreamKind.SCREEN);
+        const onTrace = (trace: { type: string }) => {
+          if (trace.type === 'keyframe') keyframesSeen++;
+        };
+        video?.on('trace', onTrace);
+        void video?.enableTraceEvent(['keyframe']).catch(() => {
+          logger.info('[OBS RTP] keyframe trace unavailable');
+        });
+        const timer = setInterval(async () => {
+          if (sampling || transport.closed) return;
+          if (++samples >= 40) stopDiagnostics();
+          sampling = true;
+          try {
+            const producer = s.published.get(StreamKind.SCREEN);
+            if (!producer || producer.closed) return;
+            const [transportStats, producerStats] = await Promise.all([
+              transport.getStats(),
+              producer.getStats()
+            ]);
+            if (transport.closed || producer.closed) return;
+            logger.info(
+              '[OBS RTP] ingress user=%d %s',
+              s.userId,
+              JSON.stringify({
+                transport: transportStats,
+                codec: producer.rtpParameters.codecs[0],
+                paused: producer.paused,
+                keyframesSeen,
+                streams: producerStats
+              })
+            );
+            const viewers = s.runtime
+              .getState()
+              .users.filter(({ userId }) => userId !== s.userId)
+              .slice(0, 5);
+            for (const { userId } of viewers) {
+              const consumer = s.runtime.getConsumer(
+                userId,
+                s.userId,
+                StreamKind.SCREEN
+              );
+              if (!consumer || consumer.closed) {
+                logger.info('[OBS RTP] viewer=%d no video consumer', userId);
+                continue;
+              }
+              const viewerTransport = s.runtime.getConsumerTransport(userId);
+              const streams = await consumer.getStats();
+              if (transport.closed || consumer.closed) continue;
+              const outbound = streams.find(
+                (stat) => stat.type === 'outbound-rtp'
+              );
+              const iceState = viewerTransport?.iceState ?? 'none';
+              const dtlsState = viewerTransport?.dtlsState ?? 'none';
+              const count = requests.get(consumer.id) ?? 0;
+              if (
+                dtlsState === 'connected' &&
+                (iceState === 'connected' || iceState === 'completed') &&
+                !consumer.paused &&
+                !consumer.producerPaused &&
+                outbound?.packetCount === 0 &&
+                count < 3
+              ) {
+                requests.set(consumer.id, count + 1);
+                await consumer
+                  .requestKeyFrame()
+                  .then(() => {
+                    logger.info(
+                      '[OBS RTP] viewer=%d keyframe requested attempt=%d',
+                      userId,
+                      count + 1
+                    );
+                  })
+                  .catch(() => {
+                    logger.info(
+                      '[OBS RTP] viewer=%d keyframe request failed',
+                      userId
+                    );
+                  });
+              }
+              logger.info(
+                '[OBS RTP] viewer=%d %s',
+                userId,
+                JSON.stringify({
+                  paused: consumer.paused,
+                  producerPaused: consumer.producerPaused,
+                  iceState,
+                  dtlsState,
+                  keyframesSeen,
+                  codec: consumer.rtpParameters.codecs[0],
+                  streams
+                })
+              );
+            }
+          } catch {
+            // A viewer may disconnect while a worker request is in flight.
+            if (!transport.closed) logger.info('[OBS RTP] sample unavailable');
+          } finally {
+            sampling = false;
+          }
+        }, 3000);
+        timer.unref();
+        const stopDiagnostics = () => {
+          clearInterval(timer);
+          transport.observer.off('close', stopDiagnostics);
+          video?.off('trace', onTrace);
+          if (video && !video.closed) {
+            void video.enableTraceEvent([]).catch(() => undefined);
+          }
+        };
+        transport.observer.once('close', stopDiagnostics);
+      }
+      if (state === 'failed' || state === 'closed') endSession(s);
+    });
+    transport.on('icestatechange', (state) => {
+      logger.info('[OBS WHIP] ICE user=%d state=%s', s.userId, state);
+      if (state === 'disconnected' || state === 'closed') endSession(s);
+    });
+    transport.observer.once('close', () => {
+      logger.info(
+        '[OBS WHIP] Transport closed user=%d phase=%s',
+        s.userId,
+        s.phase
+      );
+    });
+    await transport.connect({ dtlsParameters: offer.dtlsParameters });
+    assertCurrent(s);
+    const producers: { kind: StreamKind; producer: Producer }[] = [];
+    for (const media of offer.media) {
+      const kind =
+        media.kind === 'video' ? StreamKind.SCREEN : StreamKind.SCREEN_AUDIO;
+      const producer = await transport.produce({
+        kind: media.kind,
+        rtpParameters: media.rtpParameters,
+        appData: { kind, userId: s.userId }
+      });
+      assertCurrent(s);
+      producer.observer.once('close', () =>
+        queueMicrotask(() => endSession(s))
+      );
+      producers.push({ kind, producer });
+      producer.observer.once('close', () => {
+        logger.info(
+          '[OBS WHIP] Producer closed user=%d kind=%s transportClosed=%s',
+          s.userId,
+          kind,
+          transport.closed
+        );
+      });
+    }
+    // Revalidate after the worker requests; a user may have moved or lost
+    // permission in the meantime. Do not publish a partially created share.
+    await checkPermissions(s);
+    const answer = buildNativeAnswer(
+      offer,
+      params.iceParameters,
+      params.iceCandidates,
+      transport.dtlsParameters
+    );
+    assertCurrent(s);
+    if (producers.some(({ producer }) => producer.closed))
+      throw new NativeShareError(409, 'OBS transport closed');
+    for (const { kind, producer } of producers) {
+      s.runtime.addProducer(s.userId, kind, producer);
+      s.published.set(kind, producer);
+    }
+    logger.info(
+      '[OBS WHIP] Session accepted user=%d channel=%d',
+      s.userId,
+      s.runtime.id
+    );
+    s.phase = 'active';
+    s.runtime.updateUserState(s.userId, {
+      sharingScreen: true,
+      nativeScreenShare: true
+    });
+    for (const [kind] of s.published) {
+      pubsub.publishForChannel(s.runtime.id, ServerEvents.VOICE_NEW_PRODUCER, {
+        channelId: s.runtime.id,
+        remoteId: s.userId,
+        kind
+      });
+    }
+    publishState(s);
+    return { answer, id: s.id };
+  } catch (error) {
+    // Even if the token timed out while createTransport was in flight, close
+    // the newly returned transport (endSession may already have run).
+    transport.close();
+    throw error;
+  }
+};
+
+const deleteNativeShare = (token: string | undefined, id: string) => {
+  const s = findByToken(token);
+  if (!s || s.id !== id || s.phase !== 'active')
+    throw new NativeShareError(404, 'OBS session not found');
+  endSession(s);
+  logger.info('[OBS WHIP] DELETE completed user=%d', s.userId);
+};
+
+export {
+  claimNativeShare,
+  deleteNativeShare,
+  endSession,
+  issueNativeShare,
+  NativeShareError,
+  startNativeShare,
+  stopNativeShare
+};

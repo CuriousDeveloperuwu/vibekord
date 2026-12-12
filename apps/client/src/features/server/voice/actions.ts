@@ -109,7 +109,11 @@ const clearLocalVoiceSession = (): void => {
   }
 
   setCurrentVoiceChannelId(undefined);
-  updateOwnVoiceState({ webcamEnabled: false, sharingScreen: false });
+  updateOwnVoiceState({
+    webcamEnabled: false,
+    sharingScreen: false,
+    nativeScreenShare: false
+  });
   setPinnedCard(undefined);
 };
 
@@ -215,6 +219,17 @@ export const updateVoiceUserState = (
 
   if (channelId === currentChannelId) {
     syncOwnServerMute(userId, newState);
+    if (
+      userId === ownUserId &&
+      newState.nativeScreenShare !== undefined &&
+      (newState.nativeScreenShare ||
+        ownVoiceStateSelector(state).nativeScreenShare)
+    ) {
+      updateOwnVoiceState({
+        nativeScreenShare: newState.nativeScreenShare,
+        sharingScreen: !!newState.sharingScreen
+      });
+    }
   }
 };
 

@@ -174,6 +174,7 @@ class VoiceRuntime {
   private router?: Router<AppData>;
   private consumerTransports: TTransportMap = {};
   private producerTransports: TTransportMap = {};
+  private nativeShareTransports: TTransportMap = {};
   private videoProducers: TProducerMap = {};
   private audioProducers: TProducerMap = {};
   private screenProducers: TProducerMap = {};
@@ -473,6 +474,7 @@ class VoiceRuntime {
   public getTrafficBitrates = async () => {
     const transports = [
       ...Object.values(this.producerTransports),
+      ...Object.values(this.nativeShareTransports),
       ...Object.values(this.consumerTransports)
     ].filter((transport) => !transport.closed);
 
@@ -566,6 +568,7 @@ class VoiceRuntime {
   };
 
   private cleanupUserResources = (userId: number) => {
+    this.nativeShareTransports[userId]?.close();
     this.removeProducerTransport(userId);
     this.removeConsumerTransport(userId);
 
@@ -747,6 +750,31 @@ class VoiceRuntime {
 
   public getConsumerTransport = (userId: number) => {
     return this.consumerTransports[userId];
+  };
+
+  public hasNativeShareTransport = (userId: number) =>
+    this.nativeShareTransports[userId]?.closed === false;
+
+  public attachNativeShareTransport = (
+    userId: number,
+    transport: WebRtcTransport<AppData>
+  ) => {
+    if (
+      !this.getUser(userId) ||
+      transport.closed ||
+      this.hasNativeShareTransport(userId) ||
+      this.getProducer(StreamKind.SCREEN, userId) ||
+      this.getProducer(StreamKind.SCREEN_AUDIO, userId)
+    ) {
+      return false;
+    }
+    this.nativeShareTransports[userId] = transport;
+    transport.observer.once('close', () => {
+      if (this.nativeShareTransports[userId] === transport) {
+        delete this.nativeShareTransports[userId];
+      }
+    });
+    return true;
   };
 
   public createProducerTransport = async (userId: number) => {

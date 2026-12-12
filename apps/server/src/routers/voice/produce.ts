@@ -2,7 +2,8 @@ import {
   getMediasoupKind,
   PRODUCIBLE_STREAM_KINDS,
   RateLimiter,
-  ServerEvents
+  ServerEvents,
+  StreamKind
 } from '@sharkord/shared';
 import { z } from 'zod';
 import { channelUserCan } from '../../db/queries/channels';
@@ -59,11 +60,28 @@ const produceRoute = protectedProcedure
       { code: 'BAD_REQUEST', message: 'Simulcast is not supported' }
     );
 
+    const isScreen =
+      input.kind === StreamKind.SCREEN ||
+      input.kind === StreamKind.SCREEN_AUDIO;
+    invariant(!isScreen || !runtime.hasNativeShareTransport(ctx.user.id), {
+      code: 'CONFLICT',
+      message: 'Stop the OBS screen share first'
+    });
+
     const producer = await producerTransport.produce({
       kind: getMediasoupKind(input.kind),
       rtpParameters: input.rtpParameters,
       appData: { kind: input.kind, userId: ctx.user.id }
     });
+
+    // Native ingress may have reserved the screen slot while produce was in flight.
+    if (isScreen && runtime.hasNativeShareTransport(ctx.user.id)) {
+      producer.close();
+      invariant(false, {
+        code: 'CONFLICT',
+        message: 'Stop the OBS screen share first'
+      });
+    }
 
     runtime.addProducer(ctx.user.id, input.kind, producer, input.qualityLayers);
 

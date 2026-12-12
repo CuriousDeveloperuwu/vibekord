@@ -25,6 +25,12 @@ import { interfaceRouteHandler } from './interface';
 import { loginRouteHandler } from './login';
 import { manifestRouteHandler } from './manifest';
 import { mediaProxyRouteHandler } from './media-proxy';
+import {
+  NATIVE_SHARE_PATH,
+  nativeShareDelete,
+  nativeShareOptions,
+  nativeSharePost
+} from './native-share';
 import { oidcBackchannelLogoutRouteHandler } from './oidc/backchannel-logout';
 import { oidcCallbackRouteHandler } from './oidc/callback';
 import { oidcExchangeRouteHandler } from './oidc/exchange';
@@ -99,8 +105,17 @@ const routeHandlers: Partial<
       '/plugin-upload': pluginUploadRouteHandler,
       '/login': loginRouteHandler,
       '/oidc/exchange': oidcExchangeRouteHandler,
-      '/oidc/backchannel-logout': oidcBackchannelLogoutRouteHandler
+      '/oidc/backchannel-logout': oidcBackchannelLogoutRouteHandler,
+      [NATIVE_SHARE_PATH]: nativeSharePost
     },
+    prefix: {}
+  },
+  DELETE: {
+    exact: {},
+    prefix: { [NATIVE_SHARE_PATH]: nativeShareDelete }
+  },
+  OPTIONS: {
+    exact: { [NATIVE_SHARE_PATH]: nativeShareOptions },
     prefix: {}
   }
 };

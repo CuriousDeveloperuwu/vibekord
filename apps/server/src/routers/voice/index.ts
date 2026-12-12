@@ -22,6 +22,7 @@ import { getProducersRoute } from './get-producers';
 import { joinVoiceRoute } from './join';
 import { leaveVoiceRoute } from './leave';
 import { moveUserRoute } from './move';
+import { createNativeShareRoute, stopNativeShareRoute } from './native-share';
 import { produceRoute } from './produce';
 import { sendVoiceReactionRoute } from './send-reaction';
 import { setConsumerPausedRoute } from './set-consumer-paused';
@@ -33,6 +34,8 @@ export const voiceRouter = t.router({
   leave: leaveVoiceRoute,
   moveUser: moveUserRoute,
   updateState: updateVoiceStateRoute,
+  createNativeShare: createNativeShareRoute,
+  stopNativeShare: stopNativeShareRoute,
   sendReaction: sendVoiceReactionRoute,
   createProducerTransport: createProducerTransportRoute,
   connectProducerTransport: connectProducerTransportRoute,

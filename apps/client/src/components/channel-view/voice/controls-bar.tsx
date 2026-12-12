@@ -26,6 +26,7 @@ import {
 import { memo, useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ControlToggleButton } from './control-toggle-button';
+import { NativeSharePopover } from './native-share-popover';
 import { ReactionsButton } from './reactions-button';
 import { VoiceOptionsController } from './voice-options-controller';
 
@@ -45,6 +46,7 @@ const ControlsBar = memo((props: TControlsBarProps) => {
   } = props;
   const { t } = useTranslation('common');
   const [voiceOptionsOpen, setVoiceOptionsOpen] = useState(false);
+  const [nativeShareOpen, setNativeShareOpen] = useState(false);
   const {
     toggleMic,
     toggleSound,
@@ -82,7 +84,8 @@ const ControlsBar = memo((props: TControlsBarProps) => {
       className={cn(
         'flex justify-center items-center pointer-events-none gap-2 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]',
         barClass,
-        voiceOptionsOpen && 'visible opacity-100 translate-y-0'
+        (voiceOptionsOpen || nativeShareOpen) &&
+          'visible opacity-100 translate-y-0'
       )}
     >
       <div
@@ -141,6 +144,16 @@ const ControlsBar = memo((props: TControlsBarProps) => {
             onClick={toggleScreenShare}
             disabled={!permissions.canShareScreen}
           />
+        )}
+
+        {isConnectedToThisChannel && (
+          <Protect permission={Permission.SHARE_SCREEN}>
+            <NativeSharePopover
+              key={channelId}
+              disabled={!permissions.canShareScreen}
+              onOpenChange={setNativeShareOpen}
+            />
+          </Protect>
         )}
 
         <div className="h-8 border-r-2 border-border" />

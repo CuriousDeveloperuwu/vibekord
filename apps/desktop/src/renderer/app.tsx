@@ -51,6 +51,10 @@ const App = memo(() => {
     window.desktop.setSettingsOpen(false);
   }, []);
 
+  const handleOpenSettings = useCallback(() => {
+    window.desktop.setSettingsOpen(true);
+  }, []);
+
   const handleHideRail = useCallback(() => {
     window.desktop.setRailHidden(true);
   }, []);
@@ -69,6 +73,7 @@ const App = memo(() => {
     settings,
     railVisible,
     unread,
+    vibekordServers,
     statuses,
     allowedLinkSchemes
   } = state;
@@ -95,10 +100,12 @@ const App = memo(() => {
           selectedId={selectedId}
           unread={unread}
           statuses={statuses}
+          vibekordServers={vibekordServers}
           onSelect={handleSelect}
           onRemove={handleRemove}
           onAdd={handleAdd}
           onHide={handleHideRail}
+          onOpenSettings={handleOpenSettings}
         />
       )}
       {settingsOpen ? (

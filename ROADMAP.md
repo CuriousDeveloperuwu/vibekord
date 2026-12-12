@@ -4,7 +4,9 @@ Living development plan for the Sharkord-based Vibekord fork. The objective is
 reliable, high-quality local voice processing, efficient game streaming, and a
 maintainable self-hosted communication platform. Windows and Linux AppImage
 (X11 and Wayland) are the primary desktop validation targets; browser clients,
-including Firefox, must retain their supported functionality.
+including Firefox, must retain their supported functionality. Bidirectional
+Sharkord interoperability is a project-wide release requirement, not an optional
+feature to revisit only during the final cleanup.
 
 ## Status and workflow
 
@@ -20,7 +22,143 @@ test status before treating them as implemented. The inherited `development`
 branch is not the authoritative fork baseline.
 Apply and validate in order; patch identifiers are roadmap identifiers, not
 SQLite migration numbers or release versions. Keep this file and the README
-updated when scope or verification changes.
+updated when scope or verification changes. Preserve the upstream-compatible
+protocol baseline at every patch; new features must not require both peers to
+run Vibekord unless they are explicitly negotiated extensions.
+
+## Cross-cutting requirement — Sharkord interoperability
+
+| Client / server pairing | Required behavior |
+| --- | --- |
+| Sharkord client + Sharkord server | Unmodified upstream reference behavior |
+| Sharkord client + Vibekord server | Upstream-compatible core functionality without any Vibekord handshake |
+| Vibekord web client + Sharkord server | Upstream-compatible core; local DSP, EQ and other client-only features may remain available; no unsupported server calls |
+| Vibekord web client + Vibekord server | Core plus mutually supported, negotiated extensions |
+
+These are acceptance targets, not claims that current builds already pass. Pin
+an upstream reference release/commit and document the tested version range;
+retest against new supported Sharkord releases. Do not promise compatibility
+with arbitrary future protocol changes. Test the web client and desktop shell
+separately: the Electron shell loads the web client supplied by the connected
+server, so a Vibekord desktop app connected to Sharkord normally runs Sharkord's
+web UI. Installing the desktop app alone does not add Vibekord web DSP or EQ to
+that upstream UI. Preserve upstream desktop-bridge compatibility; feature-detect
+optional bridge methods rather than unnecessarily bumping its version.
+
+### 0049c — interoperability policy (documentation)
+
+Record this requirement in the README, roadmap and agent instructions. Do not
+renumber existing audio, streaming, QA or cleanup milestones.
+
+### 0049d — optional protocol/capability negotiation (prepared)
+
+Patch 0049d extends the existing handshake response and successful join with an
+optional protocol-v1 offer/acknowledgement (`native-whip-v1`, `single-encoding-v1`).
+The blue badge beside the server name and at its desktop rail icon indicates
+confirmed negotiation, not identity, safety or authorization. The rail state is
+not persisted and clears on disconnect/navigation. Unnegotiated peers retain
+baseline requests and may send up to three video encodings; negotiated
+single-encoding peers remain single. Native WHIP creation requires explicit
+negotiation; existing older fork clients need an update for this extension.
+The existing upstream version check and all auth/permission checks remain.
+Real upstream builds, version skew, native WHIP and simulcast interoperability
+still require validation. The following acceptance requirements remain open.
+
+Validate before 0050 so subsequent features can use the same compatibility
+contract. First audit the upstream tRPC/API, WebSocket events, mediasoup/RTP
+contracts, login/session flow, desktop bridge, and the fork's existing protocol
+changes. Preserve upstream request/response shapes, authentication, permissions,
+error semantics, and defaults for upstream clients. In particular, audit the
+existing single-encoding restriction and support upstream clients that send
+multiple simulcast encodings; do not make a legacy client depend on a new flag.
+
+Use the additive, versioned fields in the existing handshake and join messages.
+The implemented flow and ongoing requirements are:
+
+1. Start in Sharkord-compatible baseline mode. Read the optional server offer
+   in the existing `others.handshake` response. Send the intersection only as
+   an optional `others.joinServer` field when that offer is recognized. Confirm
+   the returned intersection only after the normal successful join; no separate
+   discovery request, new mandatory field, header or login bypass.
+2. Exchange supported protocol versions and independently versioned capabilities.
+   Negotiate only the intersection of mutually supported versions and features;
+   capability names are examples, not a finalized wire schema: `native-whip`,
+   `extended-stream-control`, `stream-telemetry`. The server validates and stores
+   agreed features per authenticated connection/session; no global mode switch.
+3. Enable an extension only where the server, requesting client, relevant
+   receiver and local platform support it. Use ordinary upstream-compatible
+   media/metadata for mixed rooms; if an extension cannot be represented safely,
+   disable it for that peer or fall back to the baseline transport. Local DSP,
+   capture processing and HDR conversion need no server handshake when their
+   resulting media uses the baseline contract. Native WHIP requires explicit
+   server support. Desktop preferences remain governed by desktop IPC consent,
+   not by the network handshake.
+4. On absent offer/acknowledgement, malformed reply, unsupported protocol
+   version or old peer, stay on the baseline and hide/disable only dependent
+   features. Unknown feature names are ignored. Treat transient/authentication
+   errors according to the existing
+   connection flow; never bypass login or permissions. Do not retry endlessly.
+   Invalidate cached negotiation on disconnect, server change and reconnect;
+   renegotiate before dependent operations and safely stop incompatible ones.
+5. Keep extension handlers additive and validate all inputs; negotiated support
+   is not authorization, proof of identity, or a trust grant. A malicious or
+   falsely identifying server/client must not gain microphone, capture, desktop
+   IPC, token, or admin access. Never share credentials, hardware IDs, EQ
+   profiles or other local settings as part of negotiation. Bound message size,
+   feature count, timeouts and retry behavior. No external discovery service.
+
+Expose the effective mode and supported/negotiated features in diagnostics,
+without secrets. Distinguish an upstream/legacy peer from an unverified peer or
+a negotiation error; a missing handshake is not proof of product identity.
+Keep one core implementation with small extension adapters, not two divergent
+copies of the entire application.
+
+Acceptance: automated contract tests for all four pairings, unknown/missing/
+malformed capability replies, timeouts, version skew, reconnects and mixed
+rooms. Exercise authentication, chat, permissions, uploads, plugin SDK where
+supported, voice, video, screen sharing (including audio and upstream simulcast),
+codec negotiation and teardown. Test real pinned upstream and fork builds with
+both desktop shells and browsers; mocks alone do not close this milestone.
+Record any exceptions as release blockers or explicitly reviewed deferrals.
+
+### 0049e — UI copy cleanup and product-writing rules (prepared)
+
+Keep product copy concise and natural. Use short tooltips and labels; remove
+unnecessary defensive explanations and implementation commentary. Move technical
+caveats to documentation or diagnostics. Keep meaningful consent, permissions,
+actual errors, accessibility and destructive-action warnings. Apply this rule to
+all future features and the full 0085 Codex audit, including inherited UI and
+all supported translations. The badge tooltip is simply “Vibekord Server”.
+
+### 0049f — flat settings and unified stream quality (prepared)
+
+Use visible, separate Voice & Audio, Camera and Streaming sections. Keep EQ,
+compressor and limiter controls accessible without expanding nested panels.
+Use the same resolution, integer FPS, codec and bitrate preferences for
+Chromium and managed OBS. Retire the separate OBS quality preset UI; choose
+capture engine and session-specific audio source in the share dialog. FPS
+uses a slider and integer text entry; bitrate uses a slider and 0.1 Mbps
+steps, accepts comma or period, and stores integer kbit/s. Apply server and
+engine limits at share time without rewriting desktop defaults. Preserve
+legacy capture bridge calls and the external OBS/WHIP workflow. Rebuild the
+native helper and verify arbitrary supported resolutions/FPS, hardware fallback,
+locale input, desktop sync and upstream interoperability before sign-off.
+
+### 0049g — desktop-first settings and interactive microphone EQ (prepared)
+
+- Desktop settings are reachable from the server rail before adding or joining
+  a server. Keep account settings in the client and legacy shell compatibility.
+- Enumerate local audio/camera devices in the trusted desktop shell, use one
+  selection across compatible clients, and resolve only permitted labels in
+  each origin. Missing/ambiguous devices use the OS default. Preserve old data
+  and backup import; never expose raw IDs or the saved profile library.
+- Autosave settings; coalesce edits and serialize writes across section changes.
+- Compact parametric EQ: actual frequency-response curve, draggable band
+  handles, one selected band editor, concise numeric precision, existing
+  import/export and headroom. Restore the integrated input-level/gate slider.
+- Desktop input meter/test is local capture (not the full client DSP chain).
+  Keep the processed client A/B test. Verify device permission, hotplug,
+  meter/drag behavior, autosave, active calls and both desktop platforms.
 
 ## Phase 1 — Audio foundation
 
@@ -75,14 +213,17 @@ and clearly report the failure. No cloud DSP or GPU requirement for voice.
 
 | Patch | Scope | Acceptance |
 | --- | --- | --- |
-| 0048 | Optional dereverberation | Demonstrable room-hall reduction without unacceptable speech artifacts or latency; compare against existing enhancement before adding another model |
-| 0049 | Echo cancellation optimization | Test speaker playback, double-talk, headphones, browser AEC and device changes |
+| 0048–0049 | Experimental stronger DeepFilterNet3 cleanup and verified browser AEC configuration (combined patch); independent dereverberation remains open | Compare room-hall reduction against balanced mode without unacceptable artifacts/latency; test speaker playback, double-talk, headphones, browser AEC and device changes; configuration reporting is not proof of AEC effectiveness |
+| 0049b | Global desktop media preferences, shared Voice & Audio / Camera & Streaming UI, local browser fallback and explicit migration | Initial per-server opt-in replaced by desktop-wide defaults in 0049g; verify origin isolation, media permission, backup migration, device matching, DSP sync and restart persistence |
 | 0050 | Adaptive de-esser | Reduce sibilance without dulling speech; adjustable and bypassable |
 | 0051 | Adaptive AGC and clipping detection | Coordinate browser and app gain; indicate input clipping and avoid gain pumping |
 | 0052 | Microphone calibration | Local noise-floor and speech-level measurement, reversible suggested settings |
 | 0053 | Voice activity detection and noise gate | Preserve quiet speech and PTT, avoid chopping words, test noisy and quiet rooms |
 
-All rows planned. Include a high-pass/rumble filter through the existing EQ,
+0048–0049 and 0049b: prepared, not fully runtime-verified; remaining rows planned. The user reported that the EQ settings became visible after rebuilding the server. If stronger
+DeepFilterNet3 attenuation does not meet the hall-reduction acceptance criteria,
+evaluate a dedicated low-latency dereverberation model before closing this goal.
+Include a high-pass/rumble filter through the existing EQ,
 not an unrelated second EQ implementation.
 
 ## Phase 3 — Audio intelligence and usability
@@ -90,10 +231,10 @@ not an unrelated second EQ implementation.
 | Patch | Scope | Acceptance |
 | --- | --- | --- |
 | 0054 | Adaptive DSP performance | Detect actual missed processing deadlines/overload; stable fallback and recovery without oscillation |
-| 0055 | Device-specific microphone profiles | Local profile selection and persistence, safe fallback for missing devices |
-| 0056 | Unified voice-processing settings | Consistent labels, responsive UI, accessibility and clear active engine vs requested engine |
+| 0055 | Device-specific microphone profiles | Extend 0049b with automatic per-device profile selection, unambiguous hardware matching and safe fallback |
+| 0056 | Unified voice-processing settings | Build on 0049b: consistent labels, responsive UI, accessibility, live microphone diagnostics/test in the desktop shell and clear active engine vs requested engine |
 | 0057 | Audio diagnostics | Actual sample rate, engine, fallback reason, clipping and processing metrics; no microphone recording by default |
-| 0058 | Settings versioning and migration | Preserve preferences and local profiles across updates; invalid values handled safely |
+| 0058 | Settings versioning and migration | Extend the version-1 desktop settings backup and explicit migration in 0049b; preserve preferences across updates and handle invalid values safely |
 
 All rows planned. Scope is outgoing microphone EQ only. No headphone/playback
 EQ, AutoEq catalogue, community profile library, or remote profile requests.
@@ -114,7 +255,10 @@ encoding user streams, independent incoming/outgoing bitrate caps, H.264
 profile negotiation, GPU diagnostics, the synthetic WebRTC benchmark,
 immersive multi-stream viewing, independent audio volume, upload/retry
 improvements and desktop branding. Do not reintroduce sender simulcast or
-change codec negotiation without a measured and reviewed reason.
+change codec negotiation without a measured and reviewed reason. The
+Sharkord compatibility requirement takes precedence over a fork-only
+single-encoding restriction: accept valid upstream simulcast traffic while
+retaining the optimized Vibekord sender path where compatible.
 
 The README documents experimental OBS/WHIP ingestion (0023), experimental
 League capture recovery/switching on Windows and macOS, and outstanding native
@@ -144,6 +288,9 @@ all phases.
 | 0061 | GPU-efficient capture | Reduce copies and conversions, investigate zero-copy where platform APIs permit; preserve source permissions |
 | 0062 | Frame pacing and rendering | Reduce dropped/late frames and hidden-stream rendering overhead; maintain responsive UI |
 | 0063 | League of Legends automatic capture switch | Opt-in switch from client/lobby to game and back without ending stream session; handle reconnect, missing window, manual override and permissions |
+| 0063a | Local game detection engine | Identify supported running games and their captureable windows; native, Steam, Proton/Wine; manual game registration and ambiguous-source handling |
+| 0063b | Global Quick Stream hotkey | Configurable start/stop shortcut in the active voice session, using the focused recognized game and saved capture settings; no accidental desktop sharing |
+| 0063c | Per-game streaming profiles | Local resolution, FPS, codec, bitrate and supported audio/capture preferences with a global default and League lifecycle integration |
 | 0064 | HDR-to-SDR tone mapping | Correct transfer functions and gamut conversion; avoid clipping, washed-out colors and double tone mapping; GPU path where available |
 | 0065 | Adaptive streaming quality | Improve bitrate, resolution/FPS, codec and simulcast/SVC behavior without oscillation; respect user preferences and receiver support |
 | 0066 | Firefox WebRTC/Opus compatibility | Reproduce suspected mono/stereo issue before changing negotiation; inspect SDP/FMTP, mediasoup capabilities and decoded channels |
@@ -161,6 +308,46 @@ Windows and Linux/Wayland/X11 have different capture and permission semantics;
 Wayland portal selection may require user interaction. Do not promise silent
 source switching when the OS disallows it. Preserve stream audio routing and
 release stale capture resources.
+
+### Game detection and Quick Stream (planned: 0063a–0063c)
+
+Build local-only game detection on the existing desktop window/process matching
+and League capture-follow implementation. Reuse global-hotkey registration,
+voice-session routing, capture permission checks and the existing stream
+start/stop lifecycle rather than creating a parallel streamer. Recognize native
+Windows/Linux games, Steam and Proton/Wine where the platform exposes reliable
+process/window identity. Support user-registered games and local per-game
+profiles. Treat process detection as a hint, not authorization to capture; a
+window title alone is insufficient to identify the capture target.
+
+- No game activity presence, profile display, server reporting, process-list
+  upload or third-party game lookup service. Keep detected games, mappings and
+  profiles local; do not extend the network handshake with this data.
+- Register an opt-in, configurable global Start/Stop Game Stream hotkey. Use
+  the focused recognized game, or an unambiguous user-selected game when focus
+  cannot be determined. If there is no reliable match, open the existing source
+  picker or report that no game was found. Never fall back to the entire desktop
+  or an unrelated window without explicit selection.
+- Start only in the intended active voice session with screen-share permission.
+  Apply the game profile or global streaming defaults; respect server limits,
+  codec support and negotiated capabilities. Local capture does not require the
+  Vibekord handshake when using the baseline media protocol. Gate native WHIP
+  on confirmed support. Upstream web clients keep their existing behavior.
+- Stop only the intended game stream on a second shortcut press. Debounce key
+  repeats, prevent overlapping starts, handle game exit, source loss, reconnect,
+  voice-channel changes, multiple servers/games and manual stop. Never silently
+  switch to another application. Integrate the League client/game lifecycle so
+  an approved game stream can follow that same installation and return to lobby.
+- Preserve OS capture consent. Use supported Windows/X11 capture APIs and
+  Wayland/PipeWire/portal selection and global-shortcut approval. On Wayland a
+  chooser may still be required; no capture or anti-cheat bypasses, injection,
+  game-memory reading or forced permission grants.
+
+Acceptance: test configured hotkeys while the game is focused, permission
+refusal, ambiguous/no game, key repeat, multiple voice sessions, profile fallback,
+League transitions, capture failure and resource cleanup on Windows and Linux
+AppImage (X11 and Wayland). Measure detection overhead and avoid aggressive
+polling. Do not claim a one-key silent capture on unsupported platforms.
 
 ### HDR and streaming performance
 
@@ -198,8 +385,8 @@ regression test and document the findings instead of introducing a speculative f
 | 0071 | Streaming quality, bitrate, frame pacing, dropped frames and capture-to-display latency |
 | 0072 | Windows packaging and capture/audio compatibility |
 | 0073 | Linux AppImage, X11/Wayland, PipeWire and portal compatibility |
-| 0074 | Firefox/Chromium interoperability, including Opus and capture permissions |
-| 0075 | Long-running calls/streams, reconnection, race conditions and complete regression suite |
+| 0074 | Firefox/Chromium interoperability, including Opus and capture permissions; all Sharkord/Vibekord client-server pairings, mixed rooms and desktop bridge/version compatibility |
+| 0075 | Long-running calls/streams, reconnection, race conditions, absent/malformed/version-skewed handshakes and complete regression suite |
 
 All rows planned. Validation is continuous, not postponed until this phase.
 Record OS/browser versions, hardware, driver, exact revision, test commands,
@@ -215,7 +402,7 @@ Include existing upstream and fork features as well as every item in this roadma
 | Patch | Scope |
 | --- | --- |
 | 0076 | Full repository/architecture audit; read project rules and establish a baseline |
-| 0077 | Feature inventory, call paths, public APIs, dependencies and compatibility matrix |
+| 0077 | Feature inventory, call paths, public APIs, dependencies and bidirectional Sharkord/Vibekord compatibility matrix |
 | 0078 | Remove proven dead code and obsolete implementations, including unused DTLN assets after migration checks |
 | 0079 | Consolidate duplicated logic and unify microphone/capture lifecycle management |
 | 0080 | Modularize responsibilities without unnecessary rewrites or abstractions |
@@ -223,10 +410,10 @@ Include existing upstream and fork features as well as every item in this roadma
 | 0082 | Audit dependencies, bundled models/WASM, assets, licenses and build size |
 | 0083 | Project-wide performance and resource management, backed by measurements |
 | 0084 | Security/privacy audit: permissions, authentication, Electron IPC, capture and storage |
-| 0085 | UI/UX consistency, localization, accessibility and status accuracy |
+| 0085 | Full project UI copy cleanup (0049e rules), consistency, localization, accessibility and status accuracy |
 | 0086 | Test coverage and CI/CD, packaging/release identity, platform checks |
 | 0087 | Documentation, architecture notes, remaining technical debt and project handover |
-| 0088 | Full regression test and feature-parity sign-off |
+| 0088 | Full regression test, upstream interoperability and mixed-room feature-parity sign-off |
 | 0089 | Release candidate after acceptance and review |
 
 ### Mandatory Codex execution rules
@@ -240,11 +427,14 @@ Include existing upstream and fork features as well as every item in this roadma
    Map each feature to implementation, settings, dependencies and tests.
 3. Review `apps/client`, `apps/server`, `apps/desktop`, all shared/UI/SDK/test/script
    packages, migrations, CI, packaging, security and documentation. Verify
-   desktop bridge/version compatibility and preserve upstream attribution.
+   desktop bridge/version compatibility, upstream protocol contracts, optional
+   negotiation and mixed-room media interoperability; preserve upstream attribution.
 4. Do not remove features because code appears unused. Check dynamic imports,
    plugins, IPC, configuration, migration compatibility and all supported
    platforms. Add tests before risky refactors. Never silently change defaults,
-   public contracts, protocol behavior or data formats.
+   public contracts, protocol behavior or data formats. Never remove the
+   upstream-compatible path or make the Vibekord handshake mandatory during
+   cleanup. Keep permission checks independent of negotiated capabilities.
 5. Prefer small, reviewable, individually testable commits; no speculative
    complete rewrite. Separate bug fixes, refactors and behavior changes.
    Preserve user data; migrations must follow existing migration rules.
@@ -264,10 +454,17 @@ Include existing upstream and fork features as well as every item in this roadma
   truthful actual DSP status, stable output track, deterministic failover/mute.
 - 48 kHz internal microphone pipeline, validated local EQ, compatible import/export
   and local-only processing. No active DTLN path or untracked resource leaks.
-- League capture switching respects consent and supported platform constraints;
-  HDR conversion is correct; streaming improvements are demonstrated with data.
+- League capture switching and local game detection/Quick Stream hotkeys respect
+  consent and supported platform constraints; no game activity is published.
+  Per-game profiles, start/stop and fallback behavior are tested; HDR conversion
+  is correct; streaming improvements are demonstrated with data.
+- UI copy is concise and consistent across supported locales; technical
+  documentation, actionable errors and meaningful consent notices remain intact.
 - Firefox mono/stereo behavior verified; Windows and Linux AppImage builds and
   runtime checks recorded; browser and existing supported platforms checked.
+- Bidirectional Sharkord/Vibekord compatibility, mixed rooms, supported upstream
+  desktop bridges, and handshake-free fallback pass against pinned upstream
+  versions. No fork-only feature may break baseline behavior for legacy peers.
 - Full type, lint, test, build and relevant end-to-end checks pass; no known
   critical regressions. Codex cleanup and feature-parity report reviewed.
 - README, roadmap, development docs, license notices and release notes match

@@ -53,12 +53,17 @@ export type TLeagueCaptureTarget = {
 };
 
 export type TDesktopBridge = {
+  getGlobalMediaPreferences?: () => Promise<import('./global-media-preferences').TSharedMediaPreferences | null>;
+  openMediaSettings?: () => Promise<void>;
+  desktopSettingsInRail?: boolean;
   // Optional: old desktop apps and official clients keep bridge version 1.
   prepareLeagueCapture?: () => Promise<boolean>;
   getLeagueCaptureTarget?: (
     currentSourceId?: string
   ) => Promise<TLeagueCaptureTarget | null>;
   endLeagueCapture?: () => Promise<void>;
+  // Informational UI state only; never grants permissions.
+  setVibekordHandshake?: (confirmed: boolean) => void;
   // Experimental, optional for bridge v1 compatibility.
   nativeCaptureAvailable?: () => Promise<boolean>;
   startNativeCapture?: (token: string) => Promise<void>;
@@ -76,6 +81,13 @@ export type TDesktopBridge = {
   startNativeCaptureWithAudio?: (
     token: string,
     profile: import('./native-capture').TNativeCaptureProfile,
+    codec: import('./native-capture').TNativeCaptureCodec,
+    bitrate: number,
+    audio: string
+  ) => Promise<void>;
+  startNativeCaptureWithSettings?: (
+    token: string,
+    profile: import('./native-capture').TNativeCaptureSettingsProfile,
     codec: import('./native-capture').TNativeCaptureCodec,
     bitrate: number,
     audio: string

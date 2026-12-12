@@ -1,0 +1,121 @@
+import { execFile } from 'node:child_process';
+import { release } from 'node:os';
+import path from 'node:path';
+import { promisify } from 'node:util';
+
+const exec = promisify(execFile);
+
+// Chromium's Windows process-loopback backend is supported on Windows 11.
+const supportsWindowsProcessLoopback = (version: string) => {
+  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
+  if (!match) return false;
+
+  const major = Number(match[1]);
+  const build = Number(match[3]);
+  return major > 10 || (major === 10 && build >= 22000);
+};
+
+// desktopCapturer's HWND is a decimal native handle, not a process ID.
+const getWindowsWindowHandle = (sourceId: string) => {
+  const handle = /^window:([1-9]\d{0,15}):0$/.exec(sourceId)?.[1];
+  return handle && Number.isSafeInteger(Number(handle)) ? handle : undefined;
+};
+
+const getWindowsAudioDeviceId = (
+  sourceId: string,
+  version: string,
+  pid: number | undefined,
+  ownPids: readonly number[]
+): string | undefined => {
+  if (!supportsWindowsProcessLoopback(version)) return undefined;
+
+  // A monitor with audio explicitly requested is system audio without Electron.
+  if (sourceId.startsWith('screen:')) return 'loopbackWithoutChrome';
+
+  if (
+    !getWindowsWindowHandle(sourceId) ||
+    pid === undefined ||
+    !Number.isInteger(pid) ||
+    pid <= 0 ||
+    pid > 0xffffffff ||
+    ownPids.includes(pid)
+  ) {
+    return undefined;
+  }
+
+  return `applicationLoopback:${pid}`;
+};
+
+// Fixed script. Only the main-process-validated HWND is passed via the child
+// environment; no renderer-provided command or executable is evaluated.
+const WINDOWS_WINDOW_PID = `
+$ErrorActionPreference = 'Stop'
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class VibekordWindowAudio {
+  [DllImport("user32.dll")]
+  public static extern bool IsWindow(IntPtr hwnd);
+  [DllImport("user32.dll")]
+  public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+}
+'@
+$hwnd = [IntPtr]::new([Int64]::Parse($env:VIBEKORD_CAPTURE_HWND))
+if (-not [VibekordWindowAudio]::IsWindow($hwnd)) { exit 1 }
+[uint32]$owner = 0
+$thread = [VibekordWindowAudio]::GetWindowThreadProcessId($hwnd, [ref]$owner)
+if ($thread -eq 0 -or $owner -eq 0) { exit 1 }
+$target = Get-Process -Id $owner -ErrorAction Stop
+# Shared system hosts do not reliably identify an individual application.
+if ($target.ProcessName -in @('ApplicationFrameHost', 'svchost', 'dwm')) { exit 1 }
+[Console]::WriteLine($owner)
+`;
+
+const resolveWindowsWindowPid = async (sourceId: string) => {
+  const handle = getWindowsWindowHandle(sourceId);
+  if (!handle) return undefined;
+
+  try {
+    const { stdout } = await exec(
+      path.join(
+        process.env.SystemRoot ?? 'C:\\Windows',
+        'System32',
+        'WindowsPowerShell',
+        'v1.0',
+        'powershell.exe'
+      ),
+      ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_WINDOW_PID],
+      {
+        env: { ...process.env, VIBEKORD_CAPTURE_HWND: handle },
+        timeout: 5000,
+        windowsHide: true,
+        maxBuffer: 64 * 1024
+      }
+    );
+    const value = stdout.trim();
+    return /^[1-9]\d{0,9}$/.test(value) ? Number(value) : undefined;
+  } catch {
+    // Never substitute the desktop mix for a missing or inaccessible owner.
+    return undefined;
+  }
+};
+
+const resolveWindowsAudioDeviceId = async (
+  sourceId: string,
+  getOwnPids: () => readonly number[]
+) => {
+  if (process.platform !== 'win32') return undefined;
+
+  const version = release();
+  if (!supportsWindowsProcessLoopback(version)) return undefined;
+
+  const pid = await resolveWindowsWindowPid(sourceId);
+  return getWindowsAudioDeviceId(sourceId, version, pid, getOwnPids());
+};
+
+export {
+  getWindowsAudioDeviceId,
+  getWindowsWindowHandle,
+  resolveWindowsAudioDeviceId,
+  supportsWindowsProcessLoopback
+};

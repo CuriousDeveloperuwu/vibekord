@@ -73,6 +73,7 @@ const createFakeViews = () => {
     setLayout: (layout: { railVisible: boolean; fullShell: boolean }) =>
       calls.layouts.push(layout),
     getUnread: () => calls.unread,
+    getVibekordServers: () => [],
     setBackgroundThrottled: (value: boolean) => calls.throttled.push(value),
     setSpellcheckEnabled: (value: boolean) => calls.spellcheck.push(value)
   } as unknown as TServerViews;
@@ -120,7 +121,7 @@ describe('server controller', () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  test('a first start has no servers and no server list', () => {
+  test('a first start exposes desktop settings without any servers', () => {
     const { controller } = create();
 
     expect(controller.getState()).toEqual({
@@ -131,9 +132,10 @@ describe('server controller', () => {
       settingsOpen: false,
       settingsTab: 'general',
       settings: DEFAULT_SETTINGS,
-      railVisible: false,
+      railVisible: true,
       railLocked: false,
       unread: {},
+      vibekordServers: [],
       statuses: {},
       allowedLinkSchemes: []
     });
@@ -553,13 +555,15 @@ describe('server controller', () => {
     expect(second.controller.getState().railVisible).toBe(true);
   });
 
-  test('there is no server list after the last server is removed', async () => {
+  test('desktop settings stay reachable after the last server is removed', async () => {
     const { controller } = create();
 
     await controller.add(startServer('one', 'One'));
     controller.remove('one');
 
-    expect(controller.getState().railVisible).toBe(false);
+    expect(controller.getState().railVisible).toBe(true);
+    controller.setSettingsOpen(true);
+    expect(controller.getState().settingsOpen).toBe(true);
   });
 
   test('the first server added after a fresh start shows the list even if it was hidden before', async () => {

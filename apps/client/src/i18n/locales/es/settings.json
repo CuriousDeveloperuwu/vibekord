@@ -173,7 +173,7 @@
   "screenContentHintMotion": "Fluidez",
   "maxBitrateLabel": "Tasa de bits máxima",
   "screenShareAdvanced": "Avanzado",
-  "screenSharingNote": "Estos ajustes de pantalla compartida son orientativos y pueden no estar soportados en todas las plataformas o navegadores, lo que significa que en algunos casos la resolución, la tasa de fotogramas o el códec utilizados pueden diferir de los seleccionados. En última instancia, es el navegador quien gestiona la transmisión de la pantalla de la mejor forma posible, en función del rendimiento del sistema y de las condiciones de la red en ese momento.",
+  "screenSharingNote": "La calidad real de la transmisión puede variar.",
   "deviceSettingsSaved": "Ajustes de dispositivo guardados",
   "serverInfoTitle": "Información del servidor",
   "serverInfoDesc": "Gestiona la información básica de tu servidor",

@@ -170,7 +170,7 @@
   "screenContentHintMotion": "Akıcılık",
   "maxBitrateLabel": "Maksimum Bit Hızı",
   "screenShareAdvanced": "Gelişmiş",
-  "screenSharingNote": "Bu ekran paylaşımı ayarları elinden gelenin en iyisini yapma esasına dayanır ve tüm platformlarda veya tarayıcılarda desteklenmeyebilir; yani bazı durumlarda kullanılan gerçek çözünürlük, kare hızı veya codec seçilenlerden farklı olabilir. Sonuç olarak ekran paylaşımı yayınını, mevcut sistem performansına ve ağ koşullarına göre en iyi şekilde işlemek tarayıcıya kalmıştır.",
+  "screenSharingNote": "Gerçek yayın kalitesi değişebilir.",
   "deviceSettingsSaved": "Cihaz ayarları kaydedildi",
   "serverInfoTitle": "Sunucu Bilgileri",
   "serverInfoDesc": "Sunucunuzun temel bilgilerini yönetin",

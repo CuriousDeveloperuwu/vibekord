@@ -3,7 +3,8 @@ import {
   RateLimiter,
   ServerEvents,
   UserStatus,
-  zLocale
+  zLocale,
+  negotiateVibekord
 } from '@sharkord/shared';
 import { randomUUIDv7 } from 'bun';
 import { eq } from 'drizzle-orm';
@@ -26,6 +27,7 @@ import { getCapabilityAccessRules } from '../../helpers/plugin-capability-access
 import { resolveSessionLocation } from '../../helpers/resolve-session-location';
 import { safeCompare } from '../../helpers/safe-compare';
 import { shouldAskServerPassword } from '../../helpers/should-ask-server-password';
+import { setConnectionNegotiation } from '../../helpers/vibekord-negotiation';
 import { logger } from '../../logger';
 import { pluginManager } from '../../plugins';
 import { eventBus } from '../../plugins/event-bus';
@@ -42,7 +44,9 @@ const joinServerRoute = publicProcedure
       handshakeHash: z.string(),
       password: z.string().optional(),
       locale: zLocale.optional(),
-      clientVersion: z.string().max(32).optional()
+      clientVersion: z.string().max(32).optional(),
+      // Malformed/unknown extensions never make the baseline join fail.
+      vibekordOffer: z.unknown().optional()
     })
   )
   .query(async ({ input, ctx }) => {
@@ -190,7 +194,11 @@ const joinServerRoute = publicProcedure
       username: ctx.user.name
     });
 
+    const vibekord = negotiateVibekord(input.vibekordOffer);
+    setConnectionNegotiation(ownWs, vibekord);
+
     return {
+      ...(vibekord && ownWs ? { vibekord } : {}),
       categories: allCategories,
       channels: channelsForUser,
       users: processedPublicUsers,

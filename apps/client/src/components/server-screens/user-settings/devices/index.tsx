@@ -15,6 +15,8 @@ import {
 import { formatMicrophoneDspStatus, testMicDspStatus } from '@/helpers/audio-worklet/microphone-dsp-status';
 import { VoiceEffectsSettings, MicrophoneMonitorSwitch } from './voice-effects-settings';
 import { isDesktopApp } from '@/helpers/is-desktop-app';
+import { getDesktopApi } from '@/helpers/desktop-api';
+import { exportMediaPreferences } from './export-media-preferences';
 import { CoreHotkeyAction } from '@/lib/hotkeys/actions';
 import { NoiseSuppression, Resolution, type TDeviceSettings } from '@/types';
 import {
@@ -58,6 +60,7 @@ const Devices = memo(() => {
   const hotkeysEnabled = useHotkeysEnabled();
   const {
     devices,
+    globalMedia,
     saveDevices,
     loading: devicesLoading,
     inputDevices,
@@ -65,6 +68,17 @@ const Devices = memo(() => {
     videoDevices,
     loadDevices
   } = useDevices();
+  const desktopApi = getDesktopApi();
+  const microphoneManaged = !!globalMedia;
+  const playbackManaged = !!globalMedia;
+  const webcamManaged = !!globalMedia;
+  const openDesktopMedia = useCallback(() => {
+    void desktopApi?.openMediaSettings?.().catch(() => toast.error('Could not open desktop media settings.'));
+  }, [desktopApi]);
+  const exportLocalMedia = useCallback(() => {
+    try { exportMediaPreferences(devices, inputDevices, playbackDevices, videoDevices); }
+    catch (error) { toast.error(error instanceof Error ? error.message : 'Media settings export failed.'); }
+  }, [devices, inputDevices, playbackDevices, videoDevices]);
   const onSave = useCallback(
     async (values: TDeviceSettings) => saveDevices(values),
     [saveDevices]
@@ -244,6 +258,18 @@ const Devices = memo(() => {
 
   return (
     <SettingsSection title={t('devicesTitle')} description={t('devicesDesc')}>
+      {desktopApi?.openMediaSettings && <Alert variant="default">
+        <Info />
+        <AlertDescription>
+          <div className="space-y-2">
+            <p>{globalMedia ? 'Media settings are managed in Desktop Settings.' : 'Manage media settings in Desktop Settings.'}</p>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" onClick={openDesktopMedia}>Open Desktop Voice & Audio</Button>
+              <Button type="button" variant="outline" onClick={exportLocalMedia}>Export local media settings</Button>
+            </div>
+          </div>
+        </AlertDescription>
+      </Alert>}
       {currentVoiceChannelId && (
         <Alert variant="default">
           <Info />
@@ -255,7 +281,7 @@ const Devices = memo(() => {
           <Select
             onValueChange={(value) => onChange('playbackId', value)}
             value={values.playbackId}
-            disabled={playbackDevices.length === 0}
+            disabled={playbackManaged || playbackDevices.length === 0}
           >
             <SelectTrigger className="w-full max-w-92">
               <SelectValue placeholder={t('playbackPlaceholder')} />
@@ -291,7 +317,7 @@ const Devices = memo(() => {
           <Select
             onValueChange={(value) => onChange('microphoneId', value)}
             value={values.microphoneId}
-            disabled={inputDevices.length === 0}
+            disabled={microphoneManaged || inputDevices.length === 0}
           >
             <SelectTrigger className="w-full max-w-92">
               <SelectValue placeholder={t('microphonePlaceholder')} />
@@ -310,6 +336,7 @@ const Devices = memo(() => {
             </SelectContent>
           </Select>
 
+          {!globalMedia ? <>
           <Group
             label={t('noiseSuppressionLabel')}
             className="my-4"
@@ -381,6 +408,7 @@ const Devices = memo(() => {
                 : ''}
             </p>
           )}
+          </> : <p className="text-xs text-muted-foreground">Desktop noise suppression: {values.noiseSuppression} · AEC {values.echoCancellation ? 'on' : 'off'} · AGC {values.autoGainControl ? 'on' : 'off'}</p>}
         </Group>
 
         {hotkeysEnabled && <MicModeGroup />}
@@ -420,7 +448,7 @@ const Devices = memo(() => {
           <MicrophoneTestLevelBar
             isTesting={isTesting}
             noiseGateEnabled={values.noiseGateEnabled}
-            noiseGateControlsDisabled={!isNoiseGateAvailable}
+            noiseGateControlsDisabled={!!globalMedia || !isNoiseGateAvailable}
             noiseGateThresholdDb={values.noiseGateThresholdDb}
             onThresholdChange={(value) =>
               onChange('noiseGateThresholdDb', value)
@@ -444,7 +472,7 @@ const Devices = memo(() => {
           <MicrophoneMonitorSwitch isTesting={isTesting} />
           <audio ref={testAudioRef} className="hidden" />
         </Group>
-        <VoiceEffectsSettings />
+        {!globalMedia && <VoiceEffectsSettings />}
       </div>
 
       <Separator />
@@ -455,6 +483,7 @@ const Devices = memo(() => {
             <Select
               onValueChange={(value) => onChange('webcamId', value)}
               value={values.webcamId}
+              disabled={webcamManaged}
             >
               <SelectTrigger className="w-full max-w-96">
                 <SelectValue placeholder={t('webcamPlaceholder')} />
@@ -527,6 +556,7 @@ const Devices = memo(() => {
               </Alert>
             )}
 
+            {!globalMedia ? <>
             <ResolutionFpsControl
               framerate={values.webcamFramerate}
               resolution={values.webcamResolution}
@@ -544,6 +574,7 @@ const Devices = memo(() => {
                 }
               />
             </Group>
+            </> : <p className="text-xs text-muted-foreground">Desktop camera: {values.webcamResolution} · {values.webcamFramerate} FPS</p>}
           </div>
         </Group>
       </div>
@@ -560,7 +591,7 @@ const Devices = memo(() => {
               </AlertDescription>
             </Alert>
           )}
-          <ScreenShareSettings values={values} onChange={onChange} />
+          <ScreenShareSettings values={values} onChange={onChange} readOnly={!!globalMedia} />
 
           <span className="text-sm text-muted-foreground">
             {t('screenSharingNote')}

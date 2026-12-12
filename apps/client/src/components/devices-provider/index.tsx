@@ -1,6 +1,7 @@
 import { MICROPHONE_GATE_DEFAULT_THRESHOLD_DB } from '@/helpers/audio-gate';
 import { voiceLogger } from '@/helpers/browser-logger';
-import { getRestrictOwnAudioSupport } from '@/helpers/get-display-media-support';
+import { getRestrictOwnAudioSupport, getSuppressLocalAudioPlaybackSupport } from '@/helpers/get-display-media-support';
+import { useDesktopMediaPreferences } from '@/hooks/use-desktop-media-preferences';
 import { isDesktopApp } from '@/helpers/is-desktop-app';
 import {
   getLocalStorageItemAsJSON,
@@ -15,7 +16,7 @@ import {
   VideoCodec,
   type TDeviceSettings
 } from '@/types';
-import { DEFAULT_BITRATE } from '@sharkord/shared';
+import { DEFAULT_BITRATE, resolveDesktopPreferredDevice, type TSharedMediaPreferences } from '@sharkord/shared';
 import {
   createContext,
   memo,
@@ -103,6 +104,7 @@ const normalizeDevices = (
 export type TDevicesProvider = {
   loading: boolean;
   devices: TDeviceSettings;
+  globalMedia: TSharedMediaPreferences | null;
   inputDevices: (MediaDeviceInfo | undefined)[];
   playbackDevices: (MediaDeviceInfo | undefined)[];
   videoDevices: (MediaDeviceInfo | undefined)[];
@@ -113,6 +115,7 @@ export type TDevicesProvider = {
 const DevicesProviderContext = createContext<TDevicesProvider>({
   loading: true,
   devices: getDefaultDeviceSettings(),
+  globalMedia: null,
   inputDevices: [],
   playbackDevices: [],
   videoDevices: [],
@@ -126,6 +129,7 @@ type TDevicesProviderProps = {
 
 const DevicesProvider = memo(({ children }: TDevicesProviderProps) => {
   const [loading, setLoading] = useState(true);
+  const { preferences: globalMedia, ready: desktopMediaReady } = useDesktopMediaPreferences();
   const [devices, setDevices] = useState<TDeviceSettings>(() =>
     getDefaultDeviceSettings()
   );
@@ -215,13 +219,21 @@ const DevicesProvider = memo(({ children }: TDevicesProviderProps) => {
     };
   }, [loadDevices]);
 
+  const preferredMic = globalMedia?.preferredDevices.microphone;
+  const preferredPlayback = globalMedia?.preferredDevices.playback;
+  const preferredCamera = globalMedia?.preferredDevices.webcam;
+  useEffect(() => {
+    if (preferredMic !== undefined || preferredPlayback !== undefined || preferredCamera !== undefined) void loadDevices();
+  }, [loadDevices, preferredMic, preferredPlayback, preferredCamera]);
+
   const saveDevices = useCallback((newDevices: TDeviceSettings) => {
-    setDevices(newDevices);
-    setLocalStorageItemAsJSON<TDeviceSettings>(
-      LocalStorageKey.DEVICES_SETTINGS,
-      newDevices
-    );
-  }, []);
+    // A compatible desktop owns all media preferences. Preserve browser-only
+    // local settings; a remote renderer must not write desktop preferences.
+    const next = globalMedia ? devicesRef.current : newDevices;
+    devicesRef.current = next;
+    setDevices(next);
+    setLocalStorageItemAsJSON<TDeviceSettings>(LocalStorageKey.DEVICES_SETTINGS, next);
+  }, [globalMedia]);
 
   useEffect(() => {
     if (!devicesEnumerated) return;
@@ -300,10 +312,32 @@ const DevicesProvider = memo(({ children }: TDevicesProviderProps) => {
     setLocalStorageItemAsJSON(LocalStorageKey.DEVICES_SETTINGS, updated);
   }, [devicesEnumerated, inputDevices, playbackDevices, videoDevices]);
 
+  const effectiveDevices = useMemo<TDeviceSettings>(() => {
+    if (!globalMedia) return devices;
+    const d = globalMedia.devices;
+    const preferred = globalMedia.preferredDevices;
+    return {
+      ...devices,
+      ...d,
+      noiseSuppression: d.noiseSuppression as NoiseSuppression,
+      webcamResolution: d.webcamResolution as Resolution,
+      screenResolution: d.screenResolution as Resolution,
+      screenCodec: d.screenCodec as VideoCodec,
+      screenCursor: d.screenCursor as ScreenCursor,
+      screenContentHint: d.screenContentHint as ScreenContentHint,
+      restrictOwnAudio: d.restrictOwnAudio && getRestrictOwnAudioSupport(),
+      suppressLocalAudioPlayback: d.suppressLocalAudioPlayback && getSuppressLocalAudioPlaybackSupport(),
+      microphoneId: resolveDesktopPreferredDevice(preferred.microphone, inputDevices),
+      playbackId: resolveDesktopPreferredDevice(preferred.playback, playbackDevices),
+      webcamId: resolveDesktopPreferredDevice(preferred.webcam, videoDevices)
+    };
+  }, [devices, globalMedia, inputDevices, playbackDevices, videoDevices]);
+
   const contextValue = useMemo<TDevicesProvider>(
     () => ({
-      loading,
-      devices,
+      loading: loading || !desktopMediaReady,
+      devices: effectiveDevices,
+      globalMedia,
       inputDevices,
       playbackDevices,
       videoDevices,
@@ -312,7 +346,9 @@ const DevicesProvider = memo(({ children }: TDevicesProviderProps) => {
     }),
     [
       loading,
-      devices,
+      desktopMediaReady,
+      effectiveDevices,
+      globalMedia,
       inputDevices,
       playbackDevices,
       videoDevices,

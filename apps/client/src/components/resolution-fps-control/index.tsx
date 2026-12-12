@@ -1,5 +1,6 @@
 import {
   Group,
+  StreamValueSlider,
   Select,
   SelectContent,
   SelectGroup,
@@ -7,7 +8,8 @@ import {
   SelectTrigger,
   SelectValue
 } from '@sharkord/ui';
-import { memo, useCallback } from 'react';
+import { STREAM_MAX_FPS } from '@sharkord/shared';
+import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 type TResolutionFpsControlProps = {
@@ -28,13 +30,8 @@ const ResolutionFpsControl = memo(
   }: TResolutionFpsControlProps) => {
     const { t } = useTranslation('settings');
 
-    const handleFramerateChange = useCallback(
-      (value: string) => onFramerateChange(+value),
-      [onFramerateChange]
-    );
-
     return (
-      <div className="flex flex-wrap items-end gap-2">
+      <div className="w-full space-y-3">
         <Group label={t('resolutionLabel')}>
           <Select
             value={resolution}
@@ -49,6 +46,7 @@ const ResolutionFpsControl = memo(
                 <SelectItem value="144p">144p</SelectItem>
                 <SelectItem value="240p">240p</SelectItem>
                 <SelectItem value="360p">360p</SelectItem>
+                <SelectItem value="480p">480p</SelectItem>
                 <SelectItem value="720p">720p</SelectItem>
                 <SelectItem value="1080p">1080p</SelectItem>
                 <SelectItem value="1440p">1440p</SelectItem>
@@ -58,28 +56,9 @@ const ResolutionFpsControl = memo(
           </Select>
         </Group>
 
-        <Group label={t('framerateLabel')}>
-          <Select
-            value={framerate.toString()}
-            onValueChange={handleFramerateChange}
-            disabled={disabled}
-          >
-            <SelectTrigger className="w-40">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                <SelectItem value="5">5 fps</SelectItem>
-                <SelectItem value="10">10 fps</SelectItem>
-                <SelectItem value="15">15 fps</SelectItem>
-                <SelectItem value="24">24 fps</SelectItem>
-                <SelectItem value="30">30 fps</SelectItem>
-                <SelectItem value="60">60 fps</SelectItem>
-                <SelectItem value="120">120 fps</SelectItem>
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-        </Group>
+        <StreamValueSlider label={t('framerateLabel')} unit="FPS" min={1}
+          max={STREAM_MAX_FPS} step={1} value={framerate} disabled={disabled}
+          onChange={onFramerateChange} />
       </div>
     );
   }

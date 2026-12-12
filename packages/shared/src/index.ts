@@ -1,4 +1,6 @@
 export * from './desktop';
+export * from './vibekord-protocol';
+export * from './stream-quality-settings';
 export * from './events';
 export * from './extensions';
 export * from './helpers';
@@ -14,3 +16,6 @@ export * from './trpc';
 export * from './type-utils';
 export * from './types';
 export * from './voice';
+export * from './vocal-eq';
+export * from './voice-effects-config';
+export * from './global-media-preferences';

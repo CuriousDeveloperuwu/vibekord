@@ -48,7 +48,7 @@ const SettingsButton = memo(() => {
     }
   }, [desktopApi]);
 
-  if (!desktopApi) {
+  if (!desktopApi || desktopApi.desktopSettingsInRail) {
     return <SettingsIconButton onClick={handleUserSettingsClick} />;
   }
 

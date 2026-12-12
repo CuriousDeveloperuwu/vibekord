@@ -150,7 +150,7 @@ See the inherited [development guide](DEVELOPMENT.md) and [contributing guide](C
 
 ## Voice and audio development
 
-The 0045–0047b patch series extends the outgoing microphone pipeline. The
+The 0045–0049 patch series extends the outgoing microphone pipeline. The
 following items are prepared development changes, not a guarantee of release
 availability or verified runtime quality.
 
@@ -160,11 +160,69 @@ availability or verified runtime quality.
 | 0046 | Internal 48 kHz processing, resampling, DTLN migration, failover and actual DSP status |
 | 0047 | Live DSP switching, parametric ten-band EQ, gain, compressor, sample-peak limiter, noise gate and local A/B test |
 | 0047b | Local vocal EQ presets, custom profiles, curve preview, headroom and compatible Equalizer APO / EasyEffects / Vibekord file exchange |
+| 0048–0049 | Experimental stronger DeepFilterNet3 cleanup, browser AEC configuration checks and diagnostics; dedicated dereverberation remains open |
+| 0049b | Global desktop media preferences, Voice & Audio, Camera and Streaming settings, explicit local migration and per-server opt-in |
 
 A local build of 0045 was reported successful, and the app did not crash;
 actual noise suppression effectiveness and complete build/runtime testing of
 the entire series remain to be verified. EQ affects only outgoing microphone
 audio. Playback EQ and online community profile libraries are out of scope.
+
+### Sharkord compatibility (roadmap)
+
+Vibekord aims to retain bidirectional compatibility with supported upstream
+Sharkord versions: Sharkord clients on Vibekord servers and Vibekord clients
+on Sharkord servers. Patch 0049d introduces an optional protocol-v1 handshake
+for mutually supported fork extensions. A blue check beside the server name
+and desktop server icon means negotiation completed, not verified identity.
+Without negotiation, the core protocol must remain upstream-compatible. Client-only DSP
+can work independently where the Vibekord web client is actually running.
+The Electron shell loads the connected server's web client; connecting to
+Sharkord does not install Vibekord's web UI or DSP on that server.
+
+This is a release requirement, not a claim of completed compatibility. Existing
+fork-specific protocol changes (including the single-encoding restriction)
+must be audited and tested against real upstream versions. See the
+[interoperability plan](ROADMAP.md#cross-cutting-requirement--sharkord-interoperability).
+
+### Planned game streaming improvements
+
+Local game detection, a configurable global Quick Stream hotkey and per-game
+streaming profiles are planned in 0063a–0063c, alongside League client/game
+capture switching. Game activity will not be published to other users or sent
+to the server. Capture permissions and the normal voice-session rules still
+apply. See [the roadmap](ROADMAP.md#game-detection-and-quick-stream-planned-0063a0063c).
+
+### Global desktop media settings (0049b)
+
+Rebuild both the server (which bundles the web client) and the desktop app.
+Open the gear at the bottom of the desktop server rail, even before adding a
+server. **Voice & Audio**, **Camera** and **Streaming** hold the global defaults
+and save automatically. The microphone meter and draggable noise gate are
+available locally; the parametric EQ has draggable handles and a single band
+editor. Import a previous media backup to migrate local EQ profiles and settings.
+Compatible Vibekord web clients receive the same active configuration after
+media permission is granted; before that, only generic defaults are exposed.
+Missing or ambiguous device names use the OS default. Origin-local IDs are
+never copied. Saved EQ profiles stay local. Stock Sharkord web clients and
+browser-only installations retain their own settings. The desktop input test
+measures the local capture level; the existing client test remains available
+for listening to the processed output. The complete Electron and cross-server
+runtime test matrix remains open.
+
+### Unified streaming settings (0049f)
+
+Chromium and managed OBS use the same resolution, FPS, codec and bitrate
+settings. The share dialog selects the engine and audio source; the OBS
+preset list is no longer needed. FPS is an integer; bitrate accepts either
+comma or period with 0.1 Mbps increments (stored as integer kbit/s).
+The requested quality is bounded by the current server and engine, without
+replacing the saved desktop defaults. Managed OBS supports Auto/H.264/AV1;
+Auto selects H.264. The default UI range is 1–240 FPS and 0.1–100 Mbps
+(OBS minimum 0.5 Mbps). Hardware support is checked at capture time.
+External OBS Studio still controls its own output settings through WHIP.
+Rebuild and stage the native helper before packaging the desktop app;
+see [native capture build instructions](apps/desktop/native/capture/README.md).
 
 ## Roadmap
 

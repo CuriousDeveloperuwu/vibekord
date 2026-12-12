@@ -173,7 +173,7 @@
   "screenContentHintMotion": "流畅度",
   "maxBitrateLabel": "最大码率",
   "screenShareAdvanced": "高级",
-  "screenSharingNote": "这些屏幕共享设置为尽力而为，在某些平台或浏览器上可能不受支持，这意味着实际使用的分辨率、帧率或编解码器可能与所选设置不同。最终由浏览器根据当前系统性能和网络条件以最佳方式处理屏幕共享流。",
+  "screenSharingNote": "实际直播画质可能有所不同。",
   "deviceSettingsSaved": "设备设置已保存",
   "serverInfoTitle": "服务器信息",
   "serverInfoDesc": "管理您服务器的基本信息",

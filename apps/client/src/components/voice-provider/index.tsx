@@ -1,4 +1,5 @@
 import { useCurrentVoiceChannelId } from '@/features/server/channels/hooks';
+import { store } from '@/features/store';
 import { SoundType } from '@/features/server/types';
 import { updateOwnVoiceState } from '@/features/server/voice/actions';
 import { useOwnVoiceState } from '@/features/server/voice/hooks';
@@ -35,6 +36,7 @@ import { useScreenShareSupport } from '@/hooks/use-screen-share-support';
 import { getTRPCClient } from '@/lib/trpc';
 import { NoiseSuppression, VideoCodec, type TStreamQuality } from '@/types';
 import {
+  clampStreamBitrate,
   DEFAULT_BITRATE,
   StreamKind,
   type ConsumerType,
@@ -1244,8 +1246,10 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
             }
           }
 
-          const maxBitrateKbps =
-            screenSettings.screenBitrate ?? DEFAULT_BITRATE;
+          const maxBitrateKbps = clampStreamBitrate(
+            screenSettings.screenBitrate ?? DEFAULT_BITRATE,
+            store.getState().server.publicSettings?.webRtcMaxBitrate
+          );
           const screenShareProducerOptions: ProducerOptions<TVideoProducerAppData> =
             {
               track: videoTrack,

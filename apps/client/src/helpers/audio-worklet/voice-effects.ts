@@ -1,0 +1,113 @@
+import { EQ_FREQUENCIES, effectivePreamp, hasGain, webAudioQ } from './eq-profiles';
+export type { TEqBand } from './eq-profiles';
+export { EQ_FREQUENCIES } from './eq-profiles';
+import { createDefaultVoiceEffects, normalizeVoiceEffects, type TVoiceEffects } from '@sharkord/shared';
+export { normalizeVoiceEffects, type TVoiceEffects } from '@sharkord/shared';
+const KEY = 'vibekord.voice-effects.v1';
+const load = () => {
+  try { return normalizeVoiceEffects(JSON.parse(localStorage.getItem(KEY) ?? 'null')); }
+  catch { return createDefaultVoiceEffects(); }
+};
+let settings = load();
+let globalSettings: TVoiceEffects | null = null;
+const listeners = new Set<() => void>();
+export const voiceEffectsStore = {
+  getSnapshot: () => globalSettings ?? settings,
+  getLocalSnapshot: () => settings,
+  setGlobal: (value: TVoiceEffects | null) => {
+    const next = value === null ? null : normalizeVoiceEffects(value);
+    if (JSON.stringify(globalSettings) === JSON.stringify(next)) return;
+    globalSettings = next;
+    listeners.forEach((listener) => listener());
+  },
+  subscribe: (listener: () => void) => {
+    listeners.add(listener);
+    return () => { listeners.delete(listener); };
+  },
+  set: (next: TVoiceEffects) => {
+    if (globalSettings) return;
+    settings = normalizeVoiceEffects(next);
+    try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch { /* session only */ }
+    listeners.forEach((listener) => listener());
+  },
+  reset: () => voiceEffectsStore.set(createDefaultVoiceEffects())
+};
+export const dbToLinear = (db: number) => Math.pow(10, db / 20);
+
+// Native Web Audio nodes; the only input is the selected denoiser's output.
+export const createVoiceEffects = (ctx: AudioContext) => {
+  const input = ctx.createGain();
+  const output = ctx.createGain();
+  const eq = EQ_FREQUENCIES.map(() => {
+    const node = ctx.createBiquadFilter();
+    node.type = 'peaking';
+    return node;
+  });
+  const eqPreamp = ctx.createGain();
+  const gain = ctx.createGain();
+  const compressor = ctx.createDynamicsCompressor();
+  compressor.knee.value = 6;
+  compressor.attack.value = 0.005;
+  compressor.release.value = 0.12;
+  const peak = ctx.createDynamicsCompressor();
+  peak.knee.value = 0;
+  peak.ratio.value = 20;
+  peak.attack.value = 0.003;
+  peak.release.value = 0.08;
+  const guard = ctx.createWaveShaper();
+  const nodes: AudioNode[] = [input, eqPreamp, ...eq, gain, compressor, peak, guard, output];
+  let routing = '';
+  let ceiling = 0;
+  const ramp = (param: AudioParam, value: number) => {
+    param.cancelScheduledValues(ctx.currentTime);
+    param.setTargetAtTime(value, ctx.currentTime, 0.015);
+  };
+  const apply = () => {
+    const s = voiceEffectsStore.getSnapshot();
+    eq.forEach((node, i) => {
+      const band = s.bands[i]!;
+      if (node.type !== band.type) {
+        node.type = band.type;
+        node.Q.cancelScheduledValues(ctx.currentTime);
+        node.Q.value = webAudioQ(band);
+      }
+      ramp(node.frequency, band.frequency);
+      ramp(node.Q, webAudioQ(band));
+      ramp(node.gain, hasGain(band.type) ? band.gain : 0);
+    });
+    ramp(eqPreamp.gain, dbToLinear(effectivePreamp(s)));
+    ramp(gain.gain, dbToLinear(s.gainDb));
+    ramp(compressor.threshold, s.thresholdDb);
+    ramp(compressor.ratio, s.ratio);
+    ramp(peak.threshold, Math.max(-100, s.ceilingDb - 2));
+    if (ceiling !== s.ceilingDb) {
+      ceiling = s.ceilingDb;
+      // WaveShaper clamps its input to [-1, 1]. This curve provides
+      // a hard sample-peak ceiling, not a true-peak ceiling.
+      const limit = dbToLinear(ceiling);
+      const curve = new Float32Array(4097);
+      for (let i = 0; i < curve.length; i++) {
+        const x = 2 * i / (curve.length - 1) - 1;
+        curve[i] = Math.max(-limit, Math.min(limit, x));
+      }
+      guard.curve = curve;
+    }
+    const next = `${s.eqEnabled}:${s.compressorEnabled}:${s.limiterEnabled}`;
+    if (next !== routing) {
+      // Never disconnect output: its downstream destination stays attached.
+      for (const node of nodes.slice(0, -1)) node.disconnect();
+      const path: AudioNode[] = [input, ...(s.eqEnabled ? [eqPreamp, ...eq] : []), gain];
+      if (s.compressorEnabled) path.push(compressor);
+      if (s.limiterEnabled) path.push(peak, guard);
+      path.push(output);
+      for (let i = 0; i < path.length - 1; i++) path[i]!.connect(path[i + 1]!);
+      routing = next;
+    }
+  };
+  apply();
+  const unsubscribe = voiceEffectsStore.subscribe(apply);
+  return { input, output, dispose: () => {
+    unsubscribe();
+    nodes.forEach((node) => node.disconnect());
+  } };
+};

@@ -1,3 +1,4 @@
+import { parseGlobalMediaPreferences } from '@sharkord/shared';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'fs';
 import { dirname } from 'path';
 import { z } from 'zod';
@@ -48,7 +49,8 @@ const parseSettings = (value: unknown): TDesktopSettings => {
 
   const settings = { ...DEFAULT_SETTINGS };
 
-  for (const key of Object.keys(settings) as (keyof TDesktopSettings)[]) {
+  type TBooleanKey = Exclude<keyof TDesktopSettings, 'globalMedia' | 'globalMediaServerIds'>;
+  for (const key of Object.keys(DEFAULT_SETTINGS) as TBooleanKey[]) {
     const stored = candidate[key];
 
     if (typeof stored === 'boolean') {
@@ -56,6 +58,13 @@ const parseSettings = (value: unknown): TDesktopSettings => {
     }
   }
 
+  const globalMedia = parseGlobalMediaPreferences(candidate.globalMedia);
+  if (globalMedia) settings.globalMedia = globalMedia;
+  if (Array.isArray(candidate.globalMediaServerIds)) {
+    settings.globalMediaServerIds = [...new Set(candidate.globalMediaServerIds
+      .filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 200)
+      .slice(0, 1000))];
+  }
   return settings;
 };
 

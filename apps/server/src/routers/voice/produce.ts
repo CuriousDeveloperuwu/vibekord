@@ -3,12 +3,14 @@ import {
   PRODUCIBLE_STREAM_KINDS,
   RateLimiter,
   ServerEvents,
-  StreamKind
+  StreamKind,
+  isVibekordEncodingCountAllowed
 } from '@sharkord/shared';
 import { z } from 'zod';
 import { channelUserCan } from '../../db/queries/channels';
 import { getCurrentVoiceRuntime } from '../../helpers/get-current-voice-runtime';
 import { STREAM_KIND_PERMISSIONS } from '../../helpers/voice-stream-permissions';
+import { getConnectionNegotiation } from '../../helpers/vibekord-negotiation';
 import { invariant } from '../../utils/invariant';
 import { protectedProcedure } from '../../utils/trpc';
 
@@ -54,10 +56,13 @@ const produceRoute = protectedProcedure
       message: 'Producer transport not found'
     });
 
+    const encodings = input.rtpParameters?.encodings;
     invariant(
-      !Array.isArray(input.rtpParameters?.encodings) ||
-        input.rtpParameters.encodings.length <= 1,
-      { code: 'BAD_REQUEST', message: 'Simulcast is not supported' }
+      !Array.isArray(encodings) || isVibekordEncodingCountAllowed(
+        getConnectionNegotiation(ctx.getOwnWs()),
+        getMediasoupKind(input.kind), encodings.length
+      ),
+      { code: 'BAD_REQUEST', message: 'Unsupported encoding count for this connection' }
     );
 
     const isScreen =
@@ -83,7 +88,12 @@ const produceRoute = protectedProcedure
       });
     }
 
-    runtime.addProducer(ctx.user.id, input.kind, producer, input.qualityLayers);
+    try {
+      runtime.addProducer(ctx.user.id, input.kind, producer, input.qualityLayers);
+    } catch (error) {
+      producer.close();
+      throw error;
+    }
 
     ctx.pubsub.publishForChannel(channelId, ServerEvents.VOICE_NEW_PRODUCER, {
       channelId: channelId,

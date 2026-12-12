@@ -1,5 +1,5 @@
 import { SettingsLayout, type TSettingsEntry } from '@sharkord/ui';
-import { Keyboard, RefreshCw, SlidersHorizontal } from 'lucide-react';
+import { Camera, Headphones, Keyboard, Monitor, RefreshCw, SlidersHorizontal } from 'lucide-react';
 import { memo, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type {
@@ -9,6 +9,7 @@ import type {
   TSettingsTab
 } from '../../shared/types';
 import { GeneralSettings } from './general-settings';
+import { GlobalMediaSettings } from './global-media-settings';
 import { ShortcutsSettings } from './shortcuts-settings';
 import { UpdatesSettings } from './updates-settings';
 
@@ -48,6 +49,24 @@ const SettingsPage = memo(
               allowedLinkSchemes={allowedLinkSchemes}
             />
           )
+        },
+        {
+          id: 'voice-audio',
+          label: 'Voice & Audio',
+          icon: Headphones,
+          content: <GlobalMediaSettings key="voice" settings={settings} servers={servers} section="voice" />
+        },
+        {
+          id: 'camera-streaming',
+          label: 'Camera',
+          icon: Camera,
+          content: <GlobalMediaSettings key="camera" settings={settings} servers={servers} section="camera" />
+        },
+        {
+          id: 'streaming',
+          label: 'Streaming',
+          icon: Monitor,
+          content: <GlobalMediaSettings key="streaming" settings={settings} servers={servers} section="streaming" />
         },
         {
           id: 'shortcuts',

@@ -2,6 +2,7 @@ import {
   isNativeCaptureBitrate,
   isNativeCaptureCodec,
   isNativeCaptureProfile,
+  isNativeCaptureSettingsProfile,
   NATIVE_CAPTURE_PROFILES
 } from '@sharkord/shared';
 import { app } from 'electron';
@@ -93,7 +94,7 @@ const startNativeCapture = async (
   bitrate?: unknown,
   audio: unknown = 'off'
 ) => {
-  if (!isNativeCaptureProfile(profile) || !isNativeCaptureCodec(codec)) {
+  if ((!isNativeCaptureProfile(profile) && !isNativeCaptureSettingsProfile(profile)) || !isNativeCaptureCodec(codec)) {
     throw new Error('Unsupported native capture profile or codec');
   }
   const selectedBitrate =

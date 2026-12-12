@@ -7,7 +7,8 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuTrigger
+  DropdownMenuTrigger,
+  VibekordHandshakeBadge
 } from '@sharkord/ui';
 import { Trash2Icon } from 'lucide-react';
 import { memo, useCallback, useState, type MouseEvent } from 'react';
@@ -27,6 +28,7 @@ type TServerButtonProps = {
   selected: boolean;
   unread: TDesktopUnreadState | undefined;
   status: TServerStatus;
+  vibekord?: boolean;
   onSelect: (id: string) => void;
   onRemove: (id: string) => void;
 };
@@ -37,6 +39,7 @@ const ServerButton = memo(
     selected,
     unread,
     status,
+    vibekord,
     onSelect,
     onRemove
   }: TServerButtonProps) => {
@@ -81,7 +84,7 @@ const ServerButton = memo(
         )
       : undefined;
     const title = isConnected
-      ? server.name
+      ? `${server.name}${vibekord ? ' — Vibekord handshake confirmed' : ''}`
       : `${server.name} (${t(`serverStatus.${status}`)})`;
 
     return (
@@ -113,6 +116,11 @@ const ServerButton = memo(
                   <img src={defaultLogo} alt="" className="size-full p-1.5" />
                 </AvatarFallback>
               </Avatar>
+              {isConnected && vibekord && (
+                <span className="absolute -top-1 -right-1 rounded-full bg-sidebar p-0.5">
+                  <VibekordHandshakeBadge />
+                </span>
+              )}
               <ServerStatusBadge status={status} unread={unread} />
             </button>
           </DropdownMenuTrigger>

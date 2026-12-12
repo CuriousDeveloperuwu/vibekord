@@ -11,9 +11,9 @@ import {
   VideoCodec,
   type TDeviceSettings
 } from '@/types';
-import { DEFAULT_BITRATE } from '@sharkord/shared';
+import { DEFAULT_BITRATE, streamBitrateBounds } from '@sharkord/shared';
 import {
-  DetailsSection,
+  StreamValueSlider,
   Group,
   Label,
   Select,
@@ -22,10 +22,8 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Slider,
   Switch
 } from '@sharkord/ui';
-import { filesize } from 'filesize';
 import { memo, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BrowserGpuWarning } from './browser-gpu-warning';
@@ -37,6 +35,9 @@ import { SuppressLocalAudioPlaybackAlert } from './suppress-local-audio-playback
 
 type TScreenShareSettingsProps = {
   values: TDeviceSettings;
+  readOnly?: boolean;
+  native?: boolean;
+  sessionOnly?: boolean;
   onChange: <K extends keyof TDeviceSettings>(
     key: K,
     value: TDeviceSettings[K]
@@ -44,7 +45,7 @@ type TScreenShareSettingsProps = {
 };
 
 const ScreenShareSettings = memo(
-  ({ values, onChange }: TScreenShareSettingsProps) => {
+  ({ values, onChange, readOnly = false, native = false, sessionOnly = false }: TScreenShareSettingsProps) => {
     const { t } = useTranslation('settings');
     const settings = usePublicServerSettings();
     const isRestrictOwnAudioSupported = useMemo(
@@ -55,10 +56,7 @@ const ScreenShareSettings = memo(
       () => getSuppressLocalAudioPlaybackSupport(),
       []
     );
-    const maxBitrate = useMemo(
-      () => (settings?.webRtcMaxBitrate ? settings.webRtcMaxBitrate / 1000 : 0),
-      [settings?.webRtcMaxBitrate]
-    );
+    const bounds = streamBitrateBounds(settings?.webRtcMaxBitrate, native);
     const bitrate = values.screenBitrate ?? DEFAULT_BITRATE;
 
     const handleFramerateChange = useCallback(
@@ -88,7 +86,7 @@ const ScreenShareSettings = memo(
     );
 
     const handleBitrateChange = useCallback(
-      ([value]: number[]) => onChange('screenBitrate', value),
+      (value: number) => onChange('screenBitrate', value),
       [onChange]
     );
 
@@ -102,10 +100,16 @@ const ScreenShareSettings = memo(
       [onChange]
     );
 
+    if (readOnly) return <>
+      <BrowserGpuWarning />
+      <p className="text-sm text-muted-foreground">Desktop stream preferences: {values.screenResolution} · {values.screenFramerate} FPS · {values.screenCodec} · {bitrate} kbps. Server limits and codec negotiation still apply.</p>
+      <StreamBenchmarkPanel values={{ ...values, screenBitrate: bitrate }} />
+    </>;
+
     return (
       <>
-        <BrowserGpuWarning />
-        <div className="flex flex-wrap items-end gap-2">
+        {!native && <BrowserGpuWarning />}
+        <div className="space-y-3">
           <ResolutionFpsControl
             framerate={values.screenFramerate}
             resolution={values.screenResolution}
@@ -128,10 +132,10 @@ const ScreenShareSettings = memo(
               <SelectContent>
                 <SelectGroup>
                   <SelectItem value={VideoCodec.AUTO}>Auto</SelectItem>
-                  <SelectItem value={VideoCodec.VP8}>VP8</SelectItem>
-                  <SelectItem value={VideoCodec.VP9}>VP9</SelectItem>
+                  <SelectItem value={VideoCodec.VP8} disabled={native}>VP8</SelectItem>
+                  <SelectItem value={VideoCodec.VP9} disabled={native}>VP9</SelectItem>
                   <SelectItem value={VideoCodec.H264}>H264</SelectItem>
-                  <SelectItem value={VideoCodec.H264_HIGH}>
+                  <SelectItem value={VideoCodec.H264_HIGH} disabled={native}>
                     H264 High
                   </SelectItem>
                   <SelectItem value={VideoCodec.AV1}>AV1</SelectItem>
@@ -141,8 +145,9 @@ const ScreenShareSettings = memo(
           </div>
         </div>
 
-        {values.screenCodec === VideoCodec.H264_HIGH && <H264HighAlert />}
+        {!native && values.screenCodec === VideoCodec.H264_HIGH && <H264HighAlert />}
 
+        {!native && <>
         <Group label={t('screenCursorLabel')}>
           <Select
             value={values.screenCursor ?? ScreenCursor.ALWAYS}
@@ -191,27 +196,14 @@ const ScreenShareSettings = memo(
           </Select>
         </Group>
 
-        <div className="flex flex-col gap-2">
-          <Label>{t('maxBitrateLabel')}</Label>
+        </>}
+        <StreamValueSlider label={t('maxBitrateLabel')} value={bitrate}
+          min={bounds.min} max={bounds.max} step={100} scale={1000} unit="Mbps"
+          disabled={!bounds.supported} onChange={handleBitrateChange} />
 
-          <Slider
-            className="max-w-96"
-            min={200}
-            max={maxBitrate}
-            step={100}
-            value={[bitrate]}
-            onValueChange={handleBitrateChange}
-            rightSlot={
-              <span className="text-sm text-muted-foreground w-20 text-right">
-                {filesize(bitrate * 125, { bits: true })}/s
-              </span>
-            }
-          />
-        </div>
+        {!native && !sessionOnly && <StreamBenchmarkPanel values={{ ...values, screenBitrate: bitrate }} />}
 
-        <StreamBenchmarkPanel values={{ ...values, screenBitrate: bitrate }} />
-
-        <DetailsSection title={t('screenShareAdvanced')}>
+        {!native && <>
           <Group
             label={t('restrictOwnAudioLabel')}
             description={t('restrictOwnAudioDesc')}
@@ -243,7 +235,7 @@ const ScreenShareSettings = memo(
               />
             )}
           </Group>
-        </DetailsSection>
+        </>}
       </>
     );
   }

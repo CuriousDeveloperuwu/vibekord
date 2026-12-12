@@ -12,6 +12,7 @@ import { getDesktopApi } from '@/helpers/desktop-api';
 import { isDesktopApp } from '@/helpers/is-desktop-app';
 import { playSound } from '@/helpers/sounds';
 import { getTRPCClient } from '@/lib/trpc';
+import { supportsVibekord } from '@/lib/vibekord-connection';
 import type { TDeviceSettings } from '@/types';
 import { getTrpcError } from '@sharkord/shared';
 import { useCallback, useRef } from 'react';
@@ -311,7 +312,8 @@ const useVoiceControls = ({
       let nativeStart = false;
       try {
         const nativeAvailable =
-          !!desktop?.startNativeCaptureWithAudio &&
+          supportsVibekord('native-whip-v1') &&
+          !!desktop?.startNativeCaptureWithSettings &&
           !!desktop.stopNativeCapture &&
           (await desktop.nativeCaptureAvailable?.().catch(() => false)) ===
             true;
@@ -328,13 +330,13 @@ const useVoiceControls = ({
           return;
         if (chosen.engine === 'obs') {
           nativeStart = true;
-          if (!channelId || !desktop?.startNativeCaptureWithAudio) return;
+          if (!channelId || !desktop?.startNativeCaptureWithSettings || !supportsVibekord('native-whip-v1')) return;
           const { token } = await trpc.voice.createNativeShare.mutate();
           issued = true;
           if (currentVoiceChannelIdSelector(store.getState()) !== channelId)
             return;
           try {
-            await desktop.startNativeCaptureWithAudio(
+            await desktop.startNativeCaptureWithSettings(
               token,
               chosen.profile,
               chosen.codec,
@@ -342,6 +344,7 @@ const useVoiceControls = ({
               chosen.audio
             );
             if (currentVoiceChannelIdSelector(store.getState()) === channelId) {
+              saveDevices(chosen.settings);
               playSound(SoundType.OWN_USER_STARTED_SCREENSHARE);
             }
             // Native state is published by the server, not optimistically set here.
@@ -367,7 +370,7 @@ const useVoiceControls = ({
             // Audio is deliberately off initially: an application-only OBS
             // selection is not equivalent to Chromium system audio.
             chosen = await requestScreenShareOptions({
-              settings: { ...devices, shareSystemAudio: false },
+              settings: { ...chosen.settings, shareSystemAudio: false },
               nativeAvailable: false
             });
             if (

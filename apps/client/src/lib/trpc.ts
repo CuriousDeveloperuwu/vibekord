@@ -18,6 +18,7 @@ import {
   SessionStorageKey
 } from '@/helpers/storage';
 import { pushVoiceDebugEvent } from '@/helpers/voice-debug';
+import { resetVibekordConnection } from './vibekord-connection';
 import {
   DisconnectCode,
   type AppRouter,
@@ -123,6 +124,7 @@ const getTRPCClient = () => {
 };
 
 const closeClient = () => {
+  resetVibekordConnection();
   if (wsClient) {
     wsClient.close();
     wsClient = null;

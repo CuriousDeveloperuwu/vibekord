@@ -1,11 +1,12 @@
 import type { TDeviceSettings } from '@/types';
 import type {
   TNativeCaptureCodec,
-  TNativeCaptureProfile
+  TNativeCaptureSettingsProfile
 } from '@sharkord/shared';
 
 type TNativeShareOptions = {
-  profile: TNativeCaptureProfile;
+  settings: TDeviceSettings;
+  profile: TNativeCaptureSettingsProfile;
   codec: TNativeCaptureCodec;
   bitrate: number;
   audio: string;

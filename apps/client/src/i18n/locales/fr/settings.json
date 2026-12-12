@@ -173,7 +173,7 @@
   "screenContentHintMotion": "Fluidité",
   "maxBitrateLabel": "Débit maximal",
   "screenShareAdvanced": "Avancé",
-  "screenSharingNote": "Ces paramètres de partage d'écran sont de type 'best effort' et peuvent ne pas être supportés sur toutes les plateformes ou navigateurs. Cela signifie que dans certains cas, la résolution, le débit d'images ou le codec réellement utilisés peuvent différer de ceux sélectionnés. En fin de compte, c'est au navigateur de gérer le flux de partage d'écran de la meilleure manière possible, en fonction des performances système et des conditions réseau actuelles.",
+  "screenSharingNote": "La qualité réelle du partage peut varier.",
   "deviceSettingsSaved": "Paramètres des appareils enregistrés",
   "serverInfoTitle": "Informations du serveur",
   "serverInfoDesc": "Gérez les informations de base de votre serveur",

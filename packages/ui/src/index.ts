@@ -1,5 +1,8 @@
 export * from './components/alert';
 export * from './components/alert-dialog';
+export * from './components/stream-value-slider';
+export * from './components/microphone-level-meter';
+export * from './components/vibekord-handshake-badge';
 export * from './components/auto-focus';
 export * from './components/avatar';
 export * from './components/badge';
@@ -41,6 +44,7 @@ export * from './components/textarea';
 export * from './components/tooltip';
 export * from './components/unread-count';
 export * from './components/update-panel';
+export * from './components/voice-effects-editor';
 export * from './lib/hotkey';
 export * from './lib/use-media-query';
 export * from './lib/utils';

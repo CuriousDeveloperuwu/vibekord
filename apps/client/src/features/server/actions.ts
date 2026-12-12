@@ -5,6 +5,7 @@ import { playSound } from '@/helpers/sounds';
 import { pushVoiceDebugEvent } from '@/helpers/voice-debug';
 import { i18n } from '@/i18n';
 import { cleanup, connectToTRPC, getTRPCClient } from '@/lib/trpc';
+import { resetVibekordConnection, rememberVibekordOffer, getVibekordJoinAttempt, finishVibekordJoin } from '@/lib/vibekord-connection';
 import type { TMessageJumpToTarget } from '@/types';
 import {
   type TLocale,
@@ -84,9 +85,11 @@ export const connect = async () => {
 
   const host = getServerHost();
   const trpc = await connectToTRPC(host);
+  const attempt = resetVibekordConnection();
 
-  const { hasPassword, handshakeHash, serverVersion } =
+  const { hasPassword, handshakeHash, serverVersion, vibekordOffer } =
     await trpc.others.handshake.query();
+  rememberVibekordOffer(attempt, handshakeHash, vibekordOffer);
 
   if (!import.meta.env.DEV && serverVersion !== VITE_APP_VERSION) {
     openDialog(Dialog.SERVER_UPDATED);
@@ -108,11 +111,13 @@ export const connect = async () => {
 
 export const joinServer = async (handshakeHash: string, password?: string) => {
   const trpc = getTRPCClient();
+  const attempt = getVibekordJoinAttempt(handshakeHash);
   const data = await trpc.others.joinServer.query({
     handshakeHash,
     password,
     locale: i18n.resolvedLanguage as TLocale,
-    clientVersion: VITE_APP_VERSION
+    clientVersion: VITE_APP_VERSION,
+    ...(attempt?.offer ? { vibekordOffer: attempt.offer } : {})
   });
 
   logDebug('joinServer', data);
@@ -128,6 +133,7 @@ export const joinServer = async (handshakeHash: string, password?: string) => {
   unsubscribeFromServer = initSubscriptions();
 
   store.dispatch(serverSliceActions.setInitialData(data));
+  finishVibekordJoin(attempt, data.vibekord);
 
   startFileTokenRefresh();
   setPluginCommands(data.commands);

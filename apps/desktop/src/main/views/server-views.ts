@@ -3,7 +3,8 @@ import {
   DESKTOP_MISMATCHES,
   type TDesktopConnectionState,
   type TDesktopMismatch,
-  type TDesktopUnreadState
+  type TDesktopUnreadState,
+  type TSharedMediaPreferences
 } from '@sharkord/shared';
 import {
   app,
@@ -117,6 +118,8 @@ type TServerViewsOptions = {
   pickSource: (sources: DesktopCapturerSource[]) => Promise<string | null>;
   pickAudio: (sources: TPickableSource[]) => Promise<string | null>;
   shouldCaptureAllAudioOutputs: () => boolean;
+  getGlobalMediaPreferences: (serverId: string) => TSharedMediaPreferences | null;
+  onOpenMediaSettings: () => void;
 };
 
 // the shell is a view of its own so it can be drawn over the server views
@@ -131,7 +134,9 @@ const createServerViews = (
     requestExternalLink,
     pickSource,
     pickAudio,
-    shouldCaptureAllAudioOutputs
+    shouldCaptureAllAudioOutputs,
+    getGlobalMediaPreferences,
+    onOpenMediaSettings
   }: TServerViewsOptions
 ) => {
   const views = new Map<string, WebContentsView>();
@@ -177,6 +182,7 @@ const createServerViews = (
   };
   const connectionStates = new Map<string, TDesktopConnectionState>();
   const connectedClients = new Set<string>();
+  const vibekordServers = new Set<string>();
   const mismatches = new Map<string, TDesktopMismatch>();
   const waiters = new Set<() => void>();
   // insertion ordered, the last one joined voice most recently
@@ -498,6 +504,15 @@ const createServerViews = (
       clearSystemAudio();
       void stopNativeCapture(captureOwner);
     };
+    view.webContents.ipc.handle(BridgeChannel.GET_GLOBAL_MEDIA, (event) => {
+      if (!event.senderFrame || event.senderFrame !== view.webContents.mainFrame ||
+          !isSameOrigin(server.url, event.senderFrame.url)) return null;
+      return getGlobalMediaPreferences(server.id);
+    });
+    view.webContents.ipc.handle(BridgeChannel.OPEN_MEDIA_SETTINGS, (event) => {
+      if (event.senderFrame && event.senderFrame === view.webContents.mainFrame &&
+          activeId === server.id && isSameOrigin(server.url, event.senderFrame.url)) onOpenMediaSettings();
+    });
     view.webContents.ipc.handle(
       BridgeChannel.NATIVE_CAPTURE_AVAILABLE,
       (event) =>
@@ -605,6 +620,15 @@ const createServerViews = (
       onChange();
     });
 
+    view.webContents.ipc.on(BridgeChannel.SET_VIBE_HANDSHAKE, (event, confirmed: unknown) => {
+      if (!event.senderFrame || event.senderFrame !== view.webContents.mainFrame ||
+          !isSameOrigin(server.url, event.senderFrame.url) ||
+          !connectedClients.has(server.id) || typeof confirmed !== 'boolean') return;
+      if (confirmed) vibekordServers.add(server.id);
+      else vibekordServers.delete(server.id);
+      changed();
+    });
+
     view.webContents.ipc.on(
       BridgeChannel.SET_CONNECTION_STATE,
       (_event, state) => {
@@ -615,7 +639,10 @@ const createServerViews = (
         }
 
         connectionStates.set(server.id, parsed.data);
-        if (parsed.data !== 'connected') stopCapture();
+        if (parsed.data !== 'connected') {
+          vibekordServers.delete(server.id);
+          stopCapture();
+        }
         changed();
       }
     );
@@ -635,6 +662,7 @@ const createServerViews = (
         unread.delete(server.id);
         connectionStates.delete(server.id);
         connectedClients.delete(server.id);
+        vibekordServers.delete(server.id);
         mismatches.delete(server.id);
         voiceServerIds.delete(server.id);
         leagueFollow.cancel();
@@ -688,6 +716,7 @@ const createServerViews = (
 
         pageStates.set(server.id, 'error');
         unread.delete(server.id);
+        vibekordServers.delete(server.id);
         voiceServerIds.delete(server.id);
 
         stopSystemAudio(server.id);
@@ -1004,6 +1033,7 @@ const createServerViews = (
     pageStates.delete(id);
     connectionStates.delete(id);
     connectedClients.delete(id);
+    vibekordServers.delete(id);
     mismatches.delete(id);
     voiceServerIds.delete(id);
     // releases anything still waiting on this server to settle
@@ -1054,6 +1084,7 @@ const createServerViews = (
   };
 
   const getUnread = () => Object.fromEntries(unread);
+  const getVibekordServers = () => [...vibekordServers].filter(id => getStatus(id) === 'connected');
 
   const getVoiceServerId = () => {
     const ids = [...voiceServerIds];
@@ -1095,6 +1126,7 @@ const createServerViews = (
     remove,
     setLayout,
     getUnread,
+    getVibekordServers,
     getVoiceServerId,
     setBackgroundThrottled,
     setSpellcheckEnabled

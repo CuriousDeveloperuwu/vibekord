@@ -23,10 +23,38 @@ inline constexpr CaptureProfile captureProfiles[] = {
     {"2160p60", 3840, 2160, 60, 35000},
 };
 
-inline const CaptureProfile& getCaptureProfile(std::string_view id)
+inline CaptureProfile getCaptureProfile(std::string_view id)
 {
     for (const auto& profile : captureProfiles) {
         if (profile.id == id) return profile;
+    }
+    constexpr std::string_view prefix = "custom:";
+    if (id.substr(0, prefix.size()) == prefix) {
+        const auto sep = id.find(':', prefix.size());
+        if (sep != std::string_view::npos) {
+            const auto resolution = id.substr(prefix.size(), sep - prefix.size());
+            const auto fpsText = id.substr(sep + 1);
+            uint32_t fps = 0;
+            const auto parsed = std::from_chars(fpsText.data(), fpsText.data() + fpsText.size(), fps);
+            if (!fpsText.empty() && fpsText.front() != '0' && parsed.ec == std::errc{} &&
+                parsed.ptr == fpsText.data() + fpsText.size() && fps >= 1 && fps <= 240) {
+                // Match Chromium's resolution table, including its legacy 4:3 modes.
+                constexpr CaptureProfile sizes[] = {
+                    {"144p", 256, 144, 0, 0}, {"240p", 320, 240, 0, 0},
+                    {"360p", 640, 360, 0, 0}, {"480p", 640, 480, 0, 0},
+                    {"720p", 1280, 720, 0, 0}, {"1080p", 1920, 1080, 0, 0},
+                    {"1440p", 2560, 1440, 0, 0}, {"2160p", 3840, 2160, 0, 0}
+                };
+                for (auto size : sizes) {
+                    if (size.id == resolution) {
+                        size.id = id;
+                        size.fps = fps;
+                        size.bitrate = 6000;
+                        return size;
+                    }
+                }
+            }
+        }
     }
     throw std::runtime_error("Unsupported capture profile");
 }

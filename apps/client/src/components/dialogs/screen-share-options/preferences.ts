@@ -59,19 +59,9 @@ const saveScreenSharePreferences = (
   choice: TScreenShareChoice,
   nativeAvailable: boolean
 ) => {
-  // An unavailable native engine or a forced fallback must not overwrite the
-  // user's preferred engine. Retain the OBS profile when choosing Chromium.
+  // Keep the preferred engine on forced fallback. Quality now lives in device settings.
   if (!nativeAvailable) return;
-  const previous = loadScreenSharePreferences();
-  const next: TScreenSharePreferences =
-    choice.engine === 'obs'
-      ? {
-          engine: choice.engine,
-          profile: choice.profile,
-          codec: choice.codec,
-          bitrate: choice.bitrate
-        }
-      : { ...previous, engine: choice.engine };
+  const next: TScreenSharePreferences = { engine: choice.engine };
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
   } catch {

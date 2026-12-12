@@ -173,7 +173,7 @@
   "screenContentHintMotion": "Fluidità",
   "maxBitrateLabel": "Bitrate massimo",
   "screenShareAdvanced": "Avanzate",
-  "screenSharingNote": "Queste impostazioni di condivisione schermo sono best effort e potrebbero non essere supportate su tutte le piattaforme o browser; in alcuni casi risoluzione, framerate o codec effettivi possono differire da quelli selezionati. Alla fine, e il browser a gestire il flusso nel modo migliore in base a prestazioni del sistema e condizioni di rete.",
+  "screenSharingNote": "La qualità effettiva dello stream può variare.",
   "deviceSettingsSaved": "Impostazioni dispositivi salvate",
   "serverInfoTitle": "Informazioni server",
   "serverInfoDesc": "Gestisci le informazioni di base del server",

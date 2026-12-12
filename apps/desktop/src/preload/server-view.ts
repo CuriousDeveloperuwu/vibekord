@@ -47,10 +47,15 @@ const bridge: TDesktopBridge = {
       bitrate,
       audio
     ),
+  startNativeCaptureWithSettings: (token, profile, codec, bitrate, audio) =>
+    ipcRenderer.invoke(BridgeChannel.START_NATIVE_CAPTURE, token, profile, codec, bitrate, audio),
   listNativeAudioApplications: () =>
     ipcRenderer.invoke(BridgeChannel.LIST_NATIVE_AUDIO),
   stopNativeCapture: () =>
     ipcRenderer.invoke(BridgeChannel.STOP_NATIVE_CAPTURE),
+  getGlobalMediaPreferences: () => ipcRenderer.invoke(BridgeChannel.GET_GLOBAL_MEDIA),
+  openMediaSettings: () => ipcRenderer.invoke(BridgeChannel.OPEN_MEDIA_SETTINGS),
+  desktopSettingsInRail: true,
   getServerListVisible: () =>
     ipcRenderer.invoke(BridgeChannel.GET_RAIL_VISIBLE),
   onServerListVisibleChange: (listener) => {
@@ -71,6 +76,9 @@ const bridge: TDesktopBridge = {
   },
   setConnectionState: (state) => {
     ipcRenderer.send(BridgeChannel.SET_CONNECTION_STATE, state);
+  },
+  setVibekordHandshake: (confirmed) => {
+    ipcRenderer.send(BridgeChannel.SET_VIBE_HANDSHAKE, confirmed);
   },
   setVoiceActive: (active) => {
     ipcRenderer.send(BridgeChannel.SET_VOICE_ACTIVE, active);

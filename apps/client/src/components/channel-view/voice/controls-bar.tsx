@@ -26,6 +26,7 @@ import {
 import { memo, useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ControlToggleButton } from './control-toggle-button';
+import { NativeSharePopover } from './native-share-popover';
 import { ReactionsButton } from './reactions-button';
 import { StreamBenchmarkPopover } from './stream-benchmark-popover';
 import { VoiceOptionsController } from './voice-options-controller';
@@ -47,6 +48,7 @@ const ControlsBar = memo((props: TControlsBarProps) => {
   const { t } = useTranslation('common');
   const [voiceOptionsOpen, setVoiceOptionsOpen] = useState(false);
   const [benchmarkOpen, setBenchmarkOpen] = useState(false);
+  const [nativeShareOpen, setNativeShareOpen] = useState(false);
   const {
     toggleMic,
     toggleSound,
@@ -84,7 +86,7 @@ const ControlsBar = memo((props: TControlsBarProps) => {
       className={cn(
         'flex justify-center items-center pointer-events-none gap-2 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]',
         barClass,
-        (voiceOptionsOpen || benchmarkOpen) &&
+        (voiceOptionsOpen || benchmarkOpen || nativeShareOpen) &&
           'visible opacity-100 translate-y-0'
       )}
     >
@@ -144,6 +146,12 @@ const ControlsBar = memo((props: TControlsBarProps) => {
             onClick={toggleScreenShare}
             disabled={!permissions.canShareScreen}
           />
+        )}
+
+        {isConnectedToThisChannel && (
+          <Protect permission={Permission.SHARE_SCREEN}>
+            <NativeSharePopover onOpenChange={setNativeShareOpen} disabled={!permissions.canShareScreen} />
+          </Protect>
         )}
 
         {import.meta.env.VITE_VIBEKORD_BENCHMARK === '1' &&

@@ -7,6 +7,33 @@ For Vibekord development, also read [ROADMAP.md](ROADMAP.md) before changing cod
 Keep its feature inventory and verification statuses current. The final Codex
 full-project audit must follow the roadmap’s cleanup rules, preserve existing
 features and user data, and record regression-test evidence before release.
+Preserve bidirectional Sharkord client/server compatibility at every change.
+Keep the upstream protocol baseline functional without a Vibekord handshake;
+use only optional, versioned, mutually negotiated extensions. Do not treat
+capabilities as permissions. Test mixed peers and upstream desktop bridges,
+and preserve the baseline path in the final Codex audit.
+
+## Product UI copy
+
+Write short, natural, user-facing labels, tooltips and messages. Explain what
+an action does, what the user needs to do, or what actually went wrong. Do not
+fill the UI with implementation commentary, defensive disclaimers, repeated
+status explanations or internal protocol/DSP terminology. Put design rationale,
+technical limitations and detailed diagnostics in the documentation or the
+appropriate diagnostic view. Preserve actionable failure messages, accessibility
+labels, meaningful permission/consent notices and destructive-action warnings.
+Keep translations in sync; use existing i18n conventions for new copy.
+The 0085 audit must review visible text across the entire client and desktop,
+not just the strings added by this fork.
+
+Keep regular settings visible in flat sections. Share stream quality controls
+and values across capture engines; do not introduce independent OBS presets.
+Numeric controls support keyboard entry and either decimal separator.
+Desktop settings must work without a connected server. Prefer a single global
+local-device selection and immediate persistence; never share origin-salted
+IDs, local profile libraries or unapproved hardware labels. Use an interactive
+frequency-response EQ with one selected-band editor, and show the microphone
+level in the draggable gate control. Keep the processed client test available.
 
 Core principle from CONTRIBUTING: **no over-engineering**. Follow the existing pattern,
 add the smallest thing that works, don't introduce unneeded abstractions or dependencies for a

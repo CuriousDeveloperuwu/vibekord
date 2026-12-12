@@ -20,7 +20,7 @@ type TAllowedLinkScheme = {
 type TServerStatus =
   'idle' | 'loading' | 'error' | TDesktopConnectionState | TDesktopMismatch;
 
-type TSettingsTab = 'general' | 'shortcuts' | 'updates';
+type TSettingsTab = 'general' | 'voice-audio' | 'camera-streaming' | 'shortcuts' | 'updates';
 
 type TServersState = {
   servers: TServer[];
@@ -33,6 +33,7 @@ type TServersState = {
   railVisible: boolean;
   railLocked: boolean;
   unread: Record<string, TDesktopUnreadState>;
+  vibekordServers?: string[];
   statuses: Record<string, TServerStatus>;
   allowedLinkSchemes: TAllowedLinkScheme[];
 };

@@ -265,7 +265,9 @@ const useMicrophoneTest = ({
           return false;
         }
 
-        const chain = await createNsChain(noiseSuppression, stream, 'test');
+        const chain = await createNsChain(noiseSuppression, stream, 'test', {
+          autoGainControl, echoCancellation
+        });
         localNsContexts = chain.contexts;
         localNsTrack = chain.outputTrack;
         const processedStream = new MediaStream([chain.outputTrack]);

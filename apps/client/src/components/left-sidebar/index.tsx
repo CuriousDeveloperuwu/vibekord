@@ -9,6 +9,8 @@ import { useThreadsOpen } from '@/features/server/threads/hooks';
 import { LocalStorageKey } from '@/helpers/storage';
 import { cn } from '@/lib/utils';
 import { TestId } from '@sharkord/shared';
+import { VibekordHandshakeBadge } from '@sharkord/ui';
+import { useVibekordConnection } from '@/lib/vibekord-connection';
 import { memo, useCallback } from 'react';
 import { Categories } from './categories';
 import { DirectMessages } from './direct-messages';
@@ -32,6 +34,7 @@ type TLeftSidebarProps = {
 
 const LeftSidebar = memo(({ className, onOpenHome }: TLeftSidebarProps) => {
   const serverName = useServerName();
+  const vibekord = useVibekordConnection();
   const dmsOpen = useDmsOpen();
   const threadsOpen = useThreadsOpen();
   const publicSettings = usePublicServerSettings();
@@ -63,13 +66,16 @@ const LeftSidebar = memo(({ className, onOpenHome }: TLeftSidebarProps) => {
       data-testid={TestId.LEFT_SIDEBAR}
     >
       <div className="flex w-full justify-between h-12 items-center border-b border-border px-4">
-        <h2
-          className="font-semibold text-foreground truncate cursor-pointer"
-          onClick={handleServerNameClick}
-          data-testid={TestId.LEFT_SIDEBAR_SERVER_NAME}
-        >
-          {serverName}
-        </h2>
+        <div className="flex min-w-0 items-center gap-1.5">
+          <h2
+            className="font-semibold text-foreground truncate cursor-pointer"
+            onClick={handleServerNameClick}
+            data-testid={TestId.LEFT_SIDEBAR_SERVER_NAME}
+          >
+            {serverName}
+          </h2>
+          {vibekord && <VibekordHandshakeBadge />}
+        </div>
         <div>
           <ServerDropdownMenu />
         </div>

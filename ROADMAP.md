@@ -455,9 +455,11 @@ all phases.
 | 0061 | GPU-efficient capture (Prepared; [validation](docs/gpu-capture-0061.md)) | Reduce copies and conversions, investigate zero-copy where platform APIs permit; preserve source permissions |
 | 0062 | Frame pacing and rendering (Prepared; [validation](docs/frame-pacing-0062.md)) | Reduce dropped/late frames and hidden-stream rendering overhead; maintain responsive UI |
 | 0063 | League of Legends automatic capture switch (Prepared; [validation](docs/league-capture-0063.md)) | Opt-in switch from client/lobby to game and back without ending stream session; handle reconnect, missing window, manual override and permissions |
-| 0063a | Local game detection engine | Identify supported running games and their captureable windows; native, Steam, Proton/Wine; manual game registration and ambiguous-source handling |
-| 0063b | Global Quick Stream hotkey | Configurable start/stop shortcut in the active voice session, using the focused recognized game and saved capture settings; no accidental desktop sharing |
-| 0063c | Per-game streaming profiles | Local resolution, FPS, codec, bitrate and supported audio/capture preferences with a global default and League lifecycle integration |
+| 0063a | Local game detection engine (Prepared; partial platform support; [validation](docs/quick-stream-0063abc.md)) | Identify supported running games and their captureable windows; native, Steam, Proton/Wine; manual game registration and ambiguous-source handling |
+| 0063b | Global Quick Stream hotkey (Prepared; direct Windows/X11 and 0063d picker route; [validation](docs/quick-stream-0063abc.md)) | Configurable start/stop shortcut in the active voice session, using the focused recognized game and saved capture settings; no accidental desktop sharing |
+| 0063c | Per-game streaming profiles (Prepared; quality settings only; [validation](docs/quick-stream-0063abc.md)) | Local resolution, FPS, codec, bitrate and supported audio/capture preferences with a global default and League lifecycle integration |
+| 0063d | Quick Stream Wayland, audio authorization and managed OBS (Prepared; [validation](docs/quick-stream-0063d.md)) | Reuse portal and explicit audio selection; negotiate native WHIP; stop only owned capture; validate real platform behavior |
+| 0063i | Quick Stream lifecycle hardening (Prepared; [validation](docs/quick-stream-0063i.md)) | Reject stale transport and picker completions, revoke pending native starts, retain exact stop ownership for retries; exercise cancellation and replacement races |
 | 0064 | HDR-to-SDR tone mapping (Prepared; [validation](docs/hdr-sdr-0064.md)) | Correct transfer functions and gamut conversion; avoid clipping, washed-out colors and double tone mapping; GPU path where available |
 | 0065 | Adaptive streaming quality (Prepared; [validation](docs/adaptive-streaming-0065.md)) | Improve bitrate, resolution/FPS, codec and simulcast/SVC behavior without oscillation; respect user preferences and receiver support |
 | 0066 | Firefox WebRTC/Opus compatibility (Prepared; [validation](docs/opus-firefox-0066.md)) | Reproduce suspected mono/stereo issue before changing negotiation; inspect SDP/FMTP, mediasoup capabilities and decoded channels |
@@ -476,7 +478,7 @@ Wayland portal selection may require user interaction. Do not promise silent
 source switching when the OS disallows it. Preserve stream audio routing and
 release stale capture resources.
 
-### Game detection and Quick Stream (planned: 0063a–0063c)
+### Game detection and Quick Stream (prepared in part: 0063a–0063d, 0063i)
 
 Build local-only game detection on the existing desktop window/process matching
 and League capture-follow implementation. Reuse global-hotkey registration,

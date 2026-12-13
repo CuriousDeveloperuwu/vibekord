@@ -3,22 +3,26 @@ import { useCurrentVoiceChannelId } from '@/features/server/channels/hooks';
 import { ownVoiceStateSelector } from '@/features/server/voice/selectors';
 import { store } from '@/features/store';
 import { hotkeysLogger } from '@/helpers/browser-logger';
+import { getDesktopApi } from '@/helpers/desktop-api';
 import { useHotkeyAction } from '@/hooks/use-hotkeys';
 import { CoreHotkeyAction } from '@/lib/hotkeys/actions';
 import type { THotkeyPhase } from '@/lib/hotkeys/types';
+import { QUICK_STREAM_ACTION } from '@sharkord/shared';
 import { useCallback, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
 type TUseVoiceHotkeysParams = {
   toggleMic: () => Promise<void>;
   toggleSound: () => Promise<void>;
+  toggleQuickStream: () => Promise<void>;
 };
 
 const MAX_RECONCILE_ATTEMPTS = 4;
 
 const useVoiceHotkeys = ({
   toggleMic,
-  toggleSound
+  toggleSound,
+  toggleQuickStream
 }: TUseVoiceHotkeysParams) => {
   const { t } = useTranslation('settings');
   const currentVoiceChannelId = useCurrentVoiceChannelId();
@@ -112,6 +116,21 @@ const useVoiceHotkeys = ({
       mode: 'press'
     },
     handleToggleSound
+  );
+
+  useHotkeyAction(
+    {
+      id: QUICK_STREAM_ACTION,
+      label: t('hotkeyQuickStream', {
+        defaultValue: 'Start/stop Quick Stream'
+      }),
+      mode: 'press'
+    },
+    () => {
+      void toggleQuickStream();
+    },
+    !!getDesktopApi()?.prepareQuickStream &&
+      !!getDesktopApi()?.verifyQuickStream
   );
 
   useHotkeyAction(

@@ -14,6 +14,28 @@ import { BridgeChannel } from '../shared/bridge-channels';
 let mediaBridgeVersion: number = LEGACY_DESKTOP_BRIDGE_VERSION;
 
 const bridge: TDesktopBridge = {
+  prepareQuickStream: (profile, allowPicker) =>
+    ipcRenderer.invoke(
+      BridgeChannel.PREPARE_QUICK_STREAM,
+      profile,
+      allowPicker
+    ),
+  startQuickNativeCapture: (ticket, token, profile, codec, bitrate, audio) =>
+    ipcRenderer.invoke(
+      BridgeChannel.START_NATIVE_CAPTURE,
+      token,
+      profile,
+      codec,
+      bitrate,
+      audio,
+      ticket
+    ),
+  stopQuickNativeCapture: (captureId) =>
+    ipcRenderer.invoke(BridgeChannel.STOP_NATIVE_CAPTURE, captureId),
+  verifyQuickStream: (ticket, phase) =>
+    ipcRenderer.invoke(BridgeChannel.VERIFY_QUICK_STREAM, ticket, phase),
+  cancelQuickStream: () =>
+    ipcRenderer.invoke(BridgeChannel.CANCEL_QUICK_STREAM),
   prepareLeagueCapture: () =>
     ipcRenderer.invoke(BridgeChannel.PREPARE_LEAGUE_CAPTURE),
   getLeagueCaptureTarget: (currentSourceId) =>

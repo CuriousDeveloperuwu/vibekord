@@ -36,6 +36,7 @@ import type { TScreenShareChoice } from './types';
 type TScreenShareOptionsDialogProps = TDialogBaseProps & {
   settings: TDeviceSettings;
   nativeAvailable?: boolean;
+  rememberEngine?: boolean;
   onConfirm: (choice: TScreenShareChoice) => void;
   onCancel: () => void;
 };
@@ -45,6 +46,7 @@ const ScreenShareOptionsDialog = memo(
     isOpen,
     settings,
     nativeAvailable = false,
+    rememberEngine = true,
     onConfirm,
     onCancel
   }: TScreenShareOptionsDialogProps) => {
@@ -105,7 +107,7 @@ const ScreenShareOptionsDialog = memo(
         engine === 'obs' && nativeSettings
           ? { engine, settings: values, ...nativeSettings, audio }
           : { engine: 'chromium', settings: values };
-      saveScreenSharePreferences(choice, nativeAvailable);
+      if (rememberEngine) saveScreenSharePreferences(choice, nativeAvailable);
       onConfirm(choice);
     };
 

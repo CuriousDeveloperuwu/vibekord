@@ -135,25 +135,53 @@ let screenShareRequestId = 0;
 
 export const requestScreenShareOptions = async ({
   settings,
-  nativeAvailable = false
+  nativeAvailable = false,
+  rememberEngine = true,
+  isCurrent = () => true
 }: {
   settings: TDeviceSettings;
   nativeAvailable?: boolean;
+  rememberEngine?: boolean;
+  isCurrent?: () => boolean;
 }): Promise<TScreenShareChoice | null> => {
   return new Promise((resolve) => {
+    if (!isCurrent()) {
+      resolve(null);
+      return;
+    }
+    const key = `screen-share-${++screenShareRequestId}`;
+    let settled = false;
+    const subscription: { unsubscribe?: () => void } = {};
+    const ownsDialog = () => {
+      const info = dialogInfoSelector(store.getState());
+      return (
+        info.openDialog === Dialog.SCREEN_SHARE_OPTIONS &&
+        info.props.key === key
+      );
+    };
+    const finish = (choice: TScreenShareChoice | null, close: boolean) => {
+      if (settled) return;
+      settled = true;
+      subscription.unsubscribe?.();
+      if (close && ownsDialog()) closeDialogs();
+      resolve(choice);
+    };
     openDialog(Dialog.SCREEN_SHARE_OPTIONS, {
-      key: `screen-share-${++screenShareRequestId}`,
+      key,
       settings,
       nativeAvailable,
-      onConfirm: (chosen: TScreenShareChoice) => {
-        closeDialogs();
-        resolve(chosen);
-      },
-      onCancel: () => {
-        closeDialogs();
-        resolve(null);
-      }
+      rememberEngine,
+      onConfirm: (chosen: TScreenShareChoice) =>
+        finish(ownsDialog() && isCurrent() ? chosen : null, true),
+      onCancel: () => finish(null, true)
     });
+    const reconcile = () => {
+      const info = dialogInfoSelector(store.getState());
+      if (!ownsDialog() || !info.isOpen || info.closing) finish(null, false);
+      else if (!isCurrent()) finish(null, true);
+    };
+    subscription.unsubscribe = store.subscribe(reconcile);
+    reconcile();
   });
 };
 

@@ -180,7 +180,7 @@ export type TVoiceProvider = {
     ReturnType<typeof useRemoteStreams>,
     'remoteUserStreams' | 'externalStreams'
   > &
-  ReturnType<typeof useVoiceControls>;
+  Omit<ReturnType<typeof useVoiceControls>, 'toggleQuickStream'>;
 
 const VoiceProviderContext = createContext<TVoiceProvider>({
   loading: false,
@@ -1160,20 +1160,29 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
 
   const startScreenShareStream = useCallback(
     async (options?: TScreenShareOptions) => {
+      const transport = producerTransport.current;
+      let pendingCapture: MediaStream | undefined;
       try {
-        voiceLogger.info('screen: starting', options);
+        const quickTarget = options?.quickTarget;
+        const quickPickerTicket = options?.quickPickerTicket;
+        const sessionValid = () => options?.quickSessionValid?.() ?? true;
+        if (!sessionValid())
+          throw new Error('Quick Stream voice session changed');
+        // Never log a local capture ticket or window identity.
+        voiceLogger.info('screen: starting', { quick: !!quickTarget });
         const screenSettings = options?.settings ?? devices;
-        const wantsSystemAudio = options?.systemAudio ?? true;
-        const transport = producerTransport.current;
+        const wantsSystemAudio = !quickTarget && (options?.systemAudio ?? true);
         const desktopApi = getDesktopApi();
-        let canFollowLeague = false;
-        try {
-          canFollowLeague =
-            (await desktopApi?.prepareLeagueCapture?.()) ?? false;
-        } catch (error) {
-          voiceLogger.warn('screen: League follow unavailable', {
-            error: String(error)
-          });
+        let canFollowLeague = quickTarget?.followLeague ?? false;
+        if (!quickTarget) {
+          try {
+            canFollowLeague =
+              (await desktopApi?.prepareLeagueCapture?.()) ?? false;
+          } catch (error) {
+            voiceLogger.warn('screen: League follow unavailable', {
+              error: String(error)
+            });
+          }
         }
         const canRestrictOwnAudio = getRestrictOwnAudioSupport();
         const canSuppressLocalAudioPlayback =
@@ -1210,10 +1219,73 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
           constraints: displayMediaConstraints
         });
 
-        const stream = await navigator.mediaDevices.getDisplayMedia(
-          displayMediaConstraints
-        );
+        if (!sessionValid())
+          throw new Error('Quick Stream voice session changed');
         if (
+          quickPickerTicket &&
+          (!(await desktopApi?.verifyQuickStream?.(
+            quickPickerTicket,
+            'before'
+          )) ||
+            !sessionValid())
+        ) {
+          throw new DOMException(
+            'Quick Stream authorization expired',
+            'NotAllowedError'
+          );
+        }
+        const stream = quickTarget
+          ? await (async () => {
+              if (
+                !desktopApi?.verifyQuickStream ||
+                !transport ||
+                transport.closed ||
+                producerTransport.current !== transport ||
+                !(await desktopApi.verifyQuickStream(
+                  quickTarget.ticket,
+                  'before'
+                ))
+              ) {
+                throw new DOMException(
+                  'Quick Stream authorization expired',
+                  'NotAllowedError'
+                );
+              }
+              if (
+                !sessionValid() ||
+                producerTransport.current !== transport ||
+                transport.closed
+              )
+                throw new Error('Voice session changed');
+              const track = await captureLeagueWindow(
+                quickTarget.sourceId,
+                screenSettings
+              );
+              try {
+                if (
+                  track.readyState !== 'live' ||
+                  !(await desktopApi.verifyQuickStream(
+                    quickTarget.ticket,
+                    'after'
+                  ))
+                ) {
+                  throw new DOMException(
+                    'Quick Stream source changed',
+                    'NotAllowedError'
+                  );
+                }
+                return new MediaStream([track]);
+              } catch (error) {
+                track.stop();
+                throw error;
+              }
+            })()
+          : await navigator.mediaDevices.getDisplayMedia(
+              displayMediaConstraints
+            );
+        pendingCapture = stream;
+        if (
+          !sessionValid() ||
           !transport ||
           transport.closed ||
           producerTransport.current !== transport
@@ -1324,10 +1396,19 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
                 kind: StreamKind.SCREEN
               }
             };
-          localScreenShareProducer.current =
-            await producerTransport.current?.produce(
-              screenShareProducerOptions
-            );
+          const createdVideoProducer = await transport.produce(
+            screenShareProducerOptions
+          );
+          if (
+            transport.closed ||
+            producerTransport.current !== transport ||
+            screenShareCaptureRef.current !== stream ||
+            !sessionValid()
+          ) {
+            createdVideoProducer.close();
+            throw new Error('Screen share cancelled');
+          }
+          localScreenShareProducer.current = createdVideoProducer;
 
           voiceLogger.info('screen: producer created', {
             producerId: localScreenShareProducer.current?.id
@@ -1385,6 +1466,11 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
           }
 
           localScreenShareProducer.current?.observer.on('close', async () => {
+            if (
+              producerTransport.current !== transport ||
+              localScreenShareProducer.current !== createdVideoProducer
+            )
+              return;
             voiceLogger.info('screen: producer closed');
 
             const trpc = getTRPCClient();
@@ -1407,18 +1493,27 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
               settings: audioTrack.getSettings()
             });
 
-            localScreenShareAudioProducer.current =
-              await producerTransport.current?.produce({
-                track: audioTrack,
-                codecOptions: {
-                  opusStereo: true,
-                  opusFec: true,
-                  opusDtx: false,
-                  opusMaxPlaybackRate: 48000,
-                  opusMaxAverageBitrate: 128000
-                },
-                appData: { kind: StreamKind.SCREEN_AUDIO }
-              });
+            const createdAudioProducer = await transport.produce({
+              track: audioTrack,
+              codecOptions: {
+                opusStereo: true,
+                opusFec: true,
+                opusDtx: false,
+                opusMaxPlaybackRate: 48000,
+                opusMaxAverageBitrate: 128000
+              },
+              appData: { kind: StreamKind.SCREEN_AUDIO }
+            });
+            if (
+              transport.closed ||
+              producerTransport.current !== transport ||
+              screenShareCaptureRef.current !== stream ||
+              !sessionValid()
+            ) {
+              createdAudioProducer.close();
+              throw new Error('Screen share cancelled');
+            }
+            localScreenShareAudioProducer.current = createdAudioProducer;
 
             voiceLogger.info('screen audio: producer created', {
               producerId: localScreenShareAudioProducer.current?.id
@@ -1429,6 +1524,11 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
             localScreenShareAudioProducer.current?.observer.on(
               'close',
               async () => {
+                if (
+                  producerTransport.current !== transport ||
+                  localScreenShareAudioProducer.current !== createdAudioProducer
+                )
+                  return;
                 voiceLogger.info('screen audio: producer closed');
 
                 const trpc = getTRPCClient();
@@ -1447,6 +1547,11 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
             );
 
             audioTrack.onended = () => {
+              if (
+                producerTransport.current !== transport ||
+                localScreenShareAudioProducer.current !== createdAudioProducer
+              )
+                return;
               localScreenShareAudioProducer.current?.close();
               localScreenShareAudioProducer.current = undefined;
               setLocalScreenShareAudio(undefined);
@@ -1518,6 +1623,16 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
           throw new Error('No video track obtained for screen share');
         }
       } catch (error) {
+        // A late failure from a retired transport must not tear down the new call.
+        if (
+          producerTransport.current !== transport ||
+          (pendingCapture &&
+            screenShareCaptureRef.current &&
+            screenShareCaptureRef.current !== pendingCapture)
+        ) {
+          pendingCapture?.getTracks().forEach((track) => track.stop());
+          throw error;
+        }
         cancelScreenShareRecovery();
         stopDesktopSystemAudio();
 
@@ -1547,6 +1662,9 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
 
   const cleanup = useCallback(() => {
     voiceLogger.info('session: cleanup');
+    void getDesktopApi()
+      ?.cancelQuickStream?.()
+      .catch(() => undefined);
 
     stopMonitoring();
     resetStats();
@@ -1649,17 +1767,32 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
     ]
   );
 
-  const { toggleMic, toggleSound, toggleWebcam, toggleScreenShare } =
-    useVoiceControls({
-      startMicStream,
-      localAudioStream,
-      startWebcamStream,
-      stopWebcamStream,
-      startScreenShareStream,
-      stopScreenShareStream
-    });
+  const getScreenShareIdentity = useCallback(
+    () => screenShareCaptureRef.current,
+    []
+  );
+  const getVoiceSessionIdentity = useCallback(() => {
+    const transport = producerTransport.current;
+    return transport && !transport.closed ? transport : undefined;
+  }, [producerTransport]);
+  const {
+    toggleMic,
+    toggleSound,
+    toggleWebcam,
+    toggleScreenShare,
+    toggleQuickStream
+  } = useVoiceControls({
+    startMicStream,
+    localAudioStream,
+    startWebcamStream,
+    stopWebcamStream,
+    startScreenShareStream,
+    stopScreenShareStream,
+    getScreenShareIdentity,
+    getVoiceSessionIdentity
+  });
 
-  useVoiceHotkeys({ toggleMic, toggleSound });
+  useVoiceHotkeys({ toggleMic, toggleSound, toggleQuickStream });
   useVoiceSessionRecovery({ init, cleanup });
 
   const setMicMutedForBridge = useCallback(

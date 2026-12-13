@@ -52,7 +52,58 @@ export type TLeagueCaptureTarget = {
   verified: boolean;
 };
 
+export const QUICK_STREAM_ACTION = 'core:quick-stream';
+
+export type TQuickStreamProfile = {
+  screenResolution:
+    '2160p' | '1440p' | '1080p' | '720p' | '480p' | '360p' | '240p' | '144p';
+  screenFramerate: number;
+  screenCodec:
+    | 'auto'
+    | 'video/VP8'
+    | 'video/VP9'
+    | 'video/H264'
+    | 'video/H264-high'
+    | 'video/AV1';
+  screenBitrate: number;
+  screenContentHint: 'detail' | 'motion';
+};
+
+export type TQuickStreamWindowTarget = {
+  mode?: 'window';
+  sourceId: string;
+  profile: TQuickStreamProfile;
+  ticket: string;
+  followLeague: boolean;
+};
+
+export type TQuickStreamTarget =
+  | TQuickStreamWindowTarget
+  | {
+      mode: 'picker';
+      profile: TQuickStreamProfile;
+      ticket: string;
+    };
+
 export type TDesktopBridge = {
+  prepareQuickStream?: (
+    profile: TQuickStreamProfile,
+    allowPicker?: true
+  ) => Promise<TQuickStreamTarget | null>;
+  startQuickNativeCapture?: (
+    ticket: string,
+    token: string,
+    profile: import('./native-capture').TNativeCaptureSettingsProfile,
+    codec: import('./native-capture').TNativeCaptureCodec,
+    bitrate: number,
+    audio: string
+  ) => Promise<string>;
+  stopQuickNativeCapture?: (captureId: string) => Promise<boolean>;
+  verifyQuickStream?: (
+    ticket: string,
+    phase: 'before' | 'after'
+  ) => Promise<boolean>;
+  cancelQuickStream?: () => Promise<void>;
   getGlobalMediaPreferences?: () => Promise<
     import('./global-media-preferences').TDesktopMediaPreferencesPayload | null
   >;

@@ -4,6 +4,7 @@ import {
   DESKTOP_MISMATCHES,
   LEGACY_DESKTOP_BRIDGE_VERSION,
   legacyDesktopMediaPreferences,
+  QUICK_STREAM_ACTION,
   type TDesktopConnectionState,
   type TDesktopMismatch,
   type TDesktopUnreadState,
@@ -44,6 +45,7 @@ import {
   startNativeCapture,
   stopNativeCapture
 } from '../screen-share/native-capture';
+import { createQuickStream } from '../screen-share/quick-stream';
 import {
   listChromiumAudioProcesses,
   startSystemAudio,
@@ -146,6 +148,8 @@ const createServerViews = (
   }: TServerViewsOptions
 ) => {
   const views = new Map<string, WebContentsView>();
+  const quickCancels = new Map<string, () => void>();
+  const cancelQuickStarts = () => quickCancels.forEach((cancel) => cancel());
   const unread = new Map<string, TDesktopUnreadState>();
   const pageStates = new Map<string, TPageState>();
 
@@ -325,6 +329,17 @@ const createServerViews = (
     serverSession.setDisplayMediaRequestHandler(async (request, callback) => {
       const generation = ++audioGeneration;
       pendingAudio = undefined;
+      const quickDisplay = quickStream.beginDisplay();
+      const quickValid = () =>
+        !quickDisplay ||
+        (quickDisplay() &&
+          !!request.frame &&
+          request.frame === view.webContents.mainFrame &&
+          isSameOrigin(server.url, request.frame.url));
+      if (!quickValid()) {
+        callback({});
+        return;
+      }
       const followRequest = leagueFollow.begin();
       let source: DesktopCapturerSource | undefined;
 
@@ -334,9 +349,9 @@ const createServerViews = (
           thumbnailSize: THUMBNAIL_SIZE
         });
 
-        [source] = sources;
-
-        if (sources.length > 1) {
+        // An environment variable or source count cannot prove portal consent.
+        // Confirm even a single offered source instead of auto-sharing a desktop.
+        if (sources.length > 0) {
           const sourceId = await pickSource(sources);
 
           source = sources.find(({ id }) => id === sourceId);
@@ -345,7 +360,7 @@ const createServerViews = (
         screenShareLogger.error('listing the sources failed', error);
       }
 
-      if (!source) {
+      if (!source || !quickValid()) {
         screenShareLogger.info('no source was picked', { serverId: server.id });
         callback({});
 
@@ -367,13 +382,15 @@ const createServerViews = (
       if (
         !leagueFollow.isCurrent(followRequest.generation) ||
         view.webContents.isDestroyed() ||
-        generation !== audioGeneration
+        generation !== audioGeneration ||
+        !quickValid()
       ) {
         callback({});
         return;
       }
 
       const canPickAudio = () =>
+        quickValid() &&
         generation === audioGeneration &&
         !view.webContents.isDestroyed() &&
         !!request.frame &&
@@ -512,7 +529,31 @@ const createServerViews = (
     attachContextMenu(view.webContents);
 
     const captureOwner = view.webContents.id;
+    const quickAllowed = () =>
+      !view.webContents.isDestroyed() &&
+      isSameOrigin(server.url, view.webContents.getURL()) &&
+      activeId === server.id &&
+      [...voiceServerIds].at(-1) === server.id &&
+      connectedClients.has(server.id) &&
+      connectionStates.get(server.id) === 'connected';
+    const quickStream = createQuickStream(
+      win,
+      pickSource,
+      quickAllowed,
+      () => requestMediaAccess(server),
+      async (source) => {
+        if (!quickAllowed() || !leagueFollow.prepare()) return false;
+        await leagueFollow.confirm(source, leagueFollow.begin());
+        return quickAllowed();
+      }
+    );
+    quickCancels.set(server.id, quickStream.cancel);
+    view.webContents.once('destroyed', () => {
+      if (quickCancels.get(server.id) === quickStream.cancel)
+        quickCancels.delete(server.id);
+    });
     const stopCapture = () => {
+      quickStream.cancel();
       clearSystemAudio();
       void stopNativeCapture(captureOwner);
     };
@@ -600,7 +641,8 @@ const createServerViews = (
         profile?: unknown,
         codec?: unknown,
         bitrate?: unknown,
-        audio?: unknown
+        audio?: unknown,
+        quickTicket?: unknown
       ) => {
         if (
           !event.senderFrame ||
@@ -616,15 +658,34 @@ const createServerViews = (
             'Native OBS capture is only available in the active supported voice session'
           );
         }
-        await startNativeCapture(
-          captureOwner,
-          server.url,
-          token,
-          profile,
-          codec,
-          bitrate,
-          audio
-        );
+        const attempt =
+          quickTicket === undefined
+            ? undefined
+            : quickStream.claimNative(quickTicket);
+        if (quickTicket !== undefined && !attempt)
+          throw new Error('Quick Stream authorization expired');
+        try {
+          const captureId = await startNativeCapture(
+            captureOwner,
+            server.url,
+            token,
+            profile,
+            codec,
+            bitrate,
+            audio,
+            attempt?.signal
+          );
+          // Legacy bridge callers still receive void. Quick callers get an opaque local ID.
+          if (attempt) {
+            if (attempt.signal.aborted || !quickAllowed()) {
+              await stopNativeCapture(captureOwner, captureId);
+              throw new Error('Quick Stream voice session changed');
+            }
+            return captureId;
+          }
+        } finally {
+          attempt?.finish();
+        }
       }
     );
     view.webContents.ipc.handle(BridgeChannel.LIST_NATIVE_AUDIO, (event) => {
@@ -641,11 +702,22 @@ const createServerViews = (
         return [];
       return listNativeAudioApplications();
     });
-    view.webContents.ipc.handle(BridgeChannel.STOP_NATIVE_CAPTURE, (event) => {
-      if (event.senderFrame === view.webContents.mainFrame) {
-        return stopNativeCapture(captureOwner);
+    view.webContents.ipc.handle(
+      BridgeChannel.STOP_NATIVE_CAPTURE,
+      async (event, captureId?: unknown) => {
+        if (
+          event.senderFrame !== view.webContents.mainFrame ||
+          !event.senderFrame ||
+          !isSameOrigin(server.url, event.senderFrame.url)
+        )
+          return false;
+        if (captureId !== undefined) {
+          if (typeof captureId !== 'string') return false;
+          return stopNativeCapture(captureOwner, captureId);
+        }
+        await stopNativeCapture(captureOwner);
       }
-    });
+    );
     view.webContents.on('destroyed', stopCapture);
     view.webContents.on('render-process-gone', stopCapture);
 
@@ -821,36 +893,71 @@ const createServerViews = (
       clearServerHotkeys(server.id);
     });
 
-    view.webContents.ipc.handle(
-      BridgeChannel.SET_HOTKEYS,
-      (_event, payload) => {
-        const parsed = hotkeyBindingsSchema.safeParse(payload);
+    view.webContents.ipc.handle(BridgeChannel.SET_HOTKEYS, (event, payload) => {
+      const parsed = hotkeyBindingsSchema.safeParse(payload);
 
-        if (!parsed.success) {
-          return [];
-        }
-
-        return setServerHotkeys(
-          server.id,
-          parsed.data,
-          (actionId, phase) => {
-            view.webContents.send(
-              BridgeChannel.HOTKEY_PRESSED,
-              actionId,
-              phase
-            );
-          },
-          (errors) => {
-            view.webContents.send(BridgeChannel.HOTKEY_ERRORS, errors);
-          }
-        );
+      if (!parsed.success) {
+        return [];
       }
-    );
+      // Only a main-frame binding can arm local capture via a real hotkey.
+      const mainFrame =
+        event.senderFrame === view.webContents.mainFrame &&
+        !!event.senderFrame &&
+        isSameOrigin(server.url, event.senderFrame.url);
+      const bindings = parsed.data.filter(
+        ({ actionId }) => actionId !== QUICK_STREAM_ACTION || mainFrame
+      );
+
+      return setServerHotkeys(
+        server.id,
+        bindings,
+        (actionId, phase) => {
+          if (
+            actionId === QUICK_STREAM_ACTION &&
+            phase === 'down' &&
+            !quickStream.arm()
+          )
+            return;
+          view.webContents.send(BridgeChannel.HOTKEY_PRESSED, actionId, phase);
+        },
+        (errors) => {
+          view.webContents.send(BridgeChannel.HOTKEY_ERRORS, errors);
+        }
+      );
+    });
 
     view.webContents.ipc.handle(
       BridgeChannel.GET_HOTKEY_CAPABILITIES,
       getHotkeyCapabilities
     );
+
+    const quickFrameAllowed = (frame: Electron.WebFrameMain | null) =>
+      !!frame &&
+      frame === view.webContents.mainFrame &&
+      isSameOrigin(server.url, frame.url) &&
+      quickAllowed();
+    view.webContents.ipc.handle(
+      BridgeChannel.PREPARE_QUICK_STREAM,
+      (event, profile: unknown, allowPicker: unknown) =>
+        quickFrameAllowed(event.senderFrame)
+          ? quickStream.prepare(profile, allowPicker)
+          : null
+    );
+    view.webContents.ipc.handle(
+      BridgeChannel.VERIFY_QUICK_STREAM,
+      (event, ticket: unknown, phase: unknown) =>
+        quickFrameAllowed(event.senderFrame)
+          ? quickStream.verify(ticket, phase)
+          : false
+    );
+    view.webContents.ipc.handle(BridgeChannel.CANCEL_QUICK_STREAM, (event) => {
+      if (
+        event.senderFrame &&
+        event.senderFrame === view.webContents.mainFrame &&
+        isSameOrigin(server.url, event.senderFrame.url)
+      )
+        quickStream.cancel();
+    });
 
     // Only the approved origin's main frame in an active voice session may
     // acquire a lease. An existing share can continue while its view is hidden.
@@ -929,6 +1036,7 @@ const createServerViews = (
         return;
       }
 
+      const previousVoiceServer = [...voiceServerIds].at(-1);
       voiceServerIds.delete(server.id);
 
       if (value) {
@@ -937,6 +1045,8 @@ const createServerViews = (
         leagueFollow.cancel();
         stopCapture();
       }
+      if (previousVoiceServer !== [...voiceServerIds].at(-1))
+        cancelQuickStarts();
 
       applyBackgroundThrottling(server.id);
       onChange();
@@ -1101,6 +1211,7 @@ const createServerViews = (
 
     // sync runs on every change, only a switch of server may take the keyboard
     if (activeId !== server.id) {
+      cancelQuickStarts();
       activeId = server.id;
       view.webContents.focus();
 
@@ -1111,6 +1222,7 @@ const createServerViews = (
   };
 
   const hideAll = () => {
+    if (activeId !== null) cancelQuickStarts();
     activeId = null;
 
     for (const view of views.values()) {

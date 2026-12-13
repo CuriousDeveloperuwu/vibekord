@@ -267,6 +267,19 @@ the share. The current authorized track and its original audio scope are retaine
 missing windows use the recovery deadline. See [0063 validation](docs/league-capture-0063.md).
 Linux/Proton and real game-session validation remain outstanding.
 
+### Quick Stream and game profiles (0063a–c)
+
+Bind Start/stop Quick Stream in the desktop client's Hotkeys settings. On Windows
+and Linux X11, the shortcut identifies a focused recognized game or opens a
+window-only picker, asks for local confirmation and reuses the voice share
+lifecycle. Save or recall local per-game quality settings in the confirmation
+dialog. Direct window capture remains video-only. The 0063d capture-options
+path supports Wayland portal selection, explicit audio authorization and managed
+OBS where negotiated and available. See [0063a–c validation](docs/quick-stream-0063abc.md)
+and [0063d validation](docs/quick-stream-0063d.md) for limitations and outstanding tests.
+[0063i lifecycle validation](docs/quick-stream-0063i.md) covers pending native
+startup cancellation, voice-session identity, stale responses and stop retries.
+
 ### HDR-to-SDR capture (0064)
 
 Managed native capture keeps NV12/BT.709 limited-range SDR output. Windows

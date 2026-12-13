@@ -7,11 +7,13 @@ import {
 } from '@sharkord/shared';
 import { app } from 'electron';
 import { spawn, type ChildProcess } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { accessSync, constants } from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { createLogger } from '../logs/logger';
 import { parseCaptureGeometry } from './capture-geometry';
+import { matchesNativeCapture } from './quick-stream-model';
 import {
   listNativeAudioApplications,
   startNativeAudio,
@@ -53,6 +55,7 @@ const canUseNativeCapture = (url: string) => {
 };
 
 type TCapture = {
+  id: string;
   owner: number;
   child: ChildProcess;
   closed: Promise<void>;
@@ -65,25 +68,35 @@ let capture: TCapture | undefined;
 let pending:
   { owner: number; cancelled: boolean; done: Promise<void> } | undefined;
 
-const stopNativeCapture = async (owner: number) => {
-  if (pending?.owner === owner) {
-    pending.cancelled = true;
-    await pending.done;
+const stopNativeCapture = async (owner: number, expectedId?: string) => {
+  if (expectedId === undefined && pending?.owner === owner) {
+    const reservation = pending;
+    reservation.cancelled = true;
+    await reservation.done;
+    return true;
   }
   const current = capture;
-  if (!current || current.owner !== owner) return;
+  if (!current || !matchesNativeCapture(current, owner, expectedId))
+    return false;
 
   if (!current.stopping) {
     current.stopping = true;
-    current.child.stdin?.end();
     current.stopTimer = setTimeout(() => {
       logger.warn('native helper stop timed out; terminating');
       current.child.kill('SIGKILL');
     }, STOP_TIMEOUT_MS);
     current.stopTimer.unref();
+    try {
+      current.child.stdin?.end();
+    } catch {
+      logger.warn(
+        'Native capture stop request failed; waiting for forced cleanup'
+      );
+    }
   }
 
   await current.closed;
+  return true;
 };
 
 const startNativeCapture = async (
@@ -93,8 +106,10 @@ const startNativeCapture = async (
   profile: unknown = '720p60',
   codec: unknown = 'h264',
   bitrate?: unknown,
-  audio: unknown = 'off'
+  audio: unknown = 'off',
+  signal?: AbortSignal
 ) => {
+  if (signal?.aborted) throw new Error('Native OBS capture cancelled');
   if (
     (!isNativeCaptureProfile(profile) &&
       !isNativeCaptureSettingsProfile(profile)) ||
@@ -155,6 +170,16 @@ const startNativeCapture = async (
     })
   };
   pending = reservation;
+  const started: { capture?: TCapture } = {};
+  const onAbort = () => {
+    reservation.cancelled = true;
+    if (started.capture)
+      void stopNativeCapture(owner, started.capture.id).catch(() =>
+        logger.warn('Native capture cancellation failed')
+      );
+  };
+  signal?.addEventListener('abort', onAbort, { once: true });
+  if (signal?.aborted) onAbort();
   let relay: Awaited<ReturnType<typeof createWhipRelay>>;
   let child: ReturnType<typeof spawn>;
   try {
@@ -164,6 +189,7 @@ const startNativeCapture = async (
       throw new Error('Native OBS capture cancelled');
     }
   } catch {
+    signal?.removeEventListener('abort', onAbort);
     releaseAudio();
     pending = undefined;
     finishPending();
@@ -195,6 +221,7 @@ const startNativeCapture = async (
       }
     );
   } catch {
+    signal?.removeEventListener('abort', onAbort);
     await relay.close().catch(() => undefined);
     releaseAudio();
     pending = undefined;
@@ -209,7 +236,14 @@ const startNativeCapture = async (
   const closed = new Promise<void>((resolve) => {
     finish = resolve;
   });
-  const current: TCapture = { owner, child, closed, stopping: false };
+  const current: TCapture = {
+    id: randomUUID(),
+    owner,
+    child,
+    closed,
+    stopping: false
+  };
+  started.capture = current;
   capture = current;
   pending = undefined;
   finishPending();
@@ -226,7 +260,7 @@ const startNativeCapture = async (
   let success = false;
   const ready = new Promise<void>((resolve, reject) => {
     const deadline = setTimeout(() => {
-      void stopNativeCapture(owner);
+      void stopNativeCapture(owner, current.id);
     }, START_TIMEOUT_MS);
     deadline.unref();
 
@@ -321,7 +355,7 @@ const startNativeCapture = async (
       }
       if (line === 'managed\tstreaming' && protocolReady && !current.stopping) {
         if (!audioReady) {
-          void stopNativeCapture(owner);
+          void stopNativeCapture(owner, current.id);
           return;
         }
         streaming = true;
@@ -339,10 +373,10 @@ const startNativeCapture = async (
 
     child.once('error', () => {
       logger.warn('native helper process error');
-      void stopNativeCapture(owner);
+      void stopNativeCapture(owner, current.id);
     });
     stdin.on('error', () => {
-      void stopNativeCapture(owner);
+      void stopNativeCapture(owner, current.id);
     });
     child.once('close', async (code) => {
       clearTimeout(deadline);
@@ -378,8 +412,15 @@ const startNativeCapture = async (
 
   // Only the relay token is sent through stdin; the server bearer stays in main.
   // Keep the pipe open until explicit stop or parent death.
-  stdin.write(`${relay.token}\n`);
-  await ready;
+  try {
+    stdin.write(`${relay.token}\n`);
+    await ready;
+    if (signal?.aborted || capture !== current || current.stopping)
+      throw new Error('Native OBS capture stopped');
+    return current.id;
+  } finally {
+    signal?.removeEventListener('abort', onAbort);
+  }
 };
 
 export {

@@ -6,6 +6,7 @@ import {
   DEFAULT_SETTINGS,
   type TDesktopSettings
 } from '../../shared/desktop-settings';
+import { isNativeEncoderSelection } from '../../shared/native-encoder';
 import type { TAllowedLinkScheme, TServer } from '../../shared/types';
 
 const STORE_FILE_NAME = 'servers.json';
@@ -52,7 +53,7 @@ const parseSettings = (value: unknown): TDesktopSettings => {
 
   type TBooleanKey = Exclude<
     keyof TDesktopSettings,
-    'globalMedia' | 'globalMediaServerIds'
+    'globalMedia' | 'globalMediaServerIds' | 'nativeEncoderBackend'
   >;
   for (const key of Object.keys(DEFAULT_SETTINGS) as TBooleanKey[]) {
     const stored = candidate[key];
@@ -62,6 +63,9 @@ const parseSettings = (value: unknown): TDesktopSettings => {
     }
   }
 
+  if (isNativeEncoderSelection(candidate.nativeEncoderBackend)) {
+    settings.nativeEncoderBackend = candidate.nativeEncoderBackend;
+  }
   const globalMedia = parseGlobalMediaPreferences(candidate.globalMedia);
   if (globalMedia) settings.globalMedia = globalMedia;
   if (Array.isArray(candidate.globalMediaServerIds)) {

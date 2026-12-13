@@ -112,6 +112,8 @@ const start = () => {
       confirmExternalLink(win, controller, server, url),
     pickSource: sourcePicker.pick,
     pickAudio: sourcePicker.pickAudio,
+    getNativeEncoderBackend: () =>
+      controller.getState().settings.nativeEncoderBackend ?? 'auto',
     shouldCaptureAllAudioOutputs: () => {
       const { settings } = controller.getState();
 

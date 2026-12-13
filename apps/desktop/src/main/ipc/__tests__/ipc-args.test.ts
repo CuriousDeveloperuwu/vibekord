@@ -5,6 +5,7 @@ import { checkForUpdatesCall } from '../check-for-updates';
 import { downloadUpdateCall } from '../download-update';
 import { getAppFolderCall } from '../get-app-folder';
 import { getLogsFolderCall } from '../get-logs-folder';
+import { getNativeEncoderReportCall } from '../get-native-encoder-report';
 import { getRailVisibleCall } from '../get-rail-visible';
 import { getStateCall } from '../get-state';
 import { getUpdateStateCall } from '../get-update-state';
@@ -29,6 +30,7 @@ import { updateSettingsCall } from '../update-settings';
 describe('ipc request arguments', () => {
   test.each([
     ['get state', getStateCall],
+    ['get native encoder report', getNativeEncoderReportCall],
     ['get rail visible', getRailVisibleCall],
     ['toggle rail', toggleRailCall],
     ['open settings', openSettingsCall],
@@ -81,6 +83,10 @@ describe('ipc request arguments', () => {
       args.safeParse([{ autoStart: true, startToTray: true }]).success
     ).toBe(true);
     expect(args.safeParse([{ autoUpdate: false }]).success).toBe(true);
+    for (const nativeEncoderBackend of ['auto', 'nvenc', 'qsv', 'vaapi', 'amf']) {
+      expect(args.safeParse([{ nativeEncoderBackend }]).success).toBe(true);
+    }
+    expect(args.safeParse([{ nativeEncoderBackend: 'software' }]).success).toBe(false);
     expect(args.safeParse([{ dynamicTrayIcon: false }]).success).toBe(true);
     expect(args.safeParse([{}]).success).toBe(true);
     expect(args.safeParse([{ connectAllOnStartup: 'yes' }]).success).toBe(

@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "obsEngine": "managed-obs",
+  "pairs": [
+    {
+      "id": "01",
+      "chromium": { "startedAt": "" },
+      "obs": { "startedAt": "" }
+    },
+    {
+      "id": "02",
+      "chromium": { "startedAt": "" },
+      "obs": { "startedAt": "" }
+    },
+    {
+      "id": "03",
+      "chromium": { "startedAt": "" },
+      "obs": { "startedAt": "" }
+    }
+  ]
+}

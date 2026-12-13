@@ -23,6 +23,7 @@ import path from 'path';
 import { z } from 'zod';
 import { BridgeChannel } from '../../shared/bridge-channels';
 import { RAIL_WIDTH } from '../../shared/constants';
+import type { TNativeEncoderSelection } from '../../shared/native-encoder';
 import type {
   TPickableSource,
   TServer,
@@ -123,6 +124,7 @@ type TServerViewsOptions = {
   pickSource: (sources: DesktopCapturerSource[]) => Promise<string | null>;
   pickAudio: (sources: TPickableSource[]) => Promise<string | null>;
   shouldCaptureAllAudioOutputs: () => boolean;
+  getNativeEncoderBackend?: () => TNativeEncoderSelection;
   getGlobalMediaPreferences: (
     serverId: string,
     microphoneLabels?: readonly string[]
@@ -143,6 +145,7 @@ const createServerViews = (
     pickSource,
     pickAudio,
     shouldCaptureAllAudioOutputs,
+    getNativeEncoderBackend = () => 'auto',
     getGlobalMediaPreferences,
     onOpenMediaSettings
   }: TServerViewsOptions
@@ -673,7 +676,8 @@ const createServerViews = (
             codec,
             bitrate,
             audio,
-            attempt?.signal
+            attempt?.signal,
+            getNativeEncoderBackend()
           );
           // Legacy bridge callers still receive void. Quick callers get an opaque local ID.
           if (attempt) {

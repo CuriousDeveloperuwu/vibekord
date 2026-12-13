@@ -551,7 +551,8 @@ regression test and document the findings instead of introducing a speculative f
 | 0068 | (Prepared) DSP latency and objective speech-quality comparisons; clean/noisy fixtures, listening tests and failure injection |
 | 0069 | (Prepared) CPU/GPU/RAM/VRAM benchmarks and resource leak measurements |
 | 0070 | End-to-end audio (actual receiver output, mono/stereo, mute/PTT and device changes) |
-| 0071 | Streaming quality, bitrate, frame pacing, dropped frames and capture-to-display latency |
+| 0071 | Streaming quality comparison tools and test pattern implemented. Analyzer tests passed; comparable live streaming and latency measurements remain open. See [validation](docs/streaming-quality-0071.md). |
+| 0071a | Local OBS hardware encoder selection implemented. Native and desktop tests passed. Local libobs probes encoded H.264 and AV1 with NVENC at 720p60/4000 kbit/s; QSV, VA-API and AMF were unavailable on this host. Managed live capture and other target hardware remain open. See [validation](docs/hardware-encoders-0071a.md). |
 | 0072 | Windows packaging and capture/audio compatibility |
 | 0073 | Linux AppImage, X11/Wayland, PipeWire and portal compatibility |
 | 0074 | Firefox/Chromium interoperability, including Opus and capture permissions; all Sharkord/Vibekord client-server pairings, mixed rooms and desktop bridge/version compatibility |

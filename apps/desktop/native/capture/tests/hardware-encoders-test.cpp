@@ -16,6 +16,15 @@ int main()
         std::string_view(h264[4].id) != "h264_texture_amf" ||
         std::string_view(av1[4].id) != "av1_texture_amf" ||
         std::string_view(backendName(EncoderBackend::Amf)) != "amf") return 1;
+    for (const auto backend : hardwareBackends) {
+        if (!validBackendSelection(backendName(backend)) || !matchesBackend(backend, "auto")) return 3;
+        for (const auto other : hardwareBackends) {
+            if (matchesBackend(backend, backendName(other)) != (backend == other)) return 4;
+        }
+    }
+    if (!validBackendSelection("auto") || validBackendSelection("software") ||
+        validBackendSelection("NVENC") || validBackendSelection("") ||
+        matchesBackend(EncoderBackend::Nvenc, "software")) return 5;
     try {
         (void)hardwareEncoders("vp9");
         return 2;

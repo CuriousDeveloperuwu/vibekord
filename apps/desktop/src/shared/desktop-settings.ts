@@ -3,6 +3,7 @@ import {
   type TGlobalMediaPreferences
 } from '@sharkord/shared';
 import { z } from 'zod';
+import { NATIVE_ENCODER_SELECTIONS } from './native-encoder';
 
 // no .default() here: zod 4 applies defaults inside .partial() too, which would turn every
 // settings patch into a reset of the keys it left out
@@ -16,6 +17,7 @@ const desktopSettingsSchema = z.strictObject({
   autoUpdate: z.boolean(),
   captureAllAudioOutputs: z.boolean(),
   gpuEncoding: z.boolean(),
+  nativeEncoderBackend: z.enum(NATIVE_ENCODER_SELECTIONS).optional(),
   spellcheck: z.boolean(),
   globalMedia: z
     .custom<TGlobalMediaPreferences>(

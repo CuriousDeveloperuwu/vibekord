@@ -15,6 +15,7 @@ enum IpcChannel {
   SET_RAIL_HIDDEN = 'servers:set-rail-hidden',
   SET_SETTINGS_OPEN = 'settings:set-open',
   UPDATE_SETTINGS = 'settings:update',
+  GET_NATIVE_ENCODER_REPORT = 'settings:native-encoder-report',
   TOGGLE_PERFORMANCE_OVERLAY = 'advanced:toggle-performance-overlay',
   TOGGLE_MENU_BAR = 'window:toggle-menu-bar',
   GET_UPDATE_STATE = 'updates:get-state',

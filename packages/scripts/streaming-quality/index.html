@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vibekord 0071 – moving capture fixture</title>
+<style>
+  html, body { margin: 0; width: 100%; height: 100%; background: #101520; color: white; font: 16px system-ui, sans-serif; overflow: hidden; }
+  canvas { display: block; width: 100%; height: 100%; }
+  button { position: absolute; right: 12px; top: 12px; padding: 8px 14px; font: inherit; }
+</style>
+<canvas id="scene" aria-label="Moving test pattern with elapsed time and source frame counter"></canvas>
+<button id="fullscreen">Fullscreen</button>
+<script>
+  'use strict';
+  const canvas = document.getElementById('scene');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const button = document.getElementById('fullscreen');
+  let start, previous, fpsStart, fpsFrames = 0, frames = 0, fps = null;
+  let hidden = document.hidden;
+  let visibilityChanges = 0;
+  document.addEventListener('visibilitychange', () => {
+    hidden = document.hidden;
+    visibilityChanges++;
+    fpsStart = undefined;
+    fpsFrames = 0;
+    fps = null;
+  });
+  button.addEventListener('click', async () => {
+    try { await canvas.requestFullscreen(); }
+    catch (error) { button.textContent = `Fullscreen unavailable: ${error.message}`; }
+  });
+  function resize() {
+    const w = Math.max(1, Math.round(canvas.clientWidth * devicePixelRatio));
+    const h = Math.max(1, Math.round(canvas.clientHeight * devicePixelRatio));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+  }
+  function draw(now) {
+    if (start === undefined) start = now;
+    if (fpsStart === undefined) fpsStart = now;
+    if (now - fpsStart >= 1000) {
+      fps = fpsFrames * 1000 / (now - fpsStart);
+      fpsStart = now;
+      fpsFrames = 0;
+    }
+    if (previous !== undefined && now > previous) fpsFrames++;
+    previous = now;
+    frames++;
+    resize();
+    const w = canvas.width, h = canvas.height, elapsed = now - start;
+    ctx.setTransform(w / 1920, 0, 0, h / 1080, 0, 0);
+    ctx.fillStyle = '#141b29';
+    ctx.fillRect(0, 0, 1920, 1080);
+    // Time-based, repeatable motion: no random input or network dependency.
+    for (let y = 0; y < 12; y++) {
+      for (let x = -1; x < 17; x++) {
+        ctx.fillStyle = (x + y) % 2 ? '#a8b8cf' : '#354763';
+        const offset = (elapsed * (y % 2 ? 0.21 : 0.43)) % 120;
+        ctx.fillRect(x * 120 + offset, 230 + y * 55, 116, 51);
+      }
+    }
+    for (let i = 0; i < 10; i++) {
+      ctx.fillStyle = `hsl(${i * 36} 78% 55%)`;
+      ctx.fillRect(((elapsed * 0.32 + i * 230) % 2160) - 240, 905, 210, 115);
+    }
+    // The timer is part of the actual captured pixels. Comparing the same
+    // timer on two displays requires no synchronized machine clocks.
+    ctx.fillStyle = '#05070a';
+    ctx.fillRect(0, 0, 1920, 220);
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 92px monospace';
+    ctx.fillText(`${Math.floor(elapsed).toString().padStart(9, '0')} ms`, 40, 105);
+    ctx.font = 'bold 42px monospace';
+    ctx.fillText(`FRAME ${frames}  |  SOURCE ${fps === null ? '--' : fps.toFixed(1)} FPS`, 40, 170);
+    ctx.font = '26px monospace';
+    ctx.fillText(`${w}x${h} canvas pixels | visibility changes: ${visibilityChanges}${hidden ? ' | HIDDEN' : ''}`, 40, 207);
+    requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
+</script>
+</html>

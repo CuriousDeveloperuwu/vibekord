@@ -38,6 +38,21 @@ describe('server store', () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
+  test('persists a local encoder selection without resetting other settings', () => {
+    const store = readStore(filePath);
+    writeStore(filePath, {
+      ...store,
+      settings: { ...store.settings, nativeEncoderBackend: 'qsv', autoStart: true }
+    });
+    expect(readStore(filePath).settings.nativeEncoderBackend).toBe('qsv');
+    expect(readStore(filePath).settings.autoStart).toBe(true);
+    writeFileSync(filePath, JSON.stringify({
+      settings: { nativeEncoderBackend: 'software', autoStart: true }
+    }));
+    expect(readStore(filePath).settings.nativeEncoderBackend).toBeUndefined();
+    expect(readStore(filePath).settings.autoStart).toBe(true);
+  });
+
   test('persists global media settings while preserving legacy desktop settings', () => {
     const globalMedia = createDefaultGlobalMediaPreferences();
     globalMedia.effects.gainDb = 3;

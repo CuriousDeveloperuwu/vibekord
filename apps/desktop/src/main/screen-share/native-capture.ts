@@ -6,11 +6,21 @@ import {
   NATIVE_CAPTURE_PROFILES
 } from '@sharkord/shared';
 import { app } from 'electron';
-import { spawn, type ChildProcess } from 'node:child_process';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { accessSync, constants } from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
+import {
+  isNativeEncoderBackend,
+  isNativeEncoderSelection,
+  matchesNativeEncoder,
+  parseNativeEncoderProbe,
+  type TNativeEncoderBackend,
+  type TNativeEncoderCodec,
+  type TNativeEncoderReport,
+  type TNativeEncoderSelection
+} from '../../shared/native-encoder';
 import { createLogger } from '../logs/logger';
 import { parseCaptureGeometry } from './capture-geometry';
 import { matchesNativeCapture } from './quick-stream-model';
@@ -60,6 +70,7 @@ type TCapture = {
   child: ChildProcess;
   closed: Promise<void>;
   stopping: boolean;
+  backend?: TNativeEncoderBackend;
   stopTimer?: ReturnType<typeof setTimeout>;
 };
 
@@ -67,6 +78,65 @@ type TCapture = {
 let capture: TCapture | undefined;
 let pending:
   { owner: number; cancelled: boolean; done: Promise<void> } | undefined;
+
+let probing = false;
+
+// Only the trusted desktop shell can request this diagnostic. Never launch
+// another GPU encoder while a managed stream is active or starting.
+const runEncoderProbe = (codec: TNativeEncoderCodec, signal: AbortSignal) =>
+  new Promise<ReturnType<typeof parseNativeEncoderProbe>>((resolve) => {
+    const executable = helperPath();
+    execFile(
+      executable,
+      ['--hardware-probe', '720p60', codec, '4000'],
+      {
+        cwd: app.isPackaged ? packagedRuntime() : path.dirname(executable),
+        env: {
+          ...process.env,
+          ...(app.isPackaged
+            ? { LD_LIBRARY_PATH: path.join(packagedRuntime(), 'lib') }
+            : {})
+        },
+        signal,
+        timeout: 60_000,
+        killSignal: 'SIGKILL',
+        maxBuffer: 256 * 1024,
+        encoding: 'utf8',
+        shell: false
+      },
+      (error, stdout) =>
+        resolve(error ? null : parseNativeEncoderProbe(stdout, codec))
+    );
+  });
+
+const getNativeEncoderReport = async (): Promise<TNativeEncoderReport> => {
+  const activeBackend = capture?.stopping ? null : (capture?.backend ?? null);
+  const empty = { h264: null, av1: null, activeBackend };
+  if (capture || pending || probing) return { ...empty, status: 'busy' };
+  if (!canUseNativeCapture('http://127.0.0.1'))
+    return { ...empty, status: 'unavailable' };
+  probing = true;
+  const cancellation = new AbortController();
+  const onQuit = () => cancellation.abort();
+  app.once('before-quit', onQuit);
+  try {
+    const h264 = await runEncoderProbe('h264', cancellation.signal);
+    const av1 = cancellation.signal.aborted
+      ? null
+      : await runEncoderProbe('av1', cancellation.signal);
+    return {
+      status: h264 && av1 ? 'ready' : 'failed',
+      h264,
+      av1,
+      activeBackend: null
+    };
+  } catch {
+    return { ...empty, status: 'failed' };
+  } finally {
+    app.removeListener('before-quit', onQuit);
+    probing = false;
+  }
+};
 
 const stopNativeCapture = async (owner: number, expectedId?: string) => {
   if (expectedId === undefined && pending?.owner === owner) {
@@ -107,8 +177,12 @@ const startNativeCapture = async (
   codec: unknown = 'h264',
   bitrate?: unknown,
   audio: unknown = 'off',
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  selection: TNativeEncoderSelection = 'auto'
 ) => {
+  if (!isNativeEncoderSelection(selection))
+    throw new Error('Unsupported native hardware encoder');
+  if (probing) throw new Error('Hardware encoder test is running');
   if (signal?.aborted) throw new Error('Native OBS capture cancelled');
   if (
     (!isNativeCaptureProfile(profile) &&
@@ -204,7 +278,8 @@ const startNativeCapture = async (
         codec,
         String(selectedBitrate),
         audio === 'off' ? 'off' : 'venmic',
-        String(relay.port)
+        String(relay.port),
+        ...(selection === 'auto' ? [] : [selection])
       ],
       {
         cwd: app.isPackaged ? packagedRuntime() : path.dirname(executable),
@@ -255,7 +330,7 @@ const startNativeCapture = async (
   let streaming = false;
   let noHardwareEncoder = false;
   let audioReady = audio === 'off';
-  let backend: string | undefined;
+  let backend: TNativeEncoderBackend | undefined;
   let shutdown = false;
   let success = false;
   const ready = new Promise<void>((resolve, reject) => {
@@ -318,14 +393,19 @@ const startNativeCapture = async (
       if (line === 'shutdown\tok') shutdown = true;
       if (
         protocolReady &&
-        [
-          'managed\tencoder\tnvenc',
-          'managed\tencoder\tqsv',
-          'managed\tencoder\tvaapi',
-          'managed\tencoder\tamf'
-        ].includes(line)
+        !streaming &&
+        line.startsWith('managed\tencoder\t')
       ) {
-        backend = line.split('\t')[2];
+        const reported = line.split('\t')[2];
+        if (
+          isNativeEncoderBackend(reported) &&
+          line === `managed\tencoder\t${reported}`
+        ) {
+          backend = reported;
+          if (!matchesNativeEncoder(selection, backend)) {
+            void stopNativeCapture(owner, current.id);
+          }
+        }
       }
       if (line === 'whip-managed\tok') success = true;
       // Fixed numeric diagnostics only, no raw helper output or bearer.
@@ -354,10 +434,11 @@ const startNativeCapture = async (
         });
       }
       if (line === 'managed\tstreaming' && protocolReady && !current.stopping) {
-        if (!audioReady) {
+        if (!audioReady || !matchesNativeEncoder(selection, backend)) {
           void stopNativeCapture(owner, current.id);
           return;
         }
+        current.backend = backend;
         streaming = true;
         clearTimeout(deadline);
         logger.info('native helper is streaming', {
@@ -425,6 +506,7 @@ const startNativeCapture = async (
 
 export {
   canUseNativeCapture,
+  getNativeEncoderReport,
   listNativeAudioApplications,
   startNativeCapture,
   stopNativeCapture

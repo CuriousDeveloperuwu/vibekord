@@ -494,7 +494,7 @@ VideoEncoder createHardwareEncoder(const HardwareEncoder& candidate, uint32_t bi
 
 // Exercise the real encoder with the selected source and requested settings,
 // before using the single-use WHIP token. No payload leaves this process.
-void probeHardwareEncoder(const HardwareEncoder& candidate, uint32_t bitrate)
+void probeHardwareEncoder(const HardwareEncoder& candidate, uint32_t bitrate, bool managed = true)
 {
     auto encoder = createHardwareEncoder(candidate, bitrate);
     std::unique_ptr<obs_output_t, decltype(&releaseOutput)> output(
@@ -504,7 +504,7 @@ void probeHardwareEncoder(const HardwareEncoder& candidate, uint32_t bitrate)
     if (!obs_output_start(output.get())) throw std::runtime_error("Hardware encoder initialization failed");
     const auto deadline = Clock::now() + 4s;
     while (Clock::now() < deadline && obs_output_get_total_bytes(output.get()) == 0) {
-        checkStop(true);
+        checkStop(managed);
         if (!obs_output_active(output.get()) || !obs_encoder_active(encoder.get()))
             throw std::runtime_error("Hardware encoder stopped during probe");
         pumpPortal();
@@ -513,19 +513,19 @@ void probeHardwareEncoder(const HardwareEncoder& candidate, uint32_t bitrate)
     obs_output_force_stop(output.get());
     const auto stopped = Clock::now() + 5s;
     while (obs_output_active(output.get()) && Clock::now() < stopped) {
-        checkStop(true);
+        checkStop(managed);
         pumpPortal();
     }
     if (obs_output_active(output.get())) throw std::runtime_error("Hardware probe did not stop");
 }
 
 void runManagedEncoder(std::string_view codec, obs_source_t* source, const char* token,
-                       uint32_t bitrate, bool audio, const char* endpoint)
+                       uint32_t bitrate, bool audio, const char* endpoint, std::string_view backend)
 {
     registerPacketSink();
     for (const auto& candidate : hardwareEncoders(codec)) {
         checkStop(true);
-        if (!candidate.id) continue;
+        if (!candidate.id || !matchesBackend(candidate.backend, backend)) continue;
         const char* registered = obs_get_encoder_codec(candidate.id);
         if (!registered || codec != registered || !(obs_get_encoder_caps(candidate.id) & OBS_ENCODER_CAP_PASS_TEXTURE)) continue;
         VideoEncoder encoder(nullptr, obs_encoder_release);
@@ -603,7 +603,7 @@ struct DestroyQueue {
     ~DestroyQueue() { obs_wait_for_destroy_queue(); }
 };
 
-void runCapture(const char* encoderId, const char* whipToken, bool managed, uint32_t bitrate, bool audio, const char* endpoint)
+void runCapture(const char* encoderId, const char* whipToken, bool managed, uint32_t bitrate, bool audio, const char* endpoint, std::string_view backend)
 {
     StopSignals signals;
     DestroyQueue destroyQueue;
@@ -679,7 +679,7 @@ void runCapture(const char* encoderId, const char* whipToken, bool managed, uint
               << std::flush;
 
     if (managed && whipToken && encoderId) {
-        runManagedEncoder(encoderId, source.get(), whipToken, bitrate, audio, endpoint);
+        runManagedEncoder(encoderId, source.get(), whipToken, bitrate, audio, endpoint, backend);
         return;
     }
     if (encoderId) {
@@ -720,10 +720,43 @@ void runCapture(const char* encoderId, const char* whipToken, bool managed, uint
 
 } // namespace
 
-void runCaptureSmoke(const char* encoderId, const char* whipToken, bool managed, uint32_t bitrate, bool audio, const char* endpoint)
+void runHardwareProbe(std::string_view codec, uint32_t bitrate)
+{
+    StopSignals signals;
+    DestroyQueue destroyQueue;
+    std::unique_ptr<obs_scene_t, decltype(&removeScene)> scene(
+        obs_scene_create("Vibekord hardware probe"), removeScene);
+    if (!scene) throw std::runtime_error("Cannot create hardware probe scene");
+    SceneOutput output(scene.get());
+    registerPacketSink();
+    for (const auto backend : hardwareBackends) {
+        const char* status = "unavailable";
+        for (const auto& candidate : hardwareEncoders(codec)) {
+            checkStop();
+            if (!candidate.id || candidate.backend != backend) continue;
+            const char* registered = obs_get_encoder_codec(candidate.id);
+            if (!registered || codec != registered ||
+                !(obs_get_encoder_caps(candidate.id) & OBS_ENCODER_CAP_PASS_TEXTURE)) continue;
+            status = "failed";
+            try {
+                probeHardwareEncoder(candidate, bitrate, false);
+                status = "usable";
+            } catch (const std::exception&) {
+                checkStop();
+            }
+            obs_wait_for_destroy_queue();
+            if (std::string_view(status) == "usable") break;
+        }
+        std::cout << "hardware-probe\t" << codec << '\t' << backendName(backend)
+                  << '\t' << status << '\n' << std::flush;
+    }
+    checkStop();
+}
+
+void runCaptureSmoke(const char* encoderId, const char* whipToken, bool managed, uint32_t bitrate, bool audio, const char* endpoint, std::string_view backend)
 {
     try {
-        runCapture(encoderId, whipToken, managed, bitrate, audio, endpoint);
+        runCapture(encoderId, whipToken, managed, bitrate, audio, endpoint, backend);
     } catch (const ManagedCancelled&) {
         // All local OBS objects and the deferred destroy queue have unwound.
         std::cout << "managed\tcancelled\n" << std::flush;

@@ -8,6 +8,7 @@ import type {
 } from '../../shared/types';
 import { canToggleMenuBar, hasTray, isLinux } from '../platform';
 import { FolderSettings } from './folder-settings';
+import { NativeEncoderSettings } from './native-encoder-settings';
 import { TrustedLinksSettings } from './trusted-links-settings';
 
 type TGeneralSettingsProps = {
@@ -197,6 +198,7 @@ const GeneralSettings = memo(
               onCheckedChange={handleGpuEncodingChange}
             />
           </Group>
+          {isLinux && <NativeEncoderSettings settings={settings} />}
           {isLinux && (
             <Group
               label={t('settings.captureAllAudioOutputs')}

@@ -4,6 +4,7 @@ import type {
   TDesktopUnreadState
 } from '@sharkord/shared';
 import type { TDesktopSettings } from './desktop-settings';
+import type { TNativeEncoderReport } from './native-encoder';
 
 type TServer = {
   id: string;
@@ -85,6 +86,7 @@ type TDesktopApi = {
   setRailHidden: (hidden: boolean) => Promise<void>;
   setSettingsOpen: (open: boolean) => Promise<void>;
   updateSettings: (settings: Partial<TDesktopSettings>) => Promise<void>;
+  getNativeEncoderReport?: () => Promise<TNativeEncoderReport>;
   togglePerformanceOverlay: () => Promise<void>;
   toggleMenuBar: () => Promise<void>;
   getUpdateState: () => Promise<TUpdateState>;

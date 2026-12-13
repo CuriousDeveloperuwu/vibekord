@@ -39,3 +39,21 @@ inline constexpr const char* backendName(EncoderBackend backend)
     }
     return "unknown";
 }
+
+inline constexpr std::array<EncoderBackend, 4> hardwareBackends{
+    EncoderBackend::Nvenc, EncoderBackend::Qsv, EncoderBackend::Vaapi, EncoderBackend::Amf
+};
+
+inline constexpr bool validBackendSelection(std::string_view selection)
+{
+    if (selection == "auto") return true;
+    for (const auto backend : hardwareBackends) {
+        if (selection == backendName(backend)) return true;
+    }
+    return false;
+}
+
+inline constexpr bool matchesBackend(EncoderBackend backend, std::string_view selection)
+{
+    return selection == "auto" || selection == backendName(backend);
+}

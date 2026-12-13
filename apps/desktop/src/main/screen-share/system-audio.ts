@@ -1,4 +1,3 @@
-import type { Node, PatchBay } from '@vencord/venmic';
 import { app } from 'electron';
 import { createRequire } from 'module';
 import path from 'path';
@@ -8,11 +7,33 @@ import {
   getAudioProcesses,
   getProcessAudioRule,
   sameAudioProcess,
-  type TChromiumAudioSelection
+  type TChromiumAudioSelection,
+  type TPipeWireNode
 } from './chromium-audio-processes';
 
+// venmic is installed only on Linux, so keep its used surface available for all builds.
+type TPatchBay = {
+  list: (properties: string[]) => TPipeWireNode[];
+  link: (options: {
+    include: TPipeWireNode[];
+    exclude: TPipeWireNode[];
+    only_speakers: boolean;
+    only_default_speakers: boolean;
+    ignore_devices: boolean;
+    mute: boolean;
+  }) => boolean;
+  unlink: () => void;
+};
+
+type TVenmic = {
+  PatchBay: {
+    new (): TPatchBay;
+    hasPipeWire: () => boolean;
+  };
+};
+
 // Chromium on Linux uses a PipeWire virtual microphone with explicit audio scope.
-let patchBay: PatchBay | null | undefined;
+let patchBay: TPatchBay | null | undefined;
 // the addon is commonjs without named exports, an es import would not see PatchBay
 const requireNative = createRequire(__filename);
 const PATCH_BAY_RETRY_MS = 5000;
@@ -36,9 +57,7 @@ const loadPatchBay = () => {
   patchBay = null;
 
   try {
-    const venmic = requireNative(
-      '@vencord/venmic'
-    ) as typeof import('@vencord/venmic');
+    const venmic = requireNative('@vencord/venmic') as TVenmic;
 
     const hasPipeWire = venmic.PatchBay.hasPipeWire();
 
@@ -54,9 +73,9 @@ const loadPatchBay = () => {
   return patchBay;
 };
 
-const getOwnAudioNodes = (): Node[] => {
+const getOwnAudioNodes = (): TPipeWireNode[] => {
   // pulse and pipewire name the client after the executable, which also covers the audio service
-  const nodes: Node[] = [
+  const nodes: TPipeWireNode[] = [
     { 'application.process.binary': path.basename(process.execPath) }
   ];
 

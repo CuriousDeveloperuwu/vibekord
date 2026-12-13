@@ -1,4 +1,4 @@
-import type { Node } from '@vencord/venmic';
+type TPipeWireNode = Record<string, string>;
 
 type TAudioProcess = {
   binary: string;
@@ -16,8 +16,8 @@ const isSafeLabel = (value: string | undefined): value is string =>
   !/[\x00-\x1f\x7f]/.test(value);
 
 const getAudioProcesses = (
-  nodes: Node[],
-  ownNodes: Node[]
+  nodes: TPipeWireNode[],
+  ownNodes: TPipeWireNode[]
 ): TAudioProcess[] => {
   const processes = new Map<string, TAudioProcess>();
 
@@ -52,7 +52,10 @@ const getAudioProcesses = (
   );
 };
 
-const getProcessAudioRule = ({ binary, pid }: TAudioProcess): Node => ({
+const getProcessAudioRule = ({
+  binary,
+  pid
+}: TAudioProcess): TPipeWireNode => ({
   'media.class': 'Stream/Output/Audio',
   'node.link-group': '',
   'application.process.binary': binary,
@@ -63,4 +66,4 @@ const sameAudioProcess = (a: TAudioProcess, b: TAudioProcess) =>
   a.pid === b.pid && a.binary === b.binary;
 
 export { getAudioProcesses, getProcessAudioRule, sameAudioProcess };
-export type { TAudioProcess, TChromiumAudioSelection };
+export type { TAudioProcess, TChromiumAudioSelection, TPipeWireNode };

@@ -6,6 +6,7 @@ import { pushVoiceDebugEvent } from '@/helpers/voice-debug';
 import { i18n } from '@/i18n';
 import { cleanup, connectToTRPC, getTRPCClient } from '@/lib/trpc';
 import {
+  captureConnectionGuard,
   finishVibekordJoin,
   getVibekordJoinAttempt,
   rememberVibekordOffer,
@@ -32,8 +33,7 @@ import { startFileTokenRefresh, stopFileTokenRefresh } from './files/actions';
 import {
   processPluginComponents,
   setPluginCapabilityAccess,
-  setPluginCommands,
-  setPluginComponents
+  setPluginCommands
 } from './plugins/actions';
 import { connectedSelector, infoSelector } from './selectors';
 import { serverSliceActions } from './slice';
@@ -89,70 +89,95 @@ export const connect = async () => {
   const { serverId } = info;
 
   const host = getServerHost();
-  const trpc = await connectToTRPC(host);
+  const trpc = connectToTRPC(host);
   const attempt = resetVibekordConnection();
+  const isCurrent = captureConnectionGuard();
 
-  const { hasPassword, handshakeHash, serverVersion, vibekordOffer } =
-    await trpc.others.handshake.query();
-  rememberVibekordOffer(attempt, handshakeHash, vibekordOffer);
+  try {
+    const { hasPassword, handshakeHash, serverVersion, vibekordOffer } =
+      await trpc.others.handshake.query();
+    if (!isCurrent()) return false;
+    rememberVibekordOffer(attempt, handshakeHash, vibekordOffer);
 
-  if (!import.meta.env.DEV && serverVersion !== VITE_APP_VERSION) {
-    openDialog(Dialog.SERVER_UPDATED);
-    return;
-  }
+    if (!import.meta.env.DEV && serverVersion !== VITE_APP_VERSION) {
+      openDialog(Dialog.SERVER_UPDATED);
+      return true;
+    }
 
-  if (hasPassword) {
-    // show password prompt
-    openDialog(Dialog.SERVER_PASSWORD, { handshakeHash, serverId });
-    return;
-  }
+    if (hasPassword) {
+      // show password prompt
+      openDialog(Dialog.SERVER_PASSWORD, { handshakeHash, serverId });
+      return true;
+    }
 
-  const { showWelcomeDialog } = await joinServer(handshakeHash);
+    const result = await joinServer(handshakeHash);
+    if (!result || !result.isCurrent()) return false;
 
-  if (showWelcomeDialog) {
-    openDialog(Dialog.WELCOME_PROFILE_SETUP);
+    if (result.showWelcomeDialog) {
+      openDialog(Dialog.WELCOME_PROFILE_SETUP);
+    }
+
+    return true;
+  } catch (error) {
+    if (!isCurrent()) return false;
+    throw error;
   }
 };
 
+let joinRequest = 0;
+
 export const joinServer = async (handshakeHash: string, password?: string) => {
-  const trpc = getTRPCClient();
   const attempt = getVibekordJoinAttempt(handshakeHash);
-  const data = await trpc.others.joinServer.query({
-    handshakeHash,
-    password,
-    locale: i18n.resolvedLanguage as TLocale,
-    clientVersion: VITE_APP_VERSION,
-    ...(attempt?.offer ? { vibekordOffer: attempt.offer } : {})
-  });
+  // a baseline Sharkord handshake also has a pending attempt, with a null offer
+  if (!attempt) return;
 
-  logDebug('joinServer', data);
-
-  const { initSubscriptions } = await import('./subscriptions');
+  const trpc = getTRPCClient();
+  const isConnectionCurrent = captureConnectionGuard();
+  const request = ++joinRequest;
+  const isCurrent = () => isConnectionCurrent() && request === joinRequest;
 
   try {
-    unsubscribeFromServer?.();
+    const data = await trpc.others.joinServer.query({
+      handshakeHash,
+      password,
+      locale: i18n.resolvedLanguage as TLocale,
+      clientVersion: VITE_APP_VERSION,
+      ...(attempt.offer ? { vibekordOffer: attempt.offer } : {})
+    });
+    if (!isCurrent()) return;
+
+    // Join data contains private room metadata and signed file URLs.
+    logDebug('joinServer succeeded');
+
+    const { initSubscriptions } = await import('./subscriptions');
+    if (!isCurrent()) return;
+
+    try {
+      unsubscribeFromServer?.();
+    } catch (error) {
+      logDebug('failed to unsubscribe stale subscriptions', error);
+    }
+
+    unsubscribeFromServer = initSubscriptions();
+
+    store.dispatch(serverSliceActions.setInitialData(data));
+    finishVibekordJoin(attempt, data.vibekord);
+
+    startFileTokenRefresh();
+    setPluginCommands(data.commands);
+    setPluginCapabilityAccess(data.pluginCapabilityAccess);
+
+    await processPluginComponents(data.pluginIdsWithComponents, isCurrent);
+    if (!isCurrent()) return;
+
+    return {
+      showWelcomeDialog: data.showWelcomeDialog,
+      isCurrent
+    };
   } catch (error) {
-    logDebug('failed to unsubscribe stale subscriptions', error);
+    if (!isCurrent()) return;
+    throw error;
   }
-
-  unsubscribeFromServer = initSubscriptions();
-
-  store.dispatch(serverSliceActions.setInitialData(data));
-  finishVibekordJoin(attempt, data.vibekord);
-
-  startFileTokenRefresh();
-  setPluginCommands(data.commands);
-  setPluginCapabilityAccess(data.pluginCapabilityAccess);
-
-  const components = await processPluginComponents(
-    data.pluginIdsWithComponents
-  );
-
-  setPluginComponents(components);
-
-  return {
-    showWelcomeDialog: data.showWelcomeDialog
-  };
 };
 
 export const disconnectFromServer = () => {
@@ -246,7 +271,8 @@ export const reconnectToServer = (info: TDisconnectInfo) => {
     try {
       // connect() opens the password dialog instead of joining when the server asks for one,
       // so reconnecting stays true until setInitialData clears it
-      await connect();
+      const connected = await connect();
+      if (!connected) return;
       cancelReconnect();
       playSound(SoundType.SERVER_RECONNECTED);
 

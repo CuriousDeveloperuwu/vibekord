@@ -51,9 +51,8 @@ const seedDatabase = async () => {
   const originalToken = IS_DEVELOPMENT ? 'dev' : randomUUIDv7();
 
   const initialSettings: TISettings = {
-    name: 'Sharkord Server',
-    description:
-      'This is the default Sharkord server description. Change me in the server settings!',
+    name: 'Vibekord Server',
+    description: 'Change this description in the server settings.',
     password: '',
     onlyAskForPasswordOnFirstJoin: false,
     serverId: Bun.randomUUIDv7(),
@@ -161,11 +160,11 @@ const seedDatabase = async () => {
   const initialUsers: TIUser[] = [
     {
       identity: await sha256(randomUUIDv7()),
-      name: 'Sharkord',
+      name: 'Vibekord',
       avatarId: null,
       password: 'sharkord',
       bannerId: null,
-      bio: 'Hey, I am Sharkord!',
+      bio: 'Hey, I am Vibekord!',
       createdAt: firstStart
     }
   ];

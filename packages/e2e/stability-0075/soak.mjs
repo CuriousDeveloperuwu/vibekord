@@ -41,19 +41,13 @@ async function login(page, address, account, password) {
 }
 async function join(page, channel) {
   const connected = page.getByText('Voice connected', { exact: true });
-  if (!(await connected.isVisible())) {
-    await page.getByTestId('channel-item').filter({ has: page.getByText(channel, { exact: true }) }).click();
-  }
+  // select the voice view even if reconnect already restored the voice session.
+  await page.getByTestId('channel-item').filter({ has: page.getByText(channel, { exact: true }) }).click({ force: true });
   await connected.waitFor({ timeout });
 }
 async function share(page) {
   await page.bringToFront();
   await page.getByTitle('Start screen share', { exact: true }).click();
-  const dialog = page.getByRole('alertdialog');
-  await dialog.getByText('Share your screen', { exact: true }).waitFor();
-  const audio = dialog.locator('#share-system-audio');
-  if (await audio.getAttribute('aria-checked') !== 'true') await audio.click();
-  await dialog.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByTitle('Stop screen share', { exact: true }).waitFor();
 }
 async function noScreen(page) {
@@ -79,6 +73,12 @@ async function audio(page, selector, mode) {
 }
 async function sample(page, mono) {
   const voice = await audio(page, mono, 'mono');
+  const watch = page.getByRole('button', { name: /Watch stream|Resume stream/ }).first();
+  const needsWatch = await Promise.race([
+    watch.waitFor({ timeout }).then(() => true),
+    wait(page, selector => globalThis.interop0074Receiver.ready(selector, 'audio'), `${card} audio`).then(() => false)
+  ]);
+  if (needsWatch) await watch.click();
   const stereo = await audio(page, `${card} audio`, 'stereo');
   await wait(page, card => [...document.querySelectorAll(`${card} video`)].some(video => video.videoWidth > 0 && !video.paused), card);
   const video = await page.evaluate(card => globalThis.interop0074Receiver.video(`${card} video`), card);
@@ -188,8 +188,8 @@ async function main() {
     }
     const finalMonitor = await continuity(receiver, true);
     check(finalMonitor.failures === 0 && finalMonitor.maxGapMs <= 5000);
-    phase = 'reconnect';
     for (let i = 0; i < plan.cycles; i++) {
+      phase = 'reconnect-signaling';
       const mode = reconnectModes[i % reconnectModes.length];
       const cycle = { mode, pass: false, newSocket: false, offerVerified: false };
       result.reconnects.push(cycle);
@@ -203,10 +203,13 @@ async function main() {
       await emit({ type: 'reconnect-signaling', cycle: i + 1, ...state });
       await sender.getByTestId('server-view').waitFor();
       // A stale screen must not keep playing after the old transport closes.
+      phase = 'reconnect-screen-teardown';
       await noScreen(receiver);
       // Automatic voice recovery is allowed; if the app leaves voice, rejoin explicitly.
+      phase = 'reconnect-voice';
       await join(sender, server.channel);
       await audio(receiver, mono, 'mono');
+      phase = 'reconnect-share';
       await share(sender);
       await emit({ type: 'reconnect-media', cycle: i + 1, ...await sample(receiver, mono) });
       check(verified(signaling.current(), mode) && signaling.current().ordinal === state.ordinal);
@@ -217,9 +220,10 @@ async function main() {
     await sender.getByTitle('Stop screen share', { exact: true }).click();
     await noScreen(receiver);
     await audio(receiver, mono, 'mono');
-    await sender.getByRole('button', { name: 'Disconnect', exact: true }).click();
+    await sender.locator('button[aria-label="Disconnect"]').click();
     await noVoice(receiver, mono);
-    await receiver.getByRole('button', { name: 'Disconnect', exact: true }).click();
+    await receiver.locator('button[aria-label="Disconnect"]').click();
+    await receiver.getByText('Voice connected', { exact: true }).waitFor({ state: 'hidden' });
     result.status = 'pass';
   } catch {
     result.failedStage = phase;

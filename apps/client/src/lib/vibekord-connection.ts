@@ -7,13 +7,16 @@ import {
   type TVibekordNegotiation
 } from '@sharkord/shared';
 import { useSyncExternalStore } from 'react';
+import { createRequestGeneration } from './request-generation';
 
 type TPending = {
   generation: number;
   hash: string;
   offer: TVibekordNegotiation | null;
 };
-let generation = 0;
+const connectionGeneration = createRequestGeneration();
+
+export const captureConnectionGuard = connectionGeneration.capture;
 let pending: TPending | null = null;
 let negotiated: TVibekordNegotiation | null = null;
 const listeners = new Set<() => void>();
@@ -31,7 +34,7 @@ const publish = (next: TVibekordNegotiation | null) => {
 };
 
 export const resetVibekordConnection = () => {
-  generation += 1;
+  const generation = connectionGeneration.advance();
   pending = null;
   publish(null);
   return generation;
@@ -42,7 +45,7 @@ export const rememberVibekordOffer = (
   hash: string,
   offer: unknown
 ) => {
-  if (generation === attempt)
+  if (connectionGeneration.isCurrent(attempt))
     pending = { generation: attempt, hash, offer: negotiateVibekord(offer) };
 };
 
@@ -53,7 +56,11 @@ export const finishVibekordJoin = (
   attempt: TPending | null,
   reply: unknown
 ) => {
-  if (!attempt || attempt !== pending || attempt.generation !== generation)
+  if (
+    !attempt ||
+    attempt !== pending ||
+    !connectionGeneration.isCurrent(attempt.generation)
+  )
     return;
   pending = null;
   publish(confirmVibekord(attempt.offer, reply));

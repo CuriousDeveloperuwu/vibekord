@@ -1,4 +1,5 @@
 import type { WebContents } from 'electron';
+import { getShellUrl } from '../startup/shell-protocol';
 import { addServerCall, registerAddServer } from './add-server';
 import {
   answerSourcePickCall,
@@ -29,6 +30,7 @@ import {
   revokeLinkSchemeCall
 } from './revoke-link-scheme';
 import { registerSelectServer, selectServerCall } from './select-server';
+import { isTrustedShellUrl } from './sender-trust';
 import { registerSetAdding, setAddingCall } from './set-adding';
 import { registerSetOverlay, setOverlayCall } from './set-overlay';
 import { registerSetRailHidden, setRailHiddenCall } from './set-rail-hidden';
@@ -80,9 +82,12 @@ type TRegisterIpcOptions = Omit<TIpcContext, 'isShell'> & {
 };
 
 const registerIpc = ({ shellContents, ...rest }: TRegisterIpcOptions) => {
+  const shellUrl =
+    process.env.ELECTRON_RENDERER_URL || getShellUrl('index.html');
   const context: TIpcContext = {
     ...rest,
-    isShell: (sender) => sender === shellContents
+    isShell: (sender) =>
+      sender === shellContents && isTrustedShellUrl(shellUrl, sender.getURL())
   };
 
   for (const [, register] of IPC_ROUTES) {

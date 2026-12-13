@@ -1,0 +1,120 @@
+import type { Session } from 'electron';
+import type { TServer } from '../../shared/types';
+import type { createLogger } from '../logs/logger';
+
+const ALLOWED_PERMISSIONS = new Set([
+  'media',
+  'display-capture',
+  'notifications',
+  'fullscreen',
+  'clipboard-sanitized-write'
+]);
+
+const isSameOrigin = (first: string, second: string) => {
+  try {
+    const firstUrl = new URL(first);
+    const secondUrl = new URL(second);
+
+    return firstUrl.origin === secondUrl.origin;
+  } catch {
+    return false;
+  }
+};
+
+type TServerViewPermissionParams = {
+  serverSession: Pick<
+    Session,
+    'setPermissionRequestHandler' | 'setPermissionCheckHandler'
+  >;
+  server: TServer;
+  serversLogger: Pick<
+    ReturnType<typeof createLogger>,
+    'warn' | 'info' | 'error'
+  >;
+  requestMediaAccess: (server: TServer) => Promise<boolean>;
+  isMediaAllowed: (serverId: string) => boolean;
+  openExternal: (server: TServer, url: string) => void;
+};
+
+const registerServerViewPermissions = ({
+  serverSession,
+  server,
+  serversLogger,
+  requestMediaAccess,
+  isMediaAllowed,
+  openExternal
+}: TServerViewPermissionParams) => {
+  // compared with the page that is open and not with the address that was added,
+  // a server may redirect elsewhere, as the dev server does to its web client
+  serverSession.setPermissionRequestHandler(
+    (contents, permission, callback, details) => {
+      if (permission === 'openExternal') {
+        callback(false);
+
+        if ('externalURL' in details && details.externalURL) {
+          openExternal(server, details.externalURL);
+        }
+
+        return;
+      }
+
+      const isAllowed =
+        ALLOWED_PERMISSIONS.has(permission) &&
+        isSameOrigin(details.requestingUrl, contents.getURL());
+
+      if (!isAllowed) {
+        serversLogger.warn('permission refused', {
+          serverId: server.id,
+          permission
+        });
+
+        callback(false);
+
+        return;
+      }
+
+      if (permission === 'media') {
+        const answerMediaRequest = async () => {
+          try {
+            const isGranted = await requestMediaAccess(server);
+
+            serversLogger.info('media access answered', {
+              serverId: server.id,
+              isGranted
+            });
+            callback(isGranted);
+          } catch (error) {
+            serversLogger.error('media access request failed', error);
+            callback(false);
+          }
+        };
+
+        answerMediaRequest();
+
+        return;
+      }
+
+      callback(true);
+    }
+  );
+
+  serverSession.setPermissionCheckHandler(
+    (contents, permission, requestingOrigin) => {
+      if (
+        contents === null ||
+        !ALLOWED_PERMISSIONS.has(permission) ||
+        !isSameOrigin(requestingOrigin, contents.getURL())
+      ) {
+        return false;
+      }
+
+      if (permission === 'media') {
+        return isMediaAllowed(server.id);
+      }
+
+      return true;
+    }
+  );
+};
+
+export { isSameOrigin, registerServerViewPermissions };

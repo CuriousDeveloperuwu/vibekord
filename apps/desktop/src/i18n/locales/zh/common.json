@@ -32,7 +32,7 @@
   },
   "adaptiveGain": "自适应麦克风增益",
   "deEsser": "齿音抑制",
-  "welcomeTitle": "欢迎使用 Sharkord",
+  "welcomeTitle": "欢迎使用 Vibekord",
   "addServerTitle": "添加服务器",
   "addServerDescription": "输入你要连接的服务器地址。",
   "connect": "连接",
@@ -50,11 +50,11 @@
     "disconnected": "已断开连接",
     "error": "无法加载，选择它以重试",
     "server-outdated": "此服务器运行的是较旧的 Sharkord 版本，在其更新之前桌面功能已关闭",
-    "app-outdated": "此服务器需要更新的 Sharkord 应用，在你更新之前桌面功能已关闭"
+    "app-outdated": "此服务器需要更新的 Vibekord 应用，在你更新之前桌面功能已关闭"
   },
   "errors": {
     "invalidUrl": "这不是有效的服务器地址。",
-    "unreachable": "在该地址找不到 Sharkord 服务器。",
+    "unreachable": "在该地址找不到 Vibekord 服务器。",
     "duplicate": "你已经添加过此服务器。"
   },
   "menu": {
@@ -82,10 +82,10 @@
     "addToDictionary": "添加到词典"
   },
   "tray": {
-    "show": "显示 Sharkord",
-    "quit": "退出 Sharkord"
+    "show": "显示 Vibekord",
+    "quit": "退出 Vibekord"
   },
-  "hotkeyDescription": "Sharkord 快捷键：{{shortcut}}",
+  "hotkeyDescription": "Vibekord 快捷键：{{shortcut}}",
   "removeDialog": {
     "title": "移除服务器",
     "message": "移除 {{name}}？你将在此设备上退出该服务器。",
@@ -113,20 +113,42 @@
   },
   "sourcePicker": {
     "title": "选择要共享的内容",
+    "audioTitle": "选择要共享的音频",
+    "audioDescription": "选择游戏或窗口对应的音频进程。列表中仅显示活动音频输出。系统音频也包含其他应用的声音。",
+    "audioSources": "音频来源",
+    "systemAudio": "系统音频（不含 Vibekord）",
+    "noAudio": "不共享音频，继续",
     "screens": "屏幕",
     "windows": "窗口"
   },
   "settings": {
     "title": "桌面设置",
+    "nativeEncoderBackend": "OBS 硬件编码器",
+    "windowsNativeEncoderDescription": "测试本地 OBS 运行环境。Windows 暂不支持 OBS 屏幕共享。",
+    "nativeEncoderDescription": "下次 OBS 屏幕共享时生效。自动模式会选择可用的硬件编码器。",
+    "encoderAuto": "自动",
+    "encoderUsable": "可用",
+    "encoderUnavailable": "不可用",
+    "encoderFailed": "测试失败",
+    "encoderNotTested": "未测试",
+    "encoderSaveFailed": "无法保存编码器选项。",
+    "encoderChecking": "正在测试编码器…",
+    "encoderCheck": "测试编码器",
+    "encoderBusy": "请停止 OBS 推流或等待另一项测试结束。",
+    "encoderProbeUnavailable": "当前安装不支持原生 OBS。",
+    "encoderProbeFailed": "编码器测试未完成。",
+    "encoderProbeReady": "编码器测试已完成。",
+    "encoderActiveAtCheck": "测试开始时的活动编码器：{{encoder}}",
+    "encoderTestProfile": "测试配置：{{profile}}",
     "general": "常规",
     "autoStart": "开机时打开",
-    "autoStartDescription": "登录电脑时自动启动 Sharkord。",
+    "autoStartDescription": "登录电脑时自动启动 Vibekord。",
     "closeToTray": "关闭时最小化到托盘",
-    "closeToTrayDescription": "关闭窗口后让 Sharkord 继续在托盘中运行。如果你的桌面没有托盘，请关闭此项。",
+    "closeToTrayDescription": "关闭窗口后让 Vibekord 继续在托盘中运行。如果你的桌面没有托盘，请关闭此项。",
     "startToTray": "启动时最小化到托盘",
-    "startToTrayDescription": "Sharkord 在登录时打开时，保留在托盘中而不显示窗口。可以通过托盘图标再次打开。",
+    "startToTrayDescription": "Vibekord 在登录时打开时，保留在托盘中而不显示窗口。可以通过托盘图标再次打开。",
     "dynamicTrayIcon": "使用服务器标志作为应用图标",
-    "dynamicTrayIconDescription": "在托盘和窗口图标上显示你正在查看的服务器的标志，而不是 Sharkord 的图标。",
+    "dynamicTrayIconDescription": "在托盘和窗口图标上显示你正在查看的服务器的标志，而不是 Vibekord 的图标。",
     "connectAllOnStartup": "启动时连接所有服务器",
     "connectAllOnStartupDescription": "应用打开时在后台加载所有服务器，以便接收所有服务器的未读计数和通知。会占用更多内存。",
     "autoUpdate": "自动安装更新",
@@ -156,7 +178,7 @@
       "togglePerformanceOverlay": "切换性能浮层"
     },
     "updates": "更新",
-    "updatesDescription": "让 Sharkord 应用保持最新。",
+    "updatesDescription": "让 Vibekord 应用保持最新。",
     "currentVersion": "当前版本",
     "updateStatus": {
       "unsupported": {
@@ -211,18 +233,18 @@
   },
   "updateDialog": {
     "title": "更新已就绪",
-    "message": "Sharkord {{version}} 已下载。立即重启以安装，或在下次退出时自动安装。",
+    "message": "Vibekord {{version}} 已下载。立即重启以安装，或在下次退出时自动安装。",
     "restart": "立即重启",
     "later": "稍后"
   },
   "manualUpdateDialog": {
     "title": "有可用更新",
-    "message": "Sharkord {{version}} 已发布。macOS 版应用暂时无法自动更新，请下载新版本并手动安装。",
+    "message": "Vibekord {{version}} 已发布。macOS 版应用暂时无法自动更新，请下载新版本并手动安装。",
     "download": "下载"
   },
   "updateNotification": {
     "title": "有可用更新",
-    "body": "Sharkord {{version}} 已发布。点击打开更新设置。"
+    "body": "Vibekord {{version}} 已发布。点击打开更新设置。"
   },
   "serverPlaceholder": {
     "loading": "正在连接 {{name}}...",

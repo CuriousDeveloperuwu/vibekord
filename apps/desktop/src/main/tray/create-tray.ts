@@ -29,7 +29,7 @@ const createTray = (iconPath: string, showWindow: () => void) => {
 
   let indicator: TTrayIndicator = 'none';
 
-  tray.setToolTip('Sharkord');
+  tray.setToolTip('Vibekord');
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: i18n.t('tray.show'), click: showWindow },

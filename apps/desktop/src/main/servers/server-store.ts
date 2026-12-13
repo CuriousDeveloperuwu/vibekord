@@ -1,6 +1,5 @@
 import { parseGlobalMediaPreferences } from '@sharkord/shared';
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'fs';
-import { dirname } from 'path';
+import { readFileSync } from 'fs';
 import { z } from 'zod';
 import {
   DEFAULT_SETTINGS,
@@ -8,6 +7,7 @@ import {
 } from '../../shared/desktop-settings';
 import { isNativeEncoderSelection } from '../../shared/native-encoder';
 import type { TAllowedLinkScheme, TServer } from '../../shared/types';
+import { writePrivateFile } from './write-private-file';
 
 const STORE_FILE_NAME = 'servers.json';
 
@@ -140,18 +140,12 @@ const readStore = (filePath: string): TStore => {
 };
 
 const writeStore = (filePath: string, store: TStore) => {
-  mkdirSync(dirname(filePath), { recursive: true });
-
-  // renamed into place so a crash mid-write cannot leave a corrupt file behind
-  const tempPath = `${filePath}.tmp`;
-
   const { unreadableGlobalMedia, settings, ...rest } = store;
   const globalMedia = settings.globalMedia ?? unreadableGlobalMedia;
-  writeFileSync(
-    tempPath,
+  writePrivateFile(
+    filePath,
     JSON.stringify({ ...rest, settings: { ...settings, globalMedia } }, null, 2)
   );
-  renameSync(tempPath, filePath);
 };
 
 export { DEFAULT_SETTINGS, readStore, STORE_FILE_NAME, writeStore };

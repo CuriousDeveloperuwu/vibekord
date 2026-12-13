@@ -3,6 +3,7 @@ import type { z } from 'zod';
 import type { BridgeChannel } from '../../shared/bridge-channels';
 import type { IpcChannel } from '../../shared/constants';
 import type { TIpcCall } from './define-ipc';
+import { isCurrentMainFrame } from './sender-trust';
 
 const handleIpc = <
   C extends TIpcCall<
@@ -19,7 +20,11 @@ const handleIpc = <
 ) => {
   // default import so that tests can load the call files without an electron runtime
   electron.ipcMain.handle(call.channel, (event, ...args: unknown[]) => {
-    if (!isAllowedSender(event.sender)) {
+    if (
+      event.sender.isDestroyed() ||
+      !isCurrentMainFrame(event.senderFrame, event.sender.mainFrame) ||
+      !isAllowedSender(event.sender)
+    ) {
       throw new Error(`Untrusted sender for ${call.channel}`);
     }
 

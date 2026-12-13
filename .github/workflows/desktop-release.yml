@@ -1,10 +1,10 @@
-name: Desktop Release
+name: Desktop Release Candidate
 
 on:
   workflow_dispatch:
     inputs:
       bump:
-        description: "Desktop version bump"
+        description: "Candidate desktop version bump (not committed)"
         required: true
         type: choice
         options:
@@ -15,16 +15,19 @@ on:
         default: "none"
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   version:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       version: ${{ steps.next.outputs.version }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Compute next version
         id: next
@@ -32,20 +35,16 @@ jobs:
           BUMP: ${{ inputs.bump }}
         run: |
           current=$(jq -r .version apps/desktop/package.json)
+          [[ "$current" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || exit 1
           IFS=. read -r major minor patch <<< "$current"
 
           case "$BUMP" in
             major) next="$((major + 1)).0.0" ;;
             minor) next="$major.$((minor + 1)).0" ;;
             patch) next="$major.$minor.$((patch + 1))" ;;
-            *) next="$current" ;;
+            none) next="$current" ;;
+            *) exit 1 ;;
           esac
-
-          # the tag the release job pushes to this repo, not a release in Sharkord/sharkord-desktop
-          if git ls-remote --exit-code --tags origin "refs/tags/desktop-v$next" > /dev/null; then
-            echo "this repo already has the tag desktop-v$next, bump the version or delete the tag"
-            exit 1
-          fi
 
           echo "version=$next" >> "$GITHUB_OUTPUT"
 
@@ -58,14 +57,30 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        include:
+          - os: ubuntu-latest
+            platform: linux
+            args: --linux --x64
+          - os: windows-latest
+            platform: win
+            args: --win --x64
+          - os: macos-latest
+            platform: mac
+            args: --mac
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v1
@@ -79,6 +94,12 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile --filter '@sharkord/desktop'
 
+      - name: Desktop type check and tests
+        working-directory: apps/desktop
+        run: |
+          bun run check-types
+          bun run test
+
       - name: Set version
         working-directory: apps/desktop
         env:
@@ -90,13 +111,45 @@ jobs:
         working-directory: apps/desktop
         env:
           # unsigned until signing certificates are set up
-          CSC_IDENTITY_AUTO_DISCOVERY: false
-        run: bun run package --publish never
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          PACKAGE_ARGS: ${{ matrix.args }}
+        run: |
+          test ! -e native/capture/runtime
+          bun run package $PACKAGE_ARGS --publish never
 
+      - name: Verify Linux package layout
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          python apps/desktop/native/capture/verify-linux-package.py --root apps/desktop/dist/linux-unpacked
+          shopt -s nullglob
+          images=(apps/desktop/dist/*.AppImage)
+          test "${#images[@]}" = 1
+          image=$(realpath "${images[0]}")
+          audit=$(mktemp -d)
+          trap 'rm -rf -- "$audit"' EXIT
+          (cd "$audit" && "$image" --appimage-extract >/dev/null)
+          python apps/desktop/native/capture/verify-linux-package.py --root "$audit/squashfs-root" --appimage "$image"
+
+      - name: Verify Windows package layout
+        if: runner.os == 'Windows'
+        run: python apps/desktop/native/capture/verify-windows-package.py
+
+      - name: Verify candidate identity and record checksums
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          python packages/scripts/src/verify-release-candidate.py desktop \
+            --dist apps/desktop/dist --platform "$PLATFORM" \
+            --version-file apps/desktop/package.json --revision "$GITHUB_SHA" \
+            --output apps/desktop/dist/candidate-manifest.json
+
+      # Keep platform-specific updater metadata in separate artifacts; do not publish.
       - name: Upload build
         uses: actions/upload-artifact@v4
         with:
-          name: desktop-${{ matrix.os }}
+          name: vibekord-desktop-candidate-${{ matrix.platform }}-${{ github.run_id }}-${{ github.run_attempt }}
+          retention-days: 14
           if-no-files-found: error
           path: |
             apps/desktop/dist/*.AppImage
@@ -106,68 +159,4 @@ jobs:
             apps/desktop/dist/*.zip
             apps/desktop/dist/*.blockmap
             apps/desktop/dist/latest*.yml
-
-  publish:
-    needs: [version, build]
-    runs-on: ubuntu-latest
-    steps:
-      - name: Download builds
-        uses: actions/download-artifact@v4
-        with:
-          pattern: desktop-*
-          path: release
-          merge-multiple: true
-
-      - name: Publish draft release
-        env:
-          GH_TOKEN: ${{ secrets.DESKTOP_RELEASE_TOKEN }}
-          REPO: Sharkord/sharkord-desktop
-          TAG: v${{ needs.version.outputs.version }}
-        run: |
-          # a rerun after a failed upload refills the same draft instead of adding another
-          if gh release list --repo "$REPO" --json tagName --jq '.[].tagName' | grep -qx "$TAG"; then
-            gh release upload "$TAG" release/* --repo "$REPO" --clobber
-          else
-            gh release create "$TAG" release/* --repo "$REPO" --draft --title "$TAG" --notes ""
-          fi
-
-  release:
-    needs: [version, publish]
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Identify user
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-
-      - name: Commit version bump
-        if: ${{ inputs.bump != 'none' }}
-        env:
-          VERSION: ${{ needs.version.outputs.version }}
-        run: |
-          jq --arg version "$VERSION" '.version = $version' apps/desktop/package.json > package.tmp
-          mv package.tmp apps/desktop/package.json
-          git add apps/desktop/package.json
-          git commit -m "chore: bump desktop version to $VERSION"
-          # the branch usually moved during the build
-          git pull --rebase
-
-      - name: Create Git tag
-        env:
-          VERSION: ${{ needs.version.outputs.version }}
-        run: git tag -a "desktop-v$VERSION" -m "Desktop release v$VERSION"
-
-      # atomic so a rejected branch push can't leave the tag behind without the bump
-      - name: Push commit and tag
-        env:
-          VERSION: ${{ needs.version.outputs.version }}
-          BUMP: ${{ inputs.bump }}
-        run: |
-          if [ "$BUMP" = "none" ]; then
-            git push origin "desktop-v$VERSION"
-          else
-            git push --atomic origin HEAD "desktop-v$VERSION"
-          fi
+            apps/desktop/dist/candidate-manifest.json

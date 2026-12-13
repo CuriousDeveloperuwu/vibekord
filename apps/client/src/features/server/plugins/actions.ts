@@ -4,6 +4,7 @@ import { logDebug } from '@/helpers/browser-logger';
 import { getPluginBundleUrl } from '@/helpers/get-plugin-bundle-url';
 import { i18n } from '@/i18n';
 import { notify } from '@/lib/notifications';
+import { captureConnectionGuard } from '@/lib/vibekord-connection';
 import {
   parseMessageComponentsExport,
   parsePluginPages,
@@ -93,11 +94,20 @@ const parsePluginPagesAndWarn = (pluginId: string, value: unknown) => {
 
 export const loadPluginTabs = async (pluginId: string) => {
   const version = pluginVersionByIdSelector(store.getState(), pluginId);
+  const isCurrent = captureConnectionGuard();
 
   try {
     const mod = await import(
       /* @vite-ignore */ getPluginBundleUrl(pluginId, version)
     );
+
+    const currentVersion = pluginVersionByIdSelector(
+      store.getState(),
+      pluginId
+    );
+    if (!isCurrent() || currentVersion !== version) {
+      return;
+    }
 
     store.dispatch(
       serverSliceActions.setPluginTabsForPlugin({
@@ -106,11 +116,22 @@ export const loadPluginTabs = async (pluginId: string) => {
       })
     );
   } catch (error) {
-    console.error(`Error loading tabs for plugin ${pluginId}:`, error);
+    if (isCurrent()) {
+      console.error(`Error loading tabs for plugin ${pluginId}:`, error);
+    }
   }
 };
 
-export const processPluginComponents = async (pluginIds: string[]) => {
+let componentsRequest = 0;
+
+export const processPluginComponents = async (
+  pluginIds: string[],
+  isJoinCurrent: () => boolean = () => true
+) => {
+  const isConnectionCurrent = captureConnectionGuard();
+  const request = ++componentsRequest;
+  const isCurrent = () =>
+    isConnectionCurrent() && isJoinCurrent() && request === componentsRequest;
   const componentsMap: TPluginComponentsMap = {};
   const tabsMap: TPluginTabsMap = {};
   const messageComponentsMap: TPluginMessageComponentsByPlugin = {};
@@ -155,6 +176,8 @@ export const processPluginComponents = async (pluginIds: string[]) => {
 
   const results = await Promise.allSettled(pluginIds.map(loadPlugin));
 
+  if (!isCurrent()) return;
+
   results.forEach((result, index) => {
     const pluginId = pluginIds[index]!;
 
@@ -176,6 +199,7 @@ export const processPluginComponents = async (pluginIds: string[]) => {
     serverSliceActions.setPluginMessageComponents(messageComponentsMap)
   );
 
+  setPluginComponents(componentsMap);
   return componentsMap;
 };
 

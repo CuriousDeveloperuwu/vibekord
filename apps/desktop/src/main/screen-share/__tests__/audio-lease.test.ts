@@ -29,12 +29,22 @@ describe('PipeWire audio route lease', () => {
     const lease = createAudioLease(() => undefined);
     let cleaned = 0;
     expect(
-      lease.acquire('a', () => false, () => {
-        cleaned++;
-      })
+      lease.acquire(
+        'a',
+        () => false,
+        () => {
+          cleaned++;
+        }
+      )
     ).toBe(false);
     expect(cleaned).toBe(1);
-    expect(lease.acquire('b', () => true, () => undefined)).toBe(true);
+    expect(
+      lease.acquire(
+        'b',
+        () => true,
+        () => undefined
+      )
+    ).toBe(true);
   });
 
   test('a thrown link also attempts cleanup', () => {
@@ -52,7 +62,13 @@ describe('PipeWire audio route lease', () => {
       )
     ).toBe(false);
     expect(cleaned).toBe(1);
-    expect(lease.acquire('b', () => true, () => undefined)).toBe(true);
+    expect(
+      lease.acquire(
+        'b',
+        () => true,
+        () => undefined
+      )
+    ).toBe(true);
   });
 
   test('a failed unlink blocks replacement until cleanup succeeds', () => {
@@ -63,9 +79,13 @@ describe('PipeWire audio route lease', () => {
     let canUnlink = false;
     let nextLinks = 0;
     expect(
-      lease.acquire('a', () => true, () => {
-        if (!canUnlink) throw new Error('PipeWire unavailable');
-      })
+      lease.acquire(
+        'a',
+        () => true,
+        () => {
+          if (!canUnlink) throw new Error('PipeWire unavailable');
+        }
+      )
     ).toBe(true);
     expect(lease.release('a')).toBe(false);
     const nextLink = () => {
@@ -88,8 +108,20 @@ describe('PipeWire audio route lease', () => {
       if (!canUnlink) throw new Error('partial route');
     };
     expect(lease.acquire('a', () => false, unlink)).toBe(false);
-    expect(lease.acquire('b', () => true, () => undefined)).toBe(false);
+    expect(
+      lease.acquire(
+        'b',
+        () => true,
+        () => undefined
+      )
+    ).toBe(false);
     canUnlink = true;
-    expect(lease.acquire('b', () => true, () => undefined)).toBe(true);
+    expect(
+      lease.acquire(
+        'b',
+        () => true,
+        () => undefined
+      )
+    ).toBe(true);
   });
 });

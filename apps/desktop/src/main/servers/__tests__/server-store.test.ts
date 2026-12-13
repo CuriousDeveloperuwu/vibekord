@@ -42,13 +42,20 @@ describe('server store', () => {
     const store = readStore(filePath);
     writeStore(filePath, {
       ...store,
-      settings: { ...store.settings, nativeEncoderBackend: 'qsv', autoStart: true }
+      settings: {
+        ...store.settings,
+        nativeEncoderBackend: 'qsv',
+        autoStart: true
+      }
     });
     expect(readStore(filePath).settings.nativeEncoderBackend).toBe('qsv');
     expect(readStore(filePath).settings.autoStart).toBe(true);
-    writeFileSync(filePath, JSON.stringify({
-      settings: { nativeEncoderBackend: 'software', autoStart: true }
-    }));
+    writeFileSync(
+      filePath,
+      JSON.stringify({
+        settings: { nativeEncoderBackend: 'software', autoStart: true }
+      })
+    );
     expect(readStore(filePath).settings.nativeEncoderBackend).toBeUndefined();
     expect(readStore(filePath).settings.autoStart).toBe(true);
   });

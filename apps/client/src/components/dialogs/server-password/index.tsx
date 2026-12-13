@@ -34,16 +34,14 @@ const ServerPasswordDialog = memo(
     const onSubmit = useCallback(async () => {
       try {
         setLoading(true);
-        const { showWelcomeDialog } = await joinServer(
-          handshakeHash,
-          values.password
-        );
+        const result = await joinServer(handshakeHash, values.password);
 
+        if (!result || !result.isCurrent()) return;
         close();
 
-        if (showWelcomeDialog) {
+        if (result.showWelcomeDialog) {
           setTimeout(() => {
-            openDialog(Dialog.WELCOME_PROFILE_SETUP);
+            if (result.isCurrent()) openDialog(Dialog.WELCOME_PROFILE_SETUP);
           }, 175);
         }
       } catch (error) {

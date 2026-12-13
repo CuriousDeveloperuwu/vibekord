@@ -7,29 +7,42 @@ concurrency:
   group: docker-dev
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   ci:
     uses: ./.github/workflows/ci.yml
 
   build-and-publish:
+    if: github.repository == 'CuriousDeveloperuwu/vibekord' && github.ref == 'refs/heads/vibekord-dev'
     needs: [ci]
     runs-on: ubuntu-latest
+    timeout-minutes: 45
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Build project artifacts
         uses: ./.github/actions/build-sharkord
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify server artifacts before building image
+        run: python3 packages/scripts/src/verify-release-candidate.py server --dist apps/server/build/out --version-file package.json --revision "$GITHUB_SHA"
 
       - name: Build and publish Docker image
         uses: ./.github/actions/docker-build-publish
         with:
           docker_username: ${{ secrets.DOCKER_USERNAME }}
           docker_password: ${{ secrets.DOCKER_PASSWORD }}
-          tags: ${{ secrets.DOCKER_USERNAME }}/sharkord:dev
+          tags: ${{ secrets.DOCKER_USERNAME }}/vibekord:dev
           labels: |
-            org.opencontainers.image.title=Sharkord
-            org.opencontainers.image.description=Sharkord Server (dev)
-            org.opencontainers.image.source=https://github.com/Sharkord/sharkord
+            org.opencontainers.image.title=Vibekord
+            org.opencontainers.image.description=Vibekord Server (dev)
+            org.opencontainers.image.source=https://github.com/CuriousDeveloperuwu/vibekord
             org.opencontainers.image.revision=${{ github.sha }}

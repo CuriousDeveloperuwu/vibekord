@@ -32,7 +32,7 @@
   },
   "adaptiveGain": "Uyarlanabilir mikrofon kazancı",
   "deEsser": "Islık seslerini azaltma",
-  "welcomeTitle": "Sharkord'a Hoş Geldiniz",
+  "welcomeTitle": "Vibekord'a Hoş Geldiniz",
   "addServerTitle": "Sunucu ekle",
   "addServerDescription": "Bağlanmak istediğiniz sunucunun adresini girin.",
   "connect": "Bağlan",
@@ -50,15 +50,16 @@
     "disconnected": "Bağlantı kesildi",
     "error": "Yüklenemedi, yeniden denemek için seçin",
     "server-outdated": "Bu sunucu Sharkord'un eski bir sürümünü çalıştırıyor, güncellenene kadar masaüstü özellikleri kapalı",
-    "app-outdated": "Bu sunucu daha yeni bir Sharkord uygulaması gerektiriyor, siz güncelleyene kadar masaüstü özellikleri kapalı"
+    "app-outdated": "Bu sunucu daha yeni bir Vibekord uygulaması gerektiriyor, siz güncelleyene kadar masaüstü özellikleri kapalı"
   },
   "errors": {
     "invalidUrl": "Bu geçerli bir sunucu adresi değil.",
-    "unreachable": "Bu adreste bir Sharkord sunucusuna ulaşılamadı.",
+    "unreachable": "Bu adreste bir Vibekord sunucusuna ulaşılamadı.",
     "duplicate": "Bu sunucuyu zaten eklediniz."
   },
   "menu": {
     "servers": "Sunucular",
+    "openLogsFolder": "Günlük Klasörünü Aç",
     "addServer": "Sunucu Ekle...",
     "hideServerList": "Sunucu Listesini Gizle",
     "showServerList": "Sunucu Listesini Göster",
@@ -81,10 +82,10 @@
     "addToDictionary": "Sözlüğe Ekle"
   },
   "tray": {
-    "show": "Sharkord'u Göster",
-    "quit": "Sharkord'dan Çık"
+    "show": "Vibekord'u Göster",
+    "quit": "Vibekord'dan Çık"
   },
-  "hotkeyDescription": "Sharkord kısayol tuşu: {{shortcut}}",
+  "hotkeyDescription": "Vibekord kısayol tuşu: {{shortcut}}",
   "removeDialog": {
     "title": "Sunucuyu kaldır",
     "message": "{{name}} kaldırılsın mı? Bu cihazda bu sunucudaki oturumunuz kapatılacak.",
@@ -112,20 +113,50 @@
   },
   "sourcePicker": {
     "title": "Paylaşılacak içeriği seçin",
+    "audioTitle": "Paylaşılacak sesi seçin",
+    "audioDescription": "Oyununuzun veya pencerenizin ses işlemini seçin. Yalnızca etkin ses çıkışları listelenir. Sistem sesi diğer uygulamaları da içerir.",
+    "audioSources": "Ses kaynakları",
+    "systemAudio": "Sistem sesi (Vibekord hariç)",
+    "noAudio": "Ses olmadan devam et",
     "screens": "Ekranlar",
     "windows": "Pencereler"
   },
   "settings": {
     "title": "Masaüstü ayarları",
+    "spellcheck": "Yazım denetimi",
+    "spellcheckDescription": "Yazarken yanlış yazılan sözcüklerin altını çizer. Sözlük kullandığınız dili desteklemiyorsa kapatın.",
+    "screenShare": "Ekran paylaşımı",
+    "captureAllAudioOutputs": "Tüm ses çıkışlarını yakala",
+    "captureAllAudioOutputsDescription": "EasyEffects veya filtre zinciri gibi sanal çıkışları kullanan uygulamaları da paylaşır. İzleyiciler yayınınızın sesini duyamıyorsa açın.",
+    "logsFolder": "Günlük klasörü",
+    "logsFolderDescription": "Uygulamanın günlük dosyaları. Sorun bildirirken main.log dosyasını ekleyin.",
+    "openLogsFolder": "Günlük klasörünü aç",
+    "nativeEncoderBackend": "OBS donanım kodlayıcısı",
+    "windowsNativeEncoderDescription": "Yerel OBS çalışma ortamını test edin. OBS ekran paylaşımı Windows’ta henüz kullanılamıyor.",
+    "nativeEncoderDescription": "Bir sonraki OBS ekran paylaşımında geçerlidir. Otomatik mod, kullanılabilir bir donanım kodlayıcısı seçer.",
+    "encoderAuto": "Otomatik",
+    "encoderUsable": "Kullanılabilir",
+    "encoderUnavailable": "Kullanılamıyor",
+    "encoderFailed": "Test başarısız",
+    "encoderNotTested": "Test edilmedi",
+    "encoderSaveFailed": "Kodlayıcı seçimi kaydedilemedi.",
+    "encoderChecking": "Kodlayıcılar test ediliyor…",
+    "encoderCheck": "Kodlayıcıları test et",
+    "encoderBusy": "OBS yayınını durdurun veya diğer testin bitmesini bekleyin.",
+    "encoderProbeUnavailable": "Bu kurulumda yerel OBS kullanılamıyor.",
+    "encoderProbeFailed": "Kodlayıcı testi tamamlanamadı.",
+    "encoderProbeReady": "Kodlayıcı testi tamamlandı.",
+    "encoderActiveAtCheck": "Test başlangıcındaki etkin kodlayıcı: {{encoder}}",
+    "encoderTestProfile": "Test profili: {{profile}}",
     "general": "Genel",
     "autoStart": "Başlangıçta aç",
-    "autoStartDescription": "Bilgisayarınızda oturum açtığınızda Sharkord'u otomatik olarak başlat.",
+    "autoStartDescription": "Bilgisayarınızda oturum açtığınızda Vibekord'u otomatik olarak başlat.",
     "closeToTray": "Kapatınca tepsiye gönder",
-    "closeToTrayDescription": "Pencereyi kapattığınızda Sharkord'un sistem tepsisinde çalışmaya devam etmesini sağlayın. Masaüstünüzde tepsi yoksa kapatın.",
+    "closeToTrayDescription": "Pencereyi kapattığınızda Vibekord'un sistem tepsisinde çalışmaya devam etmesini sağlayın. Masaüstünüzde tepsi yoksa kapatın.",
     "startToTray": "Tepsiye simge durumunda başlat",
-    "startToTrayDescription": "Sharkord oturum açılışında başladığında pencereyi göstermeden tepside tutun. Tepsi simgesinden yeniden açın.",
+    "startToTrayDescription": "Vibekord oturum açılışında başladığında pencereyi göstermeden tepside tutun. Tepsi simgesinden yeniden açın.",
     "dynamicTrayIcon": "Uygulama simgesi olarak sunucu logosu",
-    "dynamicTrayIconDescription": "Görüntülediğiniz sunucunun logosunu Sharkord logosu yerine tepsi ve pencere simgelerinde gösterin.",
+    "dynamicTrayIconDescription": "Görüntülediğiniz sunucunun logosunu Vibekord logosu yerine tepsi ve pencere simgelerinde gösterin.",
     "connectAllOnStartup": "Başlangıçta tüm sunuculara bağlan",
     "connectAllOnStartupDescription": "Uygulama açıldığında her sunucuyu arka planda yükleyin; böylece hepsinden okunmamış sayılarını ve bildirimleri alırsınız. Daha fazla bellek kullanır.",
     "autoUpdate": "Güncellemeleri otomatik kur",
@@ -150,7 +181,7 @@
       "togglePerformanceOverlay": "Performans katmanını aç/kapat"
     },
     "updates": "Güncellemeler",
-    "updatesDescription": "Sharkord uygulamasını güncel tutun.",
+    "updatesDescription": "Vibekord uygulamasını güncel tutun.",
     "currentVersion": "Mevcut sürüm",
     "updateStatus": {
       "unsupported": {
@@ -202,18 +233,18 @@
   },
   "updateDialog": {
     "title": "Güncelleme hazır",
-    "message": "Sharkord {{version}} indirildi. Kurmak için şimdi yeniden başlatın, aksi halde bir sonraki çıkışınızda kurulacak.",
+    "message": "Vibekord {{version}} indirildi. Kurmak için şimdi yeniden başlatın, aksi halde bir sonraki çıkışınızda kurulacak.",
     "restart": "Şimdi yeniden başlat",
     "later": "Daha sonra"
   },
   "manualUpdateDialog": {
     "title": "Güncelleme mevcut",
-    "message": "Sharkord {{version}} yayınlandı. macOS uygulaması henüz kendini güncelleyemiyor, yeni sürümü indirip elle kurun.",
+    "message": "Vibekord {{version}} yayınlandı. macOS uygulaması henüz kendini güncelleyemiyor, yeni sürümü indirip elle kurun.",
     "download": "İndir"
   },
   "updateNotification": {
     "title": "Güncelleme mevcut",
-    "body": "Sharkord {{version}} yayınlandı. Güncelleme ayarlarını açmak için tıklayın."
+    "body": "Vibekord {{version}} yayınlandı. Güncelleme ayarlarını açmak için tıklayın."
   },
   "serverPlaceholder": {
     "loading": "{{name}} sunucusuna bağlanılıyor...",

@@ -32,7 +32,7 @@
   },
   "adaptiveGain": "Adaptivní zesílení mikrofonu",
   "deEsser": "Potlačení sykavek",
-  "welcomeTitle": "Vítejte v Sharkordu",
+  "welcomeTitle": "Vítejte v Vibekordu",
   "addServerTitle": "Přidat server",
   "addServerDescription": "Zadejte adresu serveru, ke kterému se chcete připojit.",
   "connect": "Připojit",
@@ -50,11 +50,11 @@
     "disconnected": "Odpojeno",
     "error": "Nelze načíst, vyberte jej pro nový pokus",
     "server-outdated": "Tento server používá starší verzi Sharkordu, funkce desktopové aplikace jsou vypnuté, dokud nebude aktualizován",
-    "app-outdated": "Tento server vyžaduje novější aplikaci Sharkord, funkce desktopové aplikace jsou vypnuté, dokud ji neaktualizujete"
+    "app-outdated": "Tento server vyžaduje novější aplikaci Vibekord, funkce desktopové aplikace jsou vypnuté, dokud ji neaktualizujete"
   },
   "errors": {
     "invalidUrl": "Toto není platná adresa serveru.",
-    "unreachable": "Na této adrese se nepodařilo najít server Sharkord.",
+    "unreachable": "Na této adrese se nepodařilo najít server Vibekord.",
     "duplicate": "Tento server jste již přidali."
   },
   "menu": {
@@ -82,10 +82,10 @@
     "addToDictionary": "Přidat do slovníku"
   },
   "tray": {
-    "show": "Zobrazit Sharkord",
-    "quit": "Ukončit Sharkord"
+    "show": "Zobrazit Vibekord",
+    "quit": "Ukončit Vibekord"
   },
-  "hotkeyDescription": "Klávesová zkratka Sharkord: {{shortcut}}",
+  "hotkeyDescription": "Klávesová zkratka Vibekord: {{shortcut}}",
   "removeDialog": {
     "title": "Odebrat server",
     "message": "Odebrat {{name}}? Na tomto zařízení budete z tohoto serveru odhlášeni.",
@@ -113,20 +113,42 @@
   },
   "sourcePicker": {
     "title": "Vyberte, co sdílet",
+    "audioTitle": "Vyberte zvuk ke sdílení",
+    "audioDescription": "Vyberte zvukový proces hry nebo okna. Zobrazují se jen aktivní zvukové výstupy. Systémový zvuk zahrnuje i další aplikace.",
+    "audioSources": "Zdroje zvuku",
+    "systemAudio": "Systémový zvuk (bez Vibekordu)",
+    "noAudio": "Pokračovat bez zvuku",
     "screens": "Obrazovky",
     "windows": "Okna"
   },
   "settings": {
     "title": "Nastavení aplikace",
+    "nativeEncoderBackend": "Hardwarový enkodér OBS",
+    "windowsNativeEncoderDescription": "Otestujte místní OBS. Sdílení obrazovky přes OBS zatím není ve Windows dostupné.",
+    "nativeEncoderDescription": "Platí pro příští sdílení přes OBS. Automatická volba vybere dostupný hardwarový enkodér.",
+    "encoderAuto": "Automaticky",
+    "encoderUsable": "Použitelný",
+    "encoderUnavailable": "Nedostupný",
+    "encoderFailed": "Test selhal",
+    "encoderNotTested": "Netestováno",
+    "encoderSaveFailed": "Volbu enkodéru se nepodařilo uložit.",
+    "encoderChecking": "Testování enkodérů…",
+    "encoderCheck": "Otestovat enkodéry",
+    "encoderBusy": "Zastavte sdílení přes OBS nebo počkejte na dokončení jiného testu.",
+    "encoderProbeUnavailable": "Nativní OBS není v této instalaci dostupné.",
+    "encoderProbeFailed": "Test enkodérů nebyl dokončen.",
+    "encoderProbeReady": "Test enkodérů dokončen.",
+    "encoderActiveAtCheck": "Aktivní enkodér při zahájení testu: {{encoder}}",
+    "encoderTestProfile": "Testovací profil: {{profile}}",
     "general": "Obecné",
     "autoStart": "Otevřít při spuštění",
-    "autoStartDescription": "Spustí Sharkord automaticky po přihlášení k počítači.",
+    "autoStartDescription": "Spustí Vibekord automaticky po přihlášení k počítači.",
     "closeToTray": "Zavřít do oznamovací oblasti",
-    "closeToTrayDescription": "Po zavření okna nechat Sharkord běžet v oznamovací oblasti. Vypněte, pokud vaše prostředí oznamovací oblast nemá.",
+    "closeToTrayDescription": "Po zavření okna nechat Vibekord běžet v oznamovací oblasti. Vypněte, pokud vaše prostředí oznamovací oblast nemá.",
     "startToTray": "Spouštět minimalizovaně do lišty",
-    "startToTrayDescription": "Když se Sharkord otevře po přihlášení, nechat ho v oznamovací oblasti bez zobrazení okna. Znovu ho otevřete ikonou v oznamovací oblasti.",
+    "startToTrayDescription": "Když se Vibekord otevře po přihlášení, nechat ho v oznamovací oblasti bez zobrazení okna. Znovu ho otevřete ikonou v oznamovací oblasti.",
     "dynamicTrayIcon": "Logo serveru jako ikona aplikace",
-    "dynamicTrayIconDescription": "Zobrazí logo serveru, který si prohlížíte, na ikoně v oznamovací oblasti a na ikoně okna místo ikony Sharkordu.",
+    "dynamicTrayIconDescription": "Zobrazí logo serveru, který si prohlížíte, na ikoně v oznamovací oblasti a na ikoně okna místo ikony Vibekordu.",
     "connectAllOnStartup": "Připojit ke všem serverům při spuštění",
     "connectAllOnStartupDescription": "Při otevření aplikace načte všechny servery na pozadí, takže dostáváte počty nepřečtených zpráv a oznámení ze všech. Využívá více paměti.",
     "autoUpdate": "Instalovat aktualizace automaticky",
@@ -156,7 +178,7 @@
       "togglePerformanceOverlay": "Přepnout překryv výkonu"
     },
     "updates": "Aktualizace",
-    "updatesDescription": "Udržujte aplikaci Sharkord aktuální.",
+    "updatesDescription": "Udržujte aplikaci Vibekord aktuální.",
     "currentVersion": "Aktuální verze",
     "updateStatus": {
       "unsupported": {
@@ -211,18 +233,18 @@
   },
   "updateDialog": {
     "title": "Aktualizace je připravena",
-    "message": "Sharkord {{version}} byl stažen. Restartujte nyní pro instalaci, jinak se nainstaluje při příštím ukončení.",
+    "message": "Vibekord {{version}} byl stažen. Restartujte nyní pro instalaci, jinak se nainstaluje při příštím ukončení.",
     "restart": "Restartovat nyní",
     "later": "Později"
   },
   "manualUpdateDialog": {
     "title": "Je dostupná aktualizace",
-    "message": "Vyšel Sharkord {{version}}. Aplikace pro macOS se zatím neumí aktualizovat sama, stáhněte novou verzi a nainstalujte ji ručně.",
+    "message": "Vyšel Vibekord {{version}}. Aplikace pro macOS se zatím neumí aktualizovat sama, stáhněte novou verzi a nainstalujte ji ručně.",
     "download": "Stáhnout"
   },
   "updateNotification": {
     "title": "Je dostupná aktualizace",
-    "body": "Vyšel Sharkord {{version}}. Kliknutím otevřete nastavení aktualizací."
+    "body": "Vyšel Vibekord {{version}}. Kliknutím otevřete nastavení aktualizací."
   },
   "serverPlaceholder": {
     "loading": "Připojování k {{name}}...",

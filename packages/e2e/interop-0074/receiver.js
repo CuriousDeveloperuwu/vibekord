@@ -15,7 +15,10 @@
     element.srcObject === stream && stream.getTracks().includes(track) && track.readyState === 'live';
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   globalThis.interop0074Receiver = {
-    ready: (selector, kind) => !!target(selector, kind),
+    ready(selector, kind) {
+      const input = target(selector, kind);
+      return !!input && !input.track.muted && !input.element.paused;
+    },
     async audio(selector, mode) {
       const input = target(selector, 'audio');
       if (!input || input.element.muted || input.element.paused || input.element.volume <= 0)

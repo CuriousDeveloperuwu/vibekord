@@ -188,7 +188,7 @@ const Connect = memo(() => {
           <CardTitle className="flex flex-col items-center gap-2 text-center">
             <img
               src={logoSrc}
-              alt="Sharkord"
+              alt={info?.logo ? info.name : 'Vibekord'}
               className="block max-h-32 max-w-full rounded-[5px]"
             />
             {info?.name && (
@@ -309,11 +309,11 @@ const Connect = memo(() => {
       <div className="flex justify-center items-center gap-2 text-xs text-muted-foreground select-none">
         <span>v{VITE_APP_VERSION}</span>
         <a
-          href="https://github.com/sharkord/sharkord"
+          href="https://github.com/CuriousDeveloperuwu/vibekord"
           target="_blank"
           rel="noopener noreferrer"
         >
-          GitHub
+          Vibekord
         </a>
 
         <a

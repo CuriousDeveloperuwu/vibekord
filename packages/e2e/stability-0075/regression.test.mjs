@@ -20,11 +20,13 @@ function load(path, imports = {}) {
   return module.exports;
 }
 const protocol = load('packages/shared/src/vibekord-protocol.ts');
+const requestGeneration = load('apps/client/src/lib/request-generation.ts');
 const { createVibekordOffer, isVibekordEncodingCountAllowed, negotiateVibekord } = protocol;
 const offer = createVibekordOffer();
 const client = () => {
   const notifications = [];
   const api = load('apps/client/src/lib/vibekord-connection.ts', {
+    './request-generation': requestGeneration,
     '@sharkord/shared': protocol,
     '@/helpers/desktop-api': { getDesktopApi: () => ({ setVibekordHandshake: value => notifications.push(value) }) },
     react: { useSyncExternalStore: (_subscribe, snapshot) => snapshot() }

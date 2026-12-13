@@ -30,6 +30,8 @@ describe('sample metrics cron', () => {
     expect(samples.length).toBeGreaterThan(0);
     expect(latest.cpu).toBeGreaterThanOrEqual(0);
     expect(latest.cpu).toBeLessThanOrEqual(100);
+    expect(latest.systemCpu).toBeGreaterThanOrEqual(0);
+    expect(latest.systemCpu).toBeLessThanOrEqual(100);
     expect(latest.memory).toBeGreaterThan(0);
     expect(latest.systemMemoryUsed).toBeLessThanOrEqual(
       latest.systemMemoryTotal

@@ -1,13 +1,13 @@
 import { setPluginsLoading } from '@/features/app/actions';
-import {
-  processPluginComponents,
-  setPluginComponents
-} from '@/features/server/plugins/actions';
+import { processPluginComponents } from '@/features/server/plugins/actions';
 import { getServerUrl } from '@/helpers/get-file-url';
+import { captureConnectionGuard } from '@/lib/vibekord-connection';
 import { memo, useCallback, useEffect } from 'react';
 
 const PluginsController = memo(() => {
   const fetchPlugins = useCallback(async () => {
+    const isCurrent = captureConnectionGuard();
+
     try {
       const response = await fetch(`${getServerUrl()}/plugin-components`);
 
@@ -16,9 +16,7 @@ const PluginsController = memo(() => {
       }
 
       const pluginIds = (await response.json()) as string[];
-      const components = await processPluginComponents(pluginIds);
-
-      setPluginComponents(components);
+      if (isCurrent()) await processPluginComponents(pluginIds);
     } catch (error) {
       console.error('Error fetching plugins:', error);
     } finally {

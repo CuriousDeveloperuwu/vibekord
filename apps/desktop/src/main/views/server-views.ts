@@ -55,6 +55,10 @@ import {
 import { resolveWindowsAudioDeviceId } from '../screen-share/windows-application-audio';
 import { checkForUpdatesIfStale } from '../updater/auto-updater';
 import { classifyLink } from './classify-link';
+import {
+  isSameOrigin,
+  registerServerViewPermissions
+} from './server-view-permissions';
 
 type TPageState = 'loading' | 'loaded' | 'error';
 
@@ -62,14 +66,6 @@ type TLayout = {
   railVisible: boolean;
   fullShell: boolean;
 };
-
-const ALLOWED_PERMISSIONS = new Set([
-  'media',
-  'display-capture',
-  'notifications',
-  'fullscreen',
-  'clipboard-sanitized-write'
-]);
 
 const unreadStateSchema = z.object({
   count: z.number().int().min(0),
@@ -103,17 +99,6 @@ const screenShareLogger = createLogger('screen-share');
 const pageLogger = createLogger('page');
 
 const getPartition = (id: string) => `persist:server-${id}`;
-
-const isSameOrigin = (first: string, second: string) => {
-  try {
-    const firstUrl = new URL(first);
-    const secondUrl = new URL(second);
-
-    return firstUrl.origin === secondUrl.origin;
-  } catch {
-    return false;
-  }
-};
 
 type TServerViewsOptions = {
   onChange: () => void;
@@ -256,89 +241,35 @@ const createServerViews = (
 
     serverSession.setSpellCheckerEnabled(spellcheckEnabled);
 
-    // compared with the page that is open and not with the address that was added,
-    // a server may redirect elsewhere, as the dev server does to its web client
-    serverSession.setPermissionRequestHandler(
-      (contents, permission, callback, details) => {
-        if (permission === 'openExternal') {
-          callback(false);
-
-          if ('externalURL' in details && details.externalURL) {
-            openExternal(server, details.externalURL);
-          }
-
-          return;
-        }
-
-        const isAllowed =
-          ALLOWED_PERMISSIONS.has(permission) &&
-          isSameOrigin(details.requestingUrl, contents.getURL());
-
-        if (!isAllowed) {
-          serversLogger.warn('permission refused', {
-            serverId: server.id,
-            permission
-          });
-
-          callback(false);
-
-          return;
-        }
-
-        if (permission === 'media') {
-          const answerMediaRequest = async () => {
-            try {
-              const isGranted = await requestMediaAccess(server);
-
-              serversLogger.info('media access answered', {
-                serverId: server.id,
-                isGranted
-              });
-              callback(isGranted);
-            } catch (error) {
-              serversLogger.error('media access request failed', error);
-              callback(false);
-            }
-          };
-
-          answerMediaRequest();
-
-          return;
-        }
-
-        callback(true);
-      }
-    );
-
-    serverSession.setPermissionCheckHandler(
-      (contents, permission, requestingOrigin) => {
-        if (
-          contents === null ||
-          !ALLOWED_PERMISSIONS.has(permission) ||
-          !isSameOrigin(requestingOrigin, contents.getURL())
-        ) {
-          return false;
-        }
-
-        if (permission === 'media') {
-          return isMediaAllowed(server.id);
-        }
-
-        return true;
-      }
-    );
+    registerServerViewPermissions({
+      serverSession,
+      server,
+      serversLogger,
+      requestMediaAccess,
+      isMediaAllowed,
+      openExternal
+    });
 
     // no useSystemPicker: on macos 15+ it replaces this handler, and the loopback audio with it
     serverSession.setDisplayMediaRequestHandler(async (request, callback) => {
+      // Every capture request, not just Quick Stream, belongs to the active
+      // server's current top-level document. Recheck after asynchronous pickers.
+      const frameAllowed = () =>
+        !view.webContents.isDestroyed() &&
+        !!request.frame &&
+        request.frame === view.webContents.mainFrame &&
+        activeId === server.id &&
+        isSameOrigin(server.url, request.frame.url);
+      if (!frameAllowed()) {
+        callback({});
+        return;
+      }
+
       const generation = ++audioGeneration;
       pendingAudio = undefined;
       const quickDisplay = quickStream.beginDisplay();
       const quickValid = () =>
-        !quickDisplay ||
-        (quickDisplay() &&
-          !!request.frame &&
-          request.frame === view.webContents.mainFrame &&
-          isSameOrigin(server.url, request.frame.url));
+        frameAllowed() && (!quickDisplay || quickDisplay());
       if (!quickValid()) {
         callback({});
         return;
@@ -363,7 +294,7 @@ const createServerViews = (
         screenShareLogger.error('listing the sources failed', error);
       }
 
-      if (!source || !quickValid()) {
+      if (!source || generation !== audioGeneration || !quickValid()) {
         screenShareLogger.info('no source was picked', { serverId: server.id });
         callback({});
 

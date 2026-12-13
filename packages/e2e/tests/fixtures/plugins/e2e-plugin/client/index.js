@@ -81,6 +81,17 @@ const ChannelHeader = ({ channelId }) =>
     `channel:${channelId}`
   );
 
+const ChannelListItem = ({ channelId }) =>
+  React.createElement(
+    'span',
+    {
+      'data-testid': 'e2e-plugin-channel-list-item',
+      'aria-hidden': true,
+      className: 'sr-only'
+    },
+    `channel:${channelId}`
+  );
+
 const UserSettings = () => {
   const { data, loading, save } = window.__SHARKORD_STORE__.hooks.useUserData();
 
@@ -115,6 +126,7 @@ export const components = {
   member_list_item: [MemberListItem],
   user_popover: [UserPopoverAction],
   channel_header: [ChannelHeader],
+  channel_list_item: [ChannelListItem],
   user_settings: [UserSettings]
 };
 

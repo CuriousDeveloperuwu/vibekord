@@ -38,26 +38,64 @@ describe('native encoder selection and probe protocol', () => {
   });
   test('preserves usable, failed and unavailable outcomes', () => {
     expect(parseNativeEncoderProbe(output, 'h264')).toEqual({
-      nvenc: 'usable', qsv: 'failed', vaapi: 'usable', amf: 'unavailable'
+      nvenc: 'usable',
+      qsv: 'failed',
+      vaapi: 'usable',
+      amf: 'unavailable'
     });
   });
   test('accepts AV1 and CRLF output without changing the backend inventory', () => {
-    expect(parseNativeEncoderProbe(output.replaceAll('h264', 'av1').replaceAll('\n', '\r\n'), 'av1')?.qsv).toBe('failed');
+    expect(
+      parseNativeEncoderProbe(
+        output.replaceAll('h264', 'av1').replaceAll('\n', '\r\n'),
+        'av1'
+      )?.qsv
+    ).toBe('failed');
   });
   test('rejects missing completion and partial inventory', () => {
-    expect(parseNativeEncoderProbe(output.replace('hardware-probe\tok\n', ''), 'h264')).toBeNull();
-    expect(parseNativeEncoderProbe(output.replace('hardware-probe\th264\tamf\tunavailable\n', ''), 'h264')).toBeNull();
-    expect(parseNativeEncoderProbe(output.replace('shutdown\tok\n', ''), 'h264')).toBeNull();
+    expect(
+      parseNativeEncoderProbe(
+        output.replace('hardware-probe\tok\n', ''),
+        'h264'
+      )
+    ).toBeNull();
+    expect(
+      parseNativeEncoderProbe(
+        output.replace('hardware-probe\th264\tamf\tunavailable\n', ''),
+        'h264'
+      )
+    ).toBeNull();
+    expect(
+      parseNativeEncoderProbe(output.replace('shutdown\tok\n', ''), 'h264')
+    ).toBeNull();
   });
   test('rejects duplicate, unknown and mismatched fields', () => {
-    expect(parseNativeEncoderProbe(output.replace('\tqsv\t', '\tnvenc\t'), 'h264')).toBeNull();
-    expect(parseNativeEncoderProbe(output.replace('\tqsv\t', '\tsoftware\t'), 'h264')).toBeNull();
-    expect(parseNativeEncoderProbe(output.replace('\tfailed', '\tmaybe'), 'h264')).toBeNull();
-    expect(parseNativeEncoderProbe(output.replace('\tusable', '\tusable\textra'), 'h264')).toBeNull();
+    expect(
+      parseNativeEncoderProbe(output.replace('\tqsv\t', '\tnvenc\t'), 'h264')
+    ).toBeNull();
+    expect(
+      parseNativeEncoderProbe(output.replace('\tqsv\t', '\tsoftware\t'), 'h264')
+    ).toBeNull();
+    expect(
+      parseNativeEncoderProbe(output.replace('\tfailed', '\tmaybe'), 'h264')
+    ).toBeNull();
+    expect(
+      parseNativeEncoderProbe(
+        output.replace('\tusable', '\tusable\textra'),
+        'h264'
+      )
+    ).toBeNull();
     expect(parseNativeEncoderProbe(output, 'av1')).toBeNull();
   });
   test('rejects additional status records after shutdown', () => {
-    expect(parseNativeEncoderProbe(output + 'hardware-probe\th264\tnvenc\tusable\n', 'h264')).toBeNull();
-    expect(parseNativeEncoderProbe(output + 'hardware-probe\tok\n', 'h264')).toBeNull();
+    expect(
+      parseNativeEncoderProbe(
+        output + 'hardware-probe\th264\tnvenc\tusable\n',
+        'h264'
+      )
+    ).toBeNull();
+    expect(
+      parseNativeEncoderProbe(output + 'hardware-probe\tok\n', 'h264')
+    ).toBeNull();
   });
 });

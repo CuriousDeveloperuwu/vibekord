@@ -18,7 +18,7 @@ type TLanguageSwitcherProps = {
 
 const LanguageSwitcher = memo(
   ({ variant = 'full', className }: TLanguageSwitcherProps) => {
-    const { i18n } = useTranslation();
+    const { i18n, t } = useTranslation('settings');
 
     const handleChange = useCallback(
       (value: string) => {
@@ -30,13 +30,16 @@ const LanguageSwitcher = memo(
     return (
       <Select value={i18n.language} onValueChange={handleChange}>
         <SelectTrigger
+          aria-label={t('languageLabel')}
           className={cn(
             'w-auto gap-1 px-2',
             variant === 'full' && 'w-36',
             className
           )}
         >
-          {variant === 'icon' && <Languages className="h-4 w-4 shrink-0" />}
+          {variant === 'icon' && (
+            <Languages aria-hidden="true" className="h-4 w-4 shrink-0" />
+          )}
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

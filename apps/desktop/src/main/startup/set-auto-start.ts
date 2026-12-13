@@ -32,7 +32,7 @@ const setLinuxAutoStart = (enabled: boolean) => {
     [
       '[Desktop Entry]',
       'Type=Application',
-      'Name=Sharkord',
+      'Name=Vibekord',
       `Exec=${getDesktopExec()} ${AUTOSTART_FLAG}`,
       'X-GNOME-Autostart-enabled=true',
       ''

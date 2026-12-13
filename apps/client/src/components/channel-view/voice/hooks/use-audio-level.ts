@@ -1,5 +1,5 @@
 import { useOwnVoiceUser } from '@/features/server/hooks';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 
 enum SpeakingIntensity {
   Silent = 0,
@@ -22,8 +22,8 @@ const ANALYZER_FFT_SIZE = 512;
 const ANALYZER_MIN_DECIBELS = -90;
 const ANALYZER_MAX_DECIBELS = -10;
 const ANALYZER_SMOOTHING_TIME_CONSTANT = 0.85;
-// Speaking indicators do not need to run at the display refresh rate.
-const ANALYZER_POLL_INTERVAL_MS = 40;
+// speaking indicators use a fixed cadence across display refresh rates.
+const ANALYZER_POLL_INTERVAL_MS = 50;
 const SPEAKING_THRESHOLD = 8;
 
 const SPEAKING_EFFECT_CLASSES: Record<SpeakingIntensity, string> = {
@@ -36,8 +36,7 @@ const SPEAKING_EFFECT_CLASSES: Record<SpeakingIntensity, string> = {
 const monitors = new Map<MediaStream, TStreamMonitor>();
 
 let audioContext: AudioContext | null = null;
-let frameId: number | null = null;
-let lastPollAt = -Infinity;
+let timer: ReturnType<typeof setInterval> | undefined;
 
 const getSpeakingIntensity = (level: number) => {
   if (level <= SPEAKING_THRESHOLD) return SpeakingIntensity.Silent;
@@ -47,12 +46,7 @@ const getSpeakingIntensity = (level: number) => {
   return SpeakingIntensity.Loud;
 };
 
-const pollMonitors = (now: number) => {
-  frameId = requestAnimationFrame(pollMonitors);
-
-  if (now - lastPollAt < ANALYZER_POLL_INTERVAL_MS) return;
-  lastPollAt = now;
-
+const pollMonitors = () => {
   monitors.forEach((monitor) => {
     monitor.analyser.getByteFrequencyData(monitor.data);
 
@@ -104,15 +98,26 @@ const subscribeToSpeakingIntensity = (
   let monitor = monitors.get(stream);
 
   if (!monitor) {
-    monitor = createMonitor(audioContext, stream);
+    try {
+      monitor = createMonitor(audioContext, stream);
+    } catch (error) {
+      if (monitors.size === 0) {
+        const unusedContext = audioContext;
+        audioContext = null;
+        unusedContext.close().catch(() => undefined);
+      }
+
+      throw error;
+    }
+
     monitors.set(stream, monitor);
   }
 
   monitor.listeners.add(listener);
   listener(monitor.intensity);
 
-  if (frameId === null) {
-    frameId = requestAnimationFrame(pollMonitors);
+  if (timer === undefined) {
+    timer = setInterval(pollMonitors, ANALYZER_POLL_INTERVAL_MS);
   }
 
   const subscribedMonitor = monitor;
@@ -127,16 +132,20 @@ const subscribeToSpeakingIntensity = (
 
     if (monitors.size > 0) return;
 
-    if (frameId !== null) {
-      cancelAnimationFrame(frameId);
-      frameId = null;
-    }
-
-    lastPollAt = -Infinity;
-    audioContext?.close();
+    clearInterval(timer);
+    timer = undefined;
+    const retiredContext = audioContext;
     audioContext = null;
+    retiredContext?.close().catch(() => undefined);
   };
 };
+
+const subscribeToVisibility = (listener: () => void) => {
+  document.addEventListener('visibilitychange', listener);
+  return () => document.removeEventListener('visibilitychange', listener);
+};
+
+const isDocumentVisible = () => !document.hidden;
 
 const useAudioLevel = (audioStream: MediaStream | undefined) => {
   const [speakingIntensity, setSpeakingIntensity] = useState(
@@ -144,9 +153,13 @@ const useAudioLevel = (audioStream: MediaStream | undefined) => {
   );
   const ownVoiceUser = useOwnVoiceUser();
   const soundMuted = ownVoiceUser?.state.soundMuted;
+  const visible = useSyncExternalStore(
+    subscribeToVisibility,
+    isDocumentVisible
+  );
 
   useEffect(() => {
-    if (!audioStream || soundMuted) {
+    if (!audioStream || soundMuted || !visible) {
       setSpeakingIntensity(SpeakingIntensity.Silent);
       return;
     }
@@ -164,7 +177,7 @@ const useAudioLevel = (audioStream: MediaStream | undefined) => {
     } catch (error) {
       console.warn('Audio level detection not supported:', error);
     }
-  }, [audioStream, soundMuted]);
+  }, [audioStream, soundMuted, visible]);
 
   return {
     isSpeaking: speakingIntensity !== SpeakingIntensity.Silent,

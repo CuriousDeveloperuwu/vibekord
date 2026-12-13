@@ -9,22 +9,41 @@ import {
 } from '@/lib/vibekord-connection';
 import { getTrpcError, hasVibekordCapability } from '@sharkord/shared';
 import { Button, Popover, PopoverContent, PopoverTrigger } from '@sharkord/ui';
-import { useState } from 'react';
+import { useEffect, useId, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { useFullscreenPortalContainer } from './hooks/use-fullscreen';
 
 type TProps = { onOpenChange: (open: boolean) => void; disabled: boolean };
 
 const NegotiatedNativeSharePopover = ({ onOpenChange, disabled }: TProps) => {
+  const { t, i18n } = useTranslation('common');
+  const urlId = useId();
+  const tokenId = useId();
   const [credentials, setCredentials] = useState<{
     token: string;
     expiresAt: number;
   }>();
   const [busy, setBusy] = useState(false);
+  const [expiredAt, setExpiredAt] = useState<number>();
+  const expired = !!credentials && expiredAt === credentials.expiresAt;
   const { sharingScreen, nativeScreenShare } = useOwnVoiceState();
   const container = useFullscreenPortalContainer();
   const endpoint = `${window.location.origin}/whip/native`;
   const desktop = getDesktopApi();
+
+  // Display the actual server-issued expiry, not a fresh five-minute promise
+  // each time the popover is opened. A token can also be consumed earlier.
+  useEffect(() => {
+    if (!credentials) return;
+
+    const timer = setTimeout(
+      () => setExpiredAt(credentials.expiresAt),
+      Math.max(0, credentials.expiresAt - Date.now())
+    );
+
+    return () => clearTimeout(timer);
+  }, [credentials]);
 
   const generate = async () => {
     if (!supportsVibekord('native-whip-v1')) return;
@@ -32,7 +51,7 @@ const NegotiatedNativeSharePopover = ({ onOpenChange, disabled }: TProps) => {
     try {
       setCredentials(await getTRPCClient().voice.createNativeShare.mutate());
     } catch (error) {
-      toast.error(getTrpcError(error, 'Could not create OBS session'));
+      toast.error(getTrpcError(error, t('obsShare.createFailed')));
     } finally {
       setBusy(false);
     }
@@ -46,7 +65,7 @@ const NegotiatedNativeSharePopover = ({ onOpenChange, disabled }: TProps) => {
       await getTRPCClient().voice.stopNativeShare.mutate();
       setCredentials(undefined);
     } catch (error) {
-      toast.error(getTrpcError(error, 'Could not stop OBS session'));
+      toast.error(getTrpcError(error, t('obsShare.stopFailed')));
     } finally {
       setBusy(false);
     }
@@ -54,9 +73,9 @@ const NegotiatedNativeSharePopover = ({ onOpenChange, disabled }: TProps) => {
   const copy = async (value: string) => {
     try {
       await navigator.clipboard.writeText(value);
-      toast.success('Copied');
+      toast.success(t('copied'));
     } catch {
-      toast.error('Clipboard unavailable; select and copy the field manually');
+      toast.error(t('obsShare.copyFailed'));
     }
   };
   return (
@@ -69,7 +88,7 @@ const NegotiatedNativeSharePopover = ({ onOpenChange, disabled }: TProps) => {
             nativeScreenShare ? 'bg-blue-500/20 text-blue-500' : undefined
           }
           disabled={disabled && !nativeScreenShare}
-          title="External OBS / WHIP"
+          title={t('obsShare.title')}
         >
           OBS / WHIP
         </Button>
@@ -79,16 +98,24 @@ const NegotiatedNativeSharePopover = ({ onOpenChange, disabled }: TProps) => {
         align="center"
         container={container}
         className="w-80 space-y-3"
+        aria-label={t('obsShare.title')}
       >
-        <h4 className="font-medium text-sm">External OBS / WHIP</h4>
+        <h4 className="font-medium text-sm">{t('obsShare.title')}</h4>
+        <div role="status" className={busy ? 'text-xs' : 'sr-only'}>
+          {busy ? t('obsShare.working') : null}
+        </div>
         {nativeScreenShare ? (
-          <p className="text-sm">OBS is sharing your screen.</p>
+          <p className="text-sm" role="status">
+            {t('obsShare.active')}
+          </p>
         ) : (
           <>
-            <label className="block text-xs">WHIP server URL</label>
+            <label htmlFor={urlId} className="block text-xs">
+              {t('obsShare.serverUrl')}
+            </label>
             <div className="flex gap-2">
               <input
-                aria-label="WHIP server URL"
+                id={urlId}
                 className="min-w-0 flex-1 border rounded bg-background px-2 text-xs"
                 readOnly
                 value={endpoint}
@@ -97,58 +124,78 @@ const NegotiatedNativeSharePopover = ({ onOpenChange, disabled }: TProps) => {
               <Button
                 variant="outline"
                 size="sm"
+                aria-label={t('obsShare.copyUrl')}
                 onClick={() => void copy(endpoint)}
               >
-                Copy
+                {t('obsShare.copy')}
               </Button>
             </div>
             {credentials && (
               <>
-                <label className="block text-xs">
-                  One-time bearer token (valid for five minutes)
+                <label htmlFor={tokenId} className="block text-xs">
+                  {t('obsShare.token')}
                 </label>
                 <div className="flex gap-2">
                   <input
-                    aria-label="OBS bearer token"
+                    id={tokenId}
                     className="min-w-0 flex-1 border rounded bg-background px-2 text-xs"
                     type="password"
                     readOnly
-                    value={credentials.token}
+                    value={expired ? '' : credentials.token}
                   />
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => void copy(credentials.token)}
+                    aria-label={t('obsShare.copyToken')}
+                    disabled={expired || busy}
+                    onClick={() => {
+                      if (Date.now() >= credentials.expiresAt) {
+                        setExpiredAt(credentials.expiresAt);
+                        return;
+                      }
+                      void copy(credentials.token);
+                    }}
                   >
-                    Copy
+                    {t('obsShare.copy')}
                   </Button>
                 </div>
-                <p className="text-xs text-muted-foreground">
-                  Paste into OBS → Settings → Stream → WHIP. Generate a fresh
-                  token before reconnecting. Use H.264 Baseline, one video
-                  track, Opus audio, no B-frames.
+                <p className="text-xs" role="status">
+                  {expired
+                    ? t('obsShare.tokenExpired')
+                    : t('obsShare.tokenExpiry', {
+                        time: new Intl.DateTimeFormat(i18n.resolvedLanguage, {
+                          hour: 'numeric',
+                          minute: '2-digit',
+                          second: '2-digit'
+                        }).format(credentials.expiresAt)
+                      })}
                 </p>
+                {!expired && (
+                  <p className="text-xs text-muted-foreground">
+                    {t('obsShare.instructions')}
+                  </p>
+                )}
               </>
             )}
             <Button
-              className="w-full"
+              className="h-auto min-h-8 w-full whitespace-normal py-1.5"
               size="sm"
               disabled={disabled || sharingScreen || busy}
               onClick={() => void generate()}
             >
-              {credentials ? 'Generate new token' : 'Prepare OBS screen share'}
+              {credentials ? t('obsShare.regenerate') : t('obsShare.prepare')}
             </Button>
           </>
         )}
         {(nativeScreenShare || credentials) && (
           <Button
-            className="w-full"
+            className="h-auto min-h-8 w-full whitespace-normal py-1.5"
             size="sm"
             variant="outline"
             disabled={busy}
             onClick={() => void stop()}
           >
-            {nativeScreenShare ? 'Stop OBS screen share' : 'Cancel OBS session'}
+            {nativeScreenShare ? t('obsShare.stop') : t('obsShare.cancel')}
           </Button>
         )}
       </PopoverContent>

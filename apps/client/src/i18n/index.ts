@@ -3,7 +3,7 @@ import {
   LocalStorageKey,
   setLocalStorageItem
 } from '@/helpers/storage';
-import type { TLocale } from '@sharkord/shared';
+import { detectLanguage, type TLocale } from '@sharkord/shared';
 import type { Locale } from 'date-fns';
 import { cs, enUS, es, fr, it, ptBR, ru, tr, zhCN } from 'date-fns/locale';
 import i18n from 'i18next';
@@ -28,15 +28,7 @@ const savedLanguage = getLocalStorageItem(LocalStorageKey.LANGUAGE);
 
 const detectBrowserLanguage = (): SupportedLanguage => {
   try {
-    const browserLangs = navigator.languages ?? [navigator.language];
-
-    for (const lang of browserLangs) {
-      const code = lang.split('-')[0];
-
-      if (SUPPORTED_LANGUAGES.some((l) => l.code === code)) {
-        return code as SupportedLanguage;
-      }
-    }
+    return detectLanguage(navigator.languages ?? [navigator.language]);
   } catch {
     // ignore
   }

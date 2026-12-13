@@ -29,23 +29,32 @@ const clearMetricsSamples = () => {
 
 type TNumericKey = Exclude<keyof TMetricsSample, 'timestamp'>;
 
-const valuesOf = (bucket: TMetricsSample[], key: TNumericKey) =>
-  bucket.map((sample) => sample[key]).filter((value) => value !== null);
-
+// Avoid two temporary arrays per field and bucket. Preserve null handling,
+// accumulation order and the maximum lag rather than averaging lag spikes.
 const averageOf = (bucket: TMetricsSample[], key: TNumericKey) => {
-  const values = valuesOf(bucket, key);
+  let sum = 0;
+  let count = 0;
 
-  if (values.length === 0) return null;
+  for (const sample of bucket) {
+    const value = sample[key];
+    if (value === null) continue;
+    sum += value;
+    count++;
+  }
 
-  return values.reduce((sum, value) => sum + value, 0) / values.length;
+  return count === 0 ? null : sum / count;
 };
 
 const maxOf = (bucket: TMetricsSample[], key: TNumericKey) => {
-  const values = valuesOf(bucket, key);
+  let max: number | null = null;
 
-  if (values.length === 0) return null;
+  for (const sample of bucket) {
+    const value = sample[key];
+    if (value === null) continue;
+    max = max === null ? value : Math.max(max, value);
+  }
 
-  return Math.max(...values);
+  return max;
 };
 
 const averageBucket = (bucket: TMetricsSample[]): TMetricsSample => {

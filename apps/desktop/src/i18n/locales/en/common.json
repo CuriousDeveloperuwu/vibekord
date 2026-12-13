@@ -32,7 +32,7 @@
   },
   "adaptiveGain": "Adaptive microphone gain",
   "deEsser": "De-esser",
-  "welcomeTitle": "Welcome to Sharkord",
+  "welcomeTitle": "Welcome to Vibekord",
   "addServerTitle": "Add a server",
   "addServerDescription": "Enter the address of the server you want to connect to.",
   "connect": "Connect",
@@ -50,11 +50,11 @@
     "disconnected": "Disconnected",
     "error": "Could not load, select it to retry",
     "server-outdated": "This server runs an older Sharkord version, desktop features are off until it is updated",
-    "app-outdated": "This server needs a newer Sharkord app, desktop features are off until you update"
+    "app-outdated": "This server needs a newer Vibekord app, desktop features are off until you update"
   },
   "errors": {
     "invalidUrl": "That is not a valid server address.",
-    "unreachable": "Could not reach a Sharkord server at that address.",
+    "unreachable": "Could not reach a Vibekord server at that address.",
     "duplicate": "You already added this server."
   },
   "menu": {
@@ -82,10 +82,10 @@
     "addToDictionary": "Add to Dictionary"
   },
   "tray": {
-    "show": "Show Sharkord",
-    "quit": "Quit Sharkord"
+    "show": "Show Vibekord",
+    "quit": "Quit Vibekord"
   },
-  "hotkeyDescription": "Sharkord hotkey: {{shortcut}}",
+  "hotkeyDescription": "Vibekord hotkey: {{shortcut}}",
   "removeDialog": {
     "title": "Remove server",
     "message": "Remove {{name}}? You will be signed out of this server on this device.",
@@ -123,15 +123,32 @@
   },
   "settings": {
     "title": "Desktop settings",
+    "nativeEncoderBackend": "OBS hardware encoder",
+    "windowsNativeEncoderDescription": "Test the local OBS runtime. OBS screen sharing is not available on Windows yet.",
+    "nativeEncoderDescription": "Applies to the next OBS screen share. Auto selects an available hardware encoder.",
+    "encoderAuto": "Auto",
+    "encoderUsable": "Usable",
+    "encoderUnavailable": "Unavailable",
+    "encoderFailed": "Test failed",
+    "encoderNotTested": "Not tested",
+    "encoderSaveFailed": "Could not save encoder selection.",
+    "encoderChecking": "Testing encoders…",
+    "encoderCheck": "Test encoders",
+    "encoderBusy": "Stop the OBS stream or wait for the other test to finish.",
+    "encoderProbeUnavailable": "Native OBS is unavailable on this installation.",
+    "encoderProbeFailed": "The encoder test did not complete.",
+    "encoderProbeReady": "Encoder test complete.",
+    "encoderActiveAtCheck": "Encoder active at test start: {{encoder}}",
+    "encoderTestProfile": "Test profile: {{profile}}",
     "general": "General",
     "autoStart": "Open on startup",
-    "autoStartDescription": "Start Sharkord automatically when you log in to your computer.",
+    "autoStartDescription": "Start Vibekord automatically when you log in to your computer.",
     "closeToTray": "Close to tray",
-    "closeToTrayDescription": "Keep Sharkord running in the tray when you close the window. Turn it off if your desktop has no tray.",
+    "closeToTrayDescription": "Keep Vibekord running in the tray when you close the window. Turn it off if your desktop has no tray.",
     "startToTray": "Start minimized to tray",
-    "startToTrayDescription": "When Sharkord opens at login, keep it in the tray without showing the window. Open it again from the tray icon.",
+    "startToTrayDescription": "When Vibekord opens at login, keep it in the tray without showing the window. Open it again from the tray icon.",
     "dynamicTrayIcon": "Server logo as the app icon",
-    "dynamicTrayIconDescription": "Show the logo of the server you are viewing on the tray and window icons instead of the Sharkord one.",
+    "dynamicTrayIconDescription": "Show the logo of the server you are viewing on the tray and window icons instead of the Vibekord one.",
     "connectAllOnStartup": "Connect to all servers on startup",
     "connectAllOnStartupDescription": "Load every server in the background when the app opens, so you get unread counts and notifications from all of them. Uses more memory.",
     "autoUpdate": "Install updates automatically",
@@ -161,7 +178,7 @@
       "togglePerformanceOverlay": "Toggle the performance overlay"
     },
     "updates": "Updates",
-    "updatesDescription": "Keep the Sharkord app up to date.",
+    "updatesDescription": "Keep the Vibekord app up to date.",
     "currentVersion": "Current version",
     "updateStatus": {
       "unsupported": {
@@ -216,18 +233,18 @@
   },
   "updateDialog": {
     "title": "Update ready",
-    "message": "Sharkord {{version}} has been downloaded. Restart now to install it, or it will be installed the next time you quit.",
+    "message": "Vibekord {{version}} has been downloaded. Restart now to install it, or it will be installed the next time you quit.",
     "restart": "Restart now",
     "later": "Later"
   },
   "manualUpdateDialog": {
     "title": "Update available",
-    "message": "Sharkord {{version}} is out. The macOS app can't update itself yet, download the new version and install it manually.",
+    "message": "Vibekord {{version}} is out. The macOS app can't update itself yet, download the new version and install it manually.",
     "download": "Download"
   },
   "updateNotification": {
     "title": "Update available",
-    "body": "Sharkord {{version}} is out. Click to open the update settings."
+    "body": "Vibekord {{version}} is out. Click to open the update settings."
   },
   "serverPlaceholder": {
     "loading": "Connecting to {{name}}...",

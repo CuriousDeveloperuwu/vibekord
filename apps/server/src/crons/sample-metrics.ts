@@ -1,5 +1,4 @@
 import os from 'os';
-import si from 'systeminformation';
 import { getSettings } from '../db/queries/server';
 import {
   startEventLoopMonitor,
@@ -7,7 +6,7 @@ import {
   takeEventLoopLag
 } from '../utils/event-loop-lag';
 import { addMetricsSample } from '../utils/metrics-samples';
-import { getOnlineUserIds } from '../utils/wss';
+import { getOnlineUserCount } from '../utils/wss';
 import {
   getVoiceLoad,
   getWorkerMemory,
@@ -19,6 +18,8 @@ type TCpuTimes = {
   at: number;
   process: number;
   worker: number | null;
+  systemBusy: number;
+  systemTotal: number;
 };
 
 let previous: TCpuTimes | undefined;
@@ -36,18 +37,28 @@ const sampleMetrics = async () => {
 
   startEventLoopMonitor();
 
-  const [workerUsage, load, voiceLoad] = await Promise.all([
+  const [workerUsage, voiceLoad] = await Promise.all([
     getWorkerUsage(),
-    si.currentLoad(),
     getVoiceLoad()
   ]);
 
   const { user, system } = process.cpuUsage();
-  const { rss } = process.memoryUsage();
+  const rss = process.memoryUsage.rss();
+  let systemBusy = 0;
+  let systemIdle = 0;
+
+  // the chart only needs aggregate CPU time, so avoid per-core load reports
+  // and the subprocess used by systeminformation on Linux.
+  for (const { times } of os.cpus()) {
+    systemBusy += times.user + times.nice + times.sys + times.irq;
+    systemIdle += times.idle;
+  }
 
   const current: TCpuTimes = {
     at: performance.now(),
     process: user + system,
+    systemBusy,
+    systemTotal: systemBusy + systemIdle,
     worker: workerUsage
       ? (workerUsage.ru_utime + workerUsage.ru_stime) * 1000
       : null
@@ -68,16 +79,19 @@ const sampleMetrics = async () => {
     workerCpu = toPercent(current.worker - last.worker, elapsedMicros);
   }
 
+  const systemElapsed = current.systemTotal - last.systemTotal;
+  const systemUsed = Math.max(0, current.systemBusy - last.systemBusy);
+
   addMetricsSample({
     timestamp: Date.now(),
     cpu: toPercent(current.process - last.process, elapsedMicros),
     memory: rss,
-    systemCpu: load.currentLoad,
+    systemCpu: systemElapsed > 0 ? toPercent(systemUsed, systemElapsed) : 0,
     systemMemoryUsed: os.totalmem() - os.freemem(),
     systemMemoryTotal: os.totalmem(),
     workerCpu,
     workerMemory: await getWorkerMemory(workerUsage),
-    onlineUsers: getOnlineUserIds().length,
+    onlineUsers: getOnlineUserCount(),
     ...voiceLoad,
     eventLoopLag: takeEventLoopLag()
   });

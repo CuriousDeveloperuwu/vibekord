@@ -10,7 +10,7 @@ const resolutions = [
   '360p',
   '240p',
   '144p'
-];
+] as const satisfies readonly TQuickStreamProfile['screenResolution'][];
 const codecs = [
   'auto',
   'video/VP8',
@@ -18,18 +18,20 @@ const codecs = [
   'video/H264',
   'video/H264-high',
   'video/AV1'
-];
+] as const satisfies readonly TQuickStreamProfile['screenCodec'][];
 
 export const parseQuickStreamProfile = (
   value: unknown
 ): TQuickStreamProfile | undefined => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return;
   const p = value as Record<string, unknown>;
+  const screenResolution = resolutions.find(
+    (item) => item === p.screenResolution
+  );
+  const screenCodec = codecs.find((item) => item === p.screenCodec);
   if (
-    typeof p.screenResolution !== 'string' ||
-    !resolutions.includes(p.screenResolution) ||
-    typeof p.screenCodec !== 'string' ||
-    !codecs.includes(p.screenCodec) ||
+    screenResolution === undefined ||
+    screenCodec === undefined ||
     typeof p.screenFramerate !== 'number' ||
     !Number.isInteger(p.screenFramerate) ||
     p.screenFramerate < 1 ||
@@ -43,9 +45,8 @@ export const parseQuickStreamProfile = (
     return;
   // Copy only the supported quality settings, never device IDs or audio scope.
   return {
-    screenResolution:
-      p.screenResolution as TQuickStreamProfile['screenResolution'],
-    screenCodec: p.screenCodec as TQuickStreamProfile['screenCodec'],
+    screenResolution,
+    screenCodec,
     screenFramerate: p.screenFramerate,
     screenBitrate: p.screenBitrate,
     screenContentHint: p.screenContentHint

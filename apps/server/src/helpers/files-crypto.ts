@@ -1,6 +1,7 @@
 import type { TFile, TSettings } from '@sharkord/shared';
 import crypto from 'crypto';
 import { getServerTokenSync } from '../db/queries/server';
+import { safeCompare } from './safe-compare';
 
 const generateFileToken = (fileId: number, expiresAt: number): string => {
   const hmac = crypto.createHmac('sha256', getServerTokenSync());
@@ -15,16 +16,16 @@ const verifyFileSignature = (
   providedToken: string,
   expiresAt: number
 ): boolean => {
-  const expectedToken = generateFileToken(fileId, expiresAt);
-
-  if (expectedToken.length !== providedToken.length) {
+  if (
+    !Number.isSafeInteger(expiresAt) ||
+    expiresAt <= 0 ||
+    providedToken.length !== 64 ||
+    !/^[a-f0-9]{64}$/.test(providedToken)
+  ) {
     return false;
   }
 
-  return crypto.timingSafeEqual(
-    Buffer.from(expectedToken),
-    Buffer.from(providedToken)
-  );
+  return safeCompare(generateFileToken(fileId, expiresAt), providedToken);
 };
 
 const verifyFileToken = (

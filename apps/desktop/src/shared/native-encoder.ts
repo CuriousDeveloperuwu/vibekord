@@ -5,7 +5,10 @@ type TNativeEncoderBackend = (typeof NATIVE_ENCODER_BACKENDS)[number];
 type TNativeEncoderSelection = (typeof NATIVE_ENCODER_SELECTIONS)[number];
 type TNativeEncoderCodec = 'h264' | 'av1';
 type TNativeEncoderStatus = 'usable' | 'unavailable' | 'failed';
-type TNativeEncoderResults = Record<TNativeEncoderBackend, TNativeEncoderStatus>;
+type TNativeEncoderResults = Record<
+  TNativeEncoderBackend,
+  TNativeEncoderStatus
+>;
 type TNativeEncoderReport = {
   status: 'ready' | 'busy' | 'unavailable' | 'failed';
   h264: TNativeEncoderResults | null;
@@ -13,17 +16,22 @@ type TNativeEncoderReport = {
   activeBackend: TNativeEncoderBackend | null;
 };
 
-const isNativeEncoderBackend = (value: unknown): value is TNativeEncoderBackend =>
+const isNativeEncoderBackend = (
+  value: unknown
+): value is TNativeEncoderBackend =>
   NATIVE_ENCODER_BACKENDS.some((backend) => backend === value);
 
-const isNativeEncoderSelection = (value: unknown): value is TNativeEncoderSelection =>
+const isNativeEncoderSelection = (
+  value: unknown
+): value is TNativeEncoderSelection =>
   value === 'auto' || isNativeEncoderBackend(value);
 
 const matchesNativeEncoder = (
   selection: TNativeEncoderSelection,
   reported: unknown
 ): reported is TNativeEncoderBackend =>
-  isNativeEncoderBackend(reported) && (selection === 'auto' || selection === reported);
+  isNativeEncoderBackend(reported) &&
+  (selection === 'auto' || selection === reported);
 
 // A complete, successful probe is required. Registration, partial output,
 // unrecognized fields or a failed helper are never reported as usable hardware.
@@ -36,7 +44,11 @@ const parseNativeEncoderProbe = (
   let complete = false;
   for (const line of stdout.split(/\r?\n/)) {
     if (line === 'shutdown\tok') {
-      if (shutdown || complete || statuses.size !== NATIVE_ENCODER_BACKENDS.length)
+      if (
+        shutdown ||
+        complete ||
+        statuses.size !== NATIVE_ENCODER_BACKENDS.length
+      )
         return null;
       shutdown = true;
       continue;
@@ -57,7 +69,8 @@ const parseNativeEncoderProbe = (
       statuses.has(backend) ||
       extra.length !== 0 ||
       (status !== 'usable' && status !== 'unavailable' && status !== 'failed')
-    ) return null;
+    )
+      return null;
     statuses.set(backend, status);
   }
   if (!complete) return null;
@@ -70,11 +83,11 @@ const parseNativeEncoderProbe = (
 };
 
 export {
+  NATIVE_ENCODER_BACKENDS,
+  NATIVE_ENCODER_SELECTIONS,
   isNativeEncoderBackend,
   isNativeEncoderSelection,
   matchesNativeEncoder,
-  NATIVE_ENCODER_BACKENDS,
-  NATIVE_ENCODER_SELECTIONS,
   parseNativeEncoderProbe
 };
 export type {

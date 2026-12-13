@@ -2,18 +2,24 @@ name: CI
 
 on:
   push:
-    branches: [main, development]
+    branches: [main, development, vibekord-dev]
   pull_request:
   workflow_dispatch:
   workflow_call:
+
+permissions:
+  contents: read
 
 jobs:
   checks:
     name: Format, Lint & Typecheck
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Setup
         uses: ./.github/actions/setup-sharkord
@@ -30,9 +36,12 @@ jobs:
   tests:
     name: Tests
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Setup
         uses: ./.github/actions/setup-sharkord
@@ -43,13 +52,57 @@ jobs:
   build:
     name: Build
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Setup
         uses: ./.github/actions/setup-sharkord
 
-      - name: Build
+      - name: Build desktop
+        working-directory: apps/desktop
+        run: bun run build
+
+      - name: Build server and client
         working-directory: apps/server
         run: bun run build
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate server candidate artifacts
+        run: python3 packages/scripts/src/verify-release-candidate.py server --dist apps/server/build/out --version-file package.json --revision "$GITHUB_SHA"
+
+  audit-tests:
+    name: Audit regression tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: ./.github/actions/setup-sharkord
+      - name: Python audit regression tests
+        run: |
+          set -euo pipefail
+          for file in packages/scripts/src/*-test.py apps/desktop/native/capture/verify-*-package-test.py; do
+            python "$file"
+          done
+      - name: Node audit regression tests
+        run: |
+          node --test packages/scripts/src/*.test.mjs \
+            packages/scripts/opus-audit/*.test.mjs \
+            packages/scripts/streaming-quality/*.test.mjs \
+            packages/e2e/interop-0074/*.test.mjs \
+            packages/e2e/stability-0075/*.test.mjs
+      - name: Validate changed UI translation keys
+        run: python packages/scripts/src/audit-ui-copy-0085.py

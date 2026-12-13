@@ -2,7 +2,7 @@ import { getErrorMessage } from '@sharkord/shared';
 import { BunUpdater } from 'bun-sfe-autoupdater';
 import { config } from '../config';
 import { logger } from '../logger';
-import { IS_DOCKER, IS_PRODUCTION, SERVER_VERSION } from '../utils/env';
+import { SERVER_VERSION } from '../utils/env';
 
 const UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1000; // 1 hour
 
@@ -16,8 +16,8 @@ class Updater {
 
   constructor() {
     this.bunUpdater = new BunUpdater({
-      repoOwner: 'Sharkord',
-      repoName: 'sharkord',
+      repoOwner: 'CuriousDeveloperuwu',
+      repoName: 'vibekord',
       currentVersion: SERVER_VERSION
     });
 
@@ -28,11 +28,15 @@ class Updater {
     this.setupAutoUpdater();
   }
 
-  public canUpdate = (): boolean => IS_PRODUCTION && !IS_DOCKER;
+  // Do not install or advertise upstream binaries. The fork release and
+  // update-channel contract must pass acceptance before this is enabled.
+  public canUpdate = (): boolean => false;
 
-  public getLatestVersion = async () => this.bunUpdater.getLatestVersion();
+  public getLatestVersion = async () =>
+    this.canUpdate() ? this.bunUpdater.getLatestVersion() : SERVER_VERSION;
 
-  public hasUpdates = async () => this.bunUpdater.hasUpdates();
+  public hasUpdates = async () =>
+    this.canUpdate() && (await this.bunUpdater.hasUpdates());
 
   public update = async (): Promise<void> => {
     if (!this.canUpdate()) return;

@@ -1,11 +1,11 @@
 import { logDebug } from '@/helpers/browser-logger';
 import { getTRPCClient } from '@/lib/trpc';
+import { captureConnectionGuard } from '@/lib/vibekord-connection';
 import { handleSubscriptionError } from '../subscription-error';
 import {
   processPluginComponents,
   setPluginCapabilityAccess,
   setPluginCommands,
-  setPluginComponents,
   setPluginsMetadata,
   showPluginEphemeralResponse
 } from './actions';
@@ -13,6 +13,7 @@ import { dispatchPluginPush } from './push-registry';
 
 const subscribeToPlugins = () => {
   const trpc = getTRPCClient();
+  const isCurrent = captureConnectionGuard();
 
   const onCommandsChangeSub = trpc.plugins.onCommandsChange.subscribe(
     undefined,
@@ -29,10 +30,11 @@ const subscribeToPlugins = () => {
     undefined,
     {
       onData: async (data) => {
+        if (!isCurrent()) return;
         const components = await processPluginComponents(data);
+        if (!isCurrent() || !components) return;
 
         logDebug('[EVENTS] plugins.onComponentsChange', { data, components });
-        setPluginComponents(components);
       },
       onError: handleSubscriptionError('onComponentsChange')
     }

@@ -115,7 +115,10 @@ test('releases raw, DSP and gated tracks and deduplicates shared resources', () 
     worklets: [node.worklet, node.worklet, null],
     contexts: [context.context, context.context, undefined]
   });
-  assert.deepEqual([raw.state.stops, dsp.state.stops, gate.state.stops], [1, 1, 1]);
+  assert.deepEqual(
+    [raw.state.stops, dsp.state.stops, gate.state.stops],
+    [1, 1, 1]
+  );
   assert.equal(context.state.closes, 1);
   assert.equal(node.state.disconnects, 1);
   assert.equal(node.state.onmessage, null);
@@ -173,7 +176,11 @@ test('sync errors and rejected closes cannot interrupt remaining cleanup', async
     {
       tracks: [badTrack.track, goodTrack.track],
       worklets: [badNode.worklet, goodNode.worklet],
-      contexts: [badContext.context, rejectedContext.context, goodContext.context]
+      contexts: [
+        badContext.context,
+        rejectedContext.context,
+        goodContext.context
+      ]
     },
     (error) => errors.push(error)
   );

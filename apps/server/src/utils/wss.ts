@@ -75,6 +75,7 @@ const disconnectUser = (
 };
 
 const getOnlineUserIds = (): number[] => Array.from(userSockets.keys());
+const getOnlineUserCount = () => userSockets.size;
 
 const getOnlineUserIdsByIp = (ip: string): number[] => {
   const userIds: number[] = [];
@@ -348,6 +349,7 @@ export {
   createContext,
   createWsServer,
   disconnectUser,
+  getOnlineUserCount,
   getOnlineUserIds,
   getOnlineUserIdsByIp,
   getUserIp,

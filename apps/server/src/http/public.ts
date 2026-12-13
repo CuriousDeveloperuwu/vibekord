@@ -5,6 +5,7 @@ import { db } from '../db';
 import { isAssetFile, isFileOrphaned } from '../db/queries/files';
 import { getSettings } from '../db/queries/server';
 import { files } from '../db/schema';
+import { parseFileTokenExpiry } from '../helpers/file-token-expiry';
 import { verifyFileToken } from '../helpers/files-crypto';
 import { INLINE_MIME_TYPES } from '../helpers/inline-mime-types';
 import { PUBLIC_PATH } from '../helpers/paths';
@@ -71,9 +72,9 @@ const publicRouteHandler = async (
       return;
     }
 
-    const expiresAt = parseInt(expiresParam, 10);
+    const expiresAt = parseFileTokenExpiry(expiresParam);
 
-    if (isNaN(expiresAt)) {
+    if (expiresAt === undefined) {
       sendJsonError(res, 403, 'Forbidden');
 
       return;

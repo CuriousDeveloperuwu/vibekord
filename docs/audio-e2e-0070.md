@@ -172,4 +172,4 @@ checkout (GitHub DNS unavailable).
 On 2026-12-13 both opt-in Chromium 158.0.8127.18 tests passed against the
 local SFU on CachyOS. The run covered the playback and capture rollback cases
 above. Physical capture, device routing and selected OS sink output are
-still unverified. See the [functional audit](../ROADMAP.md#functional-audit-of-00590070-2026-12-13).
+still unverified. See the [current roadmap evidence](../ROADMAP.md#current-baseline).

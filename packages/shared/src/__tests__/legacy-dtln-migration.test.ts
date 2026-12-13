@@ -60,7 +60,9 @@ describe('retired DTLN settings compatibility', () => {
       const current = createDefaultGlobalMediaPreferences();
       current.devices.noiseSuppression = noiseSuppression;
       expect(parseGlobalMediaPreferences(current)).toEqual(current);
-      expect(pickGlobalDeviceSettings(current.devices)).toEqual(current.devices);
+      expect(pickGlobalDeviceSettings(current.devices)).toEqual(
+        current.devices
+      );
     }
   });
 

@@ -32,7 +32,7 @@
   },
   "adaptiveGain": "Guadagno adattivo del microfono",
   "deEsser": "Riduzione delle sibilanti",
-  "welcomeTitle": "Benvenuto in Sharkord",
+  "welcomeTitle": "Benvenuto in Vibekord",
   "addServerTitle": "Aggiungi un server",
   "addServerDescription": "Inserisci l'indirizzo del server a cui vuoi connetterti.",
   "connect": "Connetti",
@@ -50,11 +50,11 @@
     "disconnected": "Disconnesso",
     "error": "Impossibile caricare, selezionalo per riprovare",
     "server-outdated": "Questo server usa una versione precedente di Sharkord, le funzioni desktop sono disattivate finché non viene aggiornato",
-    "app-outdated": "Questo server richiede un'app Sharkord più recente, le funzioni desktop sono disattivate finché non aggiorni"
+    "app-outdated": "Questo server richiede un'app Vibekord più recente, le funzioni desktop sono disattivate finché non aggiorni"
   },
   "errors": {
     "invalidUrl": "Questo non è un indirizzo di server valido.",
-    "unreachable": "Impossibile raggiungere un server Sharkord a questo indirizzo.",
+    "unreachable": "Impossibile raggiungere un server Vibekord a questo indirizzo.",
     "duplicate": "Hai già aggiunto questo server."
   },
   "menu": {
@@ -82,10 +82,10 @@
     "addToDictionary": "Aggiungi al dizionario"
   },
   "tray": {
-    "show": "Mostra Sharkord",
-    "quit": "Esci da Sharkord"
+    "show": "Mostra Vibekord",
+    "quit": "Esci da Vibekord"
   },
-  "hotkeyDescription": "Scorciatoia di Sharkord: {{shortcut}}",
+  "hotkeyDescription": "Scorciatoia di Vibekord: {{shortcut}}",
   "removeDialog": {
     "title": "Rimuovi server",
     "message": "Rimuovere {{name}}? Verrai disconnesso da questo server su questo dispositivo.",
@@ -113,20 +113,42 @@
   },
   "sourcePicker": {
     "title": "Scegli cosa condividere",
+    "audioTitle": "Scegli l’audio da condividere",
+    "audioDescription": "Seleziona il processo audio del gioco o della finestra. Sono mostrate solo le uscite audio attive. L’audio di sistema include altre applicazioni.",
+    "audioSources": "Sorgenti audio",
+    "systemAudio": "Audio di sistema (escluso Vibekord)",
+    "noAudio": "Continua senza audio",
     "screens": "Schermi",
     "windows": "Finestre"
   },
   "settings": {
     "title": "Impostazioni desktop",
+    "nativeEncoderBackend": "Encoder hardware OBS",
+    "windowsNativeEncoderDescription": "Prova l’ambiente OBS locale. La condivisione dello schermo con OBS non è ancora disponibile su Windows.",
+    "nativeEncoderDescription": "Si applica alla prossima condivisione con OBS. Auto seleziona un encoder hardware disponibile.",
+    "encoderAuto": "Auto",
+    "encoderUsable": "Utilizzabile",
+    "encoderUnavailable": "Non disponibile",
+    "encoderFailed": "Test fallito",
+    "encoderNotTested": "Non testato",
+    "encoderSaveFailed": "Impossibile salvare la scelta dell’encoder.",
+    "encoderChecking": "Test degli encoder in corso…",
+    "encoderCheck": "Prova gli encoder",
+    "encoderBusy": "Interrompi lo streaming OBS o attendi il termine dell’altro test.",
+    "encoderProbeUnavailable": "OBS nativo non è disponibile in questa installazione.",
+    "encoderProbeFailed": "Il test degli encoder non è stato completato.",
+    "encoderProbeReady": "Test degli encoder completato.",
+    "encoderActiveAtCheck": "Encoder attivo all’avvio del test: {{encoder}}",
+    "encoderTestProfile": "Profilo di test: {{profile}}",
     "general": "Generale",
     "autoStart": "Apri all'avvio",
-    "autoStartDescription": "Avvia Sharkord automaticamente quando accedi al computer.",
+    "autoStartDescription": "Avvia Vibekord automaticamente quando accedi al computer.",
     "closeToTray": "Chiudi nell'area di notifica",
-    "closeToTrayDescription": "Lascia Sharkord in esecuzione nell'area di notifica quando chiudi la finestra. Disattivalo se il tuo desktop non ha un'area di notifica.",
+    "closeToTrayDescription": "Lascia Vibekord in esecuzione nell'area di notifica quando chiudi la finestra. Disattivalo se il tuo desktop non ha un'area di notifica.",
     "startToTray": "Avvia ridotto nell'area di notifica",
-    "startToTrayDescription": "Quando Sharkord si apre all'accesso, tienilo nell'area di notifica senza mostrare la finestra. Riaprilo dall'icona nell'area di notifica.",
+    "startToTrayDescription": "Quando Vibekord si apre all'accesso, tienilo nell'area di notifica senza mostrare la finestra. Riaprilo dall'icona nell'area di notifica.",
     "dynamicTrayIcon": "Logo del server come icona dell'app",
-    "dynamicTrayIconDescription": "Mostra il logo del server che stai guardando sulle icone della barra delle applicazioni e della finestra, al posto di quella di Sharkord.",
+    "dynamicTrayIconDescription": "Mostra il logo del server che stai guardando sulle icone della barra delle applicazioni e della finestra, al posto di quella di Vibekord.",
     "connectAllOnStartup": "Connetti a tutti i server all'avvio",
     "connectAllOnStartupDescription": "Carica tutti i server in background all'apertura dell'app, così ricevi i contatori dei non letti e le notifiche da ognuno. Usa più memoria.",
     "autoUpdate": "Installa gli aggiornamenti automaticamente",
@@ -156,7 +178,7 @@
       "togglePerformanceOverlay": "Attiva/disattiva l'overlay prestazioni"
     },
     "updates": "Aggiornamenti",
-    "updatesDescription": "Mantieni aggiornata l'app Sharkord.",
+    "updatesDescription": "Mantieni aggiornata l'app Vibekord.",
     "currentVersion": "Versione attuale",
     "updateStatus": {
       "unsupported": {
@@ -211,18 +233,18 @@
   },
   "updateDialog": {
     "title": "Aggiornamento pronto",
-    "message": "Sharkord {{version}} è stato scaricato. Riavvia ora per installarlo, oppure verrà installato alla prossima chiusura.",
+    "message": "Vibekord {{version}} è stato scaricato. Riavvia ora per installarlo, oppure verrà installato alla prossima chiusura.",
     "restart": "Riavvia ora",
     "later": "Più tardi"
   },
   "manualUpdateDialog": {
     "title": "Aggiornamento disponibile",
-    "message": "È disponibile Sharkord {{version}}. L'app per macOS non può ancora aggiornarsi da sola, scarica la nuova versione e installala manualmente.",
+    "message": "È disponibile Vibekord {{version}}. L'app per macOS non può ancora aggiornarsi da sola, scarica la nuova versione e installala manualmente.",
     "download": "Scarica"
   },
   "updateNotification": {
     "title": "Aggiornamento disponibile",
-    "body": "È uscito Sharkord {{version}}. Fai clic per aprire le impostazioni degli aggiornamenti."
+    "body": "È uscito Vibekord {{version}}. Fai clic per aprire le impostazioni degli aggiornamenti."
   },
   "serverPlaceholder": {
     "loading": "Connessione a {{name}}...",

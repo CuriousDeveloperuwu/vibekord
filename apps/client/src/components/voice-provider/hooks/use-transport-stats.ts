@@ -6,6 +6,7 @@ import {
 } from '@/helpers/stream-diagnostics';
 import type { AppData, Producer, Transport } from 'mediasoup-client/types';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createStatsPollGate } from './stats-poll-gate';
 
 export type TransportStats = {
   bytesReceived: number;
@@ -80,6 +81,7 @@ const useTransportStats = () => {
     currentBitrateReceived: 0
   });
 
+  const pollGateRef = useRef(createStatsPollGate());
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
   const intervalMsRef = useRef(1000);
   const subscriberCountRef = useRef(0);
@@ -276,6 +278,8 @@ const useTransportStats = () => {
   );
 
   const collectStats = useCallback(async () => {
+    if (subscriberCountRef.current === 0) return;
+
     if (!producerTransportRef.current && !consumerTransportRef.current) {
       if (intervalRef.current) {
         clearInterval(intervalRef.current);
@@ -288,6 +292,9 @@ const useTransportStats = () => {
       return;
     }
 
+    const poll = pollGateRef.current.begin();
+    if (!poll) return;
+
     try {
       let producerStats: TransportStats | null = null;
       let consumerStats: TransportStats | null = null;
@@ -296,9 +303,11 @@ const useTransportStats = () => {
         try {
           const producerStatsReport =
             await producerTransportRef.current.getStats();
+          if (!poll.isCurrent()) return;
 
           producerStats = parseTransportStats(producerStatsReport, true);
         } catch {
+          if (!poll.isCurrent()) return;
           producerTransportRef.current = null;
         }
       }
@@ -307,9 +316,11 @@ const useTransportStats = () => {
         try {
           const consumerStatsReport =
             await consumerTransportRef.current.getStats();
+          if (!poll.isCurrent()) return;
 
           consumerStats = parseTransportStats(consumerStatsReport, false);
         } catch {
+          if (!poll.isCurrent()) return;
           consumerTransportRef.current = null;
         }
       }
@@ -323,6 +334,7 @@ const useTransportStats = () => {
           const screenShareReport = await screenProducer.getStats();
           // Ignore a pending report if the producer or source changed.
           if (
+            !poll.isCurrent() ||
             screenShareProducerRef.current !== screenProducer ||
             screenProducer.closed ||
             screenProducer.track !== track
@@ -404,6 +416,7 @@ const useTransportStats = () => {
           }
         } catch {
           if (
+            !poll.isCurrent() ||
             screenShareProducerRef.current !== screenProducer ||
             screenProducer.track !== track
           )
@@ -416,6 +429,8 @@ const useTransportStats = () => {
         previousDiagnosticRef.current = null;
         previousScreenShareStatsRef.current = null;
       }
+
+      if (!poll.isCurrent()) return;
 
       if (!producerTransportRef.current && !consumerTransportRef.current) {
         if (intervalRef.current) {
@@ -478,7 +493,11 @@ const useTransportStats = () => {
         consumer: consumerStats
       };
     } catch (error) {
-      voiceLogger.error('stats: collection failed', error);
+      if (poll.isCurrent()) {
+        voiceLogger.error('stats: collection failed', error);
+      }
+    } finally {
+      poll.finish();
     }
   }, [parseTransportStats, parseScreenShareStats]);
 
@@ -490,6 +509,7 @@ const useTransportStats = () => {
     if (shouldPoll === !!intervalRef.current) return;
 
     if (!shouldPoll) {
+      pollGateRef.current.invalidate();
       if (intervalRef.current) {
         clearInterval(intervalRef.current);
         intervalRef.current = null;
@@ -520,6 +540,7 @@ const useTransportStats = () => {
       consumerTransport?: Transport | null,
       intervalMs: number = 1000
     ) => {
+      pollGateRef.current.invalidate();
       producerTransportRef.current = producerTransport || null;
       consumerTransportRef.current = consumerTransport || null;
       intervalMsRef.current = intervalMs;
@@ -537,6 +558,7 @@ const useTransportStats = () => {
   const setScreenShareProducer = useCallback(
     (producer: Producer<AppData> | null | undefined) => {
       if (screenShareProducerRef.current !== (producer || null)) {
+        pollGateRef.current.invalidate();
         previousDiagnosticRef.current = null;
         previousScreenShareStatsRef.current = null;
       }
@@ -555,6 +577,7 @@ const useTransportStats = () => {
   );
 
   const stopMonitoring = useCallback(() => {
+    pollGateRef.current.invalidate();
     if (intervalRef.current) {
       clearInterval(intervalRef.current);
       intervalRef.current = null;
@@ -571,6 +594,7 @@ const useTransportStats = () => {
   }, []);
 
   const resetStats = useCallback(() => {
+    pollGateRef.current.invalidate();
     setStats({
       producer: null,
       consumer: null,
@@ -607,9 +631,13 @@ const useTransportStats = () => {
   }, [printStats]);
 
   useEffect(() => {
+    const pollGate = pollGateRef.current;
+
     return () => {
+      pollGate.invalidate();
       if (intervalRef.current) {
         clearInterval(intervalRef.current);
+        intervalRef.current = null;
       }
     };
   }, []);

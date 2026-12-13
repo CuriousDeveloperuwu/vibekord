@@ -134,7 +134,10 @@ const startSystemAudio = (
     () =>
       bay.link({
         ...rules,
-        exclude: [...getOwnAudioNodes(), { 'media.class': 'Stream/Input/Audio' }],
+        exclude: [
+          ...getOwnAudioNodes(),
+          { 'media.class': 'Stream/Input/Audio' }
+        ],
         ignore_devices: true,
         mute: false
       }),
@@ -207,7 +210,10 @@ const startNativeAudio = (id: string, selection: string) => {
       bay.link({
         ...ALL_OUTPUTS_RULES,
         include,
-        exclude: [...getOwnAudioNodes(), { 'media.class': 'Stream/Input/Audio' }],
+        exclude: [
+          ...getOwnAudioNodes(),
+          { 'media.class': 'Stream/Input/Audio' }
+        ],
         ignore_devices: true,
         mute: false
       }),

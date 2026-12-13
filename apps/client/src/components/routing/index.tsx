@@ -13,11 +13,17 @@ import {
 import { Connect } from '@/screens/connect';
 import { Disconnected } from '@/screens/disconnected';
 import { LoadingApp } from '@/screens/loading-app';
-import { ServerView } from '@/screens/server-view';
-import { memo } from 'react';
+import { Spinner } from '@sharkord/ui';
+import { lazy, memo, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDocumentTitle } from './hooks/use-document-title';
 import { useOidcAutoRedirect } from './hooks/use-oidc-auto-redirect';
+
+const ServerView = lazy(async () => {
+  const { ServerView } = await import('@/screens/server-view');
+
+  return { default: ServerView };
+});
 
 const Routing = memo(() => {
   const { t } = useTranslation('connect');
@@ -54,7 +60,18 @@ const Routing = memo(() => {
       {isReconnecting && <ReconnectingOverlay />}
 
       <div className="contents" inert={isReconnecting}>
-        <ServerView />
+        <Suspense
+          fallback={
+            <div
+              className="flex h-full items-center justify-center"
+              role="status"
+            >
+              <Spinner size="lg" aria-label={t('loadingApp')} />
+            </div>
+          }
+        >
+          <ServerView />
+        </Suspense>
       </div>
     </>
   );

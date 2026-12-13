@@ -24,12 +24,15 @@ runs:
 
     - name: Install dependencies
       shell: bash
-      run: bun install
+      run: bun install --frozen-lockfile
       env:
         ELECTRON_SKIP_BINARY_DOWNLOAD: 1
 
     - name: Build app
       shell: bash
+      env:
+        BUMP: ${{ inputs.bump }}
       run: |
+        case "$BUMP" in none|patch|minor|major) ;; *) exit 1 ;; esac
         cd apps/server
-        bun run build --bump "${{ inputs.bump }}"
+        bun run build --bump "$BUMP"

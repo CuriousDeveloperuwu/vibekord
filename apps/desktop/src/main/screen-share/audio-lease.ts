@@ -2,8 +2,7 @@
 // until cleanup succeeds, and never link a new route over an active one.
 const createAudioLease = (onCleanupFailed: () => void) => {
   let current:
-    | { owner: string; unlink: () => void; cleanupPending: boolean }
-    | undefined;
+    { owner: string; unlink: () => void; cleanupPending: boolean } | undefined;
 
   const release = (owner: string) => {
     if (!current || current.owner !== owner) return false;

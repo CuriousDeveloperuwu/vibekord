@@ -25,7 +25,8 @@ async function login(page, address, account, password) {
   assert(new URL(page.url()).origin === address);
 }
 async function join(page, channel) {
-  await page.getByTestId('channel-item').filter({ has: page.getByText(channel, { exact: true }) }).click({ timeout });
+  // dnd-kit disables dragging for non-admin peers while channel selection still works.
+  await page.getByTestId('channel-item').filter({ has: page.getByText(channel, { exact: true }) }).click({ timeout, force: true });
   await page.getByText('Voice connected', { exact: true }).waitFor({ timeout });
 }
 async function measure(page, selector, mode) {
@@ -40,13 +41,6 @@ async function measure(page, selector, mode) {
 async function openShare(page) {
   await page.bringToFront();
   await page.getByTitle('Start screen share', { exact: true }).click({ timeout });
-  const dialog = page.getByRole('alertdialog');
-  // Both pinned versions use this dialog. An unexpected UI is not a pass.
-  await dialog.getByText('Share your screen', { exact: true }).waitFor({ timeout });
-  const shareAudio = dialog.locator('#share-system-audio');
-  await shareAudio.waitFor({ timeout });
-  if (await shareAudio.getAttribute('aria-checked') !== 'true') await shareAudio.click({ timeout });
-  await dialog.getByRole('button', { name: 'Continue', exact: true }).click({ timeout });
 }
 async function waitNoScreen(page) {
   await wait(page, card => ![...document.querySelectorAll(`${card} audio, ${card} video`)].some(element =>
@@ -125,6 +119,12 @@ async function runCase(row, manifest, engines, passwords) {
     await openShare(sender.page);
     await wait(sender.page, () => globalThis.interop0074Capture.produced === 1);
     await sender.page.getByTitle('Stop screen share', { exact: true }).waitFor({ timeout });
+    const watch = receiver.page.getByRole('button', { name: /Watch stream|Resume stream/ }).first();
+    const needsWatch = await Promise.race([
+      watch.waitFor({ timeout }).then(() => true),
+      wait(receiver.page, selector => globalThis.interop0074Receiver.ready(selector, 'audio'), `${card} audio`).then(() => false)
+    ]);
+    if (needsWatch) await watch.click({ timeout });
     output.audio.stereo = await measure(receiver.page, `${card} audio`, 'stereo');
     assert(output.audio.stereo.result === 'pass');
     done('stereo');

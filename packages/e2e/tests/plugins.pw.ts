@@ -71,6 +71,25 @@ test('passes the channel to a chat actions component', async ({ page }) => {
   );
 });
 
+test('passes each text and voice channel to the sidebar slot', async ({
+  page
+}) => {
+  await loginAs(page, OWNER.identity, OWNER.password);
+
+  const row = page.getByTestId(TestId.CHANNEL_ITEM);
+  const slot = 'e2e-plugin-channel-list-item';
+  await expect(
+    row
+      .filter({ has: page.getByText('General', { exact: true }) })
+      .getByTestId(slot)
+  ).toHaveText('channel:1');
+  await expect(
+    row
+      .filter({ has: page.getByText('Voice', { exact: true }) })
+      .getByTestId(slot)
+  ).toHaveText('channel:2');
+});
+
 test('passes the message to a message actions component', async ({ page }) => {
   await loginAs(page, OWNER.identity, OWNER.password);
   await openChannel(page, 'General');

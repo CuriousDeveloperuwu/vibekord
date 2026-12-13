@@ -27,12 +27,14 @@ export const parseVibekordOffer = (
     product !== 'vibekord' ||
     protocol !== VIBEKORD_PROTOCOL_VERSION ||
     !Array.isArray(capabilities) ||
-    capabilities.length > 16 ||
-    !capabilities.every(
-      (cap) => typeof cap === 'string' && cap.length > 0 && cap.length <= 64
-    )
+    capabilities.length > 16
   ) {
     return null;
+  }
+  // array iteration includes sparse entries, unlike Array.every
+  for (const cap of capabilities as unknown[]) {
+    if (typeof cap !== 'string' || cap.length === 0 || cap.length > 64)
+      return null;
   }
   return {
     product: 'vibekord',

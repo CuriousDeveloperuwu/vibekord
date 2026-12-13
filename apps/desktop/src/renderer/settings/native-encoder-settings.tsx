@@ -39,10 +39,10 @@ const NativeEncoderSettings = ({
   const [saveFailed, setSaveFailed] = useState(false);
   const canCheck = !!window.desktop.getNativeEncoderReport;
   const labelStatus = (status: TNativeEncoderStatus | undefined) => {
-    if (status === 'usable') return t('settings.encoderUsable', { defaultValue: 'Usable' });
-    if (status === 'unavailable') return t('settings.encoderUnavailable', { defaultValue: 'Unavailable' });
-    if (status === 'failed') return t('settings.encoderFailed', { defaultValue: 'Test failed' });
-    return '—';
+    if (status === 'usable') return t('settings.encoderUsable');
+    if (status === 'unavailable') return t('settings.encoderUnavailable');
+    if (status === 'failed') return t('settings.encoderFailed');
+    return t('settings.encoderNotTested');
   };
   const check = async () => {
     if (checking || !window.desktop.getNativeEncoderReport) return;
@@ -51,7 +51,12 @@ const NativeEncoderSettings = ({
     try {
       setReport(await window.desktop.getNativeEncoderReport());
     } catch {
-      setReport({ status: 'failed', h264: null, av1: null, activeBackend: null });
+      setReport({
+        status: 'failed',
+        h264: null,
+        av1: null,
+        activeBackend: null
+      });
     } finally {
       setChecking(false);
     }
@@ -65,19 +70,27 @@ const NativeEncoderSettings = ({
       setSaveFailed(true);
     }
   };
+
+  const title = t('settings.nativeEncoderBackend');
+  const statusText = checking
+    ? t('settings.encoderChecking')
+    : !canCheck || report?.status === 'unavailable'
+      ? t('settings.encoderProbeUnavailable')
+      : report?.status === 'busy'
+        ? t('settings.encoderBusy')
+        : report?.status === 'failed'
+          ? t('settings.encoderProbeFailed')
+          : report?.status === 'ready'
+            ? t('settings.encoderProbeReady')
+            : '';
+
   return (
     <Group
-      label={t('settings.nativeEncoderBackend', { defaultValue: 'OBS hardware encoder' })}
+      label={title}
       description={
         probeOnly
-          ? t('settings.windowsNativeEncoderDescription', {
-              defaultValue:
-                'Test a locally staged OBS runtime. OBS screen sharing is not enabled on Windows yet.'
-            })
-          : t('settings.nativeEncoderDescription', {
-              defaultValue:
-                'Used for the next OBS screen share. Auto picks an available hardware encoder.'
-            })
+          ? t('settings.windowsNativeEncoderDescription')
+          : t('settings.nativeEncoderDescription')
       }
     >
       <div className="space-y-2">
@@ -86,43 +99,70 @@ const NativeEncoderSettings = ({
           value={settings.nativeEncoderBackend ?? 'auto'}
           onValueChange={(value) => void change(value)}
         >
-          <SelectTrigger className="w-full max-w-92">
+          <SelectTrigger className="w-full max-w-92" aria-label={title}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
             {NATIVE_ENCODER_SELECTIONS.map((value) => (
               <SelectItem key={value} value={value}>
-                {value === 'auto' ? t('settings.encoderAuto', { defaultValue: 'Auto' }) : labels[value]}
+                {value === 'auto' ? t('settings.encoderAuto') : labels[value]}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
-        {saveFailed && <p role="alert" className="text-xs text-destructive">{t('settings.encoderSaveFailed', { defaultValue: 'Could not save encoder selection.' })}</p>}
-        <Button type="button" variant="outline" disabled={!canCheck || checking} onClick={() => void check()}>
-          {checking ? t('settings.encoderChecking', { defaultValue: 'Testing encoders…' }) : t('settings.encoderCheck', { defaultValue: 'Test available encoders' })}
+        {saveFailed && (
+          <p role="alert" className="text-xs text-destructive">
+            {t('settings.encoderSaveFailed')}
+          </p>
+        )}
+        <Button
+          type="button"
+          variant="outline"
+          disabled={!canCheck || checking}
+          onClick={() => void check()}
+        >
+          {checking
+            ? t('settings.encoderChecking')
+            : t('settings.encoderCheck')}
         </Button>
+        <div role="status" className={statusText ? 'text-xs' : 'sr-only'}>
+          {statusText}
+        </div>
         {report && (
-          <div className="space-y-2 text-xs" aria-live="polite">
-            {report.status === 'busy' && <p>{t('settings.encoderBusy', { defaultValue: 'Stop the OBS stream or wait for the other test to finish.' })}</p>}
-            {report.status === 'unavailable' && <p>{t('settings.encoderProbeUnavailable', { defaultValue: 'Native OBS is unavailable on this installation.' })}</p>}
-            {report.status === 'failed' && <p>{t('settings.encoderProbeFailed', { defaultValue: 'The encoder test did not complete.' })}</p>}
-            {report.activeBackend && <p>{t('settings.encoderActiveAtCheck', { defaultValue: 'Active encoder at check:' })} {labels[report.activeBackend]}</p>}
+          <div className="space-y-2 text-xs">
+            {report.activeBackend && (
+              <p>
+                {t('settings.encoderActiveAtCheck', {
+                  encoder: labels[report.activeBackend]
+                })}
+              </p>
+            )}
             {(report.h264 || report.av1) && (
-              <>
-                <p className="text-muted-foreground">720p60 · 4 Mbps</p>
-                <table className="w-full text-left">
-                  <thead><tr><th>{t('settings.nativeEncoderBackend', { defaultValue: 'OBS hardware encoder' })}</th><th>H.264</th><th>AV1</th></tr></thead>
-                  <tbody>
-                    {NATIVE_ENCODER_BACKENDS.map((backend) => (
-                      <tr key={backend}>
-                        <td>{labels[backend]}</td>
-                        <td>{labelStatus(report.h264?.[backend])}</td>
-                        <td>{labelStatus(report.av1?.[backend])}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </>
+              <table className="w-full text-left">
+                <caption className="mb-1 text-left text-muted-foreground">
+                  {t('settings.encoderTestProfile', {
+                    profile: '720p60 · 4 Mbps'
+                  })}
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">{title}</th>
+                    <th scope="col">H.264</th>
+                    <th scope="col">AV1</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {NATIVE_ENCODER_BACKENDS.map((backend) => (
+                    <tr key={backend}>
+                      <th scope="row" className="font-normal">
+                        {labels[backend]}
+                      </th>
+                      <td>{labelStatus(report.h264?.[backend])}</td>
+                      <td>{labelStatus(report.av1?.[backend])}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             )}
           </div>
         )}

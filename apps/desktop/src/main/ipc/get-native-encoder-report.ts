@@ -15,7 +15,8 @@ const registerGetNativeEncoderReport = ({ isShell }: TIpcContext) => {
   handleIpc(
     getNativeEncoderReportCall,
     async () => {
-      const { getNativeEncoderReport } = await import('../screen-share/native-capture');
+      const { getNativeEncoderReport } =
+        await import('../screen-share/native-capture');
       return getNativeEncoderReport();
     },
     isShell

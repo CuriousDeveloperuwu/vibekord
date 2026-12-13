@@ -16,7 +16,6 @@ import type {
   Consumer,
   Producer,
   Router,
-  RouterOptions,
   WebRtcTransport
 } from 'mediasoup/types';
 import { config, SERVER_INTERNAL_ANNOUNCED_IP } from '../config';
@@ -30,97 +29,9 @@ import {
   webRtcServerListenInfo
 } from '../utils/mediasoup';
 import { pubsub } from '../utils/pubsub';
+import { defaultRouterOptions } from './voice-router-options';
 
 const voiceRuntimes = new Map<number, VoiceRuntime>();
-
-const defaultRouterOptions: RouterOptions<AppData> = {
-  mediaCodecs: [
-    {
-      kind: 'video',
-      mimeType: 'video/VP9',
-      clockRate: 90000,
-      parameters: {
-        'profile-id': 0,
-        'x-google-start-bitrate': 2000
-      }
-    },
-    {
-      kind: 'video',
-      mimeType: 'video/VP8',
-      clockRate: 90000,
-      parameters: {
-        'x-google-start-bitrate': 2000
-      }
-    },
-    {
-      kind: 'video',
-      mimeType: 'video/H264',
-      clockRate: 90000,
-      parameters: {
-        'packetization-mode': 1,
-        'profile-level-id': '42e01f',
-        'level-asymmetry-allowed': 1,
-        'x-google-start-bitrate': 2000
-      }
-    },
-    {
-      kind: 'video',
-      mimeType: 'video/H264',
-      clockRate: 90000,
-      parameters: {
-        'packetization-mode': 1,
-        'profile-level-id': '640032',
-        'level-asymmetry-allowed': 1,
-        'x-google-start-bitrate': 2000
-      }
-    },
-    {
-      kind: 'video',
-      mimeType: 'video/H264',
-      clockRate: 90000,
-      parameters: {
-        'packetization-mode': 1,
-        'profile-level-id': '4d0032',
-        'level-asymmetry-allowed': 1,
-        'x-google-start-bitrate': 2000
-      }
-    },
-    {
-      // Constrained High is a distinct SDP profile, not an alias for High.
-      kind: 'video',
-      mimeType: 'video/H264',
-      clockRate: 90000,
-      parameters: {
-        'packetization-mode': 1,
-        'profile-level-id': '640c32',
-        'level-asymmetry-allowed': 1,
-        'x-google-start-bitrate': 2000
-      }
-    },
-    {
-      kind: 'video',
-      mimeType: 'video/AV1',
-      clockRate: 90000,
-      parameters: {
-        'x-google-start-bitrate': 2000
-      }
-    },
-    {
-      kind: 'audio',
-      mimeType: 'audio/opus',
-      clockRate: 48000,
-      channels: 2,
-      parameters: {
-        useinbandfec: 1,
-        usedtx: 1,
-        stereo: 1,
-        'sprop-stereo': 1,
-        maxplaybackrate: 48000,
-        maxaveragebitrate: 128000
-      }
-    }
-  ]
-};
 
 const defaultUserState: TVoiceUserState = {
   micMuted: false,

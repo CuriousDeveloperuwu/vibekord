@@ -10,18 +10,49 @@ export const NATIVE_CAPTURE_PROFILES = [
 
 export type TNativeCaptureProfile =
   (typeof NATIVE_CAPTURE_PROFILES)[number]['id'];
-export const NATIVE_CAPTURE_RESOLUTIONS = ['144p', '240p', '360p', '480p', '720p', '1080p', '1440p', '2160p'] as const;
-export type TNativeCaptureResolution = (typeof NATIVE_CAPTURE_RESOLUTIONS)[number];
-export type TNativeCaptureSettingsProfile = `custom:${TNativeCaptureResolution}:${number}`;
-export const isNativeCaptureSettingsProfile = (value: unknown): value is TNativeCaptureSettingsProfile => {
+export const NATIVE_CAPTURE_RESOLUTIONS = [
+  '144p',
+  '240p',
+  '360p',
+  '480p',
+  '720p',
+  '1080p',
+  '1440p',
+  '2160p'
+] as const;
+export type TNativeCaptureResolution =
+  (typeof NATIVE_CAPTURE_RESOLUTIONS)[number];
+export type TNativeCaptureSettingsProfile =
+  `custom:${TNativeCaptureResolution}:${number}`;
+export const isNativeCaptureSettingsProfile = (
+  value: unknown
+): value is TNativeCaptureSettingsProfile => {
   if (typeof value !== 'string') return false;
-  const match = /^custom:(144p|240p|360p|480p|720p|1080p|1440p|2160p):([1-9]\d{0,2})$/.exec(value);
+  const match =
+    /^custom:(144p|240p|360p|480p|720p|1080p|1440p|2160p):([1-9]\d{0,2})$/.exec(
+      value
+    );
   return !!match && Number(match[2]) <= 240;
 };
-export const nativeCaptureSettings = (settings: { screenResolution: string; screenFramerate: number; screenCodec: string; screenBitrate: number }) => {
+export const nativeCaptureSettings = (settings: {
+  screenResolution: string;
+  screenFramerate: number;
+  screenCodec: string;
+  screenBitrate: number;
+}) => {
   const profile = `custom:${settings.screenResolution}:${settings.screenFramerate}`;
-  const codec = settings.screenCodec === 'video/AV1' ? 'av1' : settings.screenCodec === 'video/H264' || settings.screenCodec === 'auto' ? 'h264' : undefined;
-  if (!isNativeCaptureSettingsProfile(profile) || !codec || !isNativeCaptureBitrate(settings.screenBitrate)) return null;
+  const codec =
+    settings.screenCodec === 'video/AV1'
+      ? 'av1'
+      : settings.screenCodec === 'video/H264' || settings.screenCodec === 'auto'
+        ? 'h264'
+        : undefined;
+  if (
+    !isNativeCaptureSettingsProfile(profile) ||
+    !codec ||
+    !isNativeCaptureBitrate(settings.screenBitrate)
+  )
+    return null;
   return { profile, codec, bitrate: settings.screenBitrate } as const;
 };
 export type TNativeCaptureCodec = 'h264' | 'av1';

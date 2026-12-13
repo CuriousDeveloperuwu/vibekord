@@ -5,7 +5,8 @@ import type { TVibekordNegotiation } from '@sharkord/shared';
 const negotiations = new WeakMap<object, TVibekordNegotiation>();
 
 export const setConnectionNegotiation = (
-  socket: object | undefined, negotiation: TVibekordNegotiation | null
+  socket: object | undefined,
+  negotiation: TVibekordNegotiation | null
 ) => {
   if (!socket) return;
   if (negotiation) negotiations.set(socket, negotiation);

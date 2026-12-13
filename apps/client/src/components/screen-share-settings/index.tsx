@@ -13,7 +13,6 @@ import {
 } from '@/types';
 import { DEFAULT_BITRATE, streamBitrateBounds } from '@sharkord/shared';
 import {
-  StreamValueSlider,
   Group,
   Label,
   Select,
@@ -22,6 +21,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  StreamValueSlider,
   Switch
 } from '@sharkord/ui';
 import { memo, useCallback, useMemo } from 'react';
@@ -45,7 +45,13 @@ type TScreenShareSettingsProps = {
 };
 
 const ScreenShareSettings = memo(
-  ({ values, onChange, readOnly = false, native = false, sessionOnly = false }: TScreenShareSettingsProps) => {
+  ({
+    values,
+    onChange,
+    readOnly = false,
+    native = false,
+    sessionOnly = false
+  }: TScreenShareSettingsProps) => {
     const { t } = useTranslation('settings');
     const settings = usePublicServerSettings();
     const isRestrictOwnAudioSupported = useMemo(
@@ -100,11 +106,20 @@ const ScreenShareSettings = memo(
       [onChange]
     );
 
-    if (readOnly) return <>
-      <BrowserGpuWarning />
-      <p className="text-sm text-muted-foreground">Desktop stream preferences: {values.screenResolution} · {values.screenFramerate} FPS · {values.screenCodec} · {bitrate} kbps. Server limits and codec negotiation still apply.</p>
-      <StreamBenchmarkPanel values={{ ...values, screenBitrate: bitrate }} />
-    </>;
+    if (readOnly)
+      return (
+        <>
+          <BrowserGpuWarning />
+          <p className="text-sm text-muted-foreground">
+            Desktop stream preferences: {values.screenResolution} ·{' '}
+            {values.screenFramerate} FPS · {values.screenCodec} · {bitrate}{' '}
+            kbps. Server limits and codec negotiation still apply.
+          </p>
+          <StreamBenchmarkPanel
+            values={{ ...values, screenBitrate: bitrate }}
+          />
+        </>
+      );
 
     return (
       <>
@@ -132,8 +147,12 @@ const ScreenShareSettings = memo(
               <SelectContent>
                 <SelectGroup>
                   <SelectItem value={VideoCodec.AUTO}>Auto</SelectItem>
-                  <SelectItem value={VideoCodec.VP8} disabled={native}>VP8</SelectItem>
-                  <SelectItem value={VideoCodec.VP9} disabled={native}>VP9</SelectItem>
+                  <SelectItem value={VideoCodec.VP8} disabled={native}>
+                    VP8
+                  </SelectItem>
+                  <SelectItem value={VideoCodec.VP9} disabled={native}>
+                    VP9
+                  </SelectItem>
                   <SelectItem value={VideoCodec.H264}>H264</SelectItem>
                   <SelectItem value={VideoCodec.H264_HIGH} disabled={native}>
                     H264 High
@@ -145,97 +164,114 @@ const ScreenShareSettings = memo(
           </div>
         </div>
 
-        {!native && values.screenCodec === VideoCodec.H264_HIGH && <H264HighAlert />}
+        {!native && values.screenCodec === VideoCodec.H264_HIGH && (
+          <H264HighAlert />
+        )}
 
-        {!native && <>
-        <Group label={t('screenCursorLabel')}>
-          <Select
-            value={values.screenCursor ?? ScreenCursor.ALWAYS}
-            onValueChange={handleCursorChange}
-          >
-            <SelectTrigger className="w-40">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                <SelectItem value={ScreenCursor.ALWAYS}>
-                  {t('screenCursorAlways')}
-                </SelectItem>
-                <SelectItem value={ScreenCursor.MOTION}>
-                  {t('screenCursorMotion')}
-                </SelectItem>
-                <SelectItem value={ScreenCursor.NEVER}>
-                  {t('screenCursorNever')}
-                </SelectItem>
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-        </Group>
+        {!native && (
+          <>
+            <Group label={t('screenCursorLabel')}>
+              <Select
+                value={values.screenCursor ?? ScreenCursor.ALWAYS}
+                onValueChange={handleCursorChange}
+              >
+                <SelectTrigger className="w-40">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value={ScreenCursor.ALWAYS}>
+                      {t('screenCursorAlways')}
+                    </SelectItem>
+                    <SelectItem value={ScreenCursor.MOTION}>
+                      {t('screenCursorMotion')}
+                    </SelectItem>
+                    <SelectItem value={ScreenCursor.NEVER}>
+                      {t('screenCursorNever')}
+                    </SelectItem>
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </Group>
 
-        <Group
-          label={t('screenContentHintLabel')}
-          description={t('screenContentHintDescription')}
-        >
-          <Select
-            value={values.screenContentHint ?? ScreenContentHint.DETAIL}
-            onValueChange={handleContentHintChange}
-          >
-            <SelectTrigger className="w-40">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                <SelectItem value={ScreenContentHint.DETAIL}>
-                  {t('screenContentHintDetail')}
-                </SelectItem>
-                <SelectItem value={ScreenContentHint.MOTION}>
-                  {t('screenContentHintMotion')}
-                </SelectItem>
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-        </Group>
+            <Group
+              label={t('screenContentHintLabel')}
+              description={t('screenContentHintDescription')}
+            >
+              <Select
+                value={values.screenContentHint ?? ScreenContentHint.DETAIL}
+                onValueChange={handleContentHintChange}
+              >
+                <SelectTrigger className="w-40">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value={ScreenContentHint.DETAIL}>
+                      {t('screenContentHintDetail')}
+                    </SelectItem>
+                    <SelectItem value={ScreenContentHint.MOTION}>
+                      {t('screenContentHintMotion')}
+                    </SelectItem>
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </Group>
+          </>
+        )}
+        <StreamValueSlider
+          label={t('maxBitrateLabel')}
+          value={bitrate}
+          min={bounds.min}
+          max={bounds.max}
+          step={100}
+          scale={1000}
+          unit="Mbps"
+          disabled={!bounds.supported}
+          onChange={handleBitrateChange}
+        />
 
-        </>}
-        <StreamValueSlider label={t('maxBitrateLabel')} value={bitrate}
-          min={bounds.min} max={bounds.max} step={100} scale={1000} unit="Mbps"
-          disabled={!bounds.supported} onChange={handleBitrateChange} />
+        {!native && !sessionOnly && (
+          <StreamBenchmarkPanel
+            values={{ ...values, screenBitrate: bitrate }}
+          />
+        )}
 
-        {!native && !sessionOnly && <StreamBenchmarkPanel values={{ ...values, screenBitrate: bitrate }} />}
+        {!native && (
+          <>
+            <Group
+              label={t('restrictOwnAudioLabel')}
+              description={t('restrictOwnAudioDesc')}
+            >
+              {isRestrictOwnAudioSupported ? (
+                <Switch
+                  checked={!!values.restrictOwnAudio}
+                  onCheckedChange={handleRestrictOwnAudioChange}
+                />
+              ) : (
+                <RestrictOwnAudioAlert
+                  isSupported={isRestrictOwnAudioSupported}
+                />
+              )}
+            </Group>
 
-        {!native && <>
-          <Group
-            label={t('restrictOwnAudioLabel')}
-            description={t('restrictOwnAudioDesc')}
-          >
-            {isRestrictOwnAudioSupported ? (
-              <Switch
-                checked={!!values.restrictOwnAudio}
-                onCheckedChange={handleRestrictOwnAudioChange}
-              />
-            ) : (
-              <RestrictOwnAudioAlert
-                isSupported={isRestrictOwnAudioSupported}
-              />
-            )}
-          </Group>
-
-          <Group
-            label={t('suppressLocalAudioPlaybackLabel')}
-            description={t('suppressLocalAudioPlaybackDesc')}
-          >
-            {isSuppressLocalAudioPlaybackSupported ? (
-              <Switch
-                checked={!!values.suppressLocalAudioPlayback}
-                onCheckedChange={handleSuppressLocalAudioPlaybackChange}
-              />
-            ) : (
-              <SuppressLocalAudioPlaybackAlert
-                isSupported={isSuppressLocalAudioPlaybackSupported}
-              />
-            )}
-          </Group>
-        </>}
+            <Group
+              label={t('suppressLocalAudioPlaybackLabel')}
+              description={t('suppressLocalAudioPlaybackDesc')}
+            >
+              {isSuppressLocalAudioPlaybackSupported ? (
+                <Switch
+                  checked={!!values.suppressLocalAudioPlayback}
+                  onCheckedChange={handleSuppressLocalAudioPlaybackChange}
+                />
+              ) : (
+                <SuppressLocalAudioPlaybackAlert
+                  isSupported={isSuppressLocalAudioPlaybackSupported}
+                />
+              )}
+            </Group>
+          </>
+        )}
       </>
     );
   }

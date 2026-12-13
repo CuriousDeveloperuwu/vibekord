@@ -1,14 +1,28 @@
+import {
+  createDefaultVoiceEffects,
+  normalizeVoiceEffects,
+  type TVoiceEffects
+} from '@sharkord/shared';
 import { createDeEsserWorklet } from './de-esser-worklet';
+import {
+  EQ_FREQUENCIES,
+  effectivePreamp,
+  hasGain,
+  webAudioQ
+} from './eq-profiles';
 import { createMicrophoneGainWorklet } from './microphone-gain-worklet';
-import { EQ_FREQUENCIES, effectivePreamp, hasGain, webAudioQ } from './eq-profiles';
-export type { TEqBand } from './eq-profiles';
-export { EQ_FREQUENCIES } from './eq-profiles';
-import { createDefaultVoiceEffects, normalizeVoiceEffects, type TVoiceEffects } from '@sharkord/shared';
 export { normalizeVoiceEffects, type TVoiceEffects } from '@sharkord/shared';
+export { EQ_FREQUENCIES } from './eq-profiles';
+export type { TEqBand } from './eq-profiles';
 const KEY = 'vibekord.voice-effects.v1';
 const load = () => {
-  try { return normalizeVoiceEffects(JSON.parse(localStorage.getItem(KEY) ?? 'null')); }
-  catch { return createDefaultVoiceEffects(); }
+  try {
+    return normalizeVoiceEffects(
+      JSON.parse(localStorage.getItem(KEY) ?? 'null')
+    );
+  } catch {
+    return createDefaultVoiceEffects();
+  }
 };
 let settings = load();
 let globalSettings: TVoiceEffects | null = null;
@@ -24,12 +38,18 @@ export const voiceEffectsStore = {
   },
   subscribe: (listener: () => void) => {
     listeners.add(listener);
-    return () => { listeners.delete(listener); };
+    return () => {
+      listeners.delete(listener);
+    };
   },
   set: (next: TVoiceEffects) => {
     if (globalSettings) return;
     settings = normalizeVoiceEffects(next);
-    try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch { /* session only */ }
+    try {
+      localStorage.setItem(KEY, JSON.stringify(settings));
+    } catch {
+      /* session only */
+    }
     listeners.forEach((listener) => listener());
   },
   reset: () => voiceEffectsStore.set(createDefaultVoiceEffects())
@@ -61,7 +81,16 @@ export const createVoiceEffects = (
   peak.attack.value = 0.003;
   peak.release.value = 0.08;
   const guard = ctx.createWaveShaper();
-  const nodes: AudioNode[] = [input, eqPreamp, ...eq, gain, compressor, peak, guard, output];
+  const nodes: AudioNode[] = [
+    input,
+    eqPreamp,
+    ...eq,
+    gain,
+    compressor,
+    peak,
+    guard,
+    output
+  ];
   let routing = '';
   let ceiling = 0;
   let deEsser: AudioWorkletNode | undefined;
@@ -78,21 +107,28 @@ export const createVoiceEffects = (
     const s = voiceEffectsStore.getSnapshot();
     if (s.deEsserDb > 0 && !deEsserRequested) {
       deEsserRequested = true;
-      createDeEsserWorklet(ctx).then((node) => {
-        if (disposed) return;
-        deEsser = node;
-        node.addEventListener('processorerror', () => {
-          node.disconnect();
-          deEsser = undefined;
-          if (!disposed) apply();
-        }, { once: true });
-        apply();
-      }).catch((error) => console.warn('De-esser unavailable:', error));
+      createDeEsserWorklet(ctx)
+        .then((node) => {
+          if (disposed) return;
+          deEsser = node;
+          node.addEventListener(
+            'processorerror',
+            () => {
+              node.disconnect();
+              deEsser = undefined;
+              if (!disposed) apply();
+            },
+            { once: true }
+          );
+          apply();
+        })
+        .catch((error) => console.warn('De-esser unavailable:', error));
     }
     const reduction = deEsser?.parameters.get('reductionDb');
     if (reduction) reduction.value = s.deEsserDb;
     const adaptiveGain = microphoneGain?.parameters.get('enabled');
-    if (adaptiveGain) adaptiveGain.value = Number(s.adaptiveGain && browserGainOff);
+    if (adaptiveGain)
+      adaptiveGain.value = Number(s.adaptiveGain && browserGainOff);
     const deEsserEnabled = !!deEsser && s.deEsserDb > 0;
     eq.forEach((node, i) => {
       const band = s.bands[i]!;
@@ -117,7 +153,7 @@ export const createVoiceEffects = (
       const limit = dbToLinear(ceiling);
       const curve = new Float32Array(4097);
       for (let i = 0; i < curve.length; i++) {
-        const x = 2 * i / (curve.length - 1) - 1;
+        const x = (2 * i) / (curve.length - 1) - 1;
         curve[i] = Math.max(-limit, Math.min(limit, x));
       }
       guard.curve = curve;
@@ -148,42 +184,54 @@ export const createVoiceEffects = (
     microphoneGain?.port.close();
     microphoneGain = undefined;
   };
-  createMicrophoneGainWorklet(ctx).then((node) => {
-    if (disposed) {
-      node.port.close();
-      return;
-    }
-    microphoneGain = node;
-    // input one is used for diagnostics only and never mixed into the send path
-    rawInput = ctx.createMediaStreamSource(stream);
-    rawInput.connect(node, 0, 1);
-    node.port.onmessage = ({ data }) => {
-      if (!disposed && typeof data?.clipping === 'boolean') onClipping(data.clipping);
-    };
-    node.addEventListener('processorerror', () => {
-      releaseGain();
-      if (disposed) return;
-      onClipping(false);
+  createMicrophoneGainWorklet(ctx)
+    .then((node) => {
+      if (disposed) {
+        node.port.close();
+        return;
+      }
+      microphoneGain = node;
+      // input one is used for diagnostics only and never mixed into the send path
+      rawInput = ctx.createMediaStreamSource(stream);
+      rawInput.connect(node, 0, 1);
+      node.port.onmessage = ({ data }) => {
+        if (!disposed && typeof data?.clipping === 'boolean')
+          onClipping(data.clipping);
+      };
+      node.addEventListener(
+        'processorerror',
+        () => {
+          releaseGain();
+          if (disposed) return;
+          onClipping(false);
+          apply();
+          onGainAvailability(false);
+        },
+        { once: true }
+      );
       apply();
-      onGainAvailability(false);
-    }, { once: true });
-    apply();
-    onGainAvailability(true);
-  }).catch((error) => {
-    releaseGain();
-    if (!disposed) apply();
-    console.warn('Microphone gain unavailable:', error);
-  });
+      onGainAvailability(true);
+    })
+    .catch((error) => {
+      releaseGain();
+      if (!disposed) apply();
+      console.warn('Microphone gain unavailable:', error);
+    });
   const setBrowserGainOff = (off: boolean) => {
     if (browserGainOff === off) return;
     browserGainOff = off;
     apply();
   };
-  return { input, output, setBrowserGainOff, dispose: () => {
-    disposed = true;
-    unsubscribe();
-    deEsser?.disconnect();
-    releaseGain();
-    nodes.forEach((node) => node.disconnect());
-  } };
+  return {
+    input,
+    output,
+    setBrowserGainOff,
+    dispose: () => {
+      disposed = true;
+      unsubscribe();
+      deEsser?.disconnect();
+      releaseGain();
+      nodes.forEach((node) => node.disconnect());
+    }
+  };
 };

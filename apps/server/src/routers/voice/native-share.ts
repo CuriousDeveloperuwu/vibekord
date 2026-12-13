@@ -1,13 +1,18 @@
-import { ChannelPermission, Permission, RateLimiter, hasVibekordCapability } from '@sharkord/shared';
+import {
+  ChannelPermission,
+  hasVibekordCapability,
+  Permission,
+  RateLimiter
+} from '@sharkord/shared';
 import { TRPCError } from '@trpc/server';
 import { channelUserCan } from '../../db/queries/channels';
-import { getConnectionNegotiation } from '../../helpers/vibekord-negotiation';
 import { getCurrentVoiceRuntime } from '../../helpers/get-current-voice-runtime';
 import {
   issueNativeShare,
   NativeShareError,
   stopNativeShare
 } from '../../helpers/native-share';
+import { getConnectionNegotiation } from '../../helpers/vibekord-negotiation';
 import { invariant } from '../../utils/invariant';
 import { protectedProcedure } from '../../utils/trpc';
 
@@ -25,9 +30,16 @@ const createNativeShareRoute = protectedProcedure
       ),
       { code: 'FORBIDDEN', message: 'Screen sharing is not permitted' }
     );
-    invariant(hasVibekordCapability(getConnectionNegotiation(ctx.getOwnWs()), 'native-whip-v1'), {
-      code: 'PRECONDITION_FAILED', message: 'Native WHIP requires a negotiated Vibekord connection'
-    });
+    invariant(
+      hasVibekordCapability(
+        getConnectionNegotiation(ctx.getOwnWs()),
+        'native-whip-v1'
+      ),
+      {
+        code: 'PRECONDITION_FAILED',
+        message: 'Native WHIP requires a negotiated Vibekord connection'
+      }
+    );
     try {
       return issueNativeShare(runtime, ctx.user.id);
     } catch (error) {

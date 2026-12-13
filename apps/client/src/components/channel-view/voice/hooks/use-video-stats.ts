@@ -1,4 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
+import {
+  getVideoFrameRate,
+  readPlaybackFrames,
+  type TFrameSample
+} from './video-frame-rate';
 
 type VideoStats = {
   width: number;
@@ -13,79 +18,110 @@ const useVideoStats = (
   enabled: boolean
 ) => {
   const [stats, setStats] = useState<VideoStats | null>(null);
-  const frameCountRef = useRef(0);
-  const lastUpdateRef = useRef(0);
-  const callbackIdRef = useRef<number | null>(null);
-  const intervalRef = useRef<NodeJS.Timeout | null>(null);
-
-  const onFrame = useCallback(() => {
-    frameCountRef.current++;
-
-    const video = videoRef.current;
-
-    if (!video) return;
-
-    callbackIdRef.current = video.requestVideoFrameCallback(onFrame);
-  }, [videoRef]);
 
   useEffect(() => {
     const video = videoRef.current;
-
     if (!enabled || !video) {
       setStats(null);
-
-      frameCountRef.current = 0;
-      lastUpdateRef.current = 0;
-
       return;
     }
 
-    frameCountRef.current = 0;
-    lastUpdateRef.current = performance.now();
-    callbackIdRef.current = video.requestVideoFrameCallback(onFrame);
+    const doc = video.ownerDocument;
+    let previous: TFrameSample | null = null;
+    let source = video.srcObject;
+    let callbackId: number | undefined;
+    let presentedFrames: number | undefined;
+    let disposed = false;
+    let usingCallbacks = false;
+    const canUseCallbacks =
+      typeof video.requestVideoFrameCallback === 'function' &&
+      typeof video.cancelVideoFrameCallback === 'function';
 
-    intervalRef.current = setInterval(() => {
-      const now = performance.now();
-      const elapsed = (now - lastUpdateRef.current) / 1000;
+    const cancelCallback = () => {
+      if (callbackId !== undefined) video.cancelVideoFrameCallback(callbackId);
+      callbackId = undefined;
+    };
 
-      if (elapsed <= 0) return;
+    const reset = () => {
+      cancelCallback();
+      previous = null;
+      presentedFrames = undefined;
+      usingCallbacks = false;
+      source = video.srcObject;
+      setStats(null);
+    };
 
-      const fps = frameCountRef.current / elapsed;
+    // At most one outstanding callback. The cumulative counter includes frames
+    // presented between callbacks, without scheduling JS for every frame.
+    const requestFrame = () => {
+      if (!canUseCallbacks || callbackId !== undefined) return;
+      callbackId = video.requestVideoFrameCallback((_now, metadata) => {
+        callbackId = undefined;
+        if (!disposed) presentedFrames = metadata.presentedFrames;
+      });
+    };
 
-      frameCountRef.current = 0;
-      lastUpdateRef.current = now;
-
-      const width = video.videoWidth || 0;
-      const height = video.videoHeight || 0;
-
-      if (width > 0 && height > 0) {
-        setStats({ width, height, frameRate: Math.round(fps) });
-      } else {
-        setStats(null);
+    const sample = () => {
+      if (source !== video.srcObject) reset();
+      if (
+        doc.visibilityState === 'hidden' &&
+        'pictureInPictureElement' in doc &&
+        doc.pictureInPictureElement !== video
+      ) {
+        reset();
+        return;
       }
-    }, UPDATE_INTERVAL_MS);
+      const at = performance.now();
+      let current = readPlaybackFrames(video, at);
+      if (!current) {
+        if (!usingCallbacks) previous = null;
+        usingCallbacks = true;
+        if (presentedFrames !== undefined) {
+          current = { total: presentedFrames, dropped: 0, at };
+        }
+        requestFrame();
+      } else if (usingCallbacks) {
+        cancelCallback();
+        presentedFrames = undefined;
+        previous = null;
+        usingCallbacks = false;
+      }
+
+      const width = video.videoWidth;
+      const height = video.videoHeight;
+      const frameRate =
+        previous && current ? getVideoFrameRate(previous, current) : null;
+      previous = current;
+      if (frameRate === null || width <= 0 || height <= 0) {
+        setStats(null);
+        return;
+      }
+      setStats((old) => {
+        if (
+          old?.width === width &&
+          old.height === height &&
+          old.frameRate === frameRate
+        )
+          return old;
+        return { width, height, frameRate };
+      });
+    };
+
+    doc.addEventListener('visibilitychange', reset);
+    video.addEventListener('emptied', reset);
+    sample();
+    const interval = setInterval(sample, UPDATE_INTERVAL_MS);
 
     return () => {
-      if (callbackIdRef.current !== null && video) {
-        video.cancelVideoFrameCallback(callbackIdRef.current);
-
-        callbackIdRef.current = null;
-      }
-
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current);
-
-        intervalRef.current = null;
-      }
-
-      setStats(null);
-
-      frameCountRef.current = 0;
-      lastUpdateRef.current = 0;
+      disposed = true;
+      cancelCallback();
+      clearInterval(interval);
+      doc.removeEventListener('visibilitychange', reset);
+      video.removeEventListener('emptied', reset);
     };
-  }, [enabled, videoRef, onFrame]);
+  }, [enabled, videoRef]);
 
-  return stats;
+  return enabled ? stats : null;
 };
 
 export { useVideoStats };

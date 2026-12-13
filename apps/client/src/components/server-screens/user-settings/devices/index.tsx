@@ -1,5 +1,6 @@
 import { useDevices } from '@/components/devices-provider/hooks/use-devices';
 import { HotkeyBindGroup } from '@/components/hotkey-input/hotkey-bind-group';
+import { MicrophoneDiagnostics } from '@/components/microphone-diagnostics';
 import { ResolutionFpsControl } from '@/components/resolution-fps-control';
 import { ScreenShareSettings } from '@/components/screen-share-settings';
 import { useSettingsForm } from '@/components/server-screens/settings-shell/use-settings-form';
@@ -8,20 +9,17 @@ import { useHotkeysEnabled } from '@/features/app/hooks';
 import { useCurrentVoiceChannelId } from '@/features/server/channels/hooks';
 import { useOwnVoiceState } from '@/features/server/voice/hooks';
 import { MICROPHONE_GATE_DEFAULT_THRESHOLD_DB } from '@/helpers/audio-gate';
+import { testMicDspStatus } from '@/helpers/audio-worklet/microphone-dsp-status';
 import {
   getNoiseGateWorkletAvailabilitySnapshot,
   subscribeNoiseGateWorkletAvailability
 } from '@/helpers/audio-worklet/noise-gate-worklet';
-import { testMicDspStatus } from '@/helpers/audio-worklet/microphone-dsp-status';
-import { MicrophoneDiagnostics } from '@/components/microphone-diagnostics';
-import { VoiceEffectsSettings, MicrophoneMonitorSwitch } from './voice-effects-settings';
-import { isDesktopApp } from '@/helpers/is-desktop-app';
-import { getDesktopApi } from '@/helpers/desktop-api';
 import { voiceEffectsStore } from '@/helpers/audio-worklet/voice-effects';
-import type { TMicrophoneCalibration } from '@sharkord/shared';
-import { exportMediaPreferences } from './export-media-preferences';
+import { getDesktopApi } from '@/helpers/desktop-api';
+import { isDesktopApp } from '@/helpers/is-desktop-app';
 import { CoreHotkeyAction } from '@/lib/hotkeys/actions';
 import { NoiseSuppression, Resolution, type TDeviceSettings } from '@/types';
+import type { TMicrophoneCalibration } from '@sharkord/shared';
 import {
   Alert,
   AlertDescription,
@@ -52,11 +50,16 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
+import { exportMediaPreferences } from './export-media-preferences';
 import { useMicrophoneTest } from './hooks/use-microphone-test';
 import { useWebcamTest } from './hooks/use-webcam-test';
 import { MicModeGroup } from './mic-mode-group';
 import { MicrophoneTestLevelBar } from './microphone-test-level-bar';
 import { SupressionHelp } from './supression-help';
+import {
+  MicrophoneMonitorSwitch,
+  VoiceEffectsSettings
+} from './voice-effects-settings';
 
 const DEFAULT_NAME = 'default';
 
@@ -80,11 +83,23 @@ const Devices = memo(() => {
   const playbackManaged = !!globalMedia;
   const webcamManaged = !!globalMedia;
   const openDesktopMedia = useCallback(() => {
-    void desktopApi?.openMediaSettings?.().catch(() => toast.error('Could not open desktop media settings.'));
+    void desktopApi
+      ?.openMediaSettings?.()
+      .catch(() => toast.error('Could not open desktop media settings.'));
   }, [desktopApi]);
   const exportLocalMedia = useCallback(() => {
-    try { exportMediaPreferences(devices, inputDevices, playbackDevices, videoDevices); }
-    catch (error) { toast.error(error instanceof Error ? error.message : 'Media settings export failed.'); }
+    try {
+      exportMediaPreferences(
+        devices,
+        inputDevices,
+        playbackDevices,
+        videoDevices
+      );
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : 'Media settings export failed.'
+      );
+    }
   }, [devices, inputDevices, playbackDevices, videoDevices]);
   const onSave = useCallback(
     async (values: TDeviceSettings) => saveDevices(values),
@@ -97,27 +112,45 @@ const Devices = memo(() => {
     errorMessage: t('failedSaveDeviceSettings')
   });
   const voiceEffects = useSyncExternalStore(
-    voiceEffectsStore.subscribe, voiceEffectsStore.getSnapshot, voiceEffectsStore.getSnapshot
+    voiceEffectsStore.subscribe,
+    voiceEffectsStore.getSnapshot,
+    voiceEffectsStore.getSnapshot
   );
-  const applyCalibration = useCallback(({ gainDb, noiseGateThresholdDb }: TMicrophoneCalibration) => {
-    onChange('noiseGateThresholdDb', noiseGateThresholdDb);
-    voiceEffectsStore.set({ ...voiceEffectsStore.getSnapshot(), gainDb });
-  }, [onChange]);
-  const setSuppression = useCallback((value: TNoiseMode) => {
-    onChange('noiseSuppression', value as NoiseSuppression);
-  }, [onChange]);
-  const setEchoCancellation = useCallback((checked: boolean) => {
-    onChange('echoCancellation', checked);
-  }, [onChange]);
-  const setBrowserGain = useCallback((checked: boolean) => {
-    onChange('autoGainControl', checked);
-  }, [onChange]);
-  const setNoiseGate = useCallback((checked: boolean) => {
-    onChange('noiseGateEnabled', checked);
-  }, [onChange]);
-  const selectedSuppression = values.noiseSuppression === NoiseSuppression.DTLN
-    ? NoiseSuppression.DEEPFILTERNET
-    : values.noiseSuppression;
+  const applyCalibration = useCallback(
+    ({ gainDb, noiseGateThresholdDb }: TMicrophoneCalibration) => {
+      onChange('noiseGateThresholdDb', noiseGateThresholdDb);
+      voiceEffectsStore.set({ ...voiceEffectsStore.getSnapshot(), gainDb });
+    },
+    [onChange]
+  );
+  const setSuppression = useCallback(
+    (value: TNoiseMode) => {
+      onChange('noiseSuppression', value as NoiseSuppression);
+    },
+    [onChange]
+  );
+  const setEchoCancellation = useCallback(
+    (checked: boolean) => {
+      onChange('echoCancellation', checked);
+    },
+    [onChange]
+  );
+  const setBrowserGain = useCallback(
+    (checked: boolean) => {
+      onChange('autoGainControl', checked);
+    },
+    [onChange]
+  );
+  const setNoiseGate = useCallback(
+    (checked: boolean) => {
+      onChange('noiseGateEnabled', checked);
+    },
+    [onChange]
+  );
+  const selectedSuppression =
+    values.noiseSuppression === NoiseSuppression.DTLN
+      ? NoiseSuppression.DEEPFILTERNET
+      : values.noiseSuppression;
   const noiseGateWorkletAvailability = useSyncExternalStore(
     subscribeNoiseGateWorkletAvailability,
     getNoiseGateWorkletAvailabilitySnapshot,
@@ -125,7 +158,9 @@ const Devices = memo(() => {
   );
   const isNoiseGateAvailable = noiseGateWorkletAvailability.available;
   const micDspStatus = useSyncExternalStore(
-    testMicDspStatus.subscribe, testMicDspStatus.getSnapshot, testMicDspStatus.getSnapshot
+    testMicDspStatus.subscribe,
+    testMicDspStatus.getSnapshot,
+    testMicDspStatus.getSnapshot
   );
 
   const {
@@ -287,18 +322,36 @@ const Devices = memo(() => {
 
   return (
     <SettingsSection title={t('devicesTitle')} description={t('devicesDesc')}>
-      {desktopApi?.openMediaSettings && <Alert variant="default">
-        <Info />
-        <AlertDescription>
-          <div className="space-y-2">
-            <p>{globalMedia ? 'Media settings are managed in Desktop Settings.' : 'Manage media settings in Desktop Settings.'}</p>
-            <div className="flex flex-wrap gap-2">
-              <Button type="button" variant="outline" onClick={openDesktopMedia}>Open Desktop Voice & Audio</Button>
-              <Button type="button" variant="outline" onClick={exportLocalMedia}>Export local media settings</Button>
+      {desktopApi?.openMediaSettings && (
+        <Alert variant="default">
+          <Info />
+          <AlertDescription>
+            <div className="space-y-2">
+              <p>
+                {globalMedia
+                  ? 'Media settings are managed in Desktop Settings.'
+                  : 'Manage media settings in Desktop Settings.'}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={openDesktopMedia}
+                >
+                  Open Desktop Voice & Audio
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={exportLocalMedia}
+                >
+                  Export local media settings
+                </Button>
+              </div>
             </div>
-          </div>
-        </AlertDescription>
-      </Alert>}
+          </AlertDescription>
+        </Alert>
+      )}
       {currentVoiceChannelId && (
         <Alert variant="default">
           <Info />
@@ -379,7 +432,10 @@ const Devices = memo(() => {
                 gateUnavailable={!isNoiseGateAvailable}
                 suppressionHelp={
                   <Tooltip content={<SupressionHelp />}>
-                    <button type="button" aria-label={t('noiseSuppressionInfoTitle')}>
+                    <button
+                      type="button"
+                      aria-label={t('noiseSuppressionInfoTitle')}
+                    >
                       <Info className="size-4 text-muted-foreground" />
                     </button>
                   </Tooltip>
@@ -390,7 +446,9 @@ const Devices = memo(() => {
                 onGateChange={setNoiseGate}
               />
               {!isNoiseGateAvailable && (
-                <p className="text-xs text-muted-foreground">{t('noiseGateUnavailable')}</p>
+                <p className="text-xs text-muted-foreground">
+                  {t('noiseGateUnavailable')}
+                </p>
               )}
             </>
           )}
@@ -454,7 +512,12 @@ const Devices = memo(() => {
             <MicrophoneCalibration
               microphoneId={values.microphoneId ?? DEFAULT_NAME}
               disabled={isTesting || !!currentVoiceChannelId}
-              current={{ gainDb: voiceEffects.gainDb, noiseGateThresholdDb: values.noiseGateThresholdDb ?? MICROPHONE_GATE_DEFAULT_THRESHOLD_DB }}
+              current={{
+                gainDb: voiceEffects.gainDb,
+                noiseGateThresholdDb:
+                  values.noiseGateThresholdDb ??
+                  MICROPHONE_GATE_DEFAULT_THRESHOLD_DB
+              }}
               onApply={applyCalibration}
               labels={{
                 start: t('micCalibration.start'),
@@ -554,25 +617,34 @@ const Devices = memo(() => {
               </Alert>
             )}
 
-            {!globalMedia ? <>
-            <ResolutionFpsControl
-              framerate={values.webcamFramerate}
-              resolution={values.webcamResolution}
-              onFramerateChange={(value) => onChange('webcamFramerate', value)}
-              onResolutionChange={(value) =>
-                onChange('webcamResolution', value as Resolution)
-              }
-            />
+            {!globalMedia ? (
+              <>
+                <ResolutionFpsControl
+                  framerate={values.webcamFramerate}
+                  resolution={values.webcamResolution}
+                  onFramerateChange={(value) =>
+                    onChange('webcamFramerate', value)
+                  }
+                  onResolutionChange={(value) =>
+                    onChange('webcamResolution', value as Resolution)
+                  }
+                />
 
-            <Group label={t('mirrorOwnVideoLabel')}>
-              <Switch
-                checked={!!values.mirrorOwnVideo}
-                onCheckedChange={(checked) =>
-                  onChange('mirrorOwnVideo', checked)
-                }
-              />
-            </Group>
-            </> : <p className="text-xs text-muted-foreground">Desktop camera: {values.webcamResolution} · {values.webcamFramerate} FPS</p>}
+                <Group label={t('mirrorOwnVideoLabel')}>
+                  <Switch
+                    checked={!!values.mirrorOwnVideo}
+                    onCheckedChange={(checked) =>
+                      onChange('mirrorOwnVideo', checked)
+                    }
+                  />
+                </Group>
+              </>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                Desktop camera: {values.webcamResolution} ·{' '}
+                {values.webcamFramerate} FPS
+              </p>
+            )}
           </div>
         </Group>
       </div>
@@ -589,7 +661,11 @@ const Devices = memo(() => {
               </AlertDescription>
             </Alert>
           )}
-          <ScreenShareSettings values={values} onChange={onChange} readOnly={!!globalMedia} />
+          <ScreenShareSettings
+            values={values}
+            onChange={onChange}
+            readOnly={!!globalMedia}
+          />
 
           <span className="text-sm text-muted-foreground">
             {t('screenSharingNote')}

@@ -1,6 +1,9 @@
 import { createWorkletLoader } from './create-worklet-loader';
 
-const processorUrl = new URL('../../audio-worklets/de-esser-processor.js', import.meta.url);
+const processorUrl = new URL(
+  '../../audio-worklets/de-esser-processor.js',
+  import.meta.url
+);
 const { ensureLoaded } = createWorkletLoader({
   url: processorUrl.href,
   errorLabel: 'de-esser'

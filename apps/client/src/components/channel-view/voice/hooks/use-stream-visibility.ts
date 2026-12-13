@@ -1,8 +1,7 @@
 import { useVoice } from '@/features/server/voice/hooks';
 import type { TPausableStreamKind } from '@sharkord/shared';
 import { useEffect, type RefObject } from 'react';
-
-const HIDE_DELAY_MS = 500;
+import { observeStreamVisibility } from './stream-visibility';
 
 const useStreamVisibility = (
   ref: RefObject<HTMLVideoElement | null>,
@@ -17,41 +16,9 @@ const useStreamVisibility = (
 
     if (!enabled || !element) return;
 
-    let isShown = false;
-    let hideTimer: ReturnType<typeof setTimeout> | undefined;
-
-    const hide = () => {
-      if (!isShown) return;
-
-      isShown = false;
-      setStreamVisible(remoteId, kind, false);
-    };
-
-    const observer = new IntersectionObserver(([entry]) => {
-      clearTimeout(hideTimer);
-
-      const isVisible =
-        entry.isIntersecting || document.pictureInPictureElement === element;
-
-      if (!isVisible) {
-        hideTimer = setTimeout(hide, HIDE_DELAY_MS);
-
-        return;
-      }
-
-      if (isShown) return;
-
-      isShown = true;
-      setStreamVisible(remoteId, kind, true);
+    return observeStreamVisibility(element, (visible) => {
+      setStreamVisible(remoteId, kind, visible);
     });
-
-    observer.observe(element);
-
-    return () => {
-      observer.disconnect();
-      clearTimeout(hideTimer);
-      hide();
-    };
   }, [ref, remoteId, kind, enabled, setStreamVisible]);
 };
 

@@ -2,7 +2,11 @@ import { ScreenShareSettings } from '@/components/screen-share-settings';
 import { usePublicServerSettings } from '@/features/server/hooks';
 import { getDesktopApi } from '@/helpers/desktop-api';
 import type { TDeviceSettings } from '@/types';
-import { clampStreamBitrate, nativeCaptureSettings, streamBitrateBounds } from '@sharkord/shared';
+import {
+  clampStreamBitrate,
+  nativeCaptureSettings,
+  streamBitrateBounds
+} from '@sharkord/shared';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -57,11 +61,14 @@ const ScreenShareOptionsDialog = memo(
     const server = usePublicServerSettings();
     const serverCap = server?.webRtcMaxBitrate;
     const bounds = streamBitrateBounds(serverCap, engine === 'obs');
-    const nativeSettings = nativeCaptureSettings({ ...values,
+    const nativeSettings = nativeCaptureSettings({
+      ...values,
       screenBitrate: clampStreamBitrate(values.screenBitrate, serverCap, true)
     });
-    const canConfirm = bounds.supported && (engine !== 'obs' ||
-      (nativeAvailable && nativeSettings !== null && !loadingAudio));
+    const canConfirm =
+      bounds.supported &&
+      (engine !== 'obs' ||
+        (nativeAvailable && nativeSettings !== null && !loadingAudio));
     const refreshAudioApplications = async () => {
       const desktop = getDesktopApi();
       if (!desktop?.listNativeAudioApplications) return;
@@ -94,9 +101,10 @@ const ScreenShareOptionsDialog = memo(
       if (!canConfirm) return;
       // Keep user defaults, including values above a particular server's cap.
       // The selected bitrate is clamped only in the actual capture path.
-      const choice: TScreenShareChoice = engine === 'obs' && nativeSettings
-        ? { engine, settings: values, ...nativeSettings, audio }
-        : { engine: 'chromium', settings: values };
+      const choice: TScreenShareChoice =
+        engine === 'obs' && nativeSettings
+          ? { engine, settings: values, ...nativeSettings, audio }
+          : { engine: 'chromium', settings: values };
       saveScreenSharePreferences(choice, nativeAvailable);
       onConfirm(choice);
     };
@@ -128,11 +136,17 @@ const ScreenShareOptionsDialog = memo(
               </select>
             </div>
           )}
-          <ScreenShareSettings values={values} onChange={handleChange}
-            native={engine === 'obs'} sessionOnly />
+          <ScreenShareSettings
+            values={values}
+            onChange={handleChange}
+            native={engine === 'obs'}
+            sessionOnly
+          />
           {engine === 'obs' && !canConfirm && !loadingAudio && (
             <p role="alert" className="text-sm text-destructive">
-              {!bounds.supported ? 'Server bitrate limit is too low for OBS.' : 'Select Auto, H.264 or AV1 for OBS.'}
+              {!bounds.supported
+                ? 'Server bitrate limit is too low for OBS.'
+                : 'Select Auto, H.264 or AV1 for OBS.'}
             </p>
           )}
           {engine === 'obs' ? (
@@ -187,10 +201,7 @@ const ScreenShareOptionsDialog = memo(
               {t('cancel')}
             </AlertDialogCancel>
             <AutoFocus>
-              <AlertDialogAction
-                onClick={handleConfirm}
-                disabled={!canConfirm}
-              >
+              <AlertDialogAction onClick={handleConfirm} disabled={!canConfirm}>
                 {t('screenShareConfirm')}
               </AlertDialogAction>
             </AutoFocus>

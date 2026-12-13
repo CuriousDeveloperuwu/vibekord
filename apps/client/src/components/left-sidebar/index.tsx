@@ -8,9 +8,9 @@ import {
 import { useThreadsOpen } from '@/features/server/threads/hooks';
 import { LocalStorageKey } from '@/helpers/storage';
 import { cn } from '@/lib/utils';
+import { useVibekordConnection } from '@/lib/vibekord-connection';
 import { TestId } from '@sharkord/shared';
 import { VibekordHandshakeBadge } from '@sharkord/ui';
-import { useVibekordConnection } from '@/lib/vibekord-connection';
 import { memo, useCallback } from 'react';
 import { Categories } from './categories';
 import { DirectMessages } from './direct-messages';

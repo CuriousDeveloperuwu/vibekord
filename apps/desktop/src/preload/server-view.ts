@@ -51,13 +51,22 @@ const bridge: TDesktopBridge = {
       audio
     ),
   startNativeCaptureWithSettings: (token, profile, codec, bitrate, audio) =>
-    ipcRenderer.invoke(BridgeChannel.START_NATIVE_CAPTURE, token, profile, codec, bitrate, audio),
+    ipcRenderer.invoke(
+      BridgeChannel.START_NATIVE_CAPTURE,
+      token,
+      profile,
+      codec,
+      bitrate,
+      audio
+    ),
   listNativeAudioApplications: () =>
     ipcRenderer.invoke(BridgeChannel.LIST_NATIVE_AUDIO),
   stopNativeCapture: () =>
     ipcRenderer.invoke(BridgeChannel.STOP_NATIVE_CAPTURE),
-  getGlobalMediaPreferences: () => ipcRenderer.invoke(BridgeChannel.GET_GLOBAL_MEDIA, mediaBridgeVersion),
-  openMediaSettings: () => ipcRenderer.invoke(BridgeChannel.OPEN_MEDIA_SETTINGS),
+  getGlobalMediaPreferences: () =>
+    ipcRenderer.invoke(BridgeChannel.GET_GLOBAL_MEDIA, mediaBridgeVersion),
+  openMediaSettings: () =>
+    ipcRenderer.invoke(BridgeChannel.OPEN_MEDIA_SETTINGS),
   desktopSettingsInRail: true,
   getServerListVisible: () =>
     ipcRenderer.invoke(BridgeChannel.GET_RAIL_VISIBLE),
@@ -149,9 +158,10 @@ const entry: TDesktopEntry = {
     isClaimed = true;
 
     // upstream clients can still claim the original bridge contract
-    const mismatch = clientVersion === LEGACY_DESKTOP_BRIDGE_VERSION
-      ? undefined
-      : getDesktopMismatch(DESKTOP_BRIDGE_VERSION, clientVersion);
+    const mismatch =
+      clientVersion === LEGACY_DESKTOP_BRIDGE_VERSION
+        ? undefined
+        : getDesktopMismatch(DESKTOP_BRIDGE_VERSION, clientVersion);
 
     if (mismatch) {
       ipcRenderer.send(BridgeChannel.CLIENT_MISMATCH, mismatch);

@@ -1,3 +1,4 @@
+import { desktopMediaForServer } from '@sharkord/shared';
 import {
   app,
   BrowserWindow,
@@ -6,7 +7,6 @@ import {
   nativeImage,
   net
 } from 'electron';
-import { desktopMediaForServer } from '@sharkord/shared';
 import path from 'path';
 // unpacked from the asar, the tray, notifications and the linux icon copy read it from disk
 import icon from '../../build/icon.png?asset&asarUnpack';
@@ -100,7 +100,11 @@ const start = () => {
     getGlobalMediaPreferences: (serverId, microphoneLabels) => {
       const { servers, settings } = controller.getState();
       if (!servers.some((server) => server.id === serverId)) return null;
-      return desktopMediaForServer(settings.globalMedia, controller.isMediaAllowed(serverId), microphoneLabels);
+      return desktopMediaForServer(
+        settings.globalMedia,
+        controller.isMediaAllowed(serverId),
+        microphoneLabels
+      );
     },
     onOpenMediaSettings: () => controller.setSettingsOpen(true, 'voice-audio'),
     requestMediaAccess: (server) => confirmMediaAccess(win, controller, server),

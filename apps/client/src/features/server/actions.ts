@@ -5,7 +5,12 @@ import { playSound } from '@/helpers/sounds';
 import { pushVoiceDebugEvent } from '@/helpers/voice-debug';
 import { i18n } from '@/i18n';
 import { cleanup, connectToTRPC, getTRPCClient } from '@/lib/trpc';
-import { resetVibekordConnection, rememberVibekordOffer, getVibekordJoinAttempt, finishVibekordJoin } from '@/lib/vibekord-connection';
+import {
+  finishVibekordJoin,
+  getVibekordJoinAttempt,
+  rememberVibekordOffer,
+  resetVibekordConnection
+} from '@/lib/vibekord-connection';
 import type { TMessageJumpToTarget } from '@/types';
 import {
   type TLocale,

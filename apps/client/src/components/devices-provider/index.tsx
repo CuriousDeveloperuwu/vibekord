@@ -1,13 +1,16 @@
 import { MICROPHONE_GATE_DEFAULT_THRESHOLD_DB } from '@/helpers/audio-gate';
 import { voiceLogger } from '@/helpers/browser-logger';
-import { getRestrictOwnAudioSupport, getSuppressLocalAudioPlaybackSupport } from '@/helpers/get-display-media-support';
-import { useDesktopMediaPreferences } from '@/hooks/use-desktop-media-preferences';
+import {
+  getRestrictOwnAudioSupport,
+  getSuppressLocalAudioPlaybackSupport
+} from '@/helpers/get-display-media-support';
 import { isDesktopApp } from '@/helpers/is-desktop-app';
 import {
   getLocalStorageItemAsJSON,
   LocalStorageKey,
   setLocalStorageItemAsJSON
 } from '@/helpers/storage';
+import { useDesktopMediaPreferences } from '@/hooks/use-desktop-media-preferences';
 import {
   NoiseSuppression,
   Resolution,
@@ -16,7 +19,11 @@ import {
   VideoCodec,
   type TDeviceSettings
 } from '@/types';
-import { DEFAULT_BITRATE, resolveDesktopPreferredDevice, type TSharedMediaPreferences } from '@sharkord/shared';
+import {
+  DEFAULT_BITRATE,
+  resolveDesktopPreferredDevice,
+  type TSharedMediaPreferences
+} from '@sharkord/shared';
 import {
   createContext,
   memo,
@@ -129,7 +136,8 @@ type TDevicesProviderProps = {
 
 const DevicesProvider = memo(({ children }: TDevicesProviderProps) => {
   const [loading, setLoading] = useState(true);
-  const { preferences: globalMedia, ready: desktopMediaReady } = useDesktopMediaPreferences();
+  const { preferences: globalMedia, ready: desktopMediaReady } =
+    useDesktopMediaPreferences();
   const [devices, setDevices] = useState<TDeviceSettings>(() =>
     getDefaultDeviceSettings()
   );
@@ -223,17 +231,28 @@ const DevicesProvider = memo(({ children }: TDevicesProviderProps) => {
   const preferredPlayback = globalMedia?.preferredDevices.playback;
   const preferredCamera = globalMedia?.preferredDevices.webcam;
   useEffect(() => {
-    if (preferredMic !== undefined || preferredPlayback !== undefined || preferredCamera !== undefined) void loadDevices();
+    if (
+      preferredMic !== undefined ||
+      preferredPlayback !== undefined ||
+      preferredCamera !== undefined
+    )
+      void loadDevices();
   }, [loadDevices, preferredMic, preferredPlayback, preferredCamera]);
 
-  const saveDevices = useCallback((newDevices: TDeviceSettings) => {
-    // A compatible desktop owns all media preferences. Preserve browser-only
-    // local settings; a remote renderer must not write desktop preferences.
-    const next = globalMedia ? devicesRef.current : newDevices;
-    devicesRef.current = next;
-    setDevices(next);
-    setLocalStorageItemAsJSON<TDeviceSettings>(LocalStorageKey.DEVICES_SETTINGS, next);
-  }, [globalMedia]);
+  const saveDevices = useCallback(
+    (newDevices: TDeviceSettings) => {
+      // A compatible desktop owns all media preferences. Preserve browser-only
+      // local settings; a remote renderer must not write desktop preferences.
+      const next = globalMedia ? devicesRef.current : newDevices;
+      devicesRef.current = next;
+      setDevices(next);
+      setLocalStorageItemAsJSON<TDeviceSettings>(
+        LocalStorageKey.DEVICES_SETTINGS,
+        next
+      );
+    },
+    [globalMedia]
+  );
 
   useEffect(() => {
     if (!devicesEnumerated) return;
@@ -326,9 +345,16 @@ const DevicesProvider = memo(({ children }: TDevicesProviderProps) => {
       screenCursor: d.screenCursor as ScreenCursor,
       screenContentHint: d.screenContentHint as ScreenContentHint,
       restrictOwnAudio: d.restrictOwnAudio && getRestrictOwnAudioSupport(),
-      suppressLocalAudioPlayback: d.suppressLocalAudioPlayback && getSuppressLocalAudioPlaybackSupport(),
-      microphoneId: resolveDesktopPreferredDevice(preferred.microphone, inputDevices),
-      playbackId: resolveDesktopPreferredDevice(preferred.playback, playbackDevices),
+      suppressLocalAudioPlayback:
+        d.suppressLocalAudioPlayback && getSuppressLocalAudioPlaybackSupport(),
+      microphoneId: resolveDesktopPreferredDevice(
+        preferred.microphone,
+        inputDevices
+      ),
+      playbackId: resolveDesktopPreferredDevice(
+        preferred.playback,
+        playbackDevices
+      ),
       webcamId: resolveDesktopPreferredDevice(preferred.webcam, videoDevices)
     };
   }, [devices, globalMedia, inputDevices, playbackDevices, videoDevices]);

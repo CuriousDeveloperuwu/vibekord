@@ -1,6 +1,7 @@
 import { useVoiceUsersByChannelId } from '@/features/server/hooks';
 import { useOwnUserId } from '@/features/server/users/hooks';
 import { useVoice } from '@/features/server/voice/hooks';
+import { diagnoseReceiver } from '@/helpers/stream-diagnostics';
 import { getBenchmarkConsumer } from '@/helpers/voice-debug';
 import {
   isNativeCaptureBitrate,
@@ -45,6 +46,7 @@ const compareKey = (run: TBenchmarkResult) =>
     run.profile,
     run.targetBitrateKbps,
     run.codec.toLowerCase(),
+    run.fmtp,
     run.audio
   ]);
 
@@ -161,10 +163,13 @@ const StreamBenchmarkPopover = ({
     }
   };
   const download = () => {
-    const blob = new Blob(
-      [JSON.stringify({ version: 1, runs: results }, null, 2)],
-      { type: 'application/json' }
-    );
+    const runs = results.map((run) => ({
+      ...run,
+      diagnostics: diagnoseReceiver(run)
+    }));
+    const blob = new Blob([JSON.stringify({ version: 1, runs }, null, 2)], {
+      type: 'application/json'
+    });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -395,6 +400,55 @@ const StreamBenchmarkPopover = ({
                 values before comparing quality.
               </p>
             )}
+            <div className="space-y-2 border-t pt-2 text-xs">
+              <h5 className="font-medium">
+                Receiver pipeline diagnostics (latest matching run per engine)
+              </h5>
+              {(['obs', 'chromium'] as const).map((engine) => {
+                const run = comparable
+                  .filter((entry) => entry.engine === engine)
+                  .at(-1);
+                if (!run) return null;
+                const d = diagnoseReceiver(run);
+                const decoders = [
+                  ...new Set(
+                    [run.initialDecoder, ...run.series.map((s) => s.decoder)]
+                      .filter(Boolean)
+                      .map(
+                        (decoder) =>
+                          `${decoder.acceleration} · ${decoder.implementation ?? '—'}`
+                      )
+                  )
+                ];
+                return (
+                  <div key={engine} className="space-y-1 rounded border p-2">
+                    <p className="font-medium">
+                      {engineName(engine)} · {run.startedAt}
+                    </p>
+                    <p>
+                      Receive / decode / present: {fmt(run.receiveFps)} /{' '}
+                      {fmt(run.decodeFps)} / {fmt(run.renderFps)} FPS
+                    </p>
+                    <p>
+                      Decode time/frame: {fmt(run.decodeMsPerFrame)} ms · RTP
+                      loss: {fmt(d.lossPercent, 2)}%
+                    </p>
+                    <p>
+                      Decoder reports (not GPU proof):{' '}
+                      {decoders.join('; ') || '—'}
+                    </p>
+                    {d.hints.length ? (
+                      d.hints.map((hint) => <p key={hint}>{hint}</p>)
+                    ) : (
+                      <p>
+                        No threshold crossed in available counters; missing data
+                        is not proof of health.
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
             <p className="text-xs text-muted-foreground">
               Target settings are entered manually; received sizes and codec are
               measured. Unknown browser counters are shown as —. Presentation

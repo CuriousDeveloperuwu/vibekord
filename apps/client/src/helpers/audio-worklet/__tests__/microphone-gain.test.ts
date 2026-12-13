@@ -3,7 +3,10 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 
 const sampleRate = 48000;
-const url = new URL('../../../audio-worklets/microphone-gain-processor.js', import.meta.url);
+const url = new URL(
+  '../../../audio-worklets/microphone-gain-processor.js',
+  import.meta.url
+);
 const source = readFileSync(url, 'utf8');
 
 type TGainProcessor = {
@@ -20,14 +23,21 @@ const setup = () => {
   runInNewContext(source, {
     sampleRate,
     AudioWorkletProcessor: class {
-      port = { postMessage: (event: { clipping: boolean }) => events.push(event) };
+      port = {
+        postMessage: (event: { clipping: boolean }) => events.push(event)
+      };
     },
     registerProcessor: (_: string, Processor: new () => TGainProcessor) => {
       processor = new Processor();
     }
   });
 
-  const run = (level: number, rawLevel: number, enabled: boolean, blocks = 1) => {
+  const run = (
+    level: number,
+    rawLevel: number,
+    enabled: boolean,
+    blocks = 1
+  ) => {
     if (!processor) throw new Error('Processor was not registered');
     const signal = new Float32Array(128);
     const raw = new Float32Array(128);
@@ -35,7 +45,9 @@ const setup = () => {
     signal.fill(level);
     raw.fill(rawLevel);
     for (let i = 0; i < blocks; i++) {
-      processor.process([[signal], [raw]], [[output]], { enabled: [Number(enabled)] });
+      processor.process([[signal], [raw]], [[output]], {
+        enabled: [Number(enabled)]
+      });
     }
     return output[127]!;
   };

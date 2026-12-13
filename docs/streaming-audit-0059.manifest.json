@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "environment": {
+    "revision": "",
+    "serverRevision": "",
+    "network": "",
+    "sender": "",
+    "receiver": ""
+  },
+  "runs": [
+    {
+      "startedAt": "",
+      "engine": "chromium",
+      "condition": "",
+      "source": "",
+      "layout": "",
+      "captureFps": null,
+      "encodeFps": null,
+      "encoder": null,
+      "decoder": null,
+      "sender": [],
+      "receiver": [],
+      "latencyMethod": "",
+      "latencyMs": [],
+      "notes": ""
+    }
+  ]
+}

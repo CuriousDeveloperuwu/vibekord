@@ -145,6 +145,35 @@ describe('getPreferredScreenCodec', () => {
     );
   });
 
+  test('prefers constrained baseline even when High and Main appear first', () => {
+    expect(
+      getPreferredScreenCodec(
+        { codecs: [h264High, h264Main, h264ConstrainedBaseline] },
+        VideoCodec.H264
+      )
+    ).toBe(h264ConstrainedBaseline);
+  });
+
+  test('recognizes alternative constrained-baseline profile encodings', () => {
+    for (const profile of ['42c01f', '4d801f', '58c01f']) {
+      const baseline = videoCodec('video/H264', {
+        'profile-level-id': profile
+      });
+      expect(
+        getPreferredScreenCodec(
+          { codecs: [h264High, baseline] },
+          VideoCodec.H264
+        )
+      ).toBe(baseline);
+    }
+  });
+
+  test('retains a supported fallback when constrained baseline is absent', () => {
+    expect(
+      getPreferredScreenCodec({ codecs: [h264Main] }, VideoCodec.H264)
+    ).toBe(h264Main);
+  });
+
   test('should pick high for h264 high when the device can send it', () => {
     expect(
       getPreferredScreenCodec(chromiumCapabilities, VideoCodec.H264_HIGH)

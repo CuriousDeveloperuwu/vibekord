@@ -150,7 +150,10 @@ const ControlsBar = memo((props: TControlsBarProps) => {
 
         {isConnectedToThisChannel && (
           <Protect permission={Permission.SHARE_SCREEN}>
-            <NativeSharePopover onOpenChange={setNativeShareOpen} disabled={!permissions.canShareScreen} />
+            <NativeSharePopover
+              onOpenChange={setNativeShareOpen}
+              disabled={!permissions.canShareScreen}
+            />
           </Protect>
         )}
 

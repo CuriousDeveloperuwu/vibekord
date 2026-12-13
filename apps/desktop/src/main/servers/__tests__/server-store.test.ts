@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { createDefaultGlobalMediaPreferences } from '@sharkord/shared';
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
@@ -41,13 +41,40 @@ describe('server store', () => {
   test('persists global media settings while preserving legacy desktop settings', () => {
     const globalMedia = createDefaultGlobalMediaPreferences();
     globalMedia.effects.gainDb = 3;
-    writeFileSync(filePath, JSON.stringify({ servers: [SERVER], settings: { ...DEFAULT_SETTINGS, globalMedia, globalMediaServerIds: [SERVER.id] } }));
-    expect(readStore(filePath).settings).toEqual({ ...DEFAULT_SETTINGS, globalMedia, globalMediaServerIds: [SERVER.id] });
+    writeFileSync(
+      filePath,
+      JSON.stringify({
+        servers: [SERVER],
+        settings: {
+          ...DEFAULT_SETTINGS,
+          globalMedia,
+          globalMediaServerIds: [SERVER.id]
+        }
+      })
+    );
+    expect(readStore(filePath).settings).toEqual({
+      ...DEFAULT_SETTINGS,
+      globalMedia,
+      globalMediaServerIds: [SERVER.id]
+    });
   });
 
   test('ignores malformed global media without resetting valid desktop settings', () => {
-    writeFileSync(filePath, JSON.stringify({ settings: { autoStart: true, globalMedia: { version: 99 }, globalMediaServerIds: [null, 1, 'abc', 'abc'] } }));
-    expect(readStore(filePath).settings).toEqual({ ...DEFAULT_SETTINGS, autoStart: true, globalMediaServerIds: ['abc'] });
+    writeFileSync(
+      filePath,
+      JSON.stringify({
+        settings: {
+          autoStart: true,
+          globalMedia: { version: 99 },
+          globalMediaServerIds: [null, 1, 'abc', 'abc']
+        }
+      })
+    );
+    expect(readStore(filePath).settings).toEqual({
+      ...DEFAULT_SETTINGS,
+      autoStart: true,
+      globalMediaServerIds: ['abc']
+    });
   });
 
   test('preserves an unsupported media version on disk during unrelated saves', () => {

@@ -3,7 +3,10 @@ import { useOwnVoiceState } from '@/features/server/voice/hooks';
 import { store } from '@/features/store';
 import { getDesktopApi } from '@/helpers/desktop-api';
 import { getTRPCClient } from '@/lib/trpc';
-import { supportsVibekord, useVibekordConnection } from '@/lib/vibekord-connection';
+import {
+  supportsVibekord,
+  useVibekordConnection
+} from '@/lib/vibekord-connection';
 import { getTrpcError, hasVibekordCapability } from '@sharkord/shared';
 import { Button, Popover, PopoverContent, PopoverTrigger } from '@sharkord/ui';
 import { useState } from 'react';
@@ -155,8 +158,9 @@ const NegotiatedNativeSharePopover = ({ onOpenChange, disabled }: TProps) => {
 
 const NativeSharePopover = (props: TProps) => {
   const negotiation = useVibekordConnection();
-  return hasVibekordCapability(negotiation, 'native-whip-v1')
-    ? <NegotiatedNativeSharePopover {...props} /> : null;
+  return hasVibekordCapability(negotiation, 'native-whip-v1') ? (
+    <NegotiatedNativeSharePopover {...props} />
+  ) : null;
 };
 
 export { NativeSharePopover };

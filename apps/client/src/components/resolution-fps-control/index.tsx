@@ -1,14 +1,14 @@
+import { STREAM_MAX_FPS } from '@sharkord/shared';
 import {
   Group,
-  StreamValueSlider,
   Select,
   SelectContent,
   SelectGroup,
   SelectItem,
   SelectTrigger,
-  SelectValue
+  SelectValue,
+  StreamValueSlider
 } from '@sharkord/ui';
-import { STREAM_MAX_FPS } from '@sharkord/shared';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -56,9 +56,16 @@ const ResolutionFpsControl = memo(
           </Select>
         </Group>
 
-        <StreamValueSlider label={t('framerateLabel')} unit="FPS" min={1}
-          max={STREAM_MAX_FPS} step={1} value={framerate} disabled={disabled}
-          onChange={onFramerateChange} />
+        <StreamValueSlider
+          label={t('framerateLabel')}
+          unit="FPS"
+          min={1}
+          max={STREAM_MAX_FPS}
+          step={1}
+          value={framerate}
+          disabled={disabled}
+          onChange={onFramerateChange}
+        />
       </div>
     );
   }

@@ -20,7 +20,8 @@ type TAllowedLinkScheme = {
 type TServerStatus =
   'idle' | 'loading' | 'error' | TDesktopConnectionState | TDesktopMismatch;
 
-type TSettingsTab = 'general' | 'voice-audio' | 'camera-streaming' | 'shortcuts' | 'updates';
+type TSettingsTab =
+  'general' | 'voice-audio' | 'camera-streaming' | 'shortcuts' | 'updates';
 
 type TServersState = {
   servers: TServer[];

@@ -72,8 +72,20 @@ const createServerController = (
     settingsOpen,
     settingsTab,
     settings,
-    railVisible: servers.length === 0 || adding || settingsOpen || !railHidden || isSelectedMismatched() ||
-      (selectedId !== null && ['loading', 'error', 'connecting', 'signed-out', 'disconnected'].includes(views.getStatus(selectedId))),
+    railVisible:
+      servers.length === 0 ||
+      adding ||
+      settingsOpen ||
+      !railHidden ||
+      isSelectedMismatched() ||
+      (selectedId !== null &&
+        [
+          'loading',
+          'error',
+          'connecting',
+          'signed-out',
+          'disconnected'
+        ].includes(views.getStatus(selectedId))),
     railLocked: isSelectedMismatched(),
     unread: views.getUnread(),
     vibekordServers: views.getVibekordServers(),
@@ -360,7 +372,12 @@ const createServerController = (
     servers = servers.filter((candidate) => candidate.id !== id);
     mediaAllowedIds = mediaAllowedIds.filter((allowedId) => allowedId !== id);
     if (settings.globalMediaServerIds?.includes(id)) {
-      settings = { ...settings, globalMediaServerIds: settings.globalMediaServerIds.filter(allowedId => allowedId !== id) };
+      settings = {
+        ...settings,
+        globalMediaServerIds: settings.globalMediaServerIds.filter(
+          (allowedId) => allowedId !== id
+        )
+      };
     }
     allowedLinkSchemes = allowedLinkSchemes.filter(
       ({ serverId }) => serverId !== id

@@ -330,7 +330,12 @@ const useVoiceControls = ({
           return;
         if (chosen.engine === 'obs') {
           nativeStart = true;
-          if (!channelId || !desktop?.startNativeCaptureWithSettings || !supportsVibekord('native-whip-v1')) return;
+          if (
+            !channelId ||
+            !desktop?.startNativeCaptureWithSettings ||
+            !supportsVibekord('native-whip-v1')
+          )
+            return;
           const { token } = await trpc.voice.createNativeShare.mutate();
           issued = true;
           if (currentVoiceChannelIdSelector(store.getState()) !== channelId)

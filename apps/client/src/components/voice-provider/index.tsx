@@ -1,23 +1,29 @@
+import { usePushToTalkActive } from '@/features/app/hooks';
 import { useCurrentVoiceChannelId } from '@/features/server/channels/hooks';
-import { store } from '@/features/store';
 import { SoundType } from '@/features/server/types';
 import { updateOwnVoiceState } from '@/features/server/voice/actions';
-import { usePushToTalkActive } from '@/features/app/hooks';
 import { useOwnVoiceState } from '@/features/server/voice/hooks';
+import { store } from '@/features/store';
 import {
   clampMicrophoneDecibels,
   MICROPHONE_GATE_CLOSE_HOLD_MS,
   MICROPHONE_GATE_DEFAULT_THRESHOLD_DB
 } from '@/helpers/audio-gate';
 import {
+  createMicrophoneAudioContext,
+  MICROPHONE_SAMPLE_RATE
+} from '@/helpers/audio-worklet/microphone-context';
+import { voiceMicDspStatus } from '@/helpers/audio-worklet/microphone-dsp-status';
+import {
   createNoiseGateWorkletNode,
   getNoiseGateWorkletAvailabilitySnapshot,
   markNoiseGateWorkletUnavailable,
   postNoiseGateWorkletConfig
 } from '@/helpers/audio-worklet/noise-gate-worklet';
-import { createNsChain, type TNsChain } from '@/helpers/audio-worklet/ns-worklet';
-import { createMicrophoneAudioContext, MICROPHONE_SAMPLE_RATE } from '@/helpers/audio-worklet/microphone-context';
-import { voiceMicDspStatus } from '@/helpers/audio-worklet/microphone-dsp-status';
+import {
+  createNsChain,
+  type TNsChain
+} from '@/helpers/audio-worklet/ns-worklet';
 import { playSound } from '@/helpers/sounds';
 
 import { voiceLogger } from '@/helpers/browser-logger';
@@ -63,6 +69,7 @@ import {
 } from 'react';
 import { toast } from 'sonner';
 import { useDevices } from '../devices-provider/hooks/use-devices';
+import { startAdaptiveScreenShare } from './adaptive-screen-share';
 import { captureLeagueWindow } from './capture-league-window';
 import {
   clearVoiceControlsBridge,
@@ -94,6 +101,7 @@ import {
 import { useVoiceEvents } from './hooks/use-voice-events';
 import { useVoiceHotkeys } from './hooks/use-voice-hotkeys';
 import { useVoiceSessionRecovery } from './hooks/use-voice-session-recovery';
+import { limitScreenCapture } from './screen-capture-limits';
 import { preferScreenShareFrameRate } from './screen-share-degradation';
 import { maintainScreenShare } from './screen-share-recovery';
 import { VoiceStatsContext } from './stats-context';
@@ -145,6 +153,8 @@ export type TVoiceProvider = {
   isSimulcastConsumer: (remoteId: number, kind: StreamKind) => boolean;
   isStreamPaused: (remoteId: number, kind: StreamKind) => boolean;
   isStreamUnplayable: (remoteId: number, kind: StreamKind) => boolean;
+  leagueFollowActive: boolean;
+  disableLeagueFollow: () => void;
   setStreamPaused: (
     remoteId: number,
     kind: TPausableStreamKind,
@@ -192,6 +202,8 @@ const VoiceProviderContext = createContext<TVoiceProvider>({
   isSimulcastConsumer: () => false,
   isStreamPaused: () => false,
   isStreamUnplayable: () => false,
+  leagueFollowActive: false,
+  disableLeagueFollow: () => {},
   setStreamPaused: () => Promise.resolve(),
   setStreamVisible: () => Promise.resolve(),
   init: () => Promise.resolve(),
@@ -603,7 +615,8 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
     autoGainControl: devices.autoGainControl,
     echoCancellation: devices.echoCancellation,
     gateEnabled: !!devices.noiseGateEnabled && !pushToTalk,
-    gateThresholdDb: devices.noiseGateThresholdDb ?? MICROPHONE_GATE_DEFAULT_THRESHOLD_DB
+    gateThresholdDb:
+      devices.noiseGateThresholdDb ?? MICROPHONE_GATE_DEFAULT_THRESHOLD_DB
   });
   const rawMicrophoneStreamRef = useRef<MediaStream | null>(null);
   const transmitMicrophoneTrackRef = useRef<MediaStreamTrack | null>(null);
@@ -665,12 +678,16 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
       autoGainControl: devices.autoGainControl,
       echoCancellation: devices.echoCancellation,
       gateEnabled: !!devices.noiseGateEnabled && !pushToTalk,
-      gateThresholdDb: devices.noiseGateThresholdDb ?? MICROPHONE_GATE_DEFAULT_THRESHOLD_DB
+      gateThresholdDb:
+        devices.noiseGateThresholdDb ?? MICROPHONE_GATE_DEFAULT_THRESHOLD_DB
     };
     const previous = liveDspSettingsRef.current;
     liveDspSettingsRef.current = next;
-    if (previous.mode !== next.mode || previous.autoGainControl !== next.autoGainControl ||
-        previous.echoCancellation !== next.echoCancellation) {
+    if (
+      previous.mode !== next.mode ||
+      previous.autoGainControl !== next.autoGainControl ||
+      previous.echoCancellation !== next.echoCancellation
+    ) {
       void micDspChainRef.current?.updateSettings(next.mode, next);
     }
     if (microphoneNoiseGateWorkletNodeRef.current) {
@@ -680,8 +697,14 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
         holdMs: MICROPHONE_GATE_CLOSE_HOLD_MS
       });
     }
-  }, [devices.noiseSuppression, devices.autoGainControl, devices.echoCancellation,
-    devices.noiseGateEnabled, devices.noiseGateThresholdDb, pushToTalk]);
+  }, [
+    devices.noiseSuppression,
+    devices.autoGainControl,
+    devices.echoCancellation,
+    devices.noiseGateEnabled,
+    devices.noiseGateThresholdDb,
+    pushToTalk
+  ]);
 
   const startMicStream = useCallback(async () => {
     cleanupMicProcessingResources();
@@ -734,18 +757,27 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
         const noiseGateAvailability = getNoiseGateWorkletAvailabilitySnapshot();
         const initialDsp = liveDspSettingsRef.current;
         const shouldUseNoiseGate = initialDsp.gateEnabled;
-        const chain = await createNsChain(initialDsp.mode, rawStream, 'voice', initialDsp);
+        const chain = await createNsChain(
+          initialDsp.mode,
+          rawStream,
+          'voice',
+          initialDsp
+        );
         if (isStale() || rawMicrophoneStreamRef.current !== rawStream) {
           chain.outputTrack.stop();
-          chain.contexts.forEach((ctx) => void ctx.close().catch(() => undefined));
+          chain.contexts.forEach(
+            (ctx) => void ctx.close().catch(() => undefined)
+          );
           return;
         }
         nsAudioContextsRef.current = chain.contexts;
         micDspChainRef.current = chain;
         const latestDsp = liveDspSettingsRef.current;
-        if (latestDsp.mode !== initialDsp.mode ||
-            latestDsp.autoGainControl !== initialDsp.autoGainControl ||
-            latestDsp.echoCancellation !== initialDsp.echoCancellation) {
+        if (
+          latestDsp.mode !== initialDsp.mode ||
+          latestDsp.autoGainControl !== initialDsp.autoGainControl ||
+          latestDsp.echoCancellation !== initialDsp.echoCancellation
+        ) {
           void chain.updateSettings(latestDsp.mode, latestDsp);
         }
         let transmitTrack = chain.outputTrack;
@@ -762,7 +794,9 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
               audioContext,
               {
                 enabled: liveDspSettingsRef.current.gateEnabled,
-                thresholdDb: clampMicrophoneDecibels(liveDspSettingsRef.current.gateThresholdDb),
+                thresholdDb: clampMicrophoneDecibels(
+                  liveDspSettingsRef.current.gateThresholdDb
+                ),
                 holdMs: MICROPHONE_GATE_CLOSE_HOLD_MS
               }
             );
@@ -785,7 +819,9 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
               microphoneNoiseGateWorkletNodeRef.current = noiseGateNode;
               postNoiseGateWorkletConfig(noiseGateNode, {
                 enabled: liveDspSettingsRef.current.gateEnabled,
-                thresholdDb: clampMicrophoneDecibels(liveDspSettingsRef.current.gateThresholdDb),
+                thresholdDb: clampMicrophoneDecibels(
+                  liveDspSettingsRef.current.gateThresholdDb
+                ),
                 holdMs: MICROPHONE_GATE_CLOSE_HOLD_MS
               });
               transmitTrack = processedTrack;
@@ -1008,12 +1044,13 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
   ]);
 
   const screenShareCaptureRef = useRef<MediaStream | undefined>(undefined);
-  const screenShareRecoveryRef = useRef<(() => void) | undefined>(undefined);
-  const cancelScreenShareRecovery = useCallback(() => {
-    screenShareRecoveryRef.current?.();
-    screenShareRecoveryRef.current = undefined;
-    screenShareCaptureRef.current?.getTracks().forEach((track) => track.stop());
-    screenShareCaptureRef.current = undefined;
+  const screenShareRecoveryRef = useRef<
+    ReturnType<typeof maintainScreenShare> | undefined
+  >(undefined);
+  const [leagueFollowActive, setLeagueFollowActive] = useState(false);
+  const disableLeagueFollow = useCallback(() => {
+    screenShareRecoveryRef.current?.disableFollow();
+    setLeagueFollowActive(false);
     const end = getDesktopApi()?.endLeagueCapture;
     if (end)
       void end().catch((error) =>
@@ -1022,6 +1059,13 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
         })
       );
   }, []);
+  const cancelScreenShareRecovery = useCallback(() => {
+    disableLeagueFollow();
+    screenShareRecoveryRef.current?.();
+    screenShareRecoveryRef.current = undefined;
+    screenShareCaptureRef.current?.getTracks().forEach((track) => track.stop());
+    screenShareCaptureRef.current = undefined;
+  }, [disableLeagueFollow]);
 
   const stopWebcamStream = useCallback(() => {
     voiceLogger.info('webcam: stopping');
@@ -1135,10 +1179,14 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
         const canSuppressLocalAudioPlayback =
           getSuppressLocalAudioPlaybackSupport();
 
+        const captureLimits = {
+          ...getResWidthHeight(screenSettings.screenResolution),
+          frameRate: screenSettings.screenFramerate
+        };
+
         const displayMediaConstraints: MediaStreamConstraints = {
           video: {
-            ...getResWidthHeight(screenSettings.screenResolution),
-            frameRate: screenSettings.screenFramerate,
+            ...captureLimits,
             // @ts-expect-error - display capture only, not in MediaTrackConstraints
             cursor: screenSettings.screenCursor
           },
@@ -1191,17 +1239,23 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
           videoTrackId: stream.getVideoTracks()[0]?.id,
           hasAudio: stream.getAudioTracks().length > 0
         });
-        setLocalScreenShare(stream);
 
         const videoTrack = stream.getVideoTracks()[0];
         const audioTrack = stream.getAudioTracks()[0];
 
         if (videoTrack) {
-          voiceLogger.info('screen: video track obtained', {
-            trackId: videoTrack.id,
-            readyState: videoTrack.readyState,
-            settings: videoTrack.getSettings()
-          });
+          const capture = await limitScreenCapture(videoTrack, captureLimits);
+          if (
+            screenShareCaptureRef.current !== stream ||
+            producerTransport.current !== transport ||
+            transport.closed ||
+            videoTrack.readyState !== 'live'
+          ) {
+            stream.getTracks().forEach((track) => track.stop());
+            throw new Error('Screen share cancelled');
+          }
+          voiceLogger.info('screen: capture limits', capture);
+          setLocalScreenShare(stream);
 
           videoTrack.contentHint = screenSettings.screenContentHint;
 
@@ -1281,21 +1335,53 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
 
           setScreenShareProducer(localScreenShareProducer.current);
 
-          if (screenSettings.screenContentHint === 'motion') {
-            void preferScreenShareFrameRate(
-              localScreenShareProducer.current?.rtpSender,
-              screenSettings.screenContentHint
-            )
-              .then((applied) => {
-                voiceLogger.info('screen: motion framerate preference', {
-                  applied
-                });
-              })
-              .catch(() => {
-                voiceLogger.warn(
-                  'screen: motion framerate preference unavailable'
-                );
+          const adaptiveProducer = localScreenShareProducer.current;
+          if (adaptiveProducer) {
+            const isCurrent = () =>
+              !adaptiveProducer.closed &&
+              localScreenShareProducer.current === adaptiveProducer &&
+              screenShareCaptureRef.current === stream;
+            const startAdaptive = () => {
+              if (!isCurrent()) return;
+              const stopAdaptive = startAdaptiveScreenShare({
+                sender: adaptiveProducer.rtpSender,
+                contentHint: screenSettings.screenContentHint,
+                isCurrent,
+                onChange: (step, cap) => {
+                  voiceLogger.info('screen: adaptive CPU quality', {
+                    step,
+                    cap,
+                    contentHint: screenSettings.screenContentHint
+                  });
+                },
+                onError: (error) => {
+                  voiceLogger.warn('screen: adaptive quality unavailable', {
+                    error: String(error)
+                  });
+                }
               });
+              adaptiveProducer.observer.on('close', stopAdaptive);
+            };
+            if (screenSettings.screenContentHint === 'motion') {
+              // Serialize the initial setParameters with the adaptive writer.
+              void preferScreenShareFrameRate(
+                adaptiveProducer.rtpSender,
+                screenSettings.screenContentHint
+              )
+                .then((applied) => {
+                  voiceLogger.info('screen: motion framerate preference', {
+                    applied
+                  });
+                })
+                .catch(() => {
+                  voiceLogger.warn(
+                    'screen: motion framerate preference unavailable'
+                  );
+                })
+                .then(startAdaptive);
+            } else {
+              startAdaptive();
+            }
           }
 
           localScreenShareProducer.current?.observer.on('close', async () => {
@@ -1381,6 +1467,11 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
             getTarget: canFollowLeague
               ? desktopApi?.getLeagueCaptureTarget
               : undefined,
+            onFollowChanged: (active) => {
+              if (screenShareCaptureRef.current === stream) {
+                setLeagueFollowActive(active);
+              }
+            },
             capture: (id) => captureLeagueWindow(id, screenSettings),
             replace: async (track) => {
               if (screenShareCaptureRef.current !== stream || producer.closed) {
@@ -1728,6 +1819,8 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
       isSimulcastConsumer,
       isStreamPaused,
       isStreamUnplayable,
+      leagueFollowActive,
+      disableLeagueFollow,
       setStreamPaused,
       setStreamVisible,
       init,
@@ -1758,6 +1851,8 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
       isSimulcastConsumer,
       isStreamPaused,
       isStreamUnplayable,
+      leagueFollowActive,
+      disableLeagueFollow,
       setStreamPaused,
       setStreamVisible,
       init,

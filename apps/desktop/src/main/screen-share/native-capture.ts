@@ -11,6 +11,7 @@ import { accessSync, constants } from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { createLogger } from '../logs/logger';
+import { parseCaptureGeometry } from './capture-geometry';
 import {
   listNativeAudioApplications,
   startNativeAudio,
@@ -94,7 +95,11 @@ const startNativeCapture = async (
   bitrate?: unknown,
   audio: unknown = 'off'
 ) => {
-  if ((!isNativeCaptureProfile(profile) && !isNativeCaptureSettingsProfile(profile)) || !isNativeCaptureCodec(codec)) {
+  if (
+    (!isNativeCaptureProfile(profile) &&
+      !isNativeCaptureSettingsProfile(profile)) ||
+    !isNativeCaptureCodec(codec)
+  ) {
     throw new Error('Unsupported native capture profile or codec');
   }
   const selectedBitrate =
@@ -227,6 +232,10 @@ const startNativeCapture = async (
 
     lines.on('line', (line) => {
       if (line === 'managed\t1') protocolReady = true;
+      if (protocolReady && process.env.VIBEKORD_NATIVE_CAPTURE_DEBUG === '1') {
+        const geometry = parseCaptureGeometry(line);
+        if (geometry) logger.info('native capture geometry', geometry);
+      }
       if (
         protocolReady &&
         !streaming &&

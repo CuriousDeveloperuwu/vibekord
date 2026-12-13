@@ -18,7 +18,6 @@ import {
   SessionStorageKey
 } from '@/helpers/storage';
 import { pushVoiceDebugEvent } from '@/helpers/voice-debug';
-import { resetVibekordConnection } from './vibekord-connection';
 import {
   DisconnectCode,
   type AppRouter,
@@ -26,6 +25,7 @@ import {
 } from '@sharkord/shared';
 import { createTRPCProxyClient, createWSClient, wsLink } from '@trpc/client';
 import type { inferRouterOutputs } from '@trpc/server';
+import { resetVibekordConnection } from './vibekord-connection';
 
 let wsClient: ReturnType<typeof createWSClient> | null = null;
 let trpc: ReturnType<typeof createTRPCProxyClient<AppRouter>> | null = null;

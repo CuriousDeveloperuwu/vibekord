@@ -32,10 +32,12 @@ export const createDefaultVoiceEffects = (): TVoiceEffects => ({
 });
 const number = (value: unknown, fallback: number, min: number, max: number) =>
   typeof value === 'number' && Number.isFinite(value)
-    ? Math.max(min, Math.min(max, value)) : fallback;
+    ? Math.max(min, Math.min(max, value))
+    : fallback;
 export const normalizeVoiceEffects = (value: unknown): TVoiceEffects => {
   const d = createDefaultVoiceEffects();
-  const v = value && typeof value === 'object' ? value as Partial<TVoiceEffects> : {};
+  const v =
+    value && typeof value === 'object' ? (value as Partial<TVoiceEffects>) : {};
   return {
     strongCleanup: v.strongCleanup === true,
     deEsserDb: number(v.deEsserDb, 0, 0, 12),

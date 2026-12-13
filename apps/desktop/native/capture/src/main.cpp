@@ -256,6 +256,7 @@ void initMedia(const CaptureProfile& profile, const fs::path& runtime)
     video.base_height = profile.height;
     video.output_width = profile.width;
     video.output_height = profile.height;
+    // The encoder and WHIP output remain SDR even if the source is HDR.
     video.output_format = VIDEO_FORMAT_NV12;
     video.adapter = 0;
     video.gpu_conversion = true;
@@ -266,6 +267,11 @@ void initMedia(const CaptureProfile& profile, const fs::path& runtime)
     if (result != OBS_VIDEO_SUCCESS) {
         throw std::runtime_error("obs_reset_video failed: " + std::to_string(result));
     }
+
+    // Match OBS's standard reference levels explicitly; these are nominal
+    // values, not measurements of the selected display. Set them before
+    // creating any capture source so the GPU conversion uses one policy.
+    obs_set_video_levels(300.0f, 1000.0f);
 
     obs_audio_info audio{};
     audio.samples_per_sec = 48000;

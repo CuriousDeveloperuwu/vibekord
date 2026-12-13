@@ -1,7 +1,7 @@
 import {
+  DESKTOP_BRIDGE_VERSION,
   DESKTOP_CONNECTION_STATES,
   DESKTOP_MISMATCHES,
-  DESKTOP_BRIDGE_VERSION,
   LEGACY_DESKTOP_BRIDGE_VERSION,
   legacyDesktopMediaPreferences,
   type TDesktopConnectionState,
@@ -121,7 +121,10 @@ type TServerViewsOptions = {
   pickSource: (sources: DesktopCapturerSource[]) => Promise<string | null>;
   pickAudio: (sources: TPickableSource[]) => Promise<string | null>;
   shouldCaptureAllAudioOutputs: () => boolean;
-  getGlobalMediaPreferences: (serverId: string, microphoneLabels?: readonly string[]) => TSharedMediaPreferences | null;
+  getGlobalMediaPreferences: (
+    serverId: string,
+    microphoneLabels?: readonly string[]
+  ) => TSharedMediaPreferences | null;
   onOpenMediaSettings: () => void;
 };
 
@@ -351,7 +354,13 @@ const createServerViews = (
 
       if (
         !view.webContents.isDestroyed() &&
-        request.frame === view.webContents.mainFrame
+        !!request.frame &&
+        request.frame === view.webContents.mainFrame &&
+        isSameOrigin(server.url, request.frame.url) &&
+        activeId === server.id &&
+        voiceServerIds.has(server.id) &&
+        connectedClients.has(server.id) &&
+        connectionStates.get(server.id) === 'connected'
       ) {
         await leagueFollow.confirm(source, followRequest);
       }
@@ -507,41 +516,69 @@ const createServerViews = (
       clearSystemAudio();
       void stopNativeCapture(captureOwner);
     };
-    view.webContents.ipc.handle(BridgeChannel.GET_GLOBAL_MEDIA, async (event, version: unknown = LEGACY_DESKTOP_BRIDGE_VERSION) => {
-      if (version !== LEGACY_DESKTOP_BRIDGE_VERSION && version !== DESKTOP_BRIDGE_VERSION) return null;
-      if (!event.senderFrame || event.senderFrame !== view.webContents.mainFrame ||
-          !isSameOrigin(server.url, event.senderFrame.url)) return null;
-      const initial = getGlobalMediaPreferences(server.id);
-      const serialize = (preferences: TSharedMediaPreferences | null) => {
-        if (preferences && version === LEGACY_DESKTOP_BRIDGE_VERSION) {
-          return legacyDesktopMediaPreferences(preferences);
-        }
-        return preferences;
-      };
-      if (!initial?.preferredDevices.microphone || !isMediaAllowed(server.id)) return serialize(initial);
+    view.webContents.ipc.handle(
+      BridgeChannel.GET_GLOBAL_MEDIA,
+      async (event, version: unknown = LEGACY_DESKTOP_BRIDGE_VERSION) => {
+        if (
+          version !== LEGACY_DESKTOP_BRIDGE_VERSION &&
+          version !== DESKTOP_BRIDGE_VERSION
+        )
+          return null;
+        if (
+          !event.senderFrame ||
+          event.senderFrame !== view.webContents.mainFrame ||
+          !isSameOrigin(server.url, event.senderFrame.url)
+        )
+          return null;
+        const initial = getGlobalMediaPreferences(server.id);
+        const serialize = (preferences: TSharedMediaPreferences | null) => {
+          if (preferences && version === LEGACY_DESKTOP_BRIDGE_VERSION) {
+            return legacyDesktopMediaPreferences(preferences);
+          }
+          return preferences;
+        };
+        if (!initial?.preferredDevices.microphone || !isMediaAllowed(server.id))
+          return serialize(initial);
 
-      let labels: string[] = [];
-      try {
-        // use the approved origin's device list without exposing salted identifiers
-        const result: unknown = await view.webContents.executeJavaScriptInIsolatedWorld(1001, [{
-          code: `navigator.mediaDevices.enumerateDevices().then(devices =>
+        let labels: string[] = [];
+        try {
+          // use the approved origin's device list without exposing salted identifiers
+          const result: unknown =
+            await view.webContents.executeJavaScriptInIsolatedWorld(1001, [
+              {
+                code: `navigator.mediaDevices.enumerateDevices().then(devices =>
             devices.filter(device => device.kind === 'audioinput' && device.label &&
               device.deviceId && device.deviceId !== 'default' && device.deviceId !== 'communications')
               .map(device => device.label)
           )`
-        }]);
-        if (Array.isArray(result) && result.every(label => typeof label === 'string')) labels = result;
-      } catch {
-        // an unavailable device list uses the global EQ
-      }
+              }
+            ]);
+          if (
+            Array.isArray(result) &&
+            result.every((label) => typeof label === 'string')
+          )
+            labels = result;
+        } catch {
+          // an unavailable device list uses the global EQ
+        }
 
-      if (view.webContents.isDestroyed() || event.senderFrame !== view.webContents.mainFrame ||
-          !isSameOrigin(server.url, event.senderFrame.url)) return null;
-      return serialize(getGlobalMediaPreferences(server.id, labels));
-    });
+        if (
+          view.webContents.isDestroyed() ||
+          event.senderFrame !== view.webContents.mainFrame ||
+          !isSameOrigin(server.url, event.senderFrame.url)
+        )
+          return null;
+        return serialize(getGlobalMediaPreferences(server.id, labels));
+      }
+    );
     view.webContents.ipc.handle(BridgeChannel.OPEN_MEDIA_SETTINGS, (event) => {
-      if (event.senderFrame && event.senderFrame === view.webContents.mainFrame &&
-          activeId === server.id && isSameOrigin(server.url, event.senderFrame.url)) onOpenMediaSettings();
+      if (
+        event.senderFrame &&
+        event.senderFrame === view.webContents.mainFrame &&
+        activeId === server.id &&
+        isSameOrigin(server.url, event.senderFrame.url)
+      )
+        onOpenMediaSettings();
     });
     view.webContents.ipc.handle(
       BridgeChannel.NATIVE_CAPTURE_AVAILABLE,
@@ -650,14 +687,22 @@ const createServerViews = (
       onChange();
     });
 
-    view.webContents.ipc.on(BridgeChannel.SET_VIBE_HANDSHAKE, (event, confirmed: unknown) => {
-      if (!event.senderFrame || event.senderFrame !== view.webContents.mainFrame ||
+    view.webContents.ipc.on(
+      BridgeChannel.SET_VIBE_HANDSHAKE,
+      (event, confirmed: unknown) => {
+        if (
+          !event.senderFrame ||
+          event.senderFrame !== view.webContents.mainFrame ||
           !isSameOrigin(server.url, event.senderFrame.url) ||
-          !connectedClients.has(server.id) || typeof confirmed !== 'boolean') return;
-      if (confirmed) vibekordServers.add(server.id);
-      else vibekordServers.delete(server.id);
-      changed();
-    });
+          !connectedClients.has(server.id) ||
+          typeof confirmed !== 'boolean'
+        )
+          return;
+        if (confirmed) vibekordServers.add(server.id);
+        else vibekordServers.delete(server.id);
+        changed();
+      }
+    );
 
     view.webContents.ipc.on(
       BridgeChannel.SET_CONNECTION_STATE,
@@ -807,24 +852,47 @@ const createServerViews = (
       getHotkeyCapabilities
     );
 
-    // Only the main frame of this particular server view may use its lease.
+    // Only the approved origin's main frame in an active voice session may
+    // acquire a lease. An existing share can continue while its view is hidden.
     view.webContents.ipc.handle(
       BridgeChannel.PREPARE_LEAGUE_CAPTURE,
       (event) =>
+        !!event.senderFrame &&
         event.senderFrame === view.webContents.mainFrame &&
+        isSameOrigin(server.url, event.senderFrame.url) &&
+        activeId === server.id &&
+        voiceServerIds.has(server.id) &&
+        connectedClients.has(server.id) &&
+        connectionStates.get(server.id) === 'connected' &&
         leagueFollow.prepare()
     );
     view.webContents.ipc.handle(
       BridgeChannel.GET_LEAGUE_CAPTURE_TARGET,
-      (event, currentSourceId: unknown) =>
-        event.senderFrame === view.webContents.mainFrame
-          ? leagueFollow.getTarget(
-              typeof currentSourceId === 'string' ? currentSourceId : undefined
-            )
-          : null
+      async (event, currentSourceId: unknown) => {
+        const allowed = () =>
+          !view.webContents.isDestroyed() &&
+          !!event.senderFrame &&
+          event.senderFrame === view.webContents.mainFrame &&
+          isSameOrigin(server.url, event.senderFrame.url) &&
+          voiceServerIds.has(server.id) &&
+          connectedClients.has(server.id) &&
+          connectionStates.get(server.id) === 'connected';
+        if (!allowed()) return null;
+        const target = await leagueFollow.getTarget(
+          typeof currentSourceId === 'string' &&
+            /^window:[1-9]\d{0,19}:0$/.test(currentSourceId)
+            ? currentSourceId
+            : undefined
+        );
+        return allowed() ? target : null;
+      }
     );
     view.webContents.ipc.handle(BridgeChannel.END_LEAGUE_CAPTURE, (event) => {
-      if (event.senderFrame === view.webContents.mainFrame)
+      if (
+        event.senderFrame &&
+        event.senderFrame === view.webContents.mainFrame &&
+        isSameOrigin(server.url, event.senderFrame.url)
+      )
         leagueFollow.cancel();
     });
     view.webContents.on('destroyed', leagueFollow.cancel);
@@ -1114,7 +1182,8 @@ const createServerViews = (
   };
 
   const getUnread = () => Object.fromEntries(unread);
-  const getVibekordServers = () => [...vibekordServers].filter(id => getStatus(id) === 'connected');
+  const getVibekordServers = () =>
+    [...vibekordServers].filter((id) => getStatus(id) === 'connected');
 
   const getVoiceServerId = () => {
     const ids = [...voiceServerIds];

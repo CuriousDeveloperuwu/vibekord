@@ -153,6 +153,71 @@ export const ScreenShareStatsSection = memo(
             tone="warn"
           />
         )}
+        {screenShare.diagnostics &&
+          (() => {
+            const d = screenShare.diagnostics;
+            const metric = (value: number | null, unit: string) =>
+              value === null ? '—' : `${value.toFixed(1)} ${unit}`;
+            return (
+              <div className="space-y-1 border-t border-border/50 pt-1.5">
+                <div className="text-xs font-medium">
+                  {t('streamDiagnostics', {
+                    defaultValue: 'Streaming diagnostics (interval)'
+                  })}
+                </div>
+                <StatsRow
+                  label={t('captureFps', { defaultValue: 'Capture FPS' })}
+                  value={metric(d.capturedFps, 'fps')}
+                />
+                <StatsRow
+                  label={t('encodedFps', { defaultValue: 'Encoded FPS' })}
+                  value={metric(d.encodedFps, 'fps')}
+                />
+                <StatsRow
+                  label={t('sentFps', { defaultValue: 'Sent FPS' })}
+                  value={metric(d.sentFps, 'fps')}
+                />
+                <StatsRow
+                  label={t('intervalEncodeTime', {
+                    defaultValue: 'Interval encode time/frame'
+                  })}
+                  value={metric(d.encodeMsPerFrame, 'ms')}
+                />
+                <StatsRow
+                  label={t('intervalMediaBitrate', {
+                    defaultValue: 'Interval media bitrate'
+                  })}
+                  value={metric(d.bitrateKbps, 'kbit/s')}
+                />
+                <StatsRow
+                  label={t('connectionBandwidthEstimate', {
+                    defaultValue: 'Connection bandwidth estimate'
+                  })}
+                  value={metric(d.availableOutgoingKbps, 'kbit/s')}
+                />
+                <StatsRow
+                  label={t('connectionRtt', { defaultValue: 'Connection RTT' })}
+                  value={metric(d.rttMs, 'ms')}
+                />
+                <StatsRow
+                  label={t('encoderReportedAcceleration', {
+                    defaultValue:
+                      'Encoder-reported acceleration (not GPU proof)'
+                  })}
+                  value={`${d.acceleration} · ${d.implementation ?? '—'}`}
+                />
+                <StatsRow
+                  label={t('qualityLimited')}
+                  value={d.limitation ?? '—'}
+                />
+                {d.hints.map((hint) => (
+                  <p key={hint} className="text-xs text-muted-foreground">
+                    {hint}
+                  </p>
+                ))}
+              </div>
+            );
+          })()}
         {hasLayers && (
           <>
             <button

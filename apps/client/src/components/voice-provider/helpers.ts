@@ -267,6 +267,21 @@ const getSimulcastCodec = (
 const getH264ProfileLevelId = (codec: RtpCodecCapability) =>
   String(codec.parameters?.['profile-level-id'] ?? '').toLowerCase();
 
+// Match the constrained-baseline profile patterns used in H.264 RTP negotiation.
+const isConstrainedBaseline = (codec: RtpCodecCapability) => {
+  const profile = getH264ProfileLevelId(codec);
+  if (!/^[\da-f]{6}$/.test(profile)) return false;
+
+  const profileIdc = parseInt(profile.slice(0, 2), 16);
+  const constraints = parseInt(profile.slice(2, 4), 16);
+
+  return (
+    (profileIdc === 0x42 && (constraints & 0x4f) === 0x40) ||
+    (profileIdc === 0x4d && (constraints & 0x8f) === 0x80) ||
+    (profileIdc === 0x58 && (constraints & 0xcf) === 0xc0)
+  );
+};
+
 const getPreferredScreenCodec = (
   sendRtpCapabilities: RtpCapabilities | null,
   screenCodec: VideoCodec
@@ -275,7 +290,7 @@ const getPreferredScreenCodec = (
 
   const codecs = sendRtpCapabilities?.codecs ?? [];
 
-  if (screenCodec !== VideoCodec.H264_HIGH) {
+  if (screenCodec !== VideoCodec.H264 && screenCodec !== VideoCodec.H264_HIGH) {
     return codecs.find(
       (c) => c.mimeType.toLowerCase() === screenCodec.toLowerCase()
     );
@@ -285,12 +300,20 @@ const getPreferredScreenCodec = (
     (c) => c.mimeType.toLowerCase() === VideoCodec.H264.toLowerCase()
   );
 
+  const baseline = h264Codecs.find(isConstrainedBaseline);
+  if (screenCodec === VideoCodec.H264) return baseline ?? h264Codecs[0];
+
   return (
     h264Codecs.find((codec) =>
       getH264ProfileLevelId(codec).startsWith('640c')
     ) ??
     h264Codecs.find((codec) => getH264ProfileLevelId(codec).startsWith('64')) ??
-    h264Codecs.find((codec) => getH264ProfileLevelId(codec).startsWith('4d')) ??
+    h264Codecs.find(
+      (codec) =>
+        getH264ProfileLevelId(codec).startsWith('4d') &&
+        !isConstrainedBaseline(codec)
+    ) ??
+    baseline ??
     h264Codecs[0]
   );
 };

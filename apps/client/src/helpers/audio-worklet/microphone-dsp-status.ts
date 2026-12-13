@@ -2,7 +2,8 @@ import type { TEchoCancellationState } from './speech-cleanup';
 
 export type TMicrophoneDspScope = 'voice' | 'test';
 export type TMicrophoneDspEngine = 'deep' | 'rnnoise' | 'browser' | 'none';
-export type TMicrophoneFallbackReason = 'overload' | 'initialization' | 'processor';
+export type TMicrophoneFallbackReason =
+  'overload' | 'initialization' | 'processor';
 export type TMicrophoneProcessingLoad = {
   p95Load: number;
   frames: number;
@@ -29,24 +30,36 @@ const createStatusStore = () => {
   let generation = 0;
   const listeners = new Set<() => void>();
   const publish = (next: TMicrophoneDspStatus) => {
-    if (status.phase === next.phase && status.engine === next.engine &&
-        status.requestedEngine === next.requestedEngine &&
-        status.sampleRate === next.sampleRate && status.inputSampleRate === next.inputSampleRate &&
-        status.echoCancellation === next.echoCancellation &&
-        status.echoCancellationRequested === next.echoCancellationRequested &&
-        status.strongCleanup === next.strongCleanup &&
-        status.clipping === next.clipping && status.overloadLoad === next.overloadLoad &&
-        status.fallbackReason === next.fallbackReason && status.processingLoad === next.processingLoad) return;
+    if (
+      status.phase === next.phase &&
+      status.engine === next.engine &&
+      status.requestedEngine === next.requestedEngine &&
+      status.sampleRate === next.sampleRate &&
+      status.inputSampleRate === next.inputSampleRate &&
+      status.echoCancellation === next.echoCancellation &&
+      status.echoCancellationRequested === next.echoCancellationRequested &&
+      status.strongCleanup === next.strongCleanup &&
+      status.clipping === next.clipping &&
+      status.overloadLoad === next.overloadLoad &&
+      status.fallbackReason === next.fallbackReason &&
+      status.processingLoad === next.processingLoad
+    )
+      return;
     status = next;
     listeners.forEach((listener) => listener());
   };
   return {
     subscribe: (listener: () => void) => {
       listeners.add(listener);
-      return () => { listeners.delete(listener); };
+      return () => {
+        listeners.delete(listener);
+      };
     },
     getSnapshot: () => status,
-    reset: () => { generation++; publish(idle); },
+    reset: () => {
+      generation++;
+      publish(idle);
+    },
     begin: (requestedEngine?: TMicrophoneDspEngine) => {
       const token = ++generation;
       publish({ phase: 'starting', requestedEngine });
@@ -56,7 +69,10 @@ const createStatusStore = () => {
           if (generation === token) publish(next);
         },
         clear: () => {
-          if (generation === token) { generation++; publish(idle); }
+          if (generation === token) {
+            generation++;
+            publish(idle);
+          }
         }
       };
     }

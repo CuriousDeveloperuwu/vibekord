@@ -1,11 +1,15 @@
 import { voiceEffectsStore } from '@/helpers/audio-worklet/voice-effects';
 import { getDesktopApi } from '@/helpers/desktop-api';
-import { parseSharedMediaPreferences, type TSharedMediaPreferences } from '@sharkord/shared';
+import {
+  parseSharedMediaPreferences,
+  type TSharedMediaPreferences
+} from '@sharkord/shared';
 import { useEffect, useState } from 'react';
 
 export const useDesktopMediaPreferences = () => {
   const getPreferences = getDesktopApi()?.getGlobalMediaPreferences;
-  const [preferences, setPreferences] = useState<TSharedMediaPreferences | null>(null);
+  const [preferences, setPreferences] =
+    useState<TSharedMediaPreferences | null>(null);
   const [ready, setReady] = useState(!getPreferences);
   useEffect(() => {
     if (!getPreferences) return;
@@ -26,12 +30,18 @@ export const useDesktopMediaPreferences = () => {
           voiceEffectsStore.setGlobal(next?.effects ?? null);
           setPreferences(next);
         }
-      } catch { /* do not drop a working global config on transient IPC failure */ }
-      finally { pending = false; if (alive) setReady(true); }
+      } catch {
+        /* do not drop a working global config on transient IPC failure */
+      } finally {
+        pending = false;
+        if (alive) setReady(true);
+      }
     };
     void refresh();
     const interval = window.setInterval(() => void refresh(), 2000);
-    const timeout = window.setTimeout(() => { if (alive) setReady(true); }, 3000);
+    const timeout = window.setTimeout(() => {
+      if (alive) setReady(true);
+    }, 3000);
     const onFocus = () => void refresh();
     window.addEventListener('focus', onFocus);
     document.addEventListener('visibilitychange', onFocus);

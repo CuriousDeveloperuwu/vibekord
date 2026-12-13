@@ -231,6 +231,84 @@ External OBS Studio still controls its own output settings through WHIP.
 Rebuild and stage the native helper before packaging the desktop app;
 see [native capture build instructions](apps/desktop/native/capture/README.md).
 
+### Hardware codec validation (0060)
+
+Plain H.264 prefers a negotiated constrained-baseline profile regardless of
+capability ordering. Real stream benchmark JSON records receiver decoder
+implementation and power-efficiency reports at each fresh RTP sample.
+See [0060 validation](docs/hardware-codecs-0060.md). Hardware execution and
+performance improvements remain unverified until measured on target devices.
+
+### GPU-efficient capture (0061)
+
+Chromium checks the selected track before local preview and encoding. If it
+exceeds the requested resolution or frame rate, it requests a tighter capture
+envelope on that same track. Unsupported constraints keep the existing capture
+path, without reopening the picker. Native capture debug logs expose only
+numeric source and output dimensions. See [0061 validation](docs/gpu-capture-0061.md)
+for the platform matrix and zero-copy limitations.
+
+### Frame pacing and rendering (0062)
+
+Remote video outside the visible layout, or in a hidden document where standard
+picture-in-picture is observable, pauses after a short grace period. Audio
+and manual pause choices remain independent of visibility. Picture-in-picture
+and fullscreen are tracked explicitly. The hover FPS readout uses cumulative
+playback counters (excluding dropped frames) or sampled presentation callbacks.
+See [0062 validation](docs/frame-pacing-0062.md) for the comparison procedure
+and browser limitations. Runtime performance gains are not yet verified.
+
+### League capture follow (0063)
+
+On supported Windows/macOS Electron builds, choosing a verified League window
+can offer local opt-in to follow the game and return to the lobby. The lock
+button on the own screen-share card disables automatic switching without ending
+the share. The current authorized track and its original audio scope are retained;
+missing windows use the recovery deadline. See [0063 validation](docs/league-capture-0063.md).
+Linux/Proton and real game-session validation remain outstanding.
+
+### HDR-to-SDR capture (0064)
+
+Managed native capture keeps NV12/BT.709 limited-range SDR output. Windows
+native developer builds preserve HDR source precision where available and
+let libobs map it to SDR, without a second client-side filter. Chromium and
+external OBS retain their own color pipelines. See [0064 validation](docs/hdr-sdr-0064.md)
+for test patterns, diagnostics and unverified platform behavior.
+
+### Adaptive streaming quality (0065)
+
+Browser/Electron screen sharing uses a bounded CPU-overload controller for
+single-encoding streams. Motion preserves the frame-rate cap and detail
+preserves resolution; both recover slowly toward the original settings.
+WebRTC retains bandwidth control and negotiated codec/layer selection.
+See [0065 validation](docs/adaptive-streaming-0065.md) for limits and tests.
+
+### Firefox / Opus channel audit (0066)
+
+The standalone browser diagnostic measures decoded mono/stereo test tones and
+records Opus SDP/FMTP without changing production negotiation. See
+[0066 validation](docs/opus-firefox-0066.md) for the mixed-browser and SFU matrix.
+
+### Streaming pipeline diagnostics (0067)
+
+Sender interval diagnostics reuse the existing statistics polling. The real
+receiver benchmark adds per-stage hints and exports them alongside measured
+counters. Hardware labels are browser reports, not a GPU utilization proof.
+See [0067 validation](docs/streaming-diagnostics-0067.md).
+
+### Microphone DSP audit (0068)
+
+Run `node packages/scripts/src/dsp-audit.mjs` for a deterministic offline
+comparison of the production de-esser, gain and gate worklets. See
+[0068 validation](docs/dsp-audit-0068.md) for clean/noisy speech fixtures,
+latency measurement, listening exports and limitations.
+
+### Resource audit (0069)
+
+Use the opt-in Linux process-tree sampler for CPU, RSS/PSS, device-wide GPU/VRAM
+and repeated idle/active/cooldown measurements. See
+[0069 validation](docs/resource-audit-0069.md) for the procedure and limits.
+
 ## Roadmap
 
 See the [complete project roadmap](ROADMAP.md) for patches 0045–0089, feature
@@ -241,6 +319,11 @@ Electron/Chromium performance improvements, Firefox WebRTC/Opus compatibility,
 Windows/Linux packaging and regression tests. Existing features must be retained.
 
 ### Existing streaming work to validate and extend
+
+Patch 0059 prepares the [streaming performance audit](docs/streaming-audit-0059.md)
+with a reproducible measurement matrix, WHIP lifecycle checklist and local
+benchmark report processor. Physical GPU measurements and acceptance remain
+pending; no performance improvement is claimed.
 
 - Validate built-in OBS/WHIP ingestion on real clients, including permissions, disconnects and cleanup.
 - Integrate a native capture/encoding helper so OBS Studio does not need to be open separately; retain Chromium as a fallback.

@@ -50,7 +50,10 @@ const parseSettings = (value: unknown): TDesktopSettings => {
 
   const settings = { ...DEFAULT_SETTINGS };
 
-  type TBooleanKey = Exclude<keyof TDesktopSettings, 'globalMedia' | 'globalMediaServerIds'>;
+  type TBooleanKey = Exclude<
+    keyof TDesktopSettings,
+    'globalMedia' | 'globalMediaServerIds'
+  >;
   for (const key of Object.keys(DEFAULT_SETTINGS) as TBooleanKey[]) {
     const stored = candidate[key];
 
@@ -62,9 +65,16 @@ const parseSettings = (value: unknown): TDesktopSettings => {
   const globalMedia = parseGlobalMediaPreferences(candidate.globalMedia);
   if (globalMedia) settings.globalMedia = globalMedia;
   if (Array.isArray(candidate.globalMediaServerIds)) {
-    settings.globalMediaServerIds = [...new Set(candidate.globalMediaServerIds
-      .filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 200)
-      .slice(0, 1000))];
+    settings.globalMediaServerIds = [
+      ...new Set(
+        candidate.globalMediaServerIds
+          .filter(
+            (id): id is string =>
+              typeof id === 'string' && id.length > 0 && id.length <= 200
+          )
+          .slice(0, 1000)
+      )
+    ];
   }
   return settings;
 };
@@ -100,17 +110,23 @@ const readStore = (filePath: string): TStore => {
     } = parsed as Record<string, unknown>;
 
     const parsedSettings = parseSettings(settings);
-    const storedGlobalMedia = z.object({ globalMedia: z.unknown().optional() }).safeParse(settings);
-    const unreadableGlobalMedia = storedGlobalMedia.success && !parsedSettings.globalMedia
-      ? storedGlobalMedia.data.globalMedia
-      : undefined;
+    const storedGlobalMedia = z
+      .object({ globalMedia: z.unknown().optional() })
+      .safeParse(settings);
+    const unreadableGlobalMedia =
+      storedGlobalMedia.success && !parsedSettings.globalMedia
+        ? storedGlobalMedia.data.globalMedia
+        : undefined;
     return {
       servers: keepValid(servers, serverSchema),
       railHidden: railHidden === true,
       selectedId: typeof selectedId === 'string' ? selectedId : null,
       settings: parsedSettings,
       mediaAllowedIds: keepValid(mediaAllowedIds, z.string()),
-      allowedLinkSchemes: keepValid(allowedLinkSchemes, allowedLinkSchemeSchema),
+      allowedLinkSchemes: keepValid(
+        allowedLinkSchemes,
+        allowedLinkSchemeSchema
+      ),
       ...(unreadableGlobalMedia !== undefined ? { unreadableGlobalMedia } : {})
     };
   } catch {
@@ -127,7 +143,10 @@ const writeStore = (filePath: string, store: TStore) => {
 
   const { unreadableGlobalMedia, settings, ...rest } = store;
   const globalMedia = settings.globalMedia ?? unreadableGlobalMedia;
-  writeFileSync(tempPath, JSON.stringify({ ...rest, settings: { ...settings, globalMedia } }, null, 2));
+  writeFileSync(
+    tempPath,
+    JSON.stringify({ ...rest, settings: { ...settings, globalMedia } }, null, 2)
+  );
   renameSync(tempPath, filePath);
 };
 

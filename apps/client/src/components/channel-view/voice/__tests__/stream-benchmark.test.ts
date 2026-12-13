@@ -11,6 +11,8 @@ const sample: TInboundSample = {
   timestamp: 1000,
   codec: 'video/H264',
   fmtp: null,
+  decoderImplementation: null,
+  powerEfficientDecoder: null,
   bytes: 1000,
   framesReceived: 20,
   framesDecoded: 18,
@@ -91,7 +93,9 @@ describe('real stream benchmark statistics', () => {
           codecId: 'media-codec',
           timestamp: 1000,
           bytesReceived: 4000,
-          framesDecoded: 60
+          framesDecoded: 60,
+          decoderImplementation: 'VaapiVideoDecoder',
+          powerEfficientDecoder: false
         }
       ],
       [
@@ -111,5 +115,7 @@ describe('real stream benchmark statistics', () => {
     expect(actual.codec).toBe('video/H264');
     expect(actual.framesDecoded).toBe(60);
     expect(actual.framesReceived).toBeNull();
+    expect(actual.decoderImplementation).toBe('VaapiVideoDecoder');
+    expect(actual.powerEfficientDecoder).toBe(false);
   });
 });

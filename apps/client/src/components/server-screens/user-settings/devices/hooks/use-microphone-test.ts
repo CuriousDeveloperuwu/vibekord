@@ -1,12 +1,21 @@
 import {
+  clampMicrophoneDecibels,
   MICROPHONE_GATE_CLOSE_HOLD_MS,
   MICROPHONE_GATE_DEFAULT_THRESHOLD_DB,
   MICROPHONE_TEST_LEVEL_SAMPLE_INTERVAL_MS,
-  clampMicrophoneDecibels,
   microphoneDecibelsToPercent
 } from '@/helpers/audio-gate';
 import { applyAudioOutputDevice } from '@/helpers/audio-output';
 import { createAudioMeterWorkletNode } from '@/helpers/audio-worklet/audio-meter-worklet';
+import {
+  createMicrophoneAudioContext,
+  MICROPHONE_SAMPLE_RATE
+} from '@/helpers/audio-worklet/microphone-context';
+import { testMicDspStatus } from '@/helpers/audio-worklet/microphone-dsp-status';
+import {
+  createLocalMicrophoneMonitor,
+  testMonitorStore
+} from '@/helpers/audio-worklet/microphone-monitor';
 import {
   createNoiseGateWorkletNode,
   getNoiseGateWorkletAvailabilitySnapshot,
@@ -14,9 +23,6 @@ import {
   postNoiseGateWorkletConfig
 } from '@/helpers/audio-worklet/noise-gate-worklet';
 import { createNsChain } from '@/helpers/audio-worklet/ns-worklet';
-import { createMicrophoneAudioContext, MICROPHONE_SAMPLE_RATE } from '@/helpers/audio-worklet/microphone-context';
-import { testMicDspStatus } from '@/helpers/audio-worklet/microphone-dsp-status';
-import { createLocalMicrophoneMonitor, testMonitorStore } from '@/helpers/audio-worklet/microphone-monitor';
 
 import { NoiseSuppression } from '@/types';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -165,7 +171,9 @@ const useMicrophoneTest = ({
 
     testMicDspStatus.reset();
     testMonitorStore.set(false);
-    nsAudioContextsRef.current.forEach((ctx) => void ctx.close().catch(() => undefined));
+    nsAudioContextsRef.current.forEach(
+      (ctx) => void ctx.close().catch(() => undefined)
+    );
     nsAudioContextsRef.current = [];
 
     audioLevelRef.current = 0;
@@ -248,7 +256,9 @@ const useMicrophoneTest = ({
           void audioContext.close().catch(() => undefined);
         }
         localNsTrack?.stop();
-        localNsContexts.forEach((ctx) => void ctx.close().catch(() => undefined));
+        localNsContexts.forEach(
+          (ctx) => void ctx.close().catch(() => undefined)
+        );
         localNsContexts = [];
         destination?.stream.getTracks().forEach((track) => track.stop());
       };
@@ -266,7 +276,8 @@ const useMicrophoneTest = ({
         }
 
         const chain = await createNsChain(noiseSuppression, stream, 'test', {
-          autoGainControl, echoCancellation
+          autoGainControl,
+          echoCancellation
         });
         localNsContexts = chain.contexts;
         localNsTrack = chain.outputTrack;
@@ -363,7 +374,11 @@ const useMicrophoneTest = ({
           currentAudioNode.connect(noiseGateWorkletNode);
           currentAudioNode = noiseGateWorkletNode;
         }
-        currentAudioNode = createLocalMicrophoneMonitor(audioContext, stream, currentAudioNode);
+        currentAudioNode = createLocalMicrophoneMonitor(
+          audioContext,
+          stream,
+          currentAudioNode
+        );
 
         currentAudioNode.connect(delay);
         delay.connect(destination);

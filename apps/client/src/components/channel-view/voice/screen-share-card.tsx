@@ -8,7 +8,7 @@ import { useStreamQualityData } from '@/hooks/use-stream-quality-data';
 import { cn } from '@/lib/utils';
 import { StreamKind } from '@sharkord/shared';
 import { IconButton } from '@sharkord/ui';
-import { Monitor, ZoomIn, ZoomOut } from 'lucide-react';
+import { Lock, Monitor, ZoomIn, ZoomOut } from 'lucide-react';
 import { memo, useCallback } from 'react';
 import { CardTheme } from './card-theme';
 import { FullscreenButton } from './fullscreen-button';
@@ -80,7 +80,12 @@ const ScreenShareCard = memo(
       hasScreenShareAudioStream
     } = useVoiceRefs(userId);
 
-    const { getConsumerCodec, isStreamUnplayable } = useVoice();
+    const {
+      getConsumerCodec,
+      isStreamUnplayable,
+      leagueFollowActive,
+      disableLeagueFollow
+    } = useVoice();
     const isUnplayable =
       !isOwnUser && isStreamUnplayable(userId, StreamKind.SCREEN);
     const { isHovered, onMouseEnter, onMouseLeave } = useIsHovered();
@@ -224,6 +229,15 @@ const ScreenShareCard = memo(
           )}
         >
           <div className={cardControlsClass(isCompact)}>
+            {isOwnUser && leagueFollowActive && (
+              <IconButton
+                icon={Lock}
+                onClick={disableLeagueFollow}
+                title="Stop following League and keep current window"
+                size={density.icon}
+                className={cardControlClass()}
+              />
+            )}
             <PictureInPictureButton
               videoRef={screenShareRef}
               size={density.icon}

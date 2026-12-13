@@ -1,9 +1,13 @@
-import { expect, test } from 'bun:test';
 import { createVibekordOffer } from '@sharkord/shared';
-import { getConnectionNegotiation, setConnectionNegotiation } from '../vibekord-negotiation';
+import { expect, test } from 'bun:test';
+import {
+  getConnectionNegotiation,
+  setConnectionNegotiation
+} from '../vibekord-negotiation';
 
 test('capability state is per socket and is cleared by a new handshake', () => {
-  const first = {}, second = {};
+  const first = {},
+    second = {};
   const offer = createVibekordOffer();
   setConnectionNegotiation(first, offer);
   expect(getConnectionNegotiation(first)).toEqual(offer);

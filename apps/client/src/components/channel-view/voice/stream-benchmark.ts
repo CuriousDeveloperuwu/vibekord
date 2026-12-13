@@ -1,3 +1,4 @@
+import { classifyVideoAcceleration } from '@/helpers/video-acceleration';
 import type { Consumer } from 'mediasoup-client/types';
 
 const WARMUP_MS = 15_000;
@@ -23,6 +24,8 @@ type TInboundSample = {
   timestamp: number;
   codec: string;
   fmtp: string | null;
+  decoderImplementation: string | null;
+  powerEfficientDecoder: boolean | null;
   bytes: number;
   framesReceived: number | null;
   framesDecoded: number | null;
@@ -69,6 +72,11 @@ const readInboundSample = (
       timestamp,
       codec,
       fmtp: text(codecStat?.sdpFmtpLine),
+      decoderImplementation: text(stat.decoderImplementation),
+      powerEfficientDecoder:
+        typeof stat.powerEfficientDecoder === 'boolean'
+          ? stat.powerEfficientDecoder
+          : null,
       bytes,
       framesReceived: asNumber(stat.framesReceived),
       framesDecoded: asNumber(stat.framesDecoded),
@@ -88,6 +96,15 @@ const readInboundSample = (
   if (!sample) throw new Error('No inbound video RTP report yet');
   return sample;
 };
+
+const getDecoderEvidence = (sample: TInboundSample) => ({
+  implementation: sample.decoderImplementation,
+  powerEfficient: sample.powerEfficientDecoder,
+  acceleration: classifyVideoAcceleration(
+    sample.decoderImplementation,
+    sample.powerEfficientDecoder
+  )
+});
 
 const delta = (first: number | null, last: number | null) =>
   first !== null && last !== null && last >= first ? last - first : null;
@@ -177,6 +194,7 @@ type TBenchmarkResult = TBenchmarkConfig &
     startedAt: string;
     codec: string;
     fmtp: string | null;
+    initialDecoder: ReturnType<typeof getDecoderEvidence>;
     resolutions: string[];
     sampleCount: number;
     presentationSeconds: number;
@@ -186,6 +204,7 @@ type TBenchmarkResult = TBenchmarkConfig &
       bitrateKbps: number;
       decodeFps: number | null;
       receiveFps: number | null;
+      decoder: ReturnType<typeof getDecoderEvidence>;
     }[];
   };
 
@@ -353,7 +372,8 @@ const runStreamBenchmark = async ({
           seconds: (next.timestamp - first.timestamp) / 1000,
           bitrateKbps: stats.bitrateKbps,
           decodeFps: stats.decodeFps,
-          receiveFps: stats.receiveFps
+          receiveFps: stats.receiveFps,
+          decoder: getDecoderEvidence(next)
         });
         last = next;
       } else if (next.id !== last.id || next.codec !== last.codec) {
@@ -391,6 +411,7 @@ const runStreamBenchmark = async ({
       startedAt,
       codec: first.codec,
       fmtp: first.fmtp,
+      initialDecoder: getDecoderEvidence(first),
       resolutions: [...resolutions],
       sampleCount: series.length,
       presentationSeconds: elapsed / 1000,

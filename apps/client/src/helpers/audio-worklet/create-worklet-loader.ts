@@ -29,7 +29,9 @@ const createWorkletLoader = ({ url, errorLabel }: TWorkletLoaderOptions) => {
     if (!loadPromise) {
       loadPromise = audioContext.audioWorklet.addModule(url).catch((error) => {
         loadPromises.delete(audioContext);
-        throw new Error(`Failed to load ${errorLabel} worklet`, { cause: error });
+        throw new Error(`Failed to load ${errorLabel} worklet`, {
+          cause: error
+        });
       });
 
       loadPromises.set(audioContext, loadPromise);

@@ -3,7 +3,10 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 
 const sampleRate = 48000;
-const url = new URL('../../../audio-worklets/de-esser-processor.js', import.meta.url);
+const url = new URL(
+  '../../../audio-worklets/de-esser-processor.js',
+  import.meta.url
+);
 const source = readFileSync(url, 'utf8');
 
 type TProcessor = {
@@ -31,7 +34,9 @@ const measure = (frequency: number, strength: number, amplitude = 0.1) => {
   let outputPower = 0;
   for (let frame = 0; frame < 128 * 80; frame += block.length) {
     for (let i = 0; i < block.length; i++) {
-      block[i] = amplitude * Math.sin((2 * Math.PI * frequency * (frame + i)) / sampleRate);
+      block[i] =
+        amplitude *
+        Math.sin((2 * Math.PI * frequency * (frame + i)) / sampleRate);
     }
     processor.process([[block]], [[output]], { reductionDb: [strength] });
     if (frame < 128 * 40) continue;

@@ -23,19 +23,37 @@ const createShellView = () => {
     try {
       const url = new URL(value);
       return url.protocol === shellUrl.protocol && url.host === shellUrl.host;
-    } catch { return false; }
+    } catch {
+      return false;
+    }
   };
   // Server views have isolated sessions and their own permission handlers.
   // Only the trusted local shell may use its media permissions; the UI requests
   // capture explicitly, never at application startup or when switching servers.
   const shellSession = view.webContents.session;
-  const permitted = (permission: string) => ['media', 'speaker-selection', 'clipboard-sanitized-write', 'fullscreen'].includes(permission);
-  shellSession.setPermissionRequestHandler((contents, permission, callback, details) => {
-    callback(contents === view.webContents && permitted(permission) &&
-      details.isMainFrame === true && isShellOrigin(details.requestingUrl));
-  });
-  shellSession.setPermissionCheckHandler((contents, permission, origin) =>
-    contents === view.webContents && permitted(permission) && isShellOrigin(origin));
+  const permitted = (permission: string) =>
+    [
+      'media',
+      'speaker-selection',
+      'clipboard-sanitized-write',
+      'fullscreen'
+    ].includes(permission);
+  shellSession.setPermissionRequestHandler(
+    (contents, permission, callback, details) => {
+      callback(
+        contents === view.webContents &&
+          permitted(permission) &&
+          details.isMainFrame === true &&
+          isShellOrigin(details.requestingUrl)
+      );
+    }
+  );
+  shellSession.setPermissionCheckHandler(
+    (contents, permission, origin) =>
+      contents === view.webContents &&
+      permitted(permission) &&
+      isShellOrigin(origin)
+  );
 
   if (devUrl) {
     view.webContents.loadURL(devUrl).catch((error) => {

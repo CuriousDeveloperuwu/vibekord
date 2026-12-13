@@ -63,12 +63,35 @@ const ServerRail = memo(
           <PlusIcon />
         </Button>
         <div className="mt-auto flex shrink-0 flex-col items-center gap-2">
-          <Button variant="ghost" size="icon" title={t('settings.title')}
-            aria-label={t('settings.title')} onClick={onOpenSettings}>
+          <Button
+            variant="ghost"
+            size="icon"
+            title={t('settings.title')}
+            aria-label={t('settings.title')}
+            onClick={onOpenSettings}
+          >
             <SettingsIcon />
           </Button>
-          <Button variant="ghost" size="icon" title={t('hideServerList')}
-            aria-label={t('hideServerList')} onClick={onHide} disabled={servers.length === 0 || (selectedId !== null && ['loading', 'error', 'connecting', 'signed-out', 'disconnected', 'server-outdated', 'app-outdated'].includes(statuses[selectedId] ?? 'idle'))}>
+          <Button
+            variant="ghost"
+            size="icon"
+            title={t('hideServerList')}
+            aria-label={t('hideServerList')}
+            onClick={onHide}
+            disabled={
+              servers.length === 0 ||
+              (selectedId !== null &&
+                [
+                  'loading',
+                  'error',
+                  'connecting',
+                  'signed-out',
+                  'disconnected',
+                  'server-outdated',
+                  'app-outdated'
+                ].includes(statuses[selectedId] ?? 'idle'))
+            }
+          >
             <PanelLeftCloseIcon />
           </Button>
         </div>

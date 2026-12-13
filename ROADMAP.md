@@ -450,18 +450,18 @@ all phases.
 
 | Patch | Scope | Acceptance |
 | --- | --- | --- |
-| 0059 | Electron/Chromium streaming performance audit | Reproduce bottlenecks; record versions, GPU/driver, resolution, FPS, codec, CPU/GPU/RAM/VRAM, dropped frames and latency |
-| 0060 | Hardware encode/decode optimization | Verify actual acceleration; negotiate supported codecs (H.264, VP8, VP9, AV1 where available); safe software fallback |
-| 0061 | GPU-efficient capture | Reduce copies and conversions, investigate zero-copy where platform APIs permit; preserve source permissions |
-| 0062 | Frame pacing and rendering | Reduce dropped/late frames and hidden-stream rendering overhead; maintain responsive UI |
-| 0063 | League of Legends automatic capture switch | Opt-in switch from client/lobby to game and back without ending stream session; handle reconnect, missing window, manual override and permissions |
+| 0059 | Electron/Chromium streaming performance audit (Prepared; [audit procedure](docs/streaming-audit-0059.md)) | Reproduce bottlenecks; record versions, GPU/driver, resolution, FPS, codec, CPU/GPU/RAM/VRAM, dropped frames and latency |
+| 0060 | Hardware encode/decode optimization (Prepared; [validation](docs/hardware-codecs-0060.md)) | Verify actual acceleration; negotiate supported codecs (H.264, VP8, VP9, AV1 where available); safe software fallback |
+| 0061 | GPU-efficient capture (Prepared; [validation](docs/gpu-capture-0061.md)) | Reduce copies and conversions, investigate zero-copy where platform APIs permit; preserve source permissions |
+| 0062 | Frame pacing and rendering (Prepared; [validation](docs/frame-pacing-0062.md)) | Reduce dropped/late frames and hidden-stream rendering overhead; maintain responsive UI |
+| 0063 | League of Legends automatic capture switch (Prepared; [validation](docs/league-capture-0063.md)) | Opt-in switch from client/lobby to game and back without ending stream session; handle reconnect, missing window, manual override and permissions |
 | 0063a | Local game detection engine | Identify supported running games and their captureable windows; native, Steam, Proton/Wine; manual game registration and ambiguous-source handling |
 | 0063b | Global Quick Stream hotkey | Configurable start/stop shortcut in the active voice session, using the focused recognized game and saved capture settings; no accidental desktop sharing |
 | 0063c | Per-game streaming profiles | Local resolution, FPS, codec, bitrate and supported audio/capture preferences with a global default and League lifecycle integration |
-| 0064 | HDR-to-SDR tone mapping | Correct transfer functions and gamut conversion; avoid clipping, washed-out colors and double tone mapping; GPU path where available |
-| 0065 | Adaptive streaming quality | Improve bitrate, resolution/FPS, codec and simulcast/SVC behavior without oscillation; respect user preferences and receiver support |
-| 0066 | Firefox WebRTC/Opus compatibility | Reproduce suspected mono/stereo issue before changing negotiation; inspect SDP/FMTP, mediasoup capabilities and decoded channels |
-| 0067 | Streaming diagnostics | Expose capture, encode, transport and decode bottlenecks; distinguish hardware acceleration actually in use from requested mode |
+| 0064 | HDR-to-SDR tone mapping (Prepared; [validation](docs/hdr-sdr-0064.md)) | Correct transfer functions and gamut conversion; avoid clipping, washed-out colors and double tone mapping; GPU path where available |
+| 0065 | Adaptive streaming quality (Prepared; [validation](docs/adaptive-streaming-0065.md)) | Improve bitrate, resolution/FPS, codec and simulcast/SVC behavior without oscillation; respect user preferences and receiver support |
+| 0066 | Firefox WebRTC/Opus compatibility (Prepared; [validation](docs/opus-firefox-0066.md)) | Reproduce suspected mono/stereo issue before changing negotiation; inspect SDP/FMTP, mediasoup capabilities and decoded channels |
+| 0067 | Streaming diagnostics (Prepared; [validation](docs/streaming-diagnostics-0067.md)) | Expose capture, encode, transport and decode bottlenecks; distinguish hardware acceleration actually in use from requested mode |
 
 ### League of Legends capture switching
 
@@ -546,8 +546,8 @@ regression test and document the findings instead of introducing a speculative f
 
 | Patch | Scope |
 | --- | --- |
-| 0068 | DSP latency and objective speech-quality comparisons; clean/noisy fixtures, listening tests and failure injection |
-| 0069 | CPU/GPU/RAM/VRAM benchmarks and resource leak measurements |
+| 0068 | (Prepared) DSP latency and objective speech-quality comparisons; clean/noisy fixtures, listening tests and failure injection |
+| 0069 | (Prepared) CPU/GPU/RAM/VRAM benchmarks and resource leak measurements |
 | 0070 | End-to-end audio (actual receiver output, mono/stereo, mute/PTT and device changes) |
 | 0071 | Streaming quality, bitrate, frame pacing, dropped frames and capture-to-display latency |
 | 0072 | Windows packaging and capture/audio compatibility |

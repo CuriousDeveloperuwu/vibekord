@@ -219,11 +219,28 @@ export const createLeagueCaptureFollow = (win: BrowserWindow) => {
         !cache ||
         cache.signature !== signature ||
         Date.now() - cache.at >= IDENTITY_REFRESH_MS ||
-        cache.target !== currentSourceId
+        cache.target !== currentSourceId ||
+        active.last !== currentSourceId
       ) {
         const owners = await readOwners();
         const windows = matchLeagueWindows(sources, owners, process.platform);
         if (lease !== active) return null;
+        // A candidate is not the active source until replaceTrack succeeds.
+        // Only accept the renderer's reported ID if it was previously offered
+        // and still belongs to the locally approved installation.
+        if (
+          currentSourceId === active.last ||
+          currentSourceId === cache?.target
+        ) {
+          const current = windows.find(
+            (window) =>
+              window.sourceId === currentSourceId && window.root === active.root
+          );
+          if (current) {
+            active.last = current.sourceId;
+            active.lastRole = current.role;
+          }
+        }
         // Windows reports the game process even between window recreation and
         // teardown. Do not bounce to the lobby just because its HWND vanished.
         // This is a process-lifecycle hint, not the Riot client gameflow API.
@@ -237,10 +254,6 @@ export const createLeagueCaptureFollow = (win: BrowserWindow) => {
           active.last,
           holdGame
         );
-        const selected = windows.find(
-          (window) => window.sourceId === target && window.root === active.root
-        );
-        if (selected) active.lastRole = selected.role;
         cache = {
           signature,
           at: Date.now(),
@@ -250,7 +263,6 @@ export const createLeagueCaptureFollow = (win: BrowserWindow) => {
             .map((window) => window.sourceId)
         };
       }
-      if (cache.target) active.last = cache.target;
       return snapshot(cache.target, cache.sourceIds, true);
     } catch {
       // Failed enumeration is not evidence that the source disappeared.

@@ -13,6 +13,7 @@ type TRecoveryOptions = {
   capture: (id: string) => Promise<MediaStreamTrack>;
   replace: (track: MediaStreamTrack) => Promise<void>;
   onTrackChanged: (previous: MediaStreamTrack, next: MediaStreamTrack) => void;
+  onFollowChanged?: (active: boolean) => void;
   onExpired: () => void;
   onError: (error: unknown) => void;
 };
@@ -26,6 +27,8 @@ export const maintainScreenShare = (options: TRecoveryOptions) => {
   let captureId: number | undefined;
   let sourceId: string | undefined;
   let league = false;
+  let suppressedVideo:
+    { track: MediaStreamTrack; enabled: boolean } | undefined;
   let followAvailable = !!options.getTarget;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let pollTimer: ReturnType<typeof setTimeout> | undefined;
@@ -42,12 +45,17 @@ export const maintainScreenShare = (options: TRecoveryOptions) => {
     audioStates.clear();
   };
   const stop = () => {
+    if (stopped) return;
     stopped = true;
+    followAvailable = false;
+    if (league) options.onFollowChanged?.(false);
+    league = false;
     cancelTimer();
     clearTimeout(pollTimer);
     track.removeEventListener('ended', onEnded);
     // Do not restore audio when capture is being stopped.
     audioStates.clear();
+    suppressedVideo = undefined;
   };
   const expire = () => {
     if (stopped) return;
@@ -60,6 +68,15 @@ export const maintainScreenShare = (options: TRecoveryOptions) => {
     const deadline =
       lostAt + (league ? LEAGUE_SHARE_GRACE_MS : SCREEN_SHARE_GRACE_MS);
     timer = setTimeout(expire, Math.max(0, deadline - Date.now()));
+  };
+  // Revoking automatic follow preserves the selected live track, but never
+  // cancels the normal source-loss deadline or restores an unverified image.
+  const disableFollow = () => {
+    followAvailable = false;
+    clearTimeout(pollTimer);
+    if (league) options.onFollowChanged?.(false);
+    league = false;
+    armDeadline();
   };
   const markLost = () => {
     if (stopped || lostAt !== undefined) return;
@@ -74,39 +91,44 @@ export const maintainScreenShare = (options: TRecoveryOptions) => {
   function onEnded() {
     markLost();
   }
+  const suppressUnverifiedVideo = () => {
+    if (!suppressedVideo && track.readyState === 'live') {
+      suppressedVideo = { track, enabled: track.enabled };
+      track.enabled = false;
+    }
+    markLost();
+  };
   const markRecovered = () => {
+    if (suppressedVideo?.track === track && track.readyState === 'live') {
+      track.enabled = suppressedVideo.enabled;
+    }
+    suppressedVideo = undefined;
     lostAt = undefined;
     cancelTimer();
     restoreAudio();
   };
   const poll = async () => {
-    if (stopped || !options.getTarget) return;
+    if (stopped || !followAvailable || !options.getTarget) return;
     let next: MediaStreamTrack | undefined;
     try {
       const target = await options.getTarget(sourceId);
-      if (stopped) return;
-      if (!target) {
-        // No local opt-in (or it was revoked). Never reacquire automatically.
-        followAvailable = false;
-        if (league) {
-          league = false;
-          armDeadline();
-        }
+      if (stopped || !followAvailable) return;
+      if (
+        !target ||
+        (captureId !== undefined && target.captureId !== captureId)
+      ) {
+        // No local opt-in, or a stale/revoked lease. Never reacquire automatically.
+        disableFollow();
         return;
       }
+      if (!target.verified) return;
       if (captureId === undefined) {
         captureId = target.captureId;
         sourceId = target.initialSourceId;
         league = true;
+        options.onFollowChanged?.(true);
         armDeadline();
       }
-      if (target.captureId !== captureId) {
-        followAvailable = false;
-        league = false;
-        armDeadline();
-        return;
-      }
-      if (!target.verified) return;
       // An ended track whose original window still exists may mean that the
       // user stopped capture using OS controls. Do not silently restart it.
       if (
@@ -114,23 +136,30 @@ export const maintainScreenShare = (options: TRecoveryOptions) => {
         sourceId &&
         target.sourceIds.includes(sourceId)
       ) {
-        followAvailable = false;
-        league = false;
         markLost();
-        armDeadline();
+        disableFollow();
         return;
       }
-      if (target.sourceId === null) {
-        if (!sourceId || !target.sourceIds.includes(sourceId)) markLost();
+      // An enumerated but unverified/missing old window must not keep sending
+      // a live image (e.g. a recycled native handle) while we recover.
+      if (!sourceId || !target.sourceIds.includes(sourceId)) {
+        suppressUnverifiedVideo();
+      }
+      if (
+        target.sourceId === null ||
+        !target.sourceIds.includes(target.sourceId)
+      ) {
+        return;
       } else if (target.sourceId === sourceId && track.readyState === 'live') {
         if (lostAt !== undefined) markRecovered();
       } else {
         next = await options.capture(target.sourceId);
-        if (stopped || next.readyState !== 'live') return;
+        if (stopped || !followAvailable || next.readyState !== 'live') return;
         // Revalidate after opening the window, before any frames are sent.
         const confirmed = await options.getTarget(sourceId);
         if (
           stopped ||
+          !followAvailable ||
           !confirmed?.verified ||
           confirmed.captureId !== captureId ||
           confirmed.sourceId !== target.sourceId ||
@@ -138,6 +167,15 @@ export const maintainScreenShare = (options: TRecoveryOptions) => {
           String(next.readyState) !== 'live'
         )
           return;
+        if (
+          track.readyState === 'ended' &&
+          sourceId &&
+          confirmed.sourceIds.includes(sourceId)
+        ) {
+          markLost();
+          disableFollow();
+          return;
+        }
         await options.replace(next);
         if (stopped) return;
         const previous = track;
@@ -146,13 +184,18 @@ export const maintainScreenShare = (options: TRecoveryOptions) => {
         next = undefined;
         sourceId = target.sourceId;
         track.addEventListener('ended', onEnded);
-        options.onTrackChanged(previous, track);
-        previous.stop();
-        markRecovered();
+        // Once replaceTrack has committed, keep that track even if follow was
+        // disabled while the replacement was in flight. Future switches stop.
+        try {
+          options.onTrackChanged(previous, track);
+        } finally {
+          previous.stop();
+          markRecovered();
+        }
         if (String(track.readyState) === 'ended') markLost();
       }
     } catch (error) {
-      if (!stopped) options.onError(error);
+      if (!stopped && followAvailable) options.onError(error);
     } finally {
       next?.stop();
       if (!stopped && followAvailable) {
@@ -164,5 +207,5 @@ export const maintainScreenShare = (options: TRecoveryOptions) => {
   track.addEventListener('ended', onEnded);
   if (track.readyState === 'ended') markLost();
   if (options.getTarget) void poll();
-  return stop;
+  return Object.assign(stop, { disableFollow });
 };

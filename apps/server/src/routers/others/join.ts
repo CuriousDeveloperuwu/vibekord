@@ -1,10 +1,10 @@
 import {
   ActivityLogType,
+  negotiateVibekord,
   RateLimiter,
   ServerEvents,
   UserStatus,
-  zLocale,
-  negotiateVibekord
+  zLocale
 } from '@sharkord/shared';
 import { randomUUIDv7 } from 'bun';
 import { eq } from 'drizzle-orm';

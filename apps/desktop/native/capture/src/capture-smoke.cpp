@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "capture-smoke.h"
 #include "hardware-encoders.h"
+#include "luma-range-sample.h"
 #include "managed-input.h"
 #include "progress-watchdog.h"
 
@@ -123,6 +124,11 @@ struct FrameStats {
     std::atomic<uint64_t> frames{0};
     std::atomic<uint64_t> changes{0};
     std::atomic<uint64_t> visibleFrames{0};
+    std::atomic<uint64_t> lumaSamples{0};
+    std::atomic<uint64_t> belowBlack{0};
+    std::atomic<uint64_t> atBlack{0};
+    std::atomic<uint64_t> atWhite{0};
+    std::atomic<uint64_t> aboveWhite{0};
     // Only the video callback thread accesses these two fields.
     bool previous = false;
     uint64_t previousHash = 0;
@@ -134,15 +140,24 @@ void onFrame(void* opaque, video_data* frame)
     if (!frame || !frame->data[0] || frame->linesize[0] < stats.width) return;
     uint64_t hash = 14695981039346656037ULL;
     bool visible = false;
+    LumaRangeSample luma;
     // Sample a fixed grid of luma values; avoid a full-frame CPU scan.
     for (uint32_t y = 8; y < stats.height; y += 16) {
         const auto* row = frame->data[0] + static_cast<size_t>(y) * frame->linesize[0];
         for (uint32_t x = 8; x < stats.width; x += 16) {
             const auto value = row[x];
+            luma.observe(value);
             visible = visible || value > 24; // above limited-range black
             hash = (hash ^ value) * 1099511628211ULL;
         }
     }
+    // Aggregate once per frame. This is the existing raw diagnostic only;
+    // no histogram or CPU readback is added to the encoded stream.
+    stats.lumaSamples += luma.samples;
+    stats.belowBlack += luma.belowBlack;
+    stats.atBlack += luma.atBlack;
+    stats.atWhite += luma.atWhite;
+    stats.aboveWhite += luma.aboveWhite;
     if (stats.previous && hash != stats.previousHash) ++stats.changes;
     stats.previous = true;
     stats.previousHash = hash;
@@ -594,11 +609,15 @@ void runCapture(const char* encoderId, const char* whipToken, bool managed, uint
     DestroyQueue destroyQueue;
     checkStop(managed);
     obs_video_info video{};
-    if (!obs_get_video_info(&video) || video.output_format != VIDEO_FORMAT_NV12) {
-        throw std::runtime_error("Capture smoke test requires initialized NV12 video");
+    if (!obs_get_video_info(&video) || video.output_format != VIDEO_FORMAT_NV12 ||
+        video.colorspace != VIDEO_CS_709 || video.range != VIDEO_RANGE_PARTIAL) {
+        throw std::runtime_error("Capture requires initialized NV12 BT.709 limited-range SDR video");
     }
     const char* type = captureType();
     std::cout << "capture-source\t" << type << '\n'
+              << "capture-output-color\tNV12\tBT709\tlimited\n"
+              << "capture-reference-nits\t" << obs_get_video_sdr_white_level()
+              << '\t' << obs_get_video_hdr_nominal_peak_level() << '\n'
               << "portal\tselect a monitor or window within 60 seconds\n" << std::flush;
 
     std::unique_ptr<obs_data_t, decltype(&obs_data_release)> settings(obs_data_create(), obs_data_release);
@@ -611,7 +630,11 @@ void runCapture(const char* encoderId, const char* whipToken, bool managed, uint
     }
     obs_data_set_string(settings.get(), "monitor_id", monitor.c_str());
     obs_data_set_bool(settings.get(), "capture_cursor", true);
-    obs_data_set_bool(settings.get(), "force_sdr", true);
+    // Keep HDR precision when the selected Windows source supports it.
+    // OBS's DXGI/WGC render path maps HDR to our SDR canvas. Forcing SDR
+    // at acquisition can lose highlights before that conversion happens.
+    // SDR sources stay SDR; do not attach a second tone-mapping filter.
+    obs_data_set_bool(settings.get(), "force_sdr", false);
 #else
     obs_data_set_bool(settings.get(), "ShowCursor", true);
     // Never import a saved restore token. The portal must ask for permission.
@@ -683,7 +706,12 @@ void runCapture(const char* encoderId, const char* whipToken, bool managed, uint
     std::cout << "composed-frames\t" << stats.frames.load() << '\n'
               << "composed-fps\t" << stats.frames.load() / elapsed << '\n'
               << "sample-changes\t" << stats.changes.load() << '\n'
-              << "visible-frames\t" << stats.visibleFrames.load() << '\n' << std::flush;
+              << "visible-frames\t" << stats.visibleFrames.load() << '\n'
+              << "luma-samples\t" << stats.lumaSamples.load() << '\n'
+              << "luma-below-black\t" << stats.belowBlack.load() << '\n'
+              << "luma-at-black\t" << stats.atBlack.load() << '\n'
+              << "luma-at-white\t" << stats.atWhite.load() << '\n'
+              << "luma-above-white\t" << stats.aboveWhite.load() << '\n' << std::flush;
     if (stats.frames.load() == 0 || stats.changes.load() == 0 || stats.visibleFrames.load() == 0) {
         throw std::runtime_error("No changing visible output detected; select a moving, non-black source");
     }

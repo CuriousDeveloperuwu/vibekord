@@ -1,4 +1,9 @@
 import { voiceLogger } from '@/helpers/browser-logger';
+import {
+  readSenderSample,
+  summarizeSenderInterval,
+  type TSenderDiagnostics
+} from '@/helpers/stream-diagnostics';
 import type { AppData, Producer, Transport } from 'mediasoup-client/types';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -32,6 +37,7 @@ export type ScreenShareStats = {
   simulcast: boolean;
   layers: ScreenShareLayerStats[];
   timestamp: number;
+  diagnostics?: TSenderDiagnostics;
 };
 
 export type ScreenShareLayerStats = {
@@ -80,6 +86,11 @@ const useTransportStats = () => {
   const producerTransportRef = useRef<Transport | null>(null);
   const consumerTransportRef = useRef<Transport | null>(null);
   const screenShareProducerRef = useRef<Producer<AppData> | null>(null);
+  const previousDiagnosticRef = useRef<{
+    producer: Producer<AppData>;
+    track: MediaStreamTrack | null;
+    sample: ReturnType<typeof readSenderSample>;
+  } | null>(null);
   const previousStatsRef = useRef<{
     producer: TransportStats | null;
     consumer: TransportStats | null;
@@ -304,15 +315,39 @@ const useTransportStats = () => {
       }
 
       let screenShareStatsResult: ScreenShareStats | null = null;
+      const screenProducer = screenShareProducerRef.current;
 
-      if (
-        screenShareProducerRef.current &&
-        !screenShareProducerRef.current.closed
-      ) {
+      if (screenProducer && !screenProducer.closed) {
+        const track = screenProducer.track;
         try {
-          const screenShareReport =
-            await screenShareProducerRef.current.getStats();
-
+          const screenShareReport = await screenProducer.getStats();
+          // Ignore a pending report if the producer or source changed.
+          if (
+            screenShareProducerRef.current !== screenProducer ||
+            screenProducer.closed ||
+            screenProducer.track !== track
+          )
+            return;
+          const sample = readSenderSample(screenShareReport);
+          const previous = previousDiagnosticRef.current;
+          const sameSource =
+            previous?.producer === screenProducer && previous.track === track;
+          const diagnostics = summarizeSenderInterval(
+            sameSource ? (previous?.sample ?? null) : null,
+            sample
+          );
+          if (
+            !sameSource ||
+            !sample ||
+            !previous?.sample ||
+            sample.at > previous.sample.at
+          ) {
+            previousDiagnosticRef.current = {
+              producer: screenProducer,
+              track,
+              sample
+            };
+          }
           const parsed = parseScreenShareStats(screenShareReport);
 
           if (parsed) {
@@ -363,14 +398,22 @@ const useTransportStats = () => {
             screenShareStatsResult = {
               ...parsed,
               layers,
-              bitrate: screenShareBitrate
+              bitrate: screenShareBitrate,
+              diagnostics: diagnostics ?? undefined
             };
           }
         } catch {
-          screenShareProducerRef.current = null;
+          if (
+            screenShareProducerRef.current !== screenProducer ||
+            screenProducer.track !== track
+          )
+            return;
+          // A transient stats failure must not permanently disable diagnostics.
+          previousDiagnosticRef.current = null;
           previousScreenShareStatsRef.current = null;
         }
       } else {
+        previousDiagnosticRef.current = null;
         previousScreenShareStatsRef.current = null;
       }
 
@@ -493,6 +536,10 @@ const useTransportStats = () => {
 
   const setScreenShareProducer = useCallback(
     (producer: Producer<AppData> | null | undefined) => {
+      if (screenShareProducerRef.current !== (producer || null)) {
+        previousDiagnosticRef.current = null;
+        previousScreenShareStatsRef.current = null;
+      }
       screenShareProducerRef.current = producer || null;
 
       if (!producer) {
@@ -516,6 +563,7 @@ const useTransportStats = () => {
     producerTransportRef.current = null;
     consumerTransportRef.current = null;
     screenShareProducerRef.current = null;
+    previousDiagnosticRef.current = null;
 
     voiceLogger.info('stats: monitoring stopped', {
       reason: 'session teardown'

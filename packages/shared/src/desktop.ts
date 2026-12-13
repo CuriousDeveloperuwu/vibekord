@@ -53,7 +53,9 @@ export type TLeagueCaptureTarget = {
 };
 
 export type TDesktopBridge = {
-  getGlobalMediaPreferences?: () => Promise<import('./global-media-preferences').TDesktopMediaPreferencesPayload | null>;
+  getGlobalMediaPreferences?: () => Promise<
+    import('./global-media-preferences').TDesktopMediaPreferencesPayload | null
+  >;
   openMediaSettings?: () => Promise<void>;
   desktopSettingsInRail?: boolean;
   // Optional: old desktop apps and official clients keep bridge version 1.

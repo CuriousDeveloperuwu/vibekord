@@ -1,4 +1,7 @@
-import { parseGlobalMediaPreferences, type TGlobalMediaPreferences } from '@sharkord/shared';
+import {
+  parseGlobalMediaPreferences,
+  type TGlobalMediaPreferences
+} from '@sharkord/shared';
 import { z } from 'zod';
 
 // no .default() here: zod 4 applies defaults inside .partial() too, which would turn every
@@ -14,8 +17,12 @@ const desktopSettingsSchema = z.strictObject({
   captureAllAudioOutputs: z.boolean(),
   gpuEncoding: z.boolean(),
   spellcheck: z.boolean(),
-  globalMedia: z.custom<TGlobalMediaPreferences>((value) => parseGlobalMediaPreferences(value) !== null)
-    .transform((value) => parseGlobalMediaPreferences(value)!).optional(),
+  globalMedia: z
+    .custom<TGlobalMediaPreferences>(
+      (value) => parseGlobalMediaPreferences(value) !== null
+    )
+    .transform((value) => parseGlobalMediaPreferences(value)!)
+    .optional(),
   globalMediaServerIds: z.array(z.string().min(1).max(200)).max(1000).optional()
 });
 

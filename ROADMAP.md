@@ -550,18 +550,62 @@ regression test and document the findings instead of introducing a speculative f
 | --- | --- |
 | 0068 | (Prepared) DSP latency and objective speech-quality comparisons; clean/noisy fixtures, listening tests and failure injection |
 | 0069 | (Prepared) CPU/GPU/RAM/VRAM benchmarks and resource leak measurements |
-| 0070 | End-to-end audio (actual receiver output, mono/stereo, mute/PTT and device changes) |
+| 0070 | (Prepared; [validation](docs/audio-e2e-0070.md)) End-to-end audio (actual receiver output, mono/stereo, mute/PTT and device changes) |
 | 0071 | Streaming quality comparison tools and test pattern implemented. Analyzer tests passed; comparable live streaming and latency measurements remain open. See [validation](docs/streaming-quality-0071.md). |
 | 0071a | Local OBS hardware encoder selection implemented. Native and desktop tests passed. Local libobs probes encoded H.264 and AV1 with NVENC at 720p60/4000 kbit/s; QSV, VA-API and AMF were unavailable on this host. Managed live capture and other target hardware remain open. See [validation](docs/hardware-encoders-0071a.md). |
-| 0072 | Windows packaging and capture/audio compatibility |
-| 0073 | Linux AppImage, X11/Wayland, PipeWire and portal compatibility |
-| 0074 | Firefox/Chromium interoperability, including Opus and capture permissions; all Sharkord/Vibekord client-server pairings, mixed rooms and desktop bridge/version compatibility |
-| 0075 | Long-running calls/streams, reconnection, race conditions, absent/malformed/version-skewed handshakes and complete regression suite |
+| 0072 | Integrated. Windows package verifier and application-audio unit tests passed on Linux. Windows installers, native runtime and hardware tests pending. See [validation](docs/windows-validation-0072.md). |
+| 0073 | Integrated. Linux x64 AppImage layout passed with Chromium-only and locally staged native runtime, both unpacked and extracted. Native CTest passed. X11/Wayland, portal, PipeWire and GPU runtime acceptance pending. See [validation](docs/linux-validation-0073.md). |
+| 0074 | Integrated. Matrix unit tests and a headless Chromium mixed-room smoke test passed. Both clients sent and received voice and screen video/audio on both server products. Full 32-case Chromium/Firefox matrix, real permissions and desktop bridge tests pending. See [validation](docs/browser-interop-0074.md). |
+| 0075 | Integrated. Signaling, soak-plan and lifecycle regression tests passed. Long-running live SFU soak and platform acceptance pending. See [validation](docs/stability-0075.md). |
 
-All rows planned. Validation is continuous, not postponed until this phase.
+Prepared rows have diagnostic/test implementations; acceptance remains pending.
+Validation is continuous, not postponed until this phase.
 Record OS/browser versions, hardware, driver, exact revision, test commands,
 results and any untested cases. Separate simulation from real-device evidence.
 Use licensed or self-recorded test material; do not upload private audio.
+
+### Functional audit of 0059–0070 (2026-12-13)
+
+Audited `31ec924f` plus the 0070 working-tree fixtures and the audit fixes,
+using 0058 as the baseline. The test host ran CachyOS Linux 7.3.8 under
+Wayland, Chromium 158.0.8127.18, Firefox 159.0 and libobs 33.0.3.
+
+| Patch | Evidence and remaining acceptance |
+| --- | --- |
+| 0059 | Benchmark UI and manifest validator present. WHIP SDP, token and relay tests passed. Matched OBS/Chromium hardware runs and capture-to-display latency are pending. |
+| 0060 | Codec selection and actual-vs-requested reporting are wired. The libobs helper built and its probe enumerated encoders and WHIP outputs. Enumeration does not establish hardware acceleration or fallback on a live stream. |
+| 0061 | Capture limits apply to the consented track and retain the original track on rejection. Geometry tests passed. Copy counts, zero-copy and Windows region capture are unverified. |
+| 0062 | Visibility, PiP, fullscreen and frame-interval tests passed. Multi-stream pacing and rendering overhead still need measurement. |
+| 0063 | League follow, manual override and source recovery have lifecycle tests. Real lobby/game/reconnect behavior on installed games is unverified. |
+| 0063a–c | Detection, trusted confirmation, hotkey dispatch and the local quality profile are wired. Detection is heuristic on Windows/X11. Saved profiles cover quality settings, direct capture is video-only, and Wayland requires a picker. Real focus, Steam/Proton/Wine, hotkey and hotplug behavior still need platform checks. |
+| 0063d, 0063i | Ticket, stale-session and exact OBS ownership paths have regression tests. Fixed a reconnect lock and stale manual capture rollback. The real Wayland portal, application audio consent and managed OBS start/stop remain unverified. |
+| 0064 | Managed SDR contract and luma diagnostics checked, including the native luma test. No evidence yet for real PQ/HLG or wide-gamut input conversion; Chromium/external OBS are separate paths. |
+| 0065 | Opt-in Chromium single-layer CPU policy is wired and its cooldown, backoff and cancellation tests passed. No live load/quality improvement claim. |
+| 0066 | Fixed silent Chromium measurements in the diagnostic by attaching a muted playback element. Direct WebRTC delivered mono in all four pairings and stereo in all four with the diagnostic stereo request. Without it, Chromium receivers folded stereo down and Firefox receivers passed. Production SDP was unchanged. Mixed-browser SFU/physical-output runs remain open. |
+| 0067 | Sender/receiver counter deltas, units and reset behavior have tests; live hardware attribution and OBS/Chromium comparisons remain open. |
+| 0068 | Offline DSP audit tests passed. Real-device latency, licensed speech listening and load/fault recovery measurements remain open. |
+| 0069 | Linux sampler and report tests passed. Repeated capture/reconnect cycles, RSS/PSS/VRAM trends and worker scaling are unmeasured; the sampler has no Windows/macOS backend. |
+| 0070 | Two real Chromium/mediasoup E2E scenarios passed with synthetic inputs: mono/stereo, mute/deafen, screen stop, capture rollback after an injected state failure, and simulated PTT including quick release. Physical input/output switching, selected sink output and physical PTT remain open. |
+
+Manual sharing now guards the original voice transport across async work.
+A rejected share-state update stops only the capture started by that
+operation. Close/source-expiry handlers catch reconnect-time client lookup
+failure. The 0070 fixture now joins before muting and explicitly resumes
+screen playback.
+
+`bun run test` recorded 2,852 passes and two skips. The four Node audit test
+files, eight Python checks, all seven native CTest cases, client and desktop
+builds, and `bun run magic` on an isolated copy passed. The Linux sampler
+also wrote and read three smoke samples, without a streaming workload.
+
+Production Linux builds of Vibekord and Sharkord `052f8362` each hosted a
+mixed Chromium room. Both peers logged in and received decoded microphone
+audio. Sharkord's three VP8 encodings and Vibekord's single-layer stream both
+delivered decoded screen frames and a separate audio track. Stopping either
+share removed the live receiver video track. A late visibility update still
+logged an expected consumer-not-found response after teardown. The version-1
+desktop fallback was reviewed against the 0058 contract; this audit did not
+repeat the full desktop bridge matrix.
 
 ## Phase 6 — Codex full-project audit and cleanup
 
@@ -571,10 +615,10 @@ Include existing upstream and fork features as well as every item in this roadma
 
 | Patch | Scope |
 | --- | --- |
-| 0076 | Full repository/architecture audit; read project rules and establish a baseline |
-| 0077 | Feature inventory, call paths, public APIs, dependencies and bidirectional Sharkord/Vibekord compatibility matrix |
-| 0078 | Remove proven dead code and obsolete implementations, including unused DTLN assets after migration checks |
-| 0079 | Consolidate duplicated logic and unify microphone/capture lifecycle management |
+| 0076 | Integrated. Structural baseline generated from an isolated integration snapshot. Client and desktop builds and workspace format, type checks and lint passed. Full architecture review pending. See [audit](docs/architecture-audit-0076.md). |
+| 0077 | Integrated. Structural inventory passed: all 151 upstream route names plus the two expected extensions. Full call-path, protocol and runtime acceptance pending. See [inventory](docs/feature-inventory-0077.md). |
+| 0078 | Integrated. Retired the obsolete DTLN loader and assets. Legacy settings migration tests passed and the fresh client build contains no retired assets. Legacy browser/desktop profile and physical DSP acceptance pending. See [cleanup](docs/dead-code-removal-0078.md). |
+| 0079 | Integrated. Capture-resource and microphone ownership regression tests passed. Headless mixed-room capture teardown passed. Physical device and full lifecycle acceptance pending. See [validation](docs/capture-lifecycle-0079.md). |
 | 0080 | Modularize responsibilities without unnecessary rewrites or abstractions |
 | 0081 | Improve TypeScript types, error paths and runtime validation |
 | 0082 | Audit dependencies, bundled models/WASM, assets, licenses and build size |
@@ -585,6 +629,18 @@ Include existing upstream and fork features as well as every item in this roadma
 | 0087 | Documentation, architecture notes, remaining technical debt and project handover |
 | 0088 | Full regression test, upstream interoperability and mixed-room feature-parity sign-off |
 | 0089 | Release candidate after acceptance and review |
+
+Local integration evidence (2026-12-13, Linux x64; no GUI launched): 257 shared,
+338 client and 237 desktop tests passed. One server login-lockout test exceeded
+the default 5-second timeout while the other checks ran. All 2,048 server tests
+passed on a rerun with `bun test --timeout 15000`. The Windows and Linux Python
+package-verifier suites passed 11 and 21 tests respectively. All seven native
+CTest checks passed. The mixed-room smoke run passed in both directions on both
+server products. The existing `Consumer not found` warning was still emitted
+when a stream stopped, and receiver teardown completed. Both Playwright audio
+tests passed with `SHARKORD_WEBRTC_PORT=40200` and
+`SHARKORD_WEBRTC_ANNOUNCED_ADDRESS=127.0.0.1`; the initial run without those
+overrides timed out joining voice.
 
 ### Mandatory Codex execution rules
 

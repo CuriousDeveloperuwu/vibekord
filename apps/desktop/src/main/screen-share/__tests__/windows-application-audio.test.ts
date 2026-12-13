@@ -43,6 +43,19 @@ describe('Windows application audio', () => {
     ).toBeUndefined();
   });
 
+  test('malformed screen IDs never authorize system audio', () => {
+    for (const id of [
+      'screen:',
+      'screen:0:1',
+      'screen:foo:0',
+      'screen:9999999999999999:0',
+      'screen:1:0:extra',
+      'window:1:0'
+    ]) {
+      expect(getWindowsAudioDeviceId(id, WIN11, undefined, [])).toBeUndefined();
+    }
+  });
+
   test('only a monitor selection requests system audio without Vibekord', () => {
     expect(getWindowsAudioDeviceId('screen:0:0', WIN11, undefined, [])).toBe(
       'loopbackWithoutChrome'

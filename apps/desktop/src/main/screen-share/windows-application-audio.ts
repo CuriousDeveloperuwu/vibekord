@@ -21,6 +21,13 @@ const getWindowsWindowHandle = (sourceId: string) => {
   return handle && Number.isSafeInteger(Number(handle)) ? handle : undefined;
 };
 
+// Only a real screen-shaped desktopCapturer ID can authorize system audio.
+// Keep signed screen indices (Chromium may use a negative sentinel).
+const isWindowsScreenSource = (sourceId: string) => {
+  const index = /^screen:(-?(?:0|[1-9]\d{0,15})):0$/.exec(sourceId)?.[1];
+  return index !== undefined && Number.isSafeInteger(Number(index));
+};
+
 const getWindowsAudioDeviceId = (
   sourceId: string,
   version: string,
@@ -30,7 +37,7 @@ const getWindowsAudioDeviceId = (
   if (!supportsWindowsProcessLoopback(version)) return undefined;
 
   // A monitor with audio explicitly requested is system audio without Electron.
-  if (sourceId.startsWith('screen:')) return 'loopbackWithoutChrome';
+  if (isWindowsScreenSource(sourceId)) return 'loopbackWithoutChrome';
 
   if (
     !getWindowsWindowHandle(sourceId) ||
@@ -68,6 +75,11 @@ if ($thread -eq 0 -or $owner -eq 0) { exit 1 }
 $target = Get-Process -Id $owner -ErrorAction Stop
 # Shared system hosts do not reliably identify an individual application.
 if ($target.ProcessName -in @('ApplicationFrameHost', 'svchost', 'dwm')) { exit 1 }
+# Recheck the window owner after inspecting the process. A closed/reused HWND
+# must not grant audio from a different owner. This is not a permanent PID lease.
+[uint32]$confirmed = 0
+$thread = [VibekordWindowAudio]::GetWindowThreadProcessId($hwnd, [ref]$confirmed)
+if ($thread -eq 0 -or $confirmed -ne $owner -or $target.HasExited) { exit 1 }
 [Console]::WriteLine($owner)
 `;
 

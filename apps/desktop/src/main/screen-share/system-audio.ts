@@ -3,6 +3,7 @@ import { app } from 'electron';
 import { createRequire } from 'module';
 import path from 'path';
 import { createLogger } from '../logs/logger';
+import { createAudioLease } from './audio-lease';
 import {
   getAudioProcesses,
   getProcessAudioRule,
@@ -14,20 +15,25 @@ import {
 let patchBay: PatchBay | null | undefined;
 // the addon is commonjs without named exports, an es import would not see PatchBay
 const requireNative = createRequire(__filename);
-let ownerId: string | null = null;
+const PATCH_BAY_RETRY_MS = 5000;
+let retryPatchBayAt = 0;
 
 const logger = createLogger('system-audio');
+const audioLease = createAudioLease(() =>
+  logger.warn(
+    'PipeWire audio cleanup failed; keeping the previous route reserved'
+  )
+);
 
 const loadPatchBay = () => {
-  if (patchBay !== undefined) {
-    return patchBay;
-  }
+  if (process.platform !== 'linux') return null;
+  if (patchBay) return patchBay;
+  if (Date.now() < retryPatchBayAt) return null;
 
+  // PipeWire or the native addon may not be ready when the app first starts.
+  // Retry failed initialization on demand, not in a background polling loop.
+  retryPatchBayAt = Date.now() + PATCH_BAY_RETRY_MS;
   patchBay = null;
-
-  if (process.platform !== 'linux') {
-    return patchBay;
-  }
 
   try {
     const venmic = requireNative(
@@ -103,7 +109,7 @@ const startSystemAudio = (
   selection: TChromiumAudioSelection
 ) => {
   const bay = loadPatchBay();
-  if (!bay || ownerId !== null) return false;
+  if (!bay) return false;
 
   // The chosen process may have disappeared while the picker was open.
   // Never broaden a missing application selection to system audio.
@@ -123,36 +129,30 @@ const startSystemAudio = (
         : DEFAULT_SPEAKER_RULES
       : { ...ALL_OUTPUTS_RULES, include: [getProcessAudioRule(selection)] };
 
-  let linked = false;
-  try {
-    linked = bay.link({
-      ...rules,
-      exclude: [...getOwnAudioNodes(), { 'media.class': 'Stream/Input/Audio' }],
-      ignore_devices: true,
-      mute: false
-    });
-    if (linked) ownerId = id;
-    logger.info('linked Chromium share audio', {
-      serverId: id,
-      scope: selection === 'system' ? 'system' : 'application',
-      linked
-    });
-    return linked;
-  } finally {
-    if (!linked) bay.unlink();
-  }
+  const linked = audioLease.acquire(
+    id,
+    () =>
+      bay.link({
+        ...rules,
+        exclude: [...getOwnAudioNodes(), { 'media.class': 'Stream/Input/Audio' }],
+        ignore_devices: true,
+        mute: false
+      }),
+    () => bay.unlink()
+  );
+  logger.info('linked Chromium share audio', {
+    serverId: id,
+    scope: selection === 'system' ? 'system' : 'application',
+    linked
+  });
+  return linked;
 };
 
 // only the server that started the capture may end it
 const stopSystemAudio = (id: string) => {
-  if (!patchBay || ownerId !== id) {
-    return;
+  if (audioLease.release(id)) {
+    logger.info('unlinked system audio', { serverId: id });
   }
-
-  patchBay.unlink();
-  ownerId = null;
-
-  logger.info('unlinked system audio', { serverId: id });
 };
 
 // Native shares use the same singleton patch bay as Chromium, but a distinct
@@ -184,7 +184,7 @@ const listNativeAudioApplications = (): string[] => {
 
 const startNativeAudio = (id: string, selection: string) => {
   const bay = loadPatchBay();
-  if (!bay || ownerId !== null) return false;
+  if (!bay) return false;
 
   const binary = selection.startsWith('app:') ? selection.slice(4) : undefined;
   if (
@@ -201,20 +201,18 @@ const startNativeAudio = (id: string, selection: string) => {
         }
       ]
     : ALL_OUTPUTS_RULES.include;
-  let linked = false;
-  try {
-    linked = bay.link({
-      ...ALL_OUTPUTS_RULES,
-      include,
-      exclude: [...getOwnAudioNodes(), { 'media.class': 'Stream/Input/Audio' }],
-      ignore_devices: true,
-      mute: false
-    });
-    if (linked) ownerId = id;
-    return linked;
-  } finally {
-    if (!linked) bay.unlink();
-  }
+  return audioLease.acquire(
+    id,
+    () =>
+      bay.link({
+        ...ALL_OUTPUTS_RULES,
+        include,
+        exclude: [...getOwnAudioNodes(), { 'media.class': 'Stream/Input/Audio' }],
+        ignore_devices: true,
+        mute: false
+      }),
+    () => bay.unlink()
+  );
 };
 
 export {

@@ -322,6 +322,14 @@ Use the opt-in Linux process-tree sampler for CPU, RSS/PSS, device-wide GPU/VRAM
 and repeated idle/active/cooldown measurements. See
 [0069 validation](docs/resource-audit-0069.md) for the procedure and limits.
 
+### End-to-end audio audit (0070)
+
+The opt-in two-client Chromium test exercises actual SFU media with generated
+input, microphone mute, receiver deafen and simulated push-to-talk events.
+The local PCM analyzer checks separately recorded receiver output, including
+mono/stereo and silence. See [0070 validation](docs/audio-e2e-0070.md) for
+commands, the device-switch matrix and physical-output acceptance criteria.
+
 ## Roadmap
 
 See the [complete project roadmap](ROADMAP.md) for patches 0045–0089, feature

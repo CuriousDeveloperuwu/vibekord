@@ -1,0 +1,287 @@
+import { chromium, type Page, type WebSocketRoute } from '@playwright/test';
+import { TestId } from '@sharkord/shared';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createFixture } from '../../scripts/opus-audit/output-audit.mjs';
+import { expect, loginAs, test } from './fixtures';
+
+// Real app and SFU, synthetic input. Do not silently include this in unrelated
+// UI suites, or run with the shared e2e identities concurrently.
+test.skip(
+  process.env.VIBEKORD_AUDIO_E2E !== '1',
+  'Opt-in real SFU audio audit'
+);
+test.describe.configure({ mode: 'default' });
+
+const mono = 'audio[data-user-id="1"]'; // seeded testowner, id 1
+const stereo = '[class~="group/screen-share-card"] audio';
+const pttAction = 'core:push-to-talk';
+const localPath = (relative: string) =>
+  fileURLToPath(new URL(relative, import.meta.url));
+
+type TAudioResult = {
+  result: 'pass' | 'fail' | 'inconclusive';
+  playback: { muted: boolean; paused: boolean; volume: number };
+};
+
+const join = async (page: Page) => {
+  await page
+    .getByTestId(TestId.CHANNEL_ITEM)
+    .filter({ has: page.getByText('Voice', { exact: true }) })
+    .click({ force: true });
+  await expect(page.getByText('Voice connected', { exact: true })).toBeVisible({
+    timeout: 30_000
+  });
+};
+
+for (const ptt of [false, true]) {
+  test(
+    ptt
+      ? 'PTT press/release reaches actual receiver'
+      : 'mono, stereo, mute and deafen over SFU',
+    async ({ baseURL }, testInfo) => {
+      test.setTimeout(180_000);
+      if (!baseURL) throw new Error('E2E baseURL is required');
+      const directory = await mkdtemp(
+        path.join(tmpdir(), 'vibekord-audio-0070-')
+      );
+      let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
+      try {
+        const wav = path.join(directory, 'mono.wav');
+        await writeFile(wav, createFixture('mono'));
+        browser = await chromium.launch({
+          args: [
+            '--use-fake-device-for-media-stream',
+            '--use-fake-ui-for-media-stream',
+            `--use-file-for-fake-audio-capture=${wav}`,
+            '--autoplay-policy=no-user-gesture-required',
+            '--disable-background-timer-throttling',
+            '--disable-renderer-backgrounding'
+          ]
+        });
+        const senderContext = await browser.newContext({
+          baseURL,
+          locale: 'en-US',
+          permissions: ['microphone']
+        });
+        const receiverContext = await browser.newContext({
+          baseURL,
+          locale: 'en-US',
+          permissions: ['microphone']
+        });
+        const sender = await senderContext.newPage();
+        const receiver = await receiverContext.newPage();
+        // Set capture preferences before app bootstrap in these disposable profiles.
+        for (const page of [sender, receiver]) {
+          page.setDefaultTimeout(15_000);
+          await page.addInitScript(
+            `localStorage.setItem('sharkord-devices-settings', JSON.stringify({noiseSuppression:'none', echoCancellation:false, autoGainControl:false, noiseGateEnabled:false, shareSystemAudio:true})); localStorage.setItem('sharkord-language','en');`
+          );
+        }
+        let bridge: WebSocketRoute | undefined;
+        let pttBound = false;
+        let rejectNextShareState = false;
+        let rejectedShareState = false;
+        if (ptt) {
+          await sender.addInitScript(
+            `localStorage.setItem('sharkord-hotkeys-enabled','true');localStorage.setItem('sharkord-mic-mode','push-to-talk');localStorage.setItem('sharkord-hotkey-bridge-token','test-only-0070');localStorage.setItem('sharkord-hotkey-bindings',JSON.stringify([{actionId:'core:push-to-talk',combo:'Ctrl+Shift+P'}]));`
+          );
+          // Simulate only the local hotkey bridge protocol; no physical key or OS portal claim.
+          await sender.routeWebSocket('ws://127.0.0.1:47821', (socket) => {
+            socket.onMessage((raw) => {
+              const message = JSON.parse(String(raw)) as {
+                type?: string;
+                bindings?: { id: string }[];
+              };
+              if (message.type === 'hello') {
+                bridge = socket;
+                socket.send(
+                  JSON.stringify({
+                    type: 'ready',
+                    capabilities: { keyUp: true }
+                  })
+                );
+              } else if (message.type === 'bindings') {
+                pttBound = !!message.bindings?.some(
+                  (binding) => binding.id === pttAction
+                );
+              }
+            });
+          });
+        } else {
+          await sender.addInitScript({
+            path: localPath('./fixtures/audio/synthetic-display.js')
+          });
+          await sender.routeWebSocket(
+            (url) => url.port === '4991',
+            (socket) => {
+              const server = socket.connectToServer();
+              socket.onMessage((raw) => {
+                if (rejectNextShareState && typeof raw === 'string') {
+                  let request:
+                    { id?: number; params?: { path?: string } } | undefined;
+                  try {
+                    request = JSON.parse(raw);
+                  } catch {
+                    // tRPC keepalive frames are not JSON
+                  }
+                  if (request?.params?.path === 'voice.updateState') {
+                    rejectNextShareState = false;
+                    rejectedShareState = true;
+                    socket.send(
+                      JSON.stringify({
+                        id: request.id,
+                        error: {
+                          message: 'Injected share state failure',
+                          code: -32603,
+                          data: {
+                            code: 'INTERNAL_SERVER_ERROR',
+                            httpStatus: 500
+                          }
+                        }
+                      })
+                    );
+                    return;
+                  }
+                }
+                server.send(raw);
+              });
+            }
+          );
+        }
+        await loginAs(sender, 'testowner', 'password123');
+        await loginAs(receiver, 'usera', 'password123');
+        if (ptt)
+          await expect
+            .poll(() => !!bridge && pttBound, { timeout: 15_000 })
+            .toBe(true);
+        await join(sender);
+        await join(receiver);
+        // the microphone control is enabled only after joining voice
+        await receiver.getByTitle(/^Mute microphone/).click();
+        await receiver.addScriptTag({
+          path: localPath('../../scripts/opus-audit/measure.js')
+        });
+        await receiver.addScriptTag({
+          path: localPath('./fixtures/audio/receiver-probe.js')
+        });
+        const measure = async (
+          phase: string,
+          selector: string,
+          mode: 'mono' | 'stereo' | 'silence',
+          muted = false
+        ) => {
+          await receiver.bringToFront();
+          await expect
+            .poll(
+              () =>
+                receiver.evaluate<boolean>(
+                  `vibekordAudioAudit0070.ready(${JSON.stringify(selector)})`
+                ),
+              { timeout: 30_000 }
+            )
+            .toBe(true);
+          const result = await receiver.evaluate<TAudioResult>(
+            `vibekordAudioAudit0070.measure(${JSON.stringify(selector)}, ${JSON.stringify(mode)})`
+          );
+          await testInfo.attach(phase, {
+            body: JSON.stringify(result, null, 2),
+            contentType: 'application/json'
+          });
+          expect(result.result, phase).toBe('pass');
+          expect(result.playback.muted, phase).toBe(muted);
+          if (!muted && mode !== 'silence') {
+            expect(result.playback.paused, phase).toBe(false);
+            expect(result.playback.volume, phase).toBeGreaterThan(0);
+          }
+        };
+        const press = (phase: 'down' | 'up') => {
+          if (!bridge || !pttBound)
+            throw new Error('PTT bridge lost its binding');
+          bridge.send(JSON.stringify({ type: 'event', id: pttAction, phase }));
+        };
+        if (ptt) {
+          await measure('ptt-initially-closed', mono, 'silence');
+          press('down');
+          await expect(sender.getByTitle(/^Mute microphone/)).toBeVisible();
+          await measure('ptt-held', mono, 'mono');
+          press('up');
+          await expect(sender.getByTitle(/^Unmute microphone/)).toBeVisible();
+          await measure('ptt-released', mono, 'silence');
+          // A rapid tap must not leave the microphone open.
+          press('down');
+          press('up');
+          await expect(sender.getByTitle(/^Unmute microphone/)).toBeVisible();
+          await measure('ptt-rapid-tap', mono, 'silence');
+        } else {
+          await measure('open-microphone', mono, 'mono');
+          await sender.getByTitle(/^Mute microphone/).click();
+          await measure('muted-microphone', mono, 'silence');
+          await sender.getByTitle(/^Unmute microphone/).click();
+          await measure('unmuted-microphone', mono, 'mono');
+          await receiver.getByTitle(/^Deafen \(/).click();
+          // The decoded track may still carry sound while the element is muted.
+          // Never mistake the raw track measurement for physical speaker output.
+          await expect
+            .poll(() =>
+              receiver
+                .locator(mono)
+                .evaluate((element) => Reflect.get(element, 'muted') === true)
+            )
+            .toBe(true);
+          await receiver.getByTitle(/^Undeafen \(/).click();
+          await expect
+            .poll(() =>
+              receiver
+                .locator(mono)
+                .evaluate((element) => Reflect.get(element, 'muted') === true)
+            )
+            .toBe(false);
+          await measure('undeafened-microphone', mono, 'mono');
+          await sender
+            .getByTitle('Start screen share', { exact: true })
+            .click();
+          await receiver
+            .getByRole('button', { name: /Watch stream|Resume stream/ })
+            .click();
+          await measure('screen-stereo', stereo, 'stereo');
+          await sender.getByTitle('Stop screen share', { exact: true }).click();
+          await expect
+            .poll(
+              () =>
+                receiver.evaluate<boolean>(
+                  `vibekordAudioAudit0070.ready(${JSON.stringify(stereo)})`
+                ),
+              { timeout: 15_000 }
+            )
+            .toBe(false);
+          await measure('voice-after-screen-stop', mono, 'mono');
+          rejectNextShareState = true;
+          await sender
+            .getByTitle('Start screen share', { exact: true })
+            .click();
+          await expect.poll(() => rejectedShareState).toBe(true);
+          await expect
+            .poll(() =>
+              sender.evaluate<boolean>(
+                'globalThis.vibekordDisplayAudit?.getTracks().every(track => track.readyState === "ended")'
+              )
+            )
+            .toBe(true);
+          await expect(
+            sender.getByTitle('Start screen share', { exact: true })
+          ).toBeVisible();
+          await measure('voice-after-failed-screen-start', mono, 'mono');
+        }
+      } finally {
+        try {
+          await browser?.close();
+        } finally {
+          await rm(directory, { recursive: true, force: true });
+        }
+      }
+    }
+  );
+}

@@ -9,7 +9,7 @@ import { applyAudioOutputDevice } from '@/helpers/audio-output';
 import { createAudioMeterWorkletNode } from '@/helpers/audio-worklet/audio-meter-worklet';
 import {
   createMicrophoneAudioContext,
-  MICROPHONE_SAMPLE_RATE
+  getMicrophoneCaptureConstraints
 } from '@/helpers/audio-worklet/microphone-context';
 import { testMicDspStatus } from '@/helpers/audio-worklet/microphone-dsp-status';
 import {
@@ -24,7 +24,8 @@ import {
 } from '@/helpers/audio-worklet/noise-gate-worklet';
 import { createNsChain } from '@/helpers/audio-worklet/ns-worklet';
 
-import { NoiseSuppression } from '@/types';
+import { releaseCaptureResources } from '@/helpers/media-capture-resources';
+import type { NoiseSuppression } from '@/types';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 type TPermissionState = 'unknown' | 'granted' | 'denied';
@@ -43,7 +44,6 @@ type TRequestPermissionOptions = {
   silent?: boolean;
 };
 
-const DEFAULT_DEVICE_NAME = 'default';
 const LOOPBACK_DELAY_SECONDS = 0.12;
 const WORKLET_METER_UPDATE_INTERVAL_MS = 16;
 const ANALYZER_FFT_SIZE = 512;
@@ -88,11 +88,8 @@ const useMicrophoneTest = ({
   const [isTesting, setIsTesting] = useState(false);
   const [error, setError] = useState<string | undefined>(undefined);
   const testAudioRef = useRef<HTMLAudioElement | null>(null);
-  const mediaStreamRef = useRef<MediaStream | null>(null);
-  const audioContextRef = useRef<AudioContext | null>(null);
-  const nsAudioContextsRef = useRef<AudioContext[]>([]);
+  const releaseTestResourcesRef = useRef<(() => void) | null>(null);
   const meterIntervalRef = useRef<number | null>(null);
-  const meterWorkletNodeRef = useRef<AudioWorkletNode | null>(null);
   const noiseGateWorkletNodeRef = useRef<AudioWorkletNode | null>(null);
   const isTestRequestedRef = useRef(false);
   const testRequestIdRef = useRef(0);
@@ -117,67 +114,32 @@ const useMicrophoneTest = ({
     audioLevelRef.current = zoomedLevel;
   }, []);
 
-  const getAudioConstraints = useCallback((): MediaTrackConstraints => {
-    const hasSpecificDevice =
-      microphoneId && microphoneId !== DEFAULT_DEVICE_NAME;
-
-    const useStandardNs = noiseSuppression === NoiseSuppression.STANDARD;
-
-    return {
-      deviceId: hasSpecificDevice ? { exact: microphoneId } : undefined,
-      autoGainControl,
-      echoCancellation,
-      noiseSuppression: useStandardNs,
-      sampleRate: { ideal: MICROPHONE_SAMPLE_RATE },
-      channelCount: 1
-    };
-  }, [microphoneId, autoGainControl, echoCancellation, noiseSuppression]);
-
-  const stopStreamTracks = useCallback((stream: MediaStream | null) => {
-    stream?.getTracks().forEach((track) => track.stop());
-  }, []);
+  const getAudioConstraints = useCallback(
+    () =>
+      getMicrophoneCaptureConstraints({
+        microphoneId,
+        autoGainControl,
+        echoCancellation,
+        noiseSuppression
+      }),
+    [microphoneId, autoGainControl, echoCancellation, noiseSuppression]
+  );
 
   const cleanup = useCallback(() => {
-    if (meterIntervalRef.current) {
+    if (meterIntervalRef.current !== null) {
       window.clearInterval(meterIntervalRef.current);
-
       meterIntervalRef.current = null;
     }
 
-    stopStreamTracks(mediaStreamRef.current);
-    mediaStreamRef.current = null;
-
-    if (testAudioRef.current) {
-      testAudioRef.current.pause();
-      testAudioRef.current.srcObject = null;
-    }
-
-    if (noiseGateWorkletNodeRef.current) {
-      noiseGateWorkletNodeRef.current.port.onmessage = null;
-      noiseGateWorkletNodeRef.current.disconnect();
-      noiseGateWorkletNodeRef.current = null;
-    }
-
-    if (meterWorkletNodeRef.current) {
-      meterWorkletNodeRef.current.port.onmessage = null;
-      meterWorkletNodeRef.current.disconnect();
-      meterWorkletNodeRef.current = null;
-    }
-
-    if (audioContextRef.current) {
-      audioContextRef.current.close();
-      audioContextRef.current = null;
-    }
+    const release = releaseTestResourcesRef.current;
+    releaseTestResourcesRef.current = null;
+    noiseGateWorkletNodeRef.current = null;
+    release?.();
 
     testMicDspStatus.reset();
     testMonitorStore.set(false);
-    nsAudioContextsRef.current.forEach(
-      (ctx) => void ctx.close().catch(() => undefined)
-    );
-    nsAudioContextsRef.current = [];
-
     audioLevelRef.current = 0;
-  }, [stopStreamTracks]);
+  }, []);
 
   const startAnalyserMeter = useCallback(
     (analyser: AnalyserNode) => {
@@ -229,39 +191,28 @@ const useMicrophoneTest = ({
         requestId !== testRequestIdRef.current || !isTestRequestedRef.current;
 
       const cleanupLocalResources = () => {
-        stopStreamTracks(stream);
-
-        if (
-          audioElement &&
-          destination &&
-          audioElement.srcObject === destination.stream
-        ) {
-          audioElement.pause();
-          audioElement.srcObject = null;
-        }
-
-        if (localNoiseGateWorkletNode) {
-          localNoiseGateWorkletNode.port.onmessage = null;
-          localNoiseGateWorkletNode.disconnect();
-          localNoiseGateWorkletNode = null;
-        }
-
-        if (localMeterWorkletNode) {
-          localMeterWorkletNode.port.onmessage = null;
-          localMeterWorkletNode.disconnect();
-          localMeterWorkletNode = null;
-        }
-
-        if (audioContext) {
-          void audioContext.close().catch(() => undefined);
-        }
-        localNsTrack?.stop();
-        localNsContexts.forEach(
-          (ctx) => void ctx.close().catch(() => undefined)
-        );
+        const resources = {
+          streams: [stream, destination?.stream],
+          tracks: [localNsTrack],
+          contexts: [audioContext, ...localNsContexts],
+          worklets: [localNoiseGateWorkletNode, localMeterWorkletNode],
+          playback: { element: audioElement, stream: destination?.stream }
+        };
+        stream = null;
+        destination = null;
+        localNsTrack = undefined;
+        audioContext = null;
         localNsContexts = [];
-        destination?.stream.getTracks().forEach((track) => track.stop());
+        localNoiseGateWorkletNode = null;
+        localMeterWorkletNode = null;
+        audioElement = null;
+        releaseCaptureResources(resources);
       };
+
+      // Own pending resources as soon as the attempt begins. If stopped
+      // during an await, cleanup releases already acquired resources now;
+      // the retired attempt releases any result that arrives later.
+      releaseTestResourcesRef.current = cleanupLocalResources;
 
       try {
         stream = await navigator.mediaDevices.getUserMedia({
@@ -307,7 +258,12 @@ const useMicrophoneTest = ({
             updateIntervalMs: WORKLET_METER_UPDATE_INTERVAL_MS
           });
           localMeterWorkletNode = meterWorkletNode;
+          if (isStaleRequest()) {
+            cleanupLocalResources();
+            return false;
+          }
           meterWorkletNode.port.onmessage = (event) => {
+            if (isStaleRequest()) return;
             const data = event.data;
 
             if (!data || typeof data !== 'object' || data.type !== 'meter') {
@@ -324,6 +280,10 @@ const useMicrophoneTest = ({
             setAudioLevelFromDecibels(data.decibels);
           };
         } catch (error) {
+          if (isStaleRequest()) {
+            cleanupLocalResources();
+            return false;
+          }
           console.warn(
             'Audio meter AudioWorklet unavailable for mic test, using analyser fallback:',
             error
@@ -344,6 +304,10 @@ const useMicrophoneTest = ({
             );
             localNoiseGateWorkletNode = noiseGateWorkletNode;
           } catch (error) {
+            if (isStaleRequest()) {
+              cleanupLocalResources();
+              return false;
+            }
             console.warn(
               'Noise gate AudioWorklet unavailable for mic test:',
               error
@@ -355,6 +319,10 @@ const useMicrophoneTest = ({
           }
         }
 
+        if (isStaleRequest()) {
+          cleanupLocalResources();
+          return false;
+        }
         let currentAudioNode: AudioNode = source;
         // the gate control must show the signal entering the gate, including while it is closed
         if (meterWorkletNode) {
@@ -384,6 +352,10 @@ const useMicrophoneTest = ({
         delay.connect(destination);
         await audioContext.resume();
 
+        if (isStaleRequest()) {
+          cleanupLocalResources();
+          return false;
+        }
         if (testAudioRef.current) {
           audioElement = testAudioRef.current;
           audioElement.srcObject = destination.stream;
@@ -405,11 +377,13 @@ const useMicrophoneTest = ({
           return false;
         }
 
-        mediaStreamRef.current = stream;
-        nsAudioContextsRef.current = localNsContexts;
-        audioContextRef.current = audioContext;
-        meterWorkletNodeRef.current = meterWorkletNode;
         noiseGateWorkletNodeRef.current = noiseGateWorkletNode;
+        if (noiseGateWorkletNode) {
+          postNoiseGateWorkletConfig(noiseGateWorkletNode, {
+            enabled: noiseGateEnabledRef.current,
+            thresholdDb: noiseGateThresholdDbRef.current
+          });
+        }
 
         setPermissionState('granted');
 
@@ -427,7 +401,6 @@ const useMicrophoneTest = ({
           return false;
         }
 
-        cleanupLocalResources();
         cleanup();
         setIsTesting(false);
 
@@ -450,8 +423,7 @@ const useMicrophoneTest = ({
       noiseSuppression,
       playbackId,
       setAudioLevelFromDecibels,
-      startAnalyserMeter,
-      stopStreamTracks
+      startAnalyserMeter
     ]
   );
 
@@ -467,7 +439,7 @@ const useMicrophoneTest = ({
           video: false
         });
 
-        stopStreamTracks(stream);
+        releaseCaptureResources({ streams: [stream] });
         setPermissionState('granted');
       } catch (error) {
         if (isPermissionDeniedError(error)) {
@@ -479,7 +451,7 @@ const useMicrophoneTest = ({
         }
       }
     },
-    [getAudioConstraints, stopStreamTracks]
+    [getAudioConstraints]
   );
 
   const startTest = useCallback(async () => {

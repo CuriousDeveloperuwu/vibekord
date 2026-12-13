@@ -44,6 +44,18 @@ const helperPath = () =>
     ? path.join(packagedRuntime(), 'bin/vibekord-capture')
     : path.join(app.getAppPath(), 'native/capture/build/vibekord-capture');
 
+// Windows can test the explicitly staged runtime without enabling the
+// managed capture bridge. Never search PATH or the user's OBS installation.
+const windowsProbeRuntime = () =>
+  app.isPackaged
+    ? packagedRuntime()
+    : path.join(app.getAppPath(), 'native/capture/runtime');
+
+const probeExecutable = () =>
+  process.platform === 'win32'
+    ? path.join(windowsProbeRuntime(), 'bin/vibekord-capture.exe')
+    : helperPath();
+
 const canUseNativeCapture = (url: string) => {
   try {
     if (
@@ -58,6 +70,22 @@ const canUseNativeCapture = (url: string) => {
         path.join(packagedRuntime(), 'runtime-layout-v1'),
         constants.R_OK
       );
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const canProbeNativeEncoder = () => {
+  if (process.platform !== 'win32')
+    return canUseNativeCapture('http://127.0.0.1');
+  if (process.arch !== 'x64') return false;
+  try {
+    accessSync(probeExecutable(), constants.R_OK);
+    accessSync(
+      path.join(windowsProbeRuntime(), 'runtime-layout-v1'),
+      constants.R_OK
+    );
     return true;
   } catch {
     return false;
@@ -85,18 +113,24 @@ let probing = false;
 // another GPU encoder while a managed stream is active or starting.
 const runEncoderProbe = (codec: TNativeEncoderCodec, signal: AbortSignal) =>
   new Promise<ReturnType<typeof parseNativeEncoderProbe>>((resolve) => {
-    const executable = helperPath();
+    const executable = probeExecutable();
     execFile(
       executable,
       ['--hardware-probe', '720p60', codec, '4000'],
       {
-        cwd: app.isPackaged ? packagedRuntime() : path.dirname(executable),
+        cwd:
+          process.platform === 'win32'
+            ? windowsProbeRuntime()
+            : app.isPackaged
+              ? packagedRuntime()
+              : path.dirname(executable),
         env: {
           ...process.env,
-          ...(app.isPackaged
+          ...(app.isPackaged && process.platform === 'linux'
             ? { LD_LIBRARY_PATH: path.join(packagedRuntime(), 'lib') }
             : {})
         },
+        windowsHide: true,
         signal,
         timeout: 60_000,
         killSignal: 'SIGKILL',
@@ -113,8 +147,7 @@ const getNativeEncoderReport = async (): Promise<TNativeEncoderReport> => {
   const activeBackend = capture?.stopping ? null : (capture?.backend ?? null);
   const empty = { h264: null, av1: null, activeBackend };
   if (capture || pending || probing) return { ...empty, status: 'busy' };
-  if (!canUseNativeCapture('http://127.0.0.1'))
-    return { ...empty, status: 'unavailable' };
+  if (!canProbeNativeEncoder()) return { ...empty, status: 'unavailable' };
   probing = true;
   const cancellation = new AbortController();
   const onQuit = () => cancellation.abort();

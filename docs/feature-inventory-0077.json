@@ -1,0 +1,1137 @@
+{
+  "schema": 1,
+  "references": {
+    "vibekord": "1afae36aec70b865fc252e3f9a0bc0e77ac5ae79",
+    "sharkord": "fb4ad67b01ea4f5830f5803a6d9f0579cdd62f57"
+  },
+  "areas": {
+    "client": [
+      "apps/client/"
+    ],
+    "server": [
+      "apps/server/"
+    ],
+    "desktop": [
+      "apps/desktop/"
+    ],
+    "shared": [
+      "packages/shared/"
+    ],
+    "ui": [
+      "packages/ui/"
+    ],
+    "sdk": [
+      "packages/plugin-sdk/"
+    ],
+    "e2e": [
+      "packages/e2e/"
+    ],
+    "scripts": [
+      "packages/scripts/"
+    ],
+    "documentation": [
+      "docs/",
+      "AGENTS.md",
+      "CLAUDE.md",
+      "README.md",
+      "ROADMAP.md",
+      "CONTRIBUTING.md",
+      "DEVELOPMENT.md",
+      "LICENSE"
+    ],
+    "build-release": [
+      ".github/",
+      "patches/",
+      "Dockerfile",
+      "docker-entrypoint.sh",
+      "flake.nix",
+      "flake.lock",
+      "package.json",
+      "bun.lock",
+      "start.sh",
+      "clear_node_modules.sh",
+      ".envrc",
+      ".gitattributes",
+      ".gitignore",
+      ".prettierrc.json",
+      "eslint-base.cjs",
+      "knip.json",
+      "tsconfig.json"
+    ]
+  },
+  "upstream_routes": {
+    "categories": [
+      "add",
+      "update",
+      "delete",
+      "get",
+      "reorder",
+      "onCreate",
+      "onDelete",
+      "onUpdate"
+    ],
+    "channels": [
+      "add",
+      "update",
+      "delete",
+      "get",
+      "updatePermissions",
+      "getPermissions",
+      "deletePermissions",
+      "reorder",
+      "markAsRead",
+      "onCreate",
+      "onDelete",
+      "onUpdate",
+      "onPermissionsUpdate",
+      "onReadStateUpdate",
+      "onReadStateDelta"
+    ],
+    "dms": [
+      "open",
+      "close",
+      "onConversationUpdate"
+    ],
+    "emojis": [
+      "add",
+      "update",
+      "delete",
+      "getAll",
+      "onCreate",
+      "onDelete",
+      "onUpdate"
+    ],
+    "files": [
+      "delete",
+      "deleteTemporary",
+      "refreshTokens"
+    ],
+    "invites": [
+      "add",
+      "delete",
+      "getAll"
+    ],
+    "messages": [
+      "send",
+      "edit",
+      "delete",
+      "get",
+      "getPinned",
+      "getOne",
+      "search",
+      "getThread",
+      "toggleReaction",
+      "togglePin",
+      "signalTyping",
+      "onNew",
+      "onUpdate",
+      "onDelete",
+      "onTyping",
+      "onThreadReplyCountUpdate"
+    ],
+    "others": [
+      "joinServer",
+      "handshake",
+      "updateSettings",
+      "changeLogo",
+      "getSettings",
+      "onServerSettingsUpdate",
+      "useSecretToken",
+      "getStorageSettings",
+      "getUpdate",
+      "updateServer",
+      "getRateLimits",
+      "updateRateLimits",
+      "getMetrics"
+    ],
+    "plugins": [
+      "get",
+      "toggle",
+      "onLog",
+      "onPush",
+      "onEphemeralResponse",
+      "getLogs",
+      "getCommands",
+      "getCapabilities",
+      "getUserData",
+      "setUserData",
+      "setCapabilityAccess",
+      "resetCapabilityAccess",
+      "executeCommand",
+      "executeAction",
+      "onCommandsChange",
+      "onComponentsChange",
+      "onCapabilityAccessChange",
+      "onMetadataChange",
+      "getSettings",
+      "updateSetting",
+      "install",
+      "update",
+      "remove"
+    ],
+    "roles": [
+      "add",
+      "update",
+      "delete",
+      "setDefault",
+      "getAll",
+      "onCreate",
+      "onDelete",
+      "onUpdate"
+    ],
+    "threads": [
+      "getFollowed",
+      "setFollow",
+      "markAsRead",
+      "onFollowUpdate"
+    ],
+    "users": [
+      "changeAvatar",
+      "changeBanner",
+      "addRole",
+      "removeRole",
+      "update",
+      "updatePassword",
+      "getInfo",
+      "getSessions",
+      "getOwnSessions",
+      "getAll",
+      "kick",
+      "disconnectSession",
+      "disconnectOwnSession",
+      "ban",
+      "unban",
+      "delete",
+      "deleteOwn",
+      "onJoin",
+      "onLeave",
+      "onUpdate",
+      "onCreate",
+      "onDelete"
+    ],
+    "voice": [
+      "join",
+      "leave",
+      "moveUser",
+      "updateState",
+      "sendReaction",
+      "createProducerTransport",
+      "connectProducerTransport",
+      "createConsumerTransport",
+      "connectConsumerTransport",
+      "closeProducer",
+      "produce",
+      "consume",
+      "setConsumerQuality",
+      "setConsumerPaused",
+      "getProducers",
+      "onJoin",
+      "onLeave",
+      "onUpdateState",
+      "onChannelStateUpdate",
+      "onMoved",
+      "onReaction",
+      "onNewProducer",
+      "onProducerClosed",
+      "onAddExternalStream",
+      "onUpdateExternalStream",
+      "onRemoveExternalStream"
+    ]
+  },
+  "expected_additions": [
+    "voice.createNativeShare",
+    "voice.stopNativeShare"
+  ],
+  "features": [
+    {
+      "id": "connection",
+      "title": "Connection, identity, login, OIDC, sessions and reconnect",
+      "origin": "upstream",
+      "roadmap": [],
+      "implementation": [
+        "apps/client/src/lib/trpc.ts",
+        "apps/client/src/features/server/actions.ts",
+        "apps/client/src/screens/connect/",
+        "apps/server/src/http/login.ts",
+        "apps/server/src/http/oidc/",
+        "apps/server/src/utils/wss.ts",
+        "apps/server/src/routers/others/handshake.ts",
+        "apps/server/src/routers/others/join.ts",
+        "apps/server/src/routers/users/"
+      ],
+      "tests": [
+        "apps/server/src/http/__tests__/login.test.ts",
+        "apps/server/src/http/oidc/__tests__/",
+        "apps/server/src/routers/__tests__/others.test.ts",
+        "apps/server/src/routers/__tests__/user-sessions.test.ts",
+        "packages/e2e/tests/connect.pw.ts",
+        "packages/e2e/tests/auto-login.pw.ts",
+        "packages/e2e/tests/sessions.pw.ts"
+      ],
+      "pending": [],
+      "contract": "HTTP login/OIDC, session tokens, WebSocket tRPC handshake/join and subscriptions; identity/auth/rate limits remain server-owned; preserve session and local auto-login migration.",
+      "dependencies": [
+        "@trpc/client",
+        "@trpc/server",
+        "openid-client",
+        "jsonwebtoken",
+        "ws"
+      ],
+      "acceptance": "Test login, refresh, reconnect, logout, token/session revocation, banned/kicked accounts and failed auth against both products; no stale initial data or plugin completions."
+    },
+    {
+      "id": "text",
+      "title": "Text channels, chat, edits, deletions, typing, reactions, pins, search",
+      "origin": "upstream",
+      "roadmap": [],
+      "implementation": [
+        "apps/client/src/components/message-compose/",
+        "apps/client/src/components/channel-view/text/",
+        "apps/client/src/features/server/messages/",
+        "apps/server/src/routers/messages/",
+        "apps/server/src/db/queries/messages.ts"
+      ],
+      "tests": [
+        "apps/server/src/routers/__tests__/messages.test.ts",
+        "packages/e2e/tests/pagination.pw.ts",
+        "packages/e2e/tests/search.pw.ts",
+        "packages/e2e/tests/scroll-position.pw.ts"
+      ],
+      "pending": [],
+      "contract": "messages.*; message content, authorship, channel access, attachments and cursor pagination; sanitize user HTML and preserve event/read-state semantics.",
+      "dependencies": [
+        "@tiptap/core",
+        "sanitize-html",
+        "drizzle-orm",
+        "@trpc/server"
+      ],
+      "acceptance": "Both directions: create/read/edit/delete, pins/reactions, search, typing, pagination, permissions and event delivery."
+    },
+    {
+      "id": "threads-dms",
+      "title": "Threads, follows, read state, direct messages and unread notifications",
+      "origin": "upstream",
+      "roadmap": [],
+      "implementation": [
+        "apps/client/src/components/thread-sidebar/",
+        "apps/client/src/features/server/threads/",
+        "apps/client/src/features/server/dms/",
+        "apps/server/src/routers/threads/",
+        "apps/server/src/routers/dms/",
+        "apps/server/src/routers/channels/"
+      ],
+      "tests": [
+        "apps/server/src/routers/__tests__/threads.test.ts",
+        "apps/server/src/routers/__tests__/dms.test.ts",
+        "apps/server/src/routers/__tests__/channels.test.ts",
+        "packages/e2e/tests/threads.pw.ts",
+        "packages/e2e/tests/dm-close.pw.ts",
+        "packages/e2e/tests/dm-unread.pw.ts"
+      ],
+      "pending": [],
+      "contract": "threads.*, dms.*, messages.getThread and channel read-state events; DM membership and per-user visibility; persistent follows/read markers.",
+      "dependencies": [
+        "drizzle-orm",
+        "@reduxjs/toolkit"
+      ],
+      "acceptance": "Mixed users: replies, follow/unfollow, unread, DM close/reopen, read markers; private membership prevents disclosure."
+    },
+    {
+      "id": "channels",
+      "title": "Categories, channels, channel ordering and access",
+      "origin": "upstream",
+      "roadmap": [],
+      "implementation": [
+        "apps/client/src/features/server/categories/",
+        "apps/client/src/features/server/channels/",
+        "apps/server/src/routers/categories/",
+        "apps/server/src/routers/channels/",
+        "apps/server/src/db/schema.ts"
+      ],
+      "tests": [
+        "apps/server/src/routers/__tests__/categories.test.ts",
+        "apps/server/src/routers/__tests__/channels.test.ts",
+        "packages/e2e/tests/category-lifecycle.pw.ts"
+      ],
+      "pending": [],
+      "contract": "categories.*, channels.*; scoped channel permissions and ordering; preserve IDs and migrations.",
+      "dependencies": [
+        "drizzle-orm",
+        "@trpc/server"
+      ],
+      "acceptance": "Create/edit/reorder/delete and read-state; check owner, allowed and denied clients in each product."
+    },
+    {
+      "id": "roles-users",
+      "title": "Roles, permissions, invites, profiles, moderation and emojis",
+      "origin": "upstream",
+      "roadmap": [],
+      "implementation": [
+        "apps/client/src/features/server/roles/",
+        "apps/client/src/features/server/users/",
+        "apps/client/src/features/server/emojis/",
+        "apps/server/src/routers/roles/",
+        "apps/server/src/routers/users/",
+        "apps/server/src/routers/invites/",
+        "apps/server/src/routers/emojis/",
+        "apps/client/src/components/server-screens/"
+      ],
+      "tests": [
+        "apps/server/src/routers/__tests__/roles.test.ts",
+        "apps/server/src/routers/__tests__/users.test.ts",
+        "apps/server/src/routers/__tests__/invites.test.ts",
+        "apps/server/src/routers/__tests__/emojis.test.ts",
+        "packages/e2e/tests/animated-avatars.pw.ts"
+      ],
+      "pending": [],
+      "contract": "roles.*, users.*, invites.*, emojis.*; role hierarchy, owner protection, moderation, ban/kick, identity/profile data and custom emoji.",
+      "dependencies": [
+        "drizzle-orm",
+        "@sharkord/shared"
+      ],
+      "acceptance": "Legacy and fork clients retain permissions, invite lifecycle, moderation, profile changes and emoji behavior; denied operations remain denied."
+    },
+    {
+      "id": "files",
+      "title": "File upload, attachments, public/signed URLs, storage, media proxy",
+      "origin": "upstream",
+      "roadmap": [],
+      "implementation": [
+        "apps/client/src/helpers/upload-file.ts",
+        "apps/client/src/helpers/get-file-url.ts",
+        "apps/client/src/features/server/files/",
+        "apps/server/src/routers/files/",
+        "apps/server/src/http/upload.ts",
+        "apps/server/src/http/public.ts",
+        "apps/server/src/http/index.ts"
+      ],
+      "tests": [
+        "apps/server/src/routers/__tests__/files.test.ts",
+        "apps/server/src/http/__tests__/upload.test.ts",
+        "apps/server/src/http/__tests__/public.test.ts",
+        "apps/server/src/http/__tests__/media-proxy.test.ts"
+      ],
+      "pending": [],
+      "contract": "HTTP /upload, /public/* and media proxy; files.refreshTokens/delete/deleteTemporary; quotas, ownership, access tokens, signed URLs and path validation.",
+      "dependencies": [
+        "drizzle-orm",
+        "image-size",
+        "sanitize-html",
+        "link-preview-js"
+      ],
+      "acceptance": "Upload/download/delete in both directions; verify token expiry, unauthorized access, path traversal, quotas, DM scope and existing stored files."
+    },
+    {
+      "id": "plugins",
+      "title": "Plugin installation, commands, actions, hooks, UI slots, data and capability access",
+      "origin": "upstream",
+      "roadmap": [],
+      "implementation": [
+        "apps/server/src/plugins/",
+        "apps/server/src/routers/plugins/",
+        "apps/server/src/http/plugin-upload.ts",
+        "apps/server/src/http/plugin-bundle.ts",
+        "apps/server/src/http/plugin-route.ts",
+        "apps/client/src/features/server/plugins/",
+        "apps/client/src/components/plugins-controller/",
+        "apps/client/src/components/plugin-slot-renderer/",
+        "apps/client/src/components/plugin-page-renderer/",
+        "apps/client/src/components/plugin-message-components/",
+        "packages/plugin-sdk/src/"
+      ],
+      "tests": [
+        "apps/server/src/routers/__tests__/plugins.test.ts",
+        "apps/server/src/plugins/__tests__/",
+        "apps/server/src/http/__tests__/plugin-upload.test.ts",
+        "apps/server/src/http/__tests__/plugin-routes.test.ts",
+        "apps/server/src/http/__tests__/plugin-components.test.ts",
+        "packages/e2e/tests/plugins.pw.ts"
+      ],
+      "pending": [],
+      "contract": "@sharkord/plugin-sdk root and /client public exports, plugin manifest and events/actions; HTTP plugin paths, settings/data and permissions. Plugins execute in server process by design; do not assume sandbox.",
+      "dependencies": [
+        "@sharkord/plugin-sdk",
+        "@sharkord/shared",
+        "react",
+        "mediasoup",
+        "zod"
+      ],
+      "acceptance": "Run existing upstream-compatible plugin fixtures, action/command/hook/slot, install/update/remove, denied capabilities, persistent data and SDK compatibility; retain dynamic consumers."
+    },
+    {
+      "id": "server-admin",
+      "title": "Server configuration, metrics, rate limits, updates and storage management",
+      "origin": "upstream",
+      "roadmap": [],
+      "implementation": [
+        "apps/server/src/routers/others/",
+        "apps/server/src/config.ts",
+        "apps/server/src/http/info.ts",
+        "apps/server/src/http/healthz.ts",
+        "apps/client/src/components/server-screens/"
+      ],
+      "tests": [
+        "apps/server/src/routers/__tests__/others.test.ts",
+        "apps/server/src/http/__tests__/healthz.test.ts",
+        "apps/server/src/http/__tests__/info.test.ts"
+      ],
+      "pending": [],
+      "contract": "others.get/updateSettings, get/updateRateLimits, getMetrics, updateServer, getUpdate, getStorageSettings; config.ini and SQLite settings; admin permissions.",
+      "dependencies": [
+        "drizzle-orm",
+        "systeminformation",
+        "bun-sfe-autoupdater"
+      ],
+      "acceptance": "Read and edit settings with authorized/denied users, preserve existing config and update semantics; audit release target independently."
+    },
+    {
+      "id": "voice",
+      "title": "Voice room join/leave/move, mute/deafen, reactions and SFU transport",
+      "origin": "upstream",
+      "roadmap": [],
+      "implementation": [
+        "apps/client/src/features/server/voice/",
+        "apps/client/src/components/voice-provider/index.tsx",
+        "apps/client/src/components/left-sidebar/voice-control.tsx",
+        "apps/server/src/runtimes/voice.ts",
+        "apps/server/src/routers/voice/",
+        "packages/shared/src/voice.ts"
+      ],
+      "tests": [
+        "apps/server/src/routers/__tests__/voice.test.ts",
+        "apps/client/src/components/voice-provider/__tests__/"
+      ],
+      "pending": [],
+      "contract": "voice.* and realtime producer/consumer/room events; mediasoup RTP capabilities, transport ownership, channel permission, server mute and move grants.",
+      "dependencies": [
+        "mediasoup",
+        "mediasoup-client",
+        "@trpc/server"
+      ],
+      "acceptance": "Cross-product voice/video join/leave/move, mute/deafen, late join, producer cleanup and permissions; baseline simulcast remains usable."
+    },
+    {
+      "id": "browser-media",
+      "title": "Webcam, ordinary screen share, stream quality, playback and accessibility",
+      "origin": "upstream+fork",
+      "roadmap": [
+        "0049f",
+        "0079"
+      ],
+      "implementation": [
+        "apps/client/src/components/voice-provider/",
+        "apps/client/src/components/channel-view/voice/",
+        "apps/client/src/components/screen-share-settings/",
+        "apps/client/src/components/dialogs/screen-share-options/",
+        "apps/client/src/components/devices-provider/",
+        "packages/shared/src/stream-quality-settings.ts",
+        "apps/client/src/helpers/media-capture-resources.ts",
+        "apps/client/src/helpers/audio-worklet/microphone-context.ts"
+      ],
+      "tests": [
+        "apps/server/src/routers/__tests__/voice.test.ts",
+        "apps/client/src/components/voice-provider/__tests__/",
+        "packages/shared/src/__tests__/stream-quality-settings.test.ts",
+        "apps/client/src/helpers/__tests__/media-capture-resources.test.ts"
+      ],
+      "pending": [],
+      "contract": "MediaDevices consent, voice.produce/consume and consumer pause/quality; local capture settings, volume, pin/PiP/fullscreen, no unconsented source fallback.",
+      "dependencies": [
+        "mediasoup-client",
+        "react",
+        "@sharkord/ui"
+      ],
+      "acceptance": "Verify actual rendered video/audio, multiple simultaneous users, denied permission, stop, pause/resume, late join, audio routing and supported codecs on both browsers."
+    },
+    {
+      "id": "notifications-ui",
+      "title": "Notifications, sounds, themes, localization, user interface and accessibility",
+      "origin": "upstream+fork",
+      "roadmap": [
+        "0049e"
+      ],
+      "implementation": [
+        "apps/client/src/components/notifications-controller/",
+        "apps/client/src/components/theme-provider/",
+        "apps/client/src/components/language-switcher/",
+        "apps/client/src/i18n/",
+        "apps/client/src/helpers/sounds.ts",
+        "packages/shared/src/notifications.ts",
+        "packages/ui/src/",
+        "apps/desktop/src/main/notifications/"
+      ],
+      "tests": [
+        "packages/e2e/tests/connect.pw.ts",
+        "apps/desktop/src/main/notifications/__tests__/notification-schema.test.ts"
+      ],
+      "pending": [],
+      "contract": "Browser notifications, desktop notification bridge/targets, locale and UI preferences; actionable errors, consent, keyboard/screen-reader labels.",
+      "dependencies": [
+        "react",
+        "i18next",
+        "react-i18next",
+        "@sharkord/ui"
+      ],
+      "acceptance": "Preserve unread navigation and notifications, all locales and accessible UI; full copy review is 0085."
+    },
+    {
+      "id": "desktop",
+      "title": "Desktop server rail, partitions, bridge versions, deep links, tray and settings",
+      "origin": "upstream+fork",
+      "roadmap": [
+        "0049b",
+        "0049g"
+      ],
+      "implementation": [
+        "apps/desktop/src/main/index.ts",
+        "apps/desktop/src/main/views/server-views.ts",
+        "apps/desktop/src/main/servers/",
+        "apps/desktop/src/main/deep-links/",
+        "apps/desktop/src/preload/",
+        "apps/desktop/src/main/ipc/",
+        "apps/desktop/src/renderer/",
+        "packages/shared/src/desktop.ts"
+      ],
+      "tests": [
+        "packages/shared/src/__tests__/desktop.test.ts",
+        "apps/desktop/src/main/ipc/__tests__/ipc-args.test.ts",
+        "apps/desktop/src/main/servers/__tests__/",
+        "apps/desktop/src/main/deep-links/__tests__/"
+      ],
+      "pending": [],
+      "contract": "window.sharkordDesktop entry/connect v1/v2; local shell IPC distinct from remote server views; servers.json, isolated origin sessions, sharkord:// links; preserve web fallback.",
+      "dependencies": [
+        "electron",
+        "zod",
+        "electron-log"
+      ],
+      "acceptance": "Actual four shell/client combinations and both servers; wrong version/plain web, active view, origin/subframe and permission checks; preserve local profiles."
+    },
+    {
+      "id": "negotiation",
+      "title": "Optional Vibekord capability negotiation and mixed-room fallback",
+      "origin": "fork-extension",
+      "roadmap": [
+        "0049c",
+        "0049d",
+        "0058"
+      ],
+      "implementation": [
+        "packages/shared/src/vibekord-protocol.ts",
+        "apps/client/src/lib/vibekord-connection.ts",
+        "apps/server/src/helpers/vibekord-negotiation.ts",
+        "apps/server/src/routers/others/handshake.ts",
+        "apps/server/src/routers/others/join.ts",
+        "apps/server/src/routers/voice/produce.ts"
+      ],
+      "tests": [
+        "packages/shared/src/__tests__/vibekord-protocol.test.ts",
+        "apps/server/src/helpers/__tests__/vibekord-negotiation.test.ts",
+        "apps/server/src/routers/__tests__/voice.test.ts"
+      ],
+      "pending": [
+        "packages/e2e/stability-0075/regression.test.mjs"
+      ],
+      "contract": "Existing handshake/join plus optional vibekordOffer/vibekord protocol 1; native-whip-v1 and single-encoding-v1 socket-local; never grant permission from capability alone.",
+      "dependencies": [
+        "@sharkord/shared",
+        "@trpc/client",
+        "@trpc/server",
+        "mediasoup"
+      ],
+      "acceptance": "Absent, malformed, incompatible, unknown, unsolicited, repeated and stale offers; no handshake required for ordinary Sharkord voice/video."
+    },
+    {
+      "id": "microphone-dsp",
+      "title": "48 kHz microphone DSP, AEC, DeepFilterNet3/RNNoise fallback, DTLN migration",
+      "origin": "fork-extension",
+      "roadmap": [
+        "0045",
+        "0045a",
+        "0046",
+        "0047",
+        "0048–0049",
+        "0078",
+        "0079"
+      ],
+      "implementation": [
+        "apps/client/src/helpers/audio-worklet/",
+        "apps/client/src/audio-worklets/",
+        "apps/client/src/components/voice-provider/index.tsx",
+        "apps/client/src/components/devices-provider/index.tsx",
+        "apps/client/public/rnnoise/",
+        "packages/shared/src/voice-effects-config.ts",
+        "packages/shared/src/global-media-preferences.ts",
+        "apps/client/src/types.ts",
+        "apps/client/src/helpers/media-capture-resources.ts",
+        "apps/client/src/helpers/audio-worklet/microphone-context.ts"
+      ],
+      "tests": [
+        "apps/client/src/helpers/audio-worklet/__tests__/",
+        "packages/scripts/src/dsp-audit.test.mjs",
+        "packages/shared/src/__tests__/legacy-dtln-migration.test.ts",
+        "apps/client/src/helpers/__tests__/media-capture-resources.test.ts"
+      ],
+      "pending": [],
+      "contract": "Local mic capture → AudioContext/worklet → requested/actual suppression → voice producer; obsolete DTLN loader and assets retired, legacy DTLN enum and settings migration retained. No unfiltered mic when suppression requested.",
+      "dependencies": [
+        "@workadventure/noise-suppression",
+        "mediasoup-client",
+        "Web Audio",
+        "AudioWorklet",
+        "WASM"
+      ],
+      "acceptance": "Real microphone/fixture with requested mode vs active mode, engine failure, restart, bypass/AEC, room-hall cleanup and normal speech; verify actual 48 kHz and no unfiltered leak."
+    },
+    {
+      "id": "speech-effects",
+      "title": "Gain, EQ, compressor/limiter, adaptive de-esser/AGC, gate and overload control",
+      "origin": "fork-extension",
+      "roadmap": [
+        "0047",
+        "0047b",
+        "0050",
+        "0051",
+        "0053",
+        "0054",
+        "0055"
+      ],
+      "implementation": [
+        "apps/client/src/helpers/audio-worklet/voice-effects.ts",
+        "apps/client/src/helpers/audio-worklet/eq-profiles.ts",
+        "apps/client/src/helpers/audio-worklet/de-esser-worklet.ts",
+        "apps/client/src/helpers/audio-worklet/microphone-gain-worklet.ts",
+        "apps/client/src/helpers/audio-worklet/noise-gate-worklet.ts",
+        "apps/client/src/helpers/audio-worklet/dsp-overload-recovery.ts",
+        "packages/shared/src/vocal-eq.ts",
+        "packages/shared/src/voice-effects-config.ts"
+      ],
+      "tests": [
+        "apps/client/src/helpers/audio-worklet/__tests__/",
+        "packages/scripts/src/dsp-audit.test.mjs"
+      ],
+      "pending": [],
+      "contract": "Local DSP settings, device-specific EQ presets and backup/import/export; stable output, actual overload/fallback status, gate/PTT onset and headroom.",
+      "dependencies": [
+        "Web Audio",
+        "AudioWorklet",
+        "@sharkord/shared"
+      ],
+      "acceptance": "Test individual and combined effects, live switch, noisy/clean signals, clipping, latency, saved device profiles, migration and normal voice."
+    },
+    {
+      "id": "media-settings",
+      "title": "Microphone calibration, device settings, global preferences and diagnostics",
+      "origin": "fork-extension",
+      "roadmap": [
+        "0049b",
+        "0049g",
+        "0052",
+        "0055",
+        "0056",
+        "0057",
+        "0058"
+      ],
+      "implementation": [
+        "apps/client/src/components/devices-provider/",
+        "apps/client/src/components/microphone-diagnostics/",
+        "apps/client/src/components/server-screens/user-settings/devices/",
+        "apps/desktop/src/renderer/settings/",
+        "apps/desktop/src/main/servers/server-store.ts",
+        "packages/shared/src/global-media-preferences.ts",
+        "packages/shared/src/microphone-calibration.ts",
+        "apps/client/src/helpers/audio-worklet/microphone-dsp-status.ts"
+      ],
+      "tests": [
+        "packages/shared/src/__tests__/global-media-preferences.test.ts",
+        "packages/shared/src/__tests__/microphone-calibration.test.ts",
+        "apps/desktop/src/main/servers/__tests__/server-store.test.ts",
+        "apps/client/src/helpers/audio-worklet/__tests__/microphone-dsp-status.test.ts"
+      ],
+      "pending": [],
+      "contract": "Global local desktop settings, browser fallback, explicit consent and origin-local IDs; versioned backup migration, calibration and exact device profile mapping.",
+      "dependencies": [
+        "@sharkord/shared",
+        "electron",
+        "Web Audio"
+      ],
+      "acceptance": "Existing/new profiles, v1→v2 migration, device hotplug, offline settings, origin isolation, local A/B test and actual active engine/rates."
+    },
+    {
+      "id": "hotkeys",
+      "title": "Hotkeys, push-to-talk, local bridge and global shortcuts",
+      "origin": "upstream+fork",
+      "roadmap": [],
+      "implementation": [
+        "apps/client/src/lib/hotkeys/",
+        "apps/client/src/components/hotkey-source-controller/",
+        "apps/desktop/src/main/hotkeys/",
+        "packages/shared/src/desktop.ts"
+      ],
+      "tests": [
+        "apps/client/src/lib/hotkeys/__tests__/",
+        "apps/desktop/src/main/hotkeys/__tests__/"
+      ],
+      "pending": [],
+      "contract": "Desktop hotkey API plus local browser hotkey source; configurable bindings, keyUp capability, portal consent and active voice ownership.",
+      "dependencies": [
+        "electron",
+        "dbus-next",
+        "WebSocket"
+      ],
+      "acceptance": "Press/release/repeat, disconnect, key-up unsupported, voice session switch and portal cancellation; no stuck open microphone."
+    },
+    {
+      "id": "league-quick",
+      "title": "League follow, game detection, Quick Stream and per-game profiles",
+      "origin": "fork-extension",
+      "roadmap": [
+        "0063",
+        "0063a",
+        "0063b",
+        "0063c",
+        "0063d",
+        "0063i"
+      ],
+      "implementation": [
+        "apps/desktop/src/main/screen-share/league-window.ts",
+        "apps/desktop/src/main/screen-share/league-capture-follow.ts",
+        "apps/desktop/src/main/screen-share/quick-stream.ts",
+        "apps/desktop/src/main/screen-share/quick-stream-platform.ts",
+        "apps/desktop/src/main/screen-share/quick-stream-model.ts",
+        "apps/desktop/src/main/screen-share/quick-native-start.ts",
+        "apps/client/src/components/voice-provider/capture-league-window.ts",
+        "apps/client/src/components/voice-provider/screen-share-recovery.ts",
+        "apps/client/src/components/voice-provider/quick-stream-lifecycle.ts",
+        "packages/shared/src/desktop.ts"
+      ],
+      "tests": [
+        "apps/desktop/src/main/screen-share/__tests__/",
+        "apps/client/src/components/voice-provider/__tests__/quick-stream-lifecycle.test.ts",
+        "apps/client/src/components/voice-provider/__tests__/screen-share-recovery.test.ts"
+      ],
+      "pending": [],
+      "contract": "core:quick-stream and optional prepare/verify/start/stop/cancel bridge; local quality profile, single-use tickets, exact owner/transport; no game activity publication.",
+      "dependencies": [
+        "electron",
+        "OS foreground-window APIs",
+        "Wayland portal"
+      ],
+      "acceptance": "Windows/X11 identity and supported games, Wine/Proton, explicit Wayland picker, manual lock, League lobby/game, stop/cancel/leave/reconnect; unsupported automatic targeting stays unsupported."
+    },
+    {
+      "id": "screen-audio",
+      "title": "System/application audio, PipeWire, Windows loopback and playback routing",
+      "origin": "upstream+fork",
+      "roadmap": [
+        "0066",
+        "0070",
+        "0072",
+        "0073"
+      ],
+      "implementation": [
+        "apps/desktop/src/main/screen-share/system-audio.ts",
+        "apps/desktop/src/main/screen-share/chromium-audio-processes.ts",
+        "apps/desktop/src/main/screen-share/windows-application-audio.ts",
+        "apps/client/src/helpers/desktop-system-audio.ts",
+        "apps/client/src/helpers/stream-audio-playback.ts",
+        "apps/client/src/helpers/audio-output.ts",
+        "apps/client/src/components/channel-view/voice/stream-audio.tsx"
+      ],
+      "tests": [
+        "apps/desktop/src/main/screen-share/__tests__/chromium-audio-processes.test.ts",
+        "apps/desktop/src/main/screen-share/__tests__/windows-application-audio.test.ts",
+        "packages/scripts/opus-audit/measure.test.mjs"
+      ],
+      "pending": [
+        "packages/e2e/tests/audio-e2e.pw.ts",
+        "apps/desktop/src/main/screen-share/__tests__/audio-lease.test.ts"
+      ],
+      "contract": "Trusted source/audio consent; one local patch-bay owner, per-application identity and no silent all-audio or microphone fallback; actual sink and gain behavior.",
+      "dependencies": [
+        "@vencord/venmic",
+        "PipeWire",
+        "Electron/Chromium loopback",
+        "Web Audio"
+      ],
+      "acceptance": "Test system/exact app, same binary/PID differences, Wine, denied/revoked, no self voice echo, mono/stereo and output-device change; Windows 10/11 and X11/Wayland as supported."
+    },
+    {
+      "id": "native-obs",
+      "title": "Managed OBS, external WHIP, native hardware encoder selection",
+      "origin": "fork-extension",
+      "roadmap": [
+        "0060",
+        "0061",
+        "0063d",
+        "0071a"
+      ],
+      "implementation": [
+        "apps/desktop/native/capture/src/",
+        "apps/desktop/native/capture/CMakeLists.txt",
+        "apps/desktop/src/main/screen-share/native-capture.ts",
+        "apps/desktop/src/main/screen-share/whip-relay.ts",
+        "apps/desktop/src/shared/native-encoder.ts",
+        "apps/desktop/src/renderer/settings/native-encoder-settings.tsx",
+        "packages/shared/src/native-capture.ts",
+        "apps/server/src/http/native-share.ts",
+        "apps/server/src/helpers/native-share.ts",
+        "apps/server/src/helpers/native-share-sdp.ts",
+        "apps/server/src/routers/voice/native-share.ts"
+      ],
+      "tests": [
+        "apps/desktop/native/capture/tests/",
+        "apps/desktop/src/main/screen-share/__tests__/whip-relay.test.ts",
+        "apps/desktop/src/shared/__tests__/native-encoder.test.ts",
+        "apps/server/src/routers/__tests__/voice.test.ts"
+      ],
+      "pending": [],
+      "contract": "voice.createNativeShare/stopNativeShare and WHIP POST/DELETE; token/session permission, exact process lease, local hardware selection; H.264/AV1 only, no HEVC/SFU replacement.",
+      "dependencies": [
+        "libobs",
+        "mediasoup",
+        "NVENC",
+        "QSV",
+        "VA-API",
+        "AMF"
+      ],
+      "acceptance": "Probe actual usable backend/codec, auto/manual, no software fallback on explicit selection; source consent, token lifecycle, cleanup, mixed receivers, external OBS and actual GPU measurements."
+    },
+    {
+      "id": "stream-performance",
+      "title": "Streaming performance, hardware codecs, capture geometry, frame pacing, HDR and adaptation",
+      "origin": "fork-extension",
+      "roadmap": [
+        "0059",
+        "0060",
+        "0061",
+        "0062",
+        "0064",
+        "0065",
+        "0067",
+        "0071"
+      ],
+      "implementation": [
+        "apps/client/src/components/voice-provider/helpers.ts",
+        "apps/client/src/components/voice-provider/screen-capture-limits.ts",
+        "apps/client/src/components/voice-provider/adaptive-screen-share.ts",
+        "apps/client/src/components/channel-view/voice/hooks/stream-visibility.ts",
+        "apps/client/src/components/channel-view/voice/hooks/video-frame-rate.ts",
+        "apps/client/src/helpers/video-acceleration.ts",
+        "apps/client/src/helpers/stream-diagnostics.ts",
+        "apps/desktop/native/capture/src/capture-smoke.cpp",
+        "packages/scripts/src/streaming-audit.mjs",
+        "packages/scripts/streaming-quality/"
+      ],
+      "tests": [
+        "apps/client/src/components/voice-provider/__tests__/",
+        "apps/desktop/native/capture/tests/luma-range-sample-test.cpp",
+        "packages/scripts/src/streaming-audit.test.mjs",
+        "packages/scripts/streaming-quality/compare.test.mjs"
+      ],
+      "pending": [],
+      "contract": "WebRTC reported codec/encoder/decoder, measured capture/render FPS, adaptation limited to owned encoding, native NV12/HDR conversion; no forced GPU backend or unsupported zero-copy claim.",
+      "dependencies": [
+        "mediasoup-client",
+        "libobs",
+        "WebRTC stats",
+        "requestVideoFrameCallback"
+      ],
+      "acceptance": "Comparable OBS/Chromium runs, HDR/SDR, bandwidth/CPU pressure, actual decoded frames, hidden/PiP/fullscreen, GPU backend and latency; retain user quality preferences."
+    },
+    {
+      "id": "quality-dsp-resources",
+      "title": "DSP quality, latency, resource leak and performance evidence",
+      "origin": "verification",
+      "roadmap": [
+        "0068",
+        "0069"
+      ],
+      "implementation": [
+        "packages/scripts/src/dsp-audit.mjs",
+        "packages/scripts/src/resource-audit.py",
+        "docs/dsp-audit-0068.md",
+        "docs/resource-audit-0069.md"
+      ],
+      "tests": [
+        "packages/scripts/src/dsp-audit.test.mjs",
+        "packages/scripts/src/resource-audit-test.py"
+      ],
+      "pending": [],
+      "contract": "Read-only or generated-fixture diagnostics; measured CPU/GPU/RAM/VRAM, acoustic evidence and cleanup cycles, no private recording upload.",
+      "dependencies": [
+        "Node.js",
+        "Python",
+        "OS process/GPU stats"
+      ],
+      "acceptance": "Use real process tree and GPU measurement under documented fixture, compare idle/active/cooldown and normal/bypass DSP; missing metrics remain unknown."
+    },
+    {
+      "id": "opus-e2e",
+      "title": "Decoded mono/stereo, actual receiver output, browser interoperability and soak",
+      "origin": "verification",
+      "roadmap": [
+        "0066",
+        "0070",
+        "0074",
+        "0075"
+      ],
+      "implementation": [
+        "packages/scripts/opus-audit/",
+        "docs/opus-firefox-0066.md",
+        "packages/e2e/playwright.config.ts"
+      ],
+      "tests": [
+        "packages/scripts/opus-audit/measure.test.mjs"
+      ],
+      "pending": [
+        "docs/audio-e2e-0070.md",
+        "packages/e2e/tests/audio-e2e.pw.ts",
+        "packages/e2e/interop-0074/run.mjs",
+        "packages/e2e/stability-0075/soak.mjs"
+      ],
+      "contract": "Existing SFU and WebRTC/Opus path; no SDP channel count as proof of stereo, no real permission simulation as physical proof.",
+      "dependencies": [
+        "Playwright",
+        "Chromium",
+        "Firefox",
+        "mediasoup",
+        "Web Audio"
+      ],
+      "acceptance": "Run 32 directional browser/client/server pairs, real permissions/output, 60-minute soak and reconnect/handshake cases; record actual revision, stage and evidence."
+    },
+    {
+      "id": "windows-linux",
+      "title": "Windows packaging, Linux AppImage, native runtime and platform compatibility",
+      "origin": "upstream+fork",
+      "roadmap": [
+        "0072",
+        "0073"
+      ],
+      "implementation": [
+        "apps/desktop/electron-builder.yml",
+        "apps/desktop/native/capture/stage-linux-runtime.py",
+        "apps/desktop/native/capture/stage-windows-runtime.py",
+        "apps/desktop/native/capture/src/main.cpp",
+        "apps/desktop/native/capture/src/windows-monitor-picker.cpp",
+        "apps/desktop/src/main/screen-share/native-capture.ts"
+      ],
+      "tests": [
+        "apps/desktop/native/capture/tests/",
+        "apps/desktop/src/main/screen-share/__tests__/windows-application-audio.test.ts"
+      ],
+      "pending": [
+        ".github/workflows/windows-package-audit.yml",
+        ".github/workflows/linux-package-audit.yml",
+        "apps/desktop/native/capture/verify-linux-package-test.py",
+        "apps/desktop/native/capture/verify-windows-package-test.py"
+      ],
+      "contract": "Installer identity, staged matching OBS/runtime module allowlist, host dependency/licensing boundaries; native managed screen share remains Linux Wayland-gated pending acceptance.",
+      "dependencies": [
+        "electron-builder",
+        "libobs",
+        "PipeWire",
+        "D3D11",
+        "X11",
+        "Wayland"
+      ],
+      "acceptance": "Clean Windows NSIS/MSI and Linux AppImage, real GPU/driver and capture/audio permissions; native Windows diagnostic is not managed capture support."
+    },
+    {
+      "id": "database",
+      "title": "SQLite schema, migrations, data, backups, queues and crons",
+      "origin": "upstream",
+      "roadmap": [],
+      "implementation": [
+        "apps/server/src/db/",
+        "apps/server/src/helpers/paths.ts",
+        "apps/server/src/queues/",
+        "apps/server/src/crons/",
+        "apps/server/src/index.ts"
+      ],
+      "tests": [
+        "apps/server/src/__tests__/",
+        "apps/server/src/db/__tests__/"
+      ],
+      "pending": [],
+      "contract": "Committed migrations 0000–0044 at reference; never edit applied migrations, preserve SQLite transactions, FK and user/plugin data; backup/restore only on copies.",
+      "dependencies": [
+        "drizzle-orm",
+        "bun:sqlite",
+        "cron"
+      ],
+      "acceptance": "Fresh and upgraded test DB, legacy data/media settings, transaction integrity, plugin storage, backup/restore and retained uploaded files."
+    },
+    {
+      "id": "build-release",
+      "title": "Builds, CI, Docker, Flake, updater/release identity and licenses",
+      "origin": "upstream+fork",
+      "roadmap": [],
+      "implementation": [
+        ".github/",
+        "Dockerfile",
+        "docker-entrypoint.sh",
+        "flake.nix",
+        "flake.lock",
+        "bun.lock",
+        "package.json",
+        "apps/server/build/",
+        "apps/desktop/electron-builder.yml",
+        "apps/desktop/src/main/updater/",
+        "LICENSE",
+        "DEVELOPMENT.md"
+      ],
+      "tests": [
+        ".github/workflows/ci.yml",
+        ".github/workflows/e2e.yml"
+      ],
+      "pending": [],
+      "contract": "Server binary/client interface and desktop package identity; workspace and SDK names preserved, updater/target/tag consistency, third-party notices and reproducible dependency lock.",
+      "dependencies": [
+        "Bun",
+        "Vite",
+        "electron-builder",
+        "Docker",
+        "Nix",
+        "GitHub Actions"
+      ],
+      "acceptance": "Run all 0076 gates, inspect packages and actual updater routing, verify no upstream publication, licenses and clean OS install; release changes belong to 0086."
+    },
+    {
+      "id": "audit-docs",
+      "title": "Architecture baseline, full inventory, test fixtures and documentation",
+      "origin": "verification",
+      "roadmap": [
+        "0047c",
+        "0076",
+        "0077"
+      ],
+      "implementation": [
+        "AGENTS.md",
+        "CONTRIBUTING.md",
+        "DEVELOPMENT.md",
+        "README.md",
+        "ROADMAP.md",
+        "docs/",
+        "packages/scripts/",
+        "packages/e2e/"
+      ],
+      "tests": [
+        "packages/e2e/tests/",
+        "packages/scripts/src/streaming-audit.test.mjs"
+      ],
+      "pending": [
+        "docs/architecture-audit-0076.md",
+        "packages/scripts/src/audit-baseline.py"
+      ],
+      "contract": "Source and test evidence by pinned revision; distinguish presence, reviewed, passed, failed, blocked, unsupported and not-run; no release claim from static inventory.",
+      "dependencies": [
+        "Python",
+        "Node.js",
+        "Bun",
+        "Playwright"
+      ],
+      "acceptance": "Read all workspaces, audit all tracked paths incl assets/config/dynamic loads; preserve evidence before cleanup and refresh after every change."
+    }
+  ]
+}

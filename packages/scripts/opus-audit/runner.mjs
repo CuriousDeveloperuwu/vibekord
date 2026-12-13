@@ -62,7 +62,19 @@ async function measure() {
   if (!receiver) throw Error('Create a receiver first');
   await waitConnected(receiver);
   if (!track) throw Error('No decoded audio track');
-  const analysis = await audit.measureDecodedTrack(track, sessionMode, context);
+  // Chromium needs an active media element to deliver this remote track to Web Audio.
+  const playback = document.createElement('audio');
+  playback.muted = true;
+  playback.srcObject = new MediaStream([track]);
+  document.body.append(playback);
+  let analysis;
+  try {
+    await playback.play();
+    analysis = await audit.measureDecodedTrack(track, sessionMode, context);
+  } finally {
+    playback.srcObject = null;
+    playback.remove();
+  }
   const report = await receiver.getStats();
   const inbound = [...report.values()].filter(s => s.type === 'inbound-rtp' && (s.kind ?? s.mediaType) === 'audio');
   const codecs = inbound.map(s => {

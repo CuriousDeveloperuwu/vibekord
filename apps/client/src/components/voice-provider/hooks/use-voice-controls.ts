@@ -35,7 +35,7 @@ type TScreenShareOptions = {
   systemAudio: boolean;
   quickTarget?: TQuickStreamWindowTarget;
   quickPickerTicket?: string;
-  quickSessionValid?: () => boolean;
+  voiceSessionValid?: () => boolean;
 };
 
 type TPendingMicRestoreState = {
@@ -375,20 +375,27 @@ const useVoiceControls = ({
         )
           return;
       }
+      if (!sameVoiceSession()) return;
+      let trpc: ReturnType<typeof getTRPCClient>;
+      try {
+        trpc = getTRPCClient();
+      } catch (error) {
+        toast.error(
+          getTrpcError(error, t('common:failedUpdateScreenShareState'))
+        );
+        return;
+      }
+
       isTogglingScreenShare.current = true;
       if (!voice.nativeScreenShare) quickOwner.current = undefined;
 
       const newState = !voice.sharingScreen;
-      const trpc = getTRPCClient();
       if (voice.nativeScreenShare) {
         try {
-          const channelId = currentVoiceChannelIdSelector(store.getState());
           await getDesktopApi()?.stopNativeCapture?.();
-          if (currentVoiceChannelIdSelector(store.getState()) !== channelId)
-            return;
+          if (!sameVoiceSession()) return;
           await trpc.voice.stopNativeShare.mutate();
-          if (currentVoiceChannelIdSelector(store.getState()) !== channelId)
-            return;
+          if (!sameVoiceSession()) return;
           quickOwner.current = undefined;
           updateOwnVoiceState({
             nativeScreenShare: false,
@@ -509,15 +516,13 @@ const useVoiceControls = ({
             screenShareOptions = {
               settings: chosen.settings,
               systemAudio: chosen.settings.shareSystemAudio,
-              quickPickerTicket: target.ticket,
-              quickSessionValid: sameVoiceSession
+              quickPickerTicket: target.ticket
             };
           } else {
             screenShareOptions = {
               settings,
               systemAudio: false,
-              quickTarget: target,
-              quickSessionValid: sameVoiceSession
+              quickTarget: target
             };
           }
         } catch (error) {
@@ -532,7 +537,7 @@ const useVoiceControls = ({
           }
         }
       } else if (newState && isDesktopApp()) {
-        const channelId = currentVoiceChannelIdSelector(store.getState());
+        const channelId = channelAtStart;
         const desktop = getDesktopApi();
         let issued = false;
         let nativeStart = false;
@@ -543,17 +548,12 @@ const useVoiceControls = ({
             !!desktop.stopNativeCapture &&
             (await desktop.nativeCaptureAvailable?.().catch(() => false)) ===
               true;
-          if (currentVoiceChannelIdSelector(store.getState()) !== channelId)
-            return;
+          if (!sameVoiceSession()) return;
           let chosen = await requestScreenShareOptions({
             settings: devices,
             nativeAvailable
           });
-          if (
-            !chosen ||
-            currentVoiceChannelIdSelector(store.getState()) !== channelId
-          )
-            return;
+          if (!chosen || !sameVoiceSession()) return;
           if (chosen.engine === 'obs') {
             nativeStart = true;
             if (
@@ -564,8 +564,7 @@ const useVoiceControls = ({
               return;
             const { token } = await trpc.voice.createNativeShare.mutate();
             issued = true;
-            if (currentVoiceChannelIdSelector(store.getState()) !== channelId)
-              return;
+            if (!sameVoiceSession()) return;
             try {
               await desktop.startNativeCaptureWithSettings(
                 token,
@@ -574,9 +573,7 @@ const useVoiceControls = ({
                 chosen.bitrate,
                 chosen.audio
               );
-              if (
-                currentVoiceChannelIdSelector(store.getState()) === channelId
-              ) {
+              if (sameVoiceSession()) {
                 saveDevices(chosen.settings);
                 playSound(SoundType.OWN_USER_STARTED_SCREENSHARE);
               }
@@ -590,13 +587,11 @@ const useVoiceControls = ({
                 !error.message.endsWith('VIBEKORD_NATIVE_NO_HARDWARE_ENCODER')
               )
                 throw error;
-              if (currentVoiceChannelIdSelector(store.getState()) !== channelId)
-                return;
+              if (!sameVoiceSession()) return;
               await trpc.voice.stopNativeShare.mutate();
               issued = false;
               nativeStart = false;
-              if (currentVoiceChannelIdSelector(store.getState()) !== channelId)
-                return;
+              if (!sameVoiceSession()) return;
               toast.info(
                 'No working OBS hardware encoder. Choose Chromium settings to continue.'
               );
@@ -606,11 +601,7 @@ const useVoiceControls = ({
                 settings: { ...chosen.settings, shareSystemAudio: false },
                 nativeAvailable: false
               });
-              if (
-                !chosen ||
-                currentVoiceChannelIdSelector(store.getState()) !== channelId
-              )
-                return;
+              if (!chosen || !sameVoiceSession()) return;
             }
           }
           if (chosen.engine !== 'chromium') return;
@@ -620,11 +611,7 @@ const useVoiceControls = ({
             systemAudio: chosen.settings.shareSystemAudio
           };
         } catch (error) {
-          if (
-            nativeStart &&
-            issued &&
-            currentVoiceChannelIdSelector(store.getState()) === channelId
-          ) {
+          if (nativeStart && issued && sameVoiceSession()) {
             await trpc.voice.stopNativeShare.mutate().catch(() => undefined);
           }
           toast.error(
@@ -643,16 +630,21 @@ const useVoiceControls = ({
         playSound(SoundType.OWN_USER_STOPPED_SCREENSHARE);
       }
 
+      let startedStream: MediaStream | undefined;
       try {
         if (newState) {
-          if (quick && !sameVoiceSession()) return;
-          const track = await startScreenShareStream(screenShareOptions);
+          if (!sameVoiceSession()) return;
+          const track = await startScreenShareStream({
+            ...(screenShareOptions ?? { settings: devices, systemAudio: true }),
+            voiceSessionValid: sameVoiceSession
+          });
+          if (!sameVoiceSession()) {
+            track.stop();
+            return;
+          }
+          startedStream = getScreenShareIdentity();
           if (quick) {
-            if (!sameVoiceSession()) {
-              track.stop();
-              return;
-            }
-            const stream = getScreenShareIdentity();
+            const stream = startedStream;
             if (!stream || !channelAtStart || !sessionAtStart)
               throw new Error('Quick Stream cancelled');
             quickOwner.current = {
@@ -674,10 +666,10 @@ const useVoiceControls = ({
           sharingScreen: newState
         });
       } catch (error) {
-        if (quick) {
-          quickOwner.current = undefined;
-          if (!sameVoiceSession()) return;
-          if (newState) stopScreenShareStream();
+        if (!sameVoiceSession()) return;
+        if (quick) quickOwner.current = undefined;
+        if (startedStream && startedStream === getScreenShareIdentity()) {
+          stopScreenShareStream();
         }
         updateOwnVoiceState({ sharingScreen: false });
 

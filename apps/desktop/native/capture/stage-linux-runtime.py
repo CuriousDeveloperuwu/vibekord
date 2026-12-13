@@ -12,7 +12,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parent
 MODULES = (
-    "linux-pipewire", "linux-pulseaudio", "obs-nvenc", "obs-qsv11",
+    "linux-pipewire", "linux-pulseaudio", "linux-capture", "obs-nvenc", "obs-qsv11",
     "obs-ffmpeg", "obs-webrtc",
 )
 REQUIRED = ("linux-pipewire", "obs-webrtc")
@@ -35,6 +35,7 @@ def copy_file(source, destination):
 
 def linked_libraries(binary, runtime=None):
     env = dict(os.environ)
+    env["LC_ALL"] = "C"
     env.pop("LD_PRELOAD", None)
     env.pop("LD_AUDIT", None)
     env.pop("LD_LIBRARY_PATH", None)
@@ -55,6 +56,41 @@ def choose_layout(lib, data):
     raise RuntimeError("Matching OBS module library/data directories not found")
 
 
+def require_replaceable_runtime(target):
+    if target.is_symlink() or (target.exists() and (
+            not target.is_dir() or (target / MARKER).is_symlink() or
+            not (target / MARKER).is_file() or
+            (target / MARKER).read_text(encoding="ascii").strip() != "1")):
+        raise RuntimeError(f"Refusing to overwrite an unrecognized runtime directory: {target}")
+
+
+def replace_runtime(work, target):
+    # Keep the old bundle outside the disposable work directory. If installing
+    # the new tree fails, restore it; if restoration also fails, preserve it.
+    # Staging and packaging must not run concurrently.
+    require_replaceable_runtime(target)
+    if not target.exists():
+        work.rename(target)
+        return
+    backup_dir = Path(tempfile.mkdtemp(prefix=".runtime-stage-backup-", dir=target.parent))
+    backup = backup_dir / "runtime"
+    try:
+        target.rename(backup)
+    except BaseException:
+        backup_dir.rmdir()
+        raise
+    try:
+        work.rename(target)
+    except BaseException:
+        try:
+            backup.rename(target)
+        except OSError as error:
+            raise RuntimeError(f"Runtime replacement failed; previous runtime retained at {backup}") from error
+        backup_dir.rmdir()
+        raise
+    shutil.rmtree(backup_dir)
+
+
 def stage(args):
     lib = args.lib_dir.resolve()
     data = args.data_dir.resolve()
@@ -70,8 +106,7 @@ def stage(args):
     if len(obs_deps) != 1 or not (lib / obs_deps[0][0]).exists() or not os.path.samefile(obs_deps[0][1], lib / obs_deps[0][0]):
         raise RuntimeError("Helper was not linked against this OBS library directory; rebuild it first")
     target = ROOT / "runtime"
-    if target.exists() and (target.is_symlink() or not (target / MARKER).is_file()):
-        raise RuntimeError(f"Refusing to overwrite an unrecognized runtime directory: {target}")
+    require_replaceable_runtime(target)
     with tempfile.TemporaryDirectory(prefix=".runtime-stage-", dir=ROOT) as temp:
         work = Path(temp) / "runtime"
         copy_file(helper, work / "bin/vibekord-capture")
@@ -105,7 +140,7 @@ def stage(args):
         if not any((work / "modules" / f"{name}.so").is_file() for name in ("obs-nvenc", "obs-qsv11", "obs-ffmpeg")):
             raise RuntimeError("No hardware encoder module available to stage")
         binaries = [work / "bin/vibekord-capture", *sorted((work / "modules").glob("*.so")),
-                    work / "lib/libobs-opengl.so"]
+                    *sorted((work / "lib").glob("*.so*"))]
         for name in ("obs-nvenc-test", "obs-qsv-test"):
             if (work / "bin" / name).is_file():
                 binaries.append(work / "bin" / name)
@@ -121,9 +156,7 @@ def stage(args):
         (work / MARKER).write_text("1\n")
         # A local test bundle, not a claim that all third-party dependencies and
         # GPL corresponding source/notice obligations have been satisfied.
-        if target.exists():
-            shutil.rmtree(target)
-        work.rename(target)
+        replace_runtime(work, target)
     print(f"Staged {target}")
     print("Non-OBS host libraries are listed in host-dependencies.txt.")
     print("Local test bundle only; verify dependency and licensing requirements before redistribution.")

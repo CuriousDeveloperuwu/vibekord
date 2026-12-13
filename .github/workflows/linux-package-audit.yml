@@ -1,0 +1,56 @@
+name: Linux Package Audit
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux-x64:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v1
+        with:
+          bun-version: 1.4.4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install desktop dependencies
+        run: bun install --frozen-lockfile --filter '@sharkord/desktop'
+      - name: Desktop type check and tests
+        working-directory: apps/desktop
+        run: |
+          bun run check-types
+          bun run test
+      - name: Package verifier tests
+        run: python apps/desktop/native/capture/verify-linux-package-test.py
+      - name: Build Chromium-only AppImage (no publish)
+        working-directory: apps/desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          test ! -e native/capture/runtime
+          bun run package --linux --x64 --publish never
+      - name: Check unpacked and extracted package
+        shell: bash
+        run: |
+          set -euo pipefail
+          python apps/desktop/native/capture/verify-linux-package.py --root apps/desktop/dist/linux-unpacked
+          shopt -s nullglob
+          images=(apps/desktop/dist/*.AppImage)
+          test "${#images[@]}" = 1
+          image=$(realpath "${images[0]}")
+          audit=$(mktemp -d)
+          trap 'rm -rf -- "$audit"' EXIT
+          (cd "$audit" && "$image" --appimage-extract >/dev/null)
+          python apps/desktop/native/capture/verify-linux-package.py --root "$audit/squashfs-root" --appimage "$image"
+      - name: Upload build for manual tests
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-x64-audit
+          retention-days: 7
+          if-no-files-found: error
+          path: apps/desktop/dist/*.AppImage

@@ -1,0 +1,12 @@
+# Local-only unpacked diagnostic package. Do not use for a release.
+extends: ./electron-builder.yml
+directories:
+  output: dist-windows-native-audit
+publish: null
+win:
+  target: dir
+  extraResources:
+    - from: native/capture/runtime
+      to: native-capture/runtime
+      filter:
+        - '**/*'

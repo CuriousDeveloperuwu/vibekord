@@ -17,7 +17,7 @@ const findVirtualMicId = async () => {
     );
 
     if (virtualMic) {
-      voiceLogger.info('screen audio: found virtual microphone', virtualMic);
+      voiceLogger.info('screen audio: found virtual microphone');
 
       return virtualMic.deviceId;
     }
@@ -35,20 +35,14 @@ const getDesktopSystemAudioTrack = async () => {
     return undefined;
   }
 
+  let needsCleanup = false;
   try {
-    const started = await desktopApi.startSystemAudio();
-
-    if (!started) {
-      return undefined;
-    }
+    needsCleanup = await desktopApi.startSystemAudio();
+    if (!needsCleanup) return undefined;
 
     const deviceId = await findVirtualMicId();
-
     if (!deviceId) {
       voiceLogger.warn('screen audio: virtual microphone never appeared');
-
-      await desktopApi.stopSystemAudio();
-
       return undefined;
     }
 
@@ -62,15 +56,26 @@ const getDesktopSystemAudioTrack = async () => {
         sampleRate: 48000
       }
     });
-
-    const [track] = stream.getAudioTracks();
-
-    return track;
-  } catch (error) {
-    voiceLogger.error('screen audio: system audio capture failed', error);
-    await desktopApi.stopSystemAudio();
-
+    const candidate = stream
+      .getAudioTracks()
+      .find((item) => item.readyState === 'live');
+    // Do not retain unexpected or ended tracks from a failed device request.
+    for (const item of stream.getTracks()) {
+      if (item !== candidate) item.stop();
+    }
+    if (candidate) needsCleanup = false;
+    return candidate;
+  } catch {
+    voiceLogger.warn('screen audio: system audio capture failed');
     return undefined;
+  } finally {
+    if (needsCleanup) {
+      try {
+        await desktopApi.stopSystemAudio();
+      } catch {
+        voiceLogger.warn('screen audio: stopping system audio failed');
+      }
+    }
   }
 };
 

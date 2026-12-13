@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "disposable": true,
+  "servers": {
+    "sharkord": {
+      "revision": "fb4ad67b01ea4f5830f5803a6d9f0579cdd62f57",
+      "channel": "Voice",
+      "accounts": [
+        { "identity": "testowner", "passwordEnv": "INTEROP_SHARKORD_A", "id": 1 },
+        { "identity": "usera", "passwordEnv": "INTEROP_SHARKORD_B", "id": 2 }
+      ]
+    },
+    "vibekord": {
+      "revision": "1afae36aec70b865fc252e3f9a0bc0e77ac5ae79",
+      "channel": "Voice",
+      "accounts": [
+        { "identity": "testowner", "passwordEnv": "INTEROP_VIBEKORD_A", "id": 1 },
+        { "identity": "usera", "passwordEnv": "INTEROP_VIBEKORD_B", "id": 2 }
+      ]
+    }
+  },
+  "clients": {
+    "sharkord": {
+      "revision": "fb4ad67b01ea4f5830f5803a6d9f0579cdd62f57",
+      "origins": { "sharkord": "http://127.0.0.1:8801", "vibekord": "http://127.0.0.1:8802" }
+    },
+    "vibekord": {
+      "revision": "1afae36aec70b865fc252e3f9a0bc0e77ac5ae79",
+      "origins": { "sharkord": "http://127.0.0.1:8803", "vibekord": "http://127.0.0.1:8804" }
+    }
+  }
+}

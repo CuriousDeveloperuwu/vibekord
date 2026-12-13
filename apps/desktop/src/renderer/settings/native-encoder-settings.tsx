@@ -26,7 +26,13 @@ const labels: Record<Exclude<TNativeEncoderSelection, 'auto'>, string> = {
   amf: 'AMD AMF'
 };
 
-const NativeEncoderSettings = ({ settings }: { settings: TDesktopSettings }) => {
+const NativeEncoderSettings = ({
+  settings,
+  probeOnly = false
+}: {
+  settings: TDesktopSettings;
+  probeOnly?: boolean;
+}) => {
   const { t } = useTranslation();
   const [report, setReport] = useState<TNativeEncoderReport>();
   const [checking, setChecking] = useState(false);
@@ -62,12 +68,24 @@ const NativeEncoderSettings = ({ settings }: { settings: TDesktopSettings }) => 
   return (
     <Group
       label={t('settings.nativeEncoderBackend', { defaultValue: 'OBS hardware encoder' })}
-      description={t('settings.nativeEncoderDescription', {
-        defaultValue: 'Used for the next OBS screen share. Auto picks an available hardware encoder.'
-      })}
+      description={
+        probeOnly
+          ? t('settings.windowsNativeEncoderDescription', {
+              defaultValue:
+                'Test a locally staged OBS runtime. OBS screen sharing is not enabled on Windows yet.'
+            })
+          : t('settings.nativeEncoderDescription', {
+              defaultValue:
+                'Used for the next OBS screen share. Auto picks an available hardware encoder.'
+            })
+      }
     >
       <div className="space-y-2">
-        <Select value={settings.nativeEncoderBackend ?? 'auto'} onValueChange={(value) => void change(value)}>
+        <Select
+          disabled={probeOnly}
+          value={settings.nativeEncoderBackend ?? 'auto'}
+          onValueChange={(value) => void change(value)}
+        >
           <SelectTrigger className="w-full max-w-92">
             <SelectValue />
           </SelectTrigger>

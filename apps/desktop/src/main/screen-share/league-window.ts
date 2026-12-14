@@ -16,8 +16,8 @@ const getLeagueIdentity = (executable: string, platform: string) => {
   const patterns =
     platform === 'win32'
       ? [
-          /^(.*\/League of Legends)\/LeagueClientUx\.exe$/i,
-          /^(.*\/League of Legends)\/Game\/League of Legends\.exe$/i
+          /^([a-z]:\/.+)\/LeagueClientUx\.exe$/i,
+          /^([a-z]:\/.+)\/Game\/League of Legends\.exe$/i
         ]
       : platform === 'darwin'
         ? [
@@ -46,7 +46,11 @@ export const matchLeagueWindows = (
   const result: TLeagueWindow[] = [];
   for (const source of sources) {
     const handle = /^window:(\d+):0$/.exec(source.id)?.[1];
-    if (!handle || handle === '0' || !isLeagueWindowTitle(source.name))
+    if (
+      !handle ||
+      handle === '0' ||
+      (platform !== 'win32' && !isLeagueWindowTitle(source.name))
+    )
       continue;
     const matches = owners.filter((owner) => owner.id === handle);
     if (matches.length !== 1) continue;
@@ -54,6 +58,15 @@ export const matchLeagueWindows = (
     if (identity) result.push({ sourceId: source.id, ...identity });
   }
   return result;
+};
+
+// OBS can open a verified native window even when Chromium omits it.
+export const matchNativeLeagueWindows = (owners: TWindowOwner[]) => {
+  const sources = [...new Set(owners.map(({ id }) => id))].map((id) => ({
+    id: `window:${id}:0`,
+    name: ''
+  }));
+  return matchLeagueWindows(sources, owners, 'win32');
 };
 
 // A process without a window (HWND 0) is useful only as a lifecycle hint,

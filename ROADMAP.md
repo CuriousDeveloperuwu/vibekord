@@ -88,7 +88,8 @@ platform-specific support.
   the matching OBS game-capture components and testing its capture modes on
   real games before exposing it as an explicit picker option. Windows tests
   confirmed OBS WHIP startup and a paced 1080p60 encode. Windows OBS now follows
-  locally approved League windows without replacing the WHIP session. Verify
+  locally approved League windows without replacing the WHIP session. Native
+  discovery can find verified fullscreen windows omitted by Chromium. Verify
   both directions, fullscreen receiver frame rate, and WASAPI audio on Windows.
   Collect native progress
   and viewer RTP logs together using the capture diagnostics flag.

@@ -1,6 +1,10 @@
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
-import { matchLeagueWindows, pickLeagueWindow } from '../league-window';
+import {
+  matchLeagueWindows,
+  matchNativeLeagueWindows,
+  pickLeagueWindow
+} from '../league-window';
 
 const client = { id: 'window:10:0', name: 'League of Legends' };
 const game = { id: 'window:20:0', name: 'League of Legends (TM) Client' };
@@ -84,4 +88,37 @@ test('does not select an ambiguous new game window', () => {
     pickLeagueWindow(windows, windows[0].root, client.id),
     client.id
   );
+});
+
+test('OBS can follow a native fullscreen window Chromium does not enumerate', () => {
+  const installation = 'D:/Games/League';
+  const nativeOwners = [
+    { id: '10', executable: `${installation}/LeagueClientUx.exe` },
+    { id: '20', executable: `${installation}/Game/League of Legends.exe` },
+    { id: '40', executable: 'E:/League/Game/League of Legends.exe' },
+    { id: '0', executable: `${installation}/Game/League of Legends.exe` }
+  ];
+  const chromium = matchLeagueWindows(
+    [{ ...client, name: 'Localized lobby' }],
+    nativeOwners,
+    'win32'
+  );
+  assert.equal(
+    pickLeagueWindow(chromium, installation.toLowerCase(), client.id),
+    client.id
+  );
+  const native = matchNativeLeagueWindows(nativeOwners);
+  assert.equal(
+    pickLeagueWindow(native, installation.toLowerCase(), client.id),
+    game.id
+  );
+});
+
+test('native matching rejects zero handles, unknown executables and duplicate owners', () => {
+  const native = matchNativeLeagueWindows([
+    { ...owners[0], id: '0' },
+    { id: '20', executable: 'C:/Windows/notepad.exe' },
+    owners[1]
+  ]);
+  assert.deepEqual(native, []);
 });

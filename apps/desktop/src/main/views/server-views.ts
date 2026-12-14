@@ -695,7 +695,7 @@ const createServerViews = (
                     const initial = `window:${handle}`;
                     await leagueFollow.confirm(source, followRequest, signal);
                     if (signal.aborted || !canStart()) return;
-                    const lease = await leagueFollow.getTarget(source.id);
+                    const lease = await leagueFollow.getTarget(source.id, true);
                     if (signal.aborted || !canStart()) return;
                     if (!lease || lease.captureId !== followRequest.generation)
                       return { source: initial };
@@ -708,7 +708,10 @@ const createServerViews = (
                           !leagueFollow.isCurrent(lease.captureId)
                         )
                           return;
-                        const next = await leagueFollow.getTarget(selectedId);
+                        const next = await leagueFollow.getTarget(
+                          selectedId,
+                          true
+                        );
                         if (
                           !canStart() ||
                           !next?.verified ||

@@ -122,6 +122,16 @@ jobs:
         shell: pwsh
         run: ./apps/desktop/native/capture/stage-release-obs-windows.ps1
 
+      - name: Verify native League window discovery
+        shell: pwsh
+        run: |
+          $code = Get-Content -Raw apps/desktop/src/main/screen-share/league-capture-follow.ts
+          $match = [regex]::Match($code, '(?s)const WINDOWS_OWNERS = `(.*?)`;')
+          if (!$match.Success) { throw 'Windows discovery script not found' }
+          $json = & ([ScriptBlock]::Create($match.Groups[1].Value))
+          $result = ConvertFrom-Json -InputObject $json -NoEnumerate
+          if ($result -isnot [array]) { throw 'Windows detection did not return an array' }
+
       - name: Build
         working-directory: apps/desktop
         env:

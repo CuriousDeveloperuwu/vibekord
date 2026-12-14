@@ -15,8 +15,9 @@ runs:
   using: composite
   steps:
     - name: Install Bun
-      uses: oven-sh/setup-bun@v1
+      uses: oven-sh/setup-bun@v2.2.0
       with:
+        no-cache: true
         bun-version: ${{ inputs.bun_version }}
 
     - name: Mediasoup worker

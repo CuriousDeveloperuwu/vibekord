@@ -10,6 +10,10 @@ directories:
   buildResources: build
 files:
   - out/**
+  # Native addons are prebuilt. Their install tooling is not used by the app.
+  - '!node_modules/{cmake-js,node-gyp,request}/**'
+  # The root copy is pulled in by request. Axios has its own patched copy.
+  - '!node_modules/form-data/**'
 npmRebuild: false
 asarUnpack:
   - out/main/chunks/*.png

@@ -183,10 +183,14 @@ available Debian updates in the Docker build. The update removed 90 reported
 OS package findings with fixes, including 12 high-severity findings. The
 repeat scan reported 46 high, 59 medium, 67 low and 16 unknown findings
 without a fixed package version in that scan. The npm audit remains separate.
-Inspection of the Linux AppImage confirmed that `usocket` and its old
-build-tool dependencies, including `request` and `form-data`, are present
-in app.asar even though this build did not contain a usocket native addon.
-Distribution-path review for that dependency chain remains open.
+Inspection of the original Linux AppImage found obsolete build dependencies
+inside app.asar. Desktop packaging now excludes cmake-js, node-gyp, request
+and the root form-data copy. A fresh unpacked Linux package confirmed their
+absence, retained the required venmic native addon and the newer nested
+form-data copy, and loaded dbus-next and electron-updater under Node from
+the extracted package. The lockfile advisory inventory remains separate.
+The Linux Wayland portal, usocket behavior, and equivalent Windows and
+macOS artifacts still need their platform checks.
 
 Trivy also emitted a local CycloneDX 1.7 OS inventory with 81 components for
 the updated image. This inventory covers the image OS packages. A candidate

@@ -146,7 +146,15 @@ const isSdp = (value: unknown) =>
 
 // A fresh local bearer is distinct from the server bearer. libobs can only
 // reach this loopback listener; it never learns the actual server credential.
-const createWhipRelay = async (serverUrl: string, serverToken: string) => {
+const createWhipRelay = async (
+  serverUrl: string,
+  serverToken: string,
+  onResponse?: (
+    method: 'POST' | 'DELETE',
+    status: number,
+    elapsedMs: number
+  ) => void
+) => {
   const endpoint = getWhipEndpoint(serverUrl);
   if (!/^[a-f0-9]{64}$/i.test(serverToken))
     throw new Error('Invalid WHIP bearer');
@@ -161,7 +169,9 @@ const createWhipRelay = async (serverUrl: string, serverToken: string) => {
   const removeResource = async () => {
     if (!resource) return;
     const current = resource;
+    const started = Date.now();
     const reply = await exchange(current, 'DELETE', serverToken);
+    onResponse?.('DELETE', reply.status, Date.now() - started);
     if (![200, 204, 404].includes(reply.status))
       throw new Error('WHIP DELETE rejected');
     resource = undefined;
@@ -196,6 +206,7 @@ const createWhipRelay = async (serverUrl: string, serverToken: string) => {
           const body = await readBody(req, LOCAL_BODY_TIMEOUT_MS);
           if (!body.length || closing) throw new Error('Invalid WHIP offer');
           let answered = false;
+          const started = Date.now();
           try {
             const reply = await exchange(
               endpoint,
@@ -203,6 +214,7 @@ const createWhipRelay = async (serverUrl: string, serverToken: string) => {
               serverToken,
               body,
               (status, location) => {
+                onResponse?.('POST', status, Date.now() - started);
                 if (status === 201) resource = getResource(endpoint, location);
               }
             );

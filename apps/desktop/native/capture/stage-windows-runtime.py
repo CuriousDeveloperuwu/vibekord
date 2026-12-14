@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parent
-MODULES = ("win-capture", "obs-nvenc", "obs-qsv11", "obs-ffmpeg", "obs-webrtc")
+MODULES = ("win-capture", "win-wasapi", "obs-nvenc", "obs-qsv11", "obs-ffmpeg", "obs-webrtc")
 MARKER = "runtime-layout-v1"
 
 
@@ -48,7 +48,7 @@ def stage(helper, obs_root, redist=None):
     def module_path(name):
         return (core / name if release_layout else modules) / f"{name}.dll"
 
-    for name in ("win-capture", "obs-webrtc"):
+    for name in ("win-capture", "win-wasapi", "obs-webrtc"):
         required(module_path(name))
     required(data / "libobs/default.effect")
     target = ROOT / "runtime"

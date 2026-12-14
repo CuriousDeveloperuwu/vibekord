@@ -1,4 +1,19 @@
 {
+  "benchmark": {
+    "title": "Yayın testi",
+    "description": "Seçilen kalitede yapay hareketi yerel olarak kodlar. Ekran ve ses paylaşılmaz.",
+    "testNow": "Şimdi test et",
+    "testAll": "Tüm kodekleri test et",
+    "cancel": "İptal",
+    "running": "{{candidate}} test ediliyor…",
+    "recommended": "Önerilen: {{codec}} ile {{engine}}",
+    "unavailable": "Kullanılamayan veya başarısız: {{candidates}}",
+    "saved": "Kaydedilen sonuçlar",
+    "applyNamed": "{{candidate}} ayarlarını uygula",
+    "apply": "Uygula",
+    "saveFailed": "Sonuçlar kaydedilemedi.",
+    "applyFailed": "Ayarlar uygulanamadı."
+  },
   "microphoneClipping": "Mikrofon girişi kırpılıyor",
   "browserGainLabel": "Tarayıcının otomatik kazancı",
   "micStatus": {
@@ -131,6 +146,7 @@
     "logsFolder": "Günlük klasörü",
     "logsFolderDescription": "Uygulamanın günlük dosyaları. Sorun bildirirken main.log dosyasını ekleyin.",
     "openLogsFolder": "Günlük klasörünü aç",
+    "captureEngine": "Yakalama motoru",
     "nativeEncoderBackend": "OBS donanım kodlayıcısı",
     "windowsNativeEncoderDescription": "Yerel OBS çalışma ortamını test edin. OBS ekran paylaşımı Windows’ta henüz kullanılamıyor.",
     "nativeEncoderDescription": "Bir sonraki OBS ekran paylaşımında geçerlidir. Otomatik mod, kullanılabilir bir donanım kodlayıcısı seçer.",

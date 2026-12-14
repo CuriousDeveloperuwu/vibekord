@@ -37,6 +37,24 @@ test('playback counters are read without a per-frame callback', () => {
   assert.deepEqual(readPlaybackFrames(video, 1000), first);
 });
 
+test('a permanently zero playback counter allows presented-frame fallback', () => {
+  const video = {
+    getVideoPlaybackQuality: () => ({
+      totalVideoFrames: 0,
+      droppedVideoFrames: 0
+    })
+  } as unknown as HTMLVideoElement;
+
+  assert.equal(readPlaybackFrames(video, 1000), null);
+  assert.equal(
+    getVideoFrameRate(
+      { total: 40, dropped: 0, at: 1000 },
+      { total: 100, dropped: 0, at: 2000 }
+    ),
+    60
+  );
+});
+
 test('missing, throwing or malformed playback APIs stay unknown', () => {
   for (const video of [
     {},

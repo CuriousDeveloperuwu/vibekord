@@ -40,8 +40,16 @@ const createSourcePicker = (
     resolve(sourceId);
   };
 
-  const pickSources = (sources: TPickableSource[], audio = false) =>
+  const pickSources = (
+    sources: TPickableSource[],
+    audio = false,
+    signal?: AbortSignal
+  ) =>
     new Promise<string | null>((resolve) => {
+      if (signal?.aborted) {
+        resolve(null);
+        return;
+      }
       finish(null);
 
       nextRequestId += 1;
@@ -51,8 +59,15 @@ const createSourcePicker = (
       pending = {
         requestId,
         sourceIds: new Set(sources.map(({ id }) => id)),
-        resolve
+        resolve: (sourceId) => {
+          signal?.removeEventListener('abort', abort);
+          resolve(sourceId);
+        }
       };
+      const abort = () => {
+        if (pending?.requestId === requestId) finish(null);
+      };
+      signal?.addEventListener('abort', abort, { once: true });
 
       setOpen(true);
       shellContents.send(IpcChannel.SOURCE_PICK_REQUESTED, {
@@ -62,8 +77,8 @@ const createSourcePicker = (
       });
     });
 
-  const pick = (sources: DesktopCapturerSource[]) =>
-    pickSources(sources.map(toPickableSource));
+  const pick = (sources: DesktopCapturerSource[], signal?: AbortSignal) =>
+    pickSources(sources.map(toPickableSource), false, signal);
 
   const pickAudio = (sources: TPickableSource[]) => pickSources(sources, true);
 

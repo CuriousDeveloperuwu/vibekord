@@ -93,6 +93,9 @@ const useVoiceControls = ({
   const isTogglingSound = useRef(false);
   const isTogglingWebcam = useRef(false);
   const isTogglingScreenShare = useRef(false);
+  const cancelNativeScreenShareStart = useRef<
+    (() => Promise<void>) | undefined
+  >(undefined);
   const { devices, saveDevices } = useDevices();
   const pendingMicRestoreStateRef = useRef<TPendingMicRestoreState | null>(
     null
@@ -306,7 +309,11 @@ const useVoiceControls = ({
 
   const runScreenShareToggle = useCallback(
     async (quick: boolean) => {
-      if (isTogglingScreenShare.current) return;
+      if (isTogglingScreenShare.current) {
+        const cancel = cancelNativeScreenShareStart.current;
+        if (!quick && cancel) await cancel();
+        return;
+      }
       const guard = createQuickSessionGuard(
         () => currentVoiceChannelIdSelector(store.getState()),
         getVoiceSessionIdentity
@@ -541,6 +548,7 @@ const useVoiceControls = ({
         const desktop = getDesktopApi();
         let issued = false;
         let nativeStart = false;
+        let cancellation: Promise<void | undefined> | undefined;
         try {
           const nativeAvailable =
             supportsVibekord('native-whip-v1') &&
@@ -559,12 +567,19 @@ const useVoiceControls = ({
             if (
               !channelId ||
               !desktop?.startNativeCaptureWithSettings ||
+              !desktop.stopNativeCapture ||
               !supportsVibekord('native-whip-v1')
             )
               return;
             const { token } = await trpc.voice.createNativeShare.mutate();
             issued = true;
             if (!sameVoiceSession()) return;
+            const stopNativeCapture = desktop.stopNativeCapture;
+            cancelNativeScreenShareStart.current = async () => {
+              cancelNativeScreenShareStart.current = undefined;
+              cancellation = stopNativeCapture().catch(() => undefined);
+              await cancellation;
+            };
             try {
               await desktop.startNativeCaptureWithSettings(
                 token,
@@ -573,6 +588,7 @@ const useVoiceControls = ({
                 chosen.bitrate,
                 chosen.audio
               );
+              if (cancellation) return;
               if (sameVoiceSession()) {
                 saveDevices(chosen.settings);
                 playSound(SoundType.OWN_USER_STARTED_SCREENSHARE);
@@ -587,6 +603,8 @@ const useVoiceControls = ({
                 !error.message.endsWith('VIBEKORD_NATIVE_NO_HARDWARE_ENCODER')
               )
                 throw error;
+              if (cancellation) throw error;
+              cancelNativeScreenShareStart.current = undefined;
               if (!sameVoiceSession()) return;
               await trpc.voice.stopNativeShare.mutate();
               issued = false;
@@ -611,14 +629,19 @@ const useVoiceControls = ({
             systemAudio: chosen.settings.shareSystemAudio
           };
         } catch (error) {
+          await cancellation;
           if (nativeStart && issued && sameVoiceSession()) {
             await trpc.voice.stopNativeShare.mutate().catch(() => undefined);
           }
-          toast.error(
-            getTrpcError(error, t('common:failedUpdateScreenShareState'))
-          );
+          if (!cancellation) {
+            toast.error(
+              getTrpcError(error, t('common:failedUpdateScreenShareState'))
+            );
+          }
           return;
         } finally {
+          cancelNativeScreenShareStart.current = undefined;
+          await cancellation;
           if (!screenShareOptions) isTogglingScreenShare.current = false;
         }
       }

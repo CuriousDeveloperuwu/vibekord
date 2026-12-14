@@ -102,6 +102,7 @@
   "shareSystemAudio": "Compartilhar o áudio do sistema",
   "shareSystemAudioAllNote": "Os clientes de desktop compatíveis no Linux permitem escolher separadamente o áudio do aplicativo ou do sistema. No Windows 11, os clientes compatíveis compartilham só o áudio do aplicativo selecionado para uma janela, ou o áudio do sistema sem o Vibekord para um monitor. Se o áudio do aplicativo não estiver disponível, a janela será compartilhada sem som. Outros clientes podem capturar todo o áudio do sistema.",
   "additionalScreenShareSettings": "Configurações adicionais de compartilhamento de tela",
+  "windowsObsSystemAudioNote": "Compartilha tudo que toca na saída padrão, inclusive chamadas do Vibekord.",
   "windowsObsVideoOnly": "No Windows, o OBS compartilha uma tela inteira sem áudio.",
   "nativeScreenShareInvalidQuality": "Escolha uma resolução e uma taxa de quadros compatíveis com o OBS.",
   "screenShareConfirm": "Continuar",

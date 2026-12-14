@@ -102,6 +102,7 @@
   "shareSystemAudio": "Sdílet zvuk systému",
   "shareSystemAudioAllNote": "Podporovaná desktopová aplikace pro Linux nabídne samostatný výběr zvuku aplikace nebo systému. Podporovaní klienti ve Windows 11 sdílejí u okna jen zvuk vybrané aplikace a u monitoru systémový zvuk bez Vibekordu. Když zvuk aplikace není dostupný, okno se sdílí bez zvuku. Ostatní klienti mohou zachytit veškerý systémový zvuk.",
   "additionalScreenShareSettings": "Další nastavení sdílení obrazovky",
+  "windowsObsSystemAudioNote": "Sdílí vše, co hraje na výchozím výstupu, včetně hovorů ve Vibekordu.",
   "windowsObsVideoOnly": "OBS ve Windows sdílí celou obrazovku bez zvuku.",
   "nativeScreenShareInvalidQuality": "Vyberte rozlišení a snímkovou frekvenci podporované OBS.",
   "screenShareConfirm": "Pokračovat",

@@ -52,4 +52,8 @@ export * from './lib/hotkey';
 export * from './lib/use-media-query';
 export * from './lib/utils';
 
+export {
+  BENCHMARK_CODECS,
+  runStreamBenchmark
+} from './components/stream-benchmark/stream-benchmark';
 export { StreamBenchmarkPanel } from './components/stream-benchmark/stream-benchmark-panel';

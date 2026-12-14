@@ -1,6 +1,7 @@
 import { Dialog } from '@/components/dialogs/dialogs';
 import type { TScreenShareChoice } from '@/components/dialogs/screen-share-options/types';
 import type { TRequestImageCrop } from '@/helpers/crop-image';
+import { getDesktopApi } from '@/helpers/desktop-api';
 import type { TDeviceSettings } from '@/types';
 import type { TGenericObject } from '@sharkord/shared';
 import { store } from '../store';
@@ -144,6 +145,10 @@ export const requestScreenShareOptions = async ({
   rememberEngine?: boolean;
   isCurrent?: () => boolean;
 }): Promise<TScreenShareChoice | null> => {
+  const desktop = getDesktopApi();
+  const defaultEngine = nativeAvailable
+    ? await desktop?.getDefaultScreenShareEngine?.().catch(() => undefined)
+    : undefined;
   return new Promise((resolve) => {
     if (!isCurrent()) {
       resolve(null);
@@ -171,6 +176,7 @@ export const requestScreenShareOptions = async ({
       settings,
       nativeAvailable,
       rememberEngine,
+      defaultEngine,
       onConfirm: (chosen: TScreenShareChoice) =>
         finish(ownsDialog() && isCurrent() ? chosen : null, true),
       onCancel: () => finish(null, true)

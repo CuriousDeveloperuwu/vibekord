@@ -3,13 +3,19 @@ import { useVideoStats } from './hooks/use-video-stats';
 
 type TStreamInfoProps = {
   videoRef: RefObject<HTMLVideoElement | null>;
+  preferPresentedFrames?: boolean;
   mimeType: string | undefined;
   qualityLabel: string | null | undefined;
 };
 
 const StreamInfo = memo(
-  ({ videoRef, mimeType, qualityLabel }: TStreamInfoProps) => {
-    const videoStats = useVideoStats(videoRef, true);
+  ({
+    videoRef,
+    preferPresentedFrames,
+    mimeType,
+    qualityLabel
+  }: TStreamInfoProps) => {
+    const videoStats = useVideoStats(videoRef, true, preferPresentedFrames);
 
     let codec: string | undefined;
 

@@ -3,6 +3,7 @@ import {
   isNativeEncoderSelection,
   matchesNativeEncoder,
   NATIVE_ENCODER_BACKENDS,
+  parseNativeEncoderFps,
   parseNativeEncoderProbe
 } from '../native-encoder';
 
@@ -97,5 +98,20 @@ describe('native encoder selection and probe protocol', () => {
     expect(
       parseNativeEncoderProbe(output + 'hardware-probe\tok\n', 'h264')
     ).toBeNull();
+  });
+});
+
+test('benchmarks report only valid measurements from encoders that worked', () => {
+  const results = parseNativeEncoderProbe(output, 'h264');
+  if (!results) throw new Error('Expected valid encoder results');
+  const metrics = [
+    'encoder-fps\th264\tnvenc\t58',
+    'encoder-fps\th264\tqsv\t54',
+    'encoder-fps\tav1\tvaapi\t57',
+    'encoder-fps\th264\tvaapi\t999'
+  ].join('\n');
+
+  expect(parseNativeEncoderFps(metrics, 'h264', results)).toEqual({
+    nvenc: 58
   });
 });

@@ -4,6 +4,7 @@
 #include <windows.h>
 #include <commctrl.h>
 #include <chrono>
+#include <iostream>
 #include <memory>
 #include <stdexcept>
 #include <vector>
@@ -18,6 +19,8 @@ struct Choice {
 struct DialogState {
     const std::function<bool()>& cancelled;
     Clock::time_point deadline;
+    bool hasDefaultDisplay;
+    bool closedByTimer = false;
 };
 std::wstring wide(const char* text)
 {
@@ -31,9 +34,28 @@ std::wstring wide(const char* text)
 }
 HRESULT CALLBACK onDialog(HWND window, UINT notification, WPARAM, LPARAM, LONG_PTR context)
 {
-    const auto& state = *reinterpret_cast<DialogState*>(context);
-    if (notification == TDN_TIMER && (state.cancelled() || Clock::now() >= state.deadline)) {
-        SendMessageW(window, TDM_CLICK_BUTTON, IDCANCEL, 0);
+    auto& state = *reinterpret_cast<DialogState*>(context);
+    if (notification == TDN_CREATED) {
+        // the picker is in a separate process and can open behind Electron.
+        SetWindowPos(window, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+        SetForegroundWindow(window);
+        if (!state.hasDefaultDisplay) {
+            SendMessageW(window, TDM_ENABLE_BUTTON, IDOK, FALSE);
+        }
+        std::cout << "managed\tpicker-created\n" << std::flush;
+    }
+    if (notification == TDN_RADIO_BUTTON_CLICKED) {
+        SendMessageW(window, TDM_ENABLE_BUTTON, IDOK, TRUE);
+    }
+    if (notification == TDN_TIMER) {
+        if (state.cancelled()) {
+            state.closedByTimer = true;
+            std::cout << "managed\tpicker-supervisor-closed\n" << std::flush;
+        } else if (Clock::now() >= state.deadline) {
+            state.closedByTimer = true;
+            std::cout << "managed\tpicker-timed-out\n" << std::flush;
+        }
+        if (state.closedByTimer) SendMessageW(window, TDM_CLICK_BUTTON, IDCANCEL, 0);
     }
     return S_OK;
 }
@@ -64,26 +86,37 @@ std::string pickWindowsMonitor(const std::function<bool()>& cancelled)
     for (size_t i = 0; i < choices.size(); ++i) {
         buttons.push_back({static_cast<int>(100 + i), choices[i].label.c_str()});
     }
-    DialogState state{cancelled, Clock::now() + std::chrono::seconds(60)};
+    const bool singleDisplay = choices.size() == 1;
+    DialogState state{cancelled, Clock::now() + std::chrono::seconds(60), singleDisplay};
     INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_STANDARD_CLASSES};
     if (!InitCommonControlsEx(&controls)) throw std::runtime_error("Cannot initialize Windows source picker");
     TASKDIALOGCONFIG dialog{};
     dialog.cbSize = sizeof(dialog);
-    dialog.dwFlags = static_cast<TASKDIALOG_FLAGS>(TDF_CALLBACK_TIMER | TDF_NO_DEFAULT_RADIO_BUTTON | TDF_ALLOW_DIALOG_CANCELLATION);
+    dialog.dwFlags = static_cast<TASKDIALOG_FLAGS>(TDF_CALLBACK_TIMER | TDF_ALLOW_DIALOG_CANCELLATION |
+        (singleDisplay ? 0 : TDF_NO_DEFAULT_RADIO_BUTTON));
     dialog.dwCommonButtons = static_cast<TASKDIALOG_COMMON_BUTTON_FLAGS>(TDCBF_OK_BUTTON | TDCBF_CANCEL_BUTTON);
     dialog.pszWindowTitle = L"Vibekord native capture (experimental)";
     dialog.pszMainInstruction = L"Select a display to share";
     dialog.pszContent = L"The entire selected display will be shared. Window and application audio capture are not enabled in this Windows build.";
     dialog.cRadioButtons = static_cast<UINT>(buttons.size());
     dialog.pRadioButtons = buttons.data();
-    dialog.nDefaultButton = IDCANCEL;
+    dialog.nDefaultButton = IDOK;
+    if (singleDisplay) dialog.nDefaultRadioButton = buttons.front().nButtonID;
     dialog.pfCallback = onDialog;
     dialog.lpCallbackData = reinterpret_cast<LONG_PTR>(&state);
     int button = IDCANCEL, selected = 0;
     if (FAILED(TaskDialogIndirect(&dialog, &button, &selected, nullptr))) {
         throw std::runtime_error("Cannot open Windows source picker");
     }
-    if (button != IDOK || cancelled() || Clock::now() >= state.deadline || selected < 100 ||
-        static_cast<size_t>(selected - 100) >= choices.size()) return {};
+    if (state.closedByTimer) return {};
+    if (cancelled()) {
+        std::cout << "managed\tpicker-supervisor-closed\n" << std::flush;
+        return {};
+    }
+    if (button != IDOK || selected < 100 || static_cast<size_t>(selected - 100) >= choices.size()) {
+        std::cout << "managed\tpicker-dismissed\n" << std::flush;
+        return {};
+    }
+    std::cout << "managed\tpicker-confirmed\n" << std::flush;
     return choices[selected - 100].id;
 }

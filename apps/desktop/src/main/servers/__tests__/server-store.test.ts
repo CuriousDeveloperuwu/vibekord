@@ -45,10 +45,12 @@ describe('server store', () => {
       settings: {
         ...store.settings,
         nativeEncoderBackend: 'qsv',
+        screenShareEngine: 'obs',
         autoStart: true
       }
     });
     expect(readStore(filePath).settings.nativeEncoderBackend).toBe('qsv');
+    expect(readStore(filePath).settings.screenShareEngine).toBe('obs');
     expect(readStore(filePath).settings.autoStart).toBe(true);
     writeFileSync(
       filePath,

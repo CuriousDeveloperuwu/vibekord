@@ -53,7 +53,10 @@ const parseSettings = (value: unknown): TDesktopSettings => {
 
   type TBooleanKey = Exclude<
     keyof TDesktopSettings,
-    'globalMedia' | 'globalMediaServerIds' | 'nativeEncoderBackend'
+    | 'globalMedia'
+    | 'globalMediaServerIds'
+    | 'nativeEncoderBackend'
+    | 'screenShareEngine'
   >;
   for (const key of Object.keys(DEFAULT_SETTINGS) as TBooleanKey[]) {
     const stored = candidate[key];
@@ -63,6 +66,12 @@ const parseSettings = (value: unknown): TDesktopSettings => {
     }
   }
 
+  if (
+    candidate.screenShareEngine === 'obs' ||
+    candidate.screenShareEngine === 'chromium'
+  ) {
+    settings.screenShareEngine = candidate.screenShareEngine;
+  }
   if (isNativeEncoderSelection(candidate.nativeEncoderBackend)) {
     settings.nativeEncoderBackend = candidate.nativeEncoderBackend;
   }

@@ -128,9 +128,11 @@ export const createLeagueCaptureFollow = (win: BrowserWindow) => {
 
   const confirm = async (
     source: DesktopCapturerSource,
-    request: ReturnType<typeof begin>
+    request: ReturnType<typeof begin>,
+    signal?: AbortSignal
   ) => {
     if (
+      signal?.aborted ||
       !request.requested ||
       request.generation !== generation ||
       !isLeagueWindowTitle(source.name)
@@ -142,7 +144,12 @@ export const createLeagueCaptureFollow = (win: BrowserWindow) => {
         await readOwners(),
         process.platform
       )[0];
-      if (!verified || request.generation !== generation || win.isDestroyed())
+      if (
+        signal?.aborted ||
+        !verified ||
+        request.generation !== generation ||
+        win.isDestroyed()
+      )
         return;
       const { response } = await dialog.showMessageBox(win, {
         type: 'question',
@@ -154,9 +161,15 @@ export const createLeagueCaptureFollow = (win: BrowserWindow) => {
         buttons: ['Follow League', 'Share selected window only'],
         defaultId: 1,
         cancelId: 1,
-        noLink: true
+        noLink: true,
+        signal
       });
-      if (response !== 0 || request.generation !== generation) return;
+      if (
+        signal?.aborted ||
+        response !== 0 ||
+        request.generation !== generation
+      )
+        return;
       // The user may spend time in the consent dialog. Verify the owner again
       // rather than granting a lease to an HWND that has since been reused.
       const confirmed = matchLeagueWindows(
@@ -165,6 +178,7 @@ export const createLeagueCaptureFollow = (win: BrowserWindow) => {
         process.platform
       )[0];
       if (
+        signal?.aborted ||
         !confirmed ||
         confirmed.root !== verified.root ||
         confirmed.role !== verified.role ||

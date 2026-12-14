@@ -30,7 +30,6 @@ import { updateSettingsCall } from '../update-settings';
 describe('ipc request arguments', () => {
   test.each([
     ['get state', getStateCall],
-    ['get native encoder report', getNativeEncoderReportCall],
     ['get rail visible', getRailVisibleCall],
     ['toggle rail', toggleRailCall],
     ['open settings', openSettingsCall],
@@ -70,6 +69,22 @@ describe('ipc request arguments', () => {
     expect(call.args.safeParse([false]).success).toBe(true);
     expect(call.args.safeParse(['true']).success).toBe(false);
     expect(call.args.safeParse([undefined]).success).toBe(false);
+  });
+
+  test('native encoder benchmark accepts only bounded profiles and known codecs', () => {
+    const profile = 'custom:1080p:60';
+    const args = getNativeEncoderReportCall.args;
+    expect(args.safeParse([]).success).toBe(true);
+    expect(
+      args.safeParse([{ profile, bitrate: 12000, codec: 'h264' }]).success
+    ).toBe(true);
+    expect(
+      args.safeParse([{ profile, bitrate: 12000, codec: 'vp9' }]).success
+    ).toBe(false);
+    expect(args.safeParse([{ profile, bitrate: -1 }]).success).toBe(false);
+    expect(
+      args.safeParse([{ profile: 'custom:1080p:241', bitrate: 12000 }]).success
+    ).toBe(false);
   });
 
   test('update settings takes known settings only', () => {

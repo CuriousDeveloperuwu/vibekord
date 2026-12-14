@@ -58,26 +58,15 @@ jobs:
           fi
           echo "version=$next" >> "$GITHUB_OUTPUT"
 
-  ci:
-    needs: version
-    uses: ./.github/workflows/ci.yml
-
   build:
-    needs: [ci, version]
+    needs: version
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
-            platform: linux
-            args: --linux --x64
           - os: windows-2025-vs2026
             platform: win
             args: --win --x64
-          # Build both configured architectures on the Intel runner pool.
-          - os: macos-15-intel
-            platform: mac
-            args: --mac
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     defaults:
@@ -138,6 +127,7 @@ jobs:
         env:
           # unsigned until signing certificates are set up
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          MAIN_VITE_CAPTURE_DEBUG: '1'
           PACKAGE_ARGS: ${{ matrix.args }}
         run: |
           bun run package $PACKAGE_ARGS --publish never

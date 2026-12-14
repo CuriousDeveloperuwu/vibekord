@@ -1,4 +1,19 @@
 {
+  "benchmark": {
+    "title": "Prueba de transmisión",
+    "description": "Mide la codificación local de movimiento sintético con la calidad elegida. No comparte pantalla ni sonido.",
+    "testNow": "Probar ahora",
+    "testAll": "Probar todos los códecs",
+    "cancel": "Cancelar",
+    "running": "Probando {{candidate}}…",
+    "recommended": "Recomendado: {{engine}} con {{codec}}",
+    "unavailable": "No disponibles o con errores: {{candidates}}",
+    "saved": "Resultados guardados",
+    "applyNamed": "Aplicar ajustes de {{candidate}}",
+    "apply": "Aplicar",
+    "saveFailed": "No se pudieron guardar los resultados.",
+    "applyFailed": "No se pudieron aplicar los ajustes."
+  },
   "microphoneClipping": "Entrada del micrófono saturada",
   "browserGainLabel": "Ganancia automática del navegador",
   "micStatus": {
@@ -123,6 +138,7 @@
   },
   "settings": {
     "title": "Ajustes de escritorio",
+    "captureEngine": "Motor de captura",
     "nativeEncoderBackend": "Codificador de hardware de OBS",
     "windowsNativeEncoderDescription": "Prueba el entorno local de OBS. Compartir pantalla con OBS aún no está disponible en Windows.",
     "nativeEncoderDescription": "Se aplica al próximo uso compartido con OBS. Auto selecciona un codificador de hardware disponible.",

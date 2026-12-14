@@ -1,4 +1,19 @@
 {
+  "benchmark": {
+    "title": "Test streamování",
+    "description": "Měří místní kódování pohyblivého vzoru ve zvolené kvalitě. Obrazovka ani zvuk se nesdílí.",
+    "testNow": "Otestovat",
+    "testAll": "Otestovat všechny kodeky",
+    "cancel": "Zrušit",
+    "running": "Testuje se {{candidate}}…",
+    "recommended": "Doporučeno: {{engine}} s kodekem {{codec}}",
+    "unavailable": "Nedostupné nebo neúspěšné: {{candidates}}",
+    "saved": "Uložené výsledky",
+    "applyNamed": "Použít nastavení {{candidate}}",
+    "apply": "Použít",
+    "saveFailed": "Výsledky se nepodařilo uložit.",
+    "applyFailed": "Nastavení se nepodařilo použít."
+  },
   "microphoneClipping": "Přebuzený vstup mikrofonu",
   "browserGainLabel": "Automatické zesílení prohlížeče",
   "micStatus": {
@@ -123,6 +138,7 @@
   },
   "settings": {
     "title": "Nastavení aplikace",
+    "captureEngine": "Modul snímání",
     "nativeEncoderBackend": "Hardwarový enkodér OBS",
     "windowsNativeEncoderDescription": "Otestujte místní OBS. Sdílení obrazovky přes OBS zatím není ve Windows dostupné.",
     "nativeEncoderDescription": "Platí pro příští sdílení přes OBS. Automatická volba vybere dostupný hardwarový enkodér.",

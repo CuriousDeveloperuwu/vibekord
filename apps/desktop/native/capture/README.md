@@ -402,15 +402,15 @@ an automatic second capture. The codec and bitrate are not silently changed.
 
 ## 0041: experimental Windows native capture helper
 
-The Windows/MSVC build uses D3D11, the OBS `monitor_capture` source and the
-same managed WHIP and hardware encoder code. It recognizes AMF H.264 and
-AV1 texture encoders in addition to NVENC and QSV. The local native picker
-requires explicit selection of an entire display, times out after 60 seconds,
-and observes supervisor cancellation. Windows audio is explicitly rejected;
-there is no microphone or monitor-audio fallback. Windows x64 Desktop
-installers bundle this runtime. Start a regular screen share, select OBS,
-and select a display in the native picker. Window capture, game capture and
-League auto-follow use the Chromium path.
+The Windows/MSVC build uses D3D11 and Windows Graphics Capture with the same
+WHIP and hardware encoder code. Desktop shares use the Chromium source picker
+for explicit screen or window selection. The native helper opens that exact
+source. When the user approves League follow, the desktop can move the OBS
+source between verified windows without restarting WHIP. Windows OBS can share
+the default audio output after a local confirmation, including Vibekord calls.
+Use Chromium for application-only audio. The standalone capture smoke command still
+uses the native display dialog. Desktop Streaming settings provide a paced
+720p60 benchmark with H.264 and AV1 results and delivered frame rates.
 
 For developers on Windows with MSVC, CMake and an ABI-matched OBS SDK/runtime:
 
@@ -426,12 +426,8 @@ matching headers. It builds the helper with MSVC, compares the libobs ABI,
 checks module loading without opening the picker, and includes the matching
 source archive as a separate build artifact. The staging script also supports
 the older local OBS 32 directory layout. Use the same OBS build for the SDK
-and DLLs. Real Windows display selection and hardware streaming still need
-verification on target devices. The native source picker currently
-allows displays only, because OBS window/game source matching can retarget
-by title, class or executable name rather than a verified exact window.
-Chromium's existing Windows/macOS League follow is unchanged by the helper
-port. Linux Wayland selection remains governed by the system portal.
+and DLLs. Real Windows screen and window capture with physical GPU encoding
+still need verification on target devices.
 
 ## 0042: bounded output failures and test-server readiness
 

@@ -200,7 +200,7 @@ bool checkWindowsRuntime()
     ProbeConfig config;
     ObsSession obs(config.path());
     for (const auto* relative : {L"bin/libcurl.dll", L"bin/datachannel.dll", L"bin/libobs-d3d11.dll",
-                                 L"modules/win-capture.dll", L"modules/obs-webrtc.dll"}) {
+                                 L"modules/win-capture.dll", L"modules/obs-webrtc.dll", L"modules/win-wasapi.dll"}) {
         const auto library = runtime / relative;
         const auto module = LoadLibraryExW(library.c_str(), nullptr,
             LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
@@ -347,7 +347,7 @@ bool hasCaptureType(bool wayland)
 
 void run(std::string_view command, const char* whipToken,
          const CaptureProfile& profile, std::string_view codec, bool audio,
-         const char* endpoint, std::string_view backend)
+         const char* endpoint, std::string_view backend, std::string_view target)
 {
 #ifdef _WIN32
     // Windows SDK and deployed libobs must come from the same OBS build.
@@ -365,7 +365,19 @@ void run(std::string_view command, const char* whipToken,
             const auto coreDataPath = pathUtf8(runtime / "share/obs/libobs/");
             obs_add_data_path(coreDataPath.c_str());
         }
-        initMedia(profile, runtime);
+        if (command == "--whip-managed") {
+            std::cout << "managed\tinitializing-graphics\n" << std::flush;
+        }
+        try {
+            initMedia(profile, runtime);
+        } catch (const std::exception&) {
+            if (command == "--whip-managed")
+                std::cout << "managed\tfailure\tgraphics-initialization-failed\t0\n" << std::flush;
+            throw;
+        }
+        if (command == "--whip-managed") {
+            std::cout << "managed\tloading-capture-modules\n" << std::flush;
+        }
         std::cout << "libobs\t" << obs_get_version_string() << '\n';
         std::cout << "platform\t" << display.kind() << '\n';
         std::cout << "media\tinitialized\n";
@@ -373,7 +385,7 @@ void run(std::string_view command, const char* whipToken,
         // Fixed allowlist: never scan/load arbitrary user-installed plugins.
 #ifdef _WIN32
         const bool captureModule = loadModule(paths, "win-capture");
-        if (audio) throw std::runtime_error("Windows native audio is not implemented");
+
 #else
         const bool captureModule = loadModule(paths, "linux-pipewire");
 #endif
@@ -401,7 +413,12 @@ void run(std::string_view command, const char* whipToken,
             if (whipToken && !loadModule(paths, "obs-webrtc")) {
                 throw std::runtime_error("OBS WHIP module unavailable");
             }
-            if (audio && (!ffmpeg || !loadModule(paths, "linux-pulseaudio"))) {
+#ifdef _WIN32
+            constexpr auto audioModule = "win-wasapi";
+#else
+            constexpr auto audioModule = "linux-pulseaudio";
+#endif
+            if (audio && (!ffmpeg || !loadModule(paths, audioModule))) {
                 throw std::runtime_error("Native audio modules unavailable");
             }
             obs_post_load_modules();
@@ -421,7 +438,7 @@ void run(std::string_view command, const char* whipToken,
                     throw std::runtime_error("No hardware encoder registered for the requested codec");
                 }
             }
-            runCaptureSmoke(encoder, whipToken, command == "--whip-managed", profile.bitrate, audio, endpoint, backend);
+            runCaptureSmoke(encoder, whipToken, command == "--whip-managed", profile.bitrate, audio, endpoint, backend, target);
         } else {
 #ifndef _WIN32
             const bool x11 = loadModule(paths, "linux-capture");
@@ -476,7 +493,7 @@ int main(int argc, char** argv)
     }
 #endif
     const bool hardwareProbe = command == "--hardware-probe" || command == "--preview-probe";
-    const bool profiled = (command == "--whip-managed" && argc >= 4 && argc <= 8) ||
+    const bool profiled = (command == "--whip-managed" && argc >= 4 && argc <= 9) ||
         (hardwareProbe && argc == 5);
     if ((argc != 2 && !profiled) || (hardwareProbe && !profiled) ||
         (command != "--probe" && command != "--capture-smoke" &&
@@ -484,7 +501,7 @@ int main(int argc, char** argv)
          command != "--whip-smoke" && command != "--whip-managed" && !hardwareProbe)) {
         const bool help = argc == 2 && std::string_view(argv[1]) == "--help";
         auto& stream = help ? std::cout : std::cerr;
-        stream << "Usage: vibekord-capture --probe | --hardware-probe profile codec bitrate-kbps | --capture-smoke | --encode-smoke | --encode-smoke-av1 | --whip-smoke | --whip-managed [profile codec [bitrate-kbps [off|venmic [relay-port [auto|nvenc|qsv|vaapi|amf]]]]] | --help\n";
+        stream << "Usage: vibekord-capture --probe | --hardware-probe profile codec bitrate-kbps | --capture-smoke | --encode-smoke | --encode-smoke-av1 | --whip-smoke | --whip-managed [profile codec [bitrate-kbps [off|venmic [relay-port [auto|nvenc|qsv|vaapi|amf [windows-target]]]]]] | --help\n";
         return help ? EXIT_SUCCESS : EXIT_FAILURE;
     }
     base_set_log_handler(obsLog, nullptr);
@@ -492,7 +509,12 @@ int main(int argc, char** argv)
         auto profile = getCaptureProfile(profiled ? argv[2] : "720p60");
         if (argc >= 5) profile.bitrate = parseCaptureBitrate(argv[4]);
         const std::string_view audioMode = argc >= 6 ? argv[5] : "off";
-        if (audioMode != "off" && audioMode != "venmic") {
+#ifdef _WIN32
+        constexpr std::string_view audioSource = "wasapi";
+#else
+        constexpr std::string_view audioSource = "venmic";
+#endif
+        if (audioMode != "off" && audioMode != audioSource) {
             throw std::runtime_error("Unsupported audio mode");
         }
         std::string endpoint = "http://127.0.0.1:4991/whip/native";
@@ -507,8 +529,18 @@ int main(int argc, char** argv)
         }
         const std::string_view codec = profiled ? argv[3] : "h264";
         if (profiled) (void)hardwareEncoders(codec);
-        const std::string_view backend = argc == 8 ? argv[7] : "auto";
+        const std::string_view backend = argc >= 8 ? argv[7] : "auto";
         if (!validBackendSelection(backend)) throw std::runtime_error("Unsupported hardware encoder backend");
+        std::string_view target = argc == 9 ? argv[8] : "";
+#ifdef _WIN32
+        if (target.substr(0, 14) == "follow:window:") {
+            managedWindowFollow = true;
+            target.remove_prefix(7);
+        }
+        if (!target.empty()) SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+#else
+        if (!target.empty()) throw std::runtime_error("Explicit capture selection is only supported on Windows");
+#endif
         std::string token;
         const bool managed = command == "--whip-managed";
         if (managed) {
@@ -543,7 +575,7 @@ int main(int argc, char** argv)
                 return EXIT_SUCCESS;
             }
         }
-        run(command, token.empty() ? nullptr : token.c_str(), profile, codec, audioMode == "venmic", endpoint.c_str(), backend);
+        run(command, token.empty() ? nullptr : token.c_str(), profile, codec, audioMode == audioSource, endpoint.c_str(), backend, target);
         return EXIT_SUCCESS;
     } catch (const std::exception& error) {
         std::cerr << "[vibekord-capture] " << error.what() << '\n';

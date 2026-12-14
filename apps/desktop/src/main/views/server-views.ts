@@ -5,6 +5,7 @@ import {
   LEGACY_DESKTOP_BRIDGE_VERSION,
   legacyDesktopMediaPreferences,
   MEDIA_DESKTOP_BRIDGE_VERSION,
+  PREVIEW_DESKTOP_BRIDGE_VERSION,
   QUICK_STREAM_ACTION,
   type TDesktopConnectionState,
   type TDesktopMismatch,
@@ -14,6 +15,8 @@ import {
 import {
   app,
   desktopCapturer,
+  dialog,
+  screen,
   session,
   shell,
   WebContentsView,
@@ -44,6 +47,7 @@ import { createLeagueCaptureFollow } from '../screen-share/league-capture-follow
 import {
   canUseNativeCapture,
   listNativeAudioApplications,
+  nativeCaptureDiagnosticsEnabled,
   startNativeCapture,
   stopNativeCapture
 } from '../screen-share/native-capture';
@@ -53,7 +57,10 @@ import {
   startSystemAudio,
   stopSystemAudio
 } from '../screen-share/system-audio';
-import { resolveWindowsAudioDeviceId } from '../screen-share/windows-application-audio';
+import {
+  getWindowsWindowHandle,
+  resolveWindowsAudioDeviceId
+} from '../screen-share/windows-application-audio';
 import type { TMediaAccessScope } from '../servers/confirm-media-access';
 import { checkForUpdatesIfStale } from '../updater/auto-updater';
 import { classifyLink } from './classify-link';
@@ -111,9 +118,13 @@ type TServerViewsOptions = {
     scope?: TMediaAccessScope
   ) => Promise<boolean>;
   requestExternalLink: (server: TServer, url: string) => Promise<boolean>;
-  pickSource: (sources: DesktopCapturerSource[]) => Promise<string | null>;
+  pickSource: (
+    sources: DesktopCapturerSource[],
+    signal?: AbortSignal
+  ) => Promise<string | null>;
   pickAudio: (sources: TPickableSource[]) => Promise<string | null>;
   shouldCaptureAllAudioOutputs: () => boolean;
+  getDefaultScreenShareEngine?: () => 'obs' | 'chromium' | undefined;
   getNativeEncoderBackend?: () => TNativeEncoderSelection;
   getGlobalMediaPreferences: (
     serverId: string,
@@ -135,6 +146,7 @@ const createServerViews = (
     pickSource,
     pickAudio,
     shouldCaptureAllAudioOutputs,
+    getDefaultScreenShareEngine = () => undefined,
     getNativeEncoderBackend = () => 'auto',
     getGlobalMediaPreferences,
     onOpenMediaSettings
@@ -457,6 +469,9 @@ const createServerViews = (
       webPreferences: {
         session: serverSession,
         preload: path.join(__dirname, '../preload/server-view.js'),
+        additionalArguments: nativeCaptureDiagnosticsEnabled
+          ? ['--vibekord-capture-debug']
+          : [],
         sandbox: true,
         contextIsolation: true,
         nodeIntegration: false,
@@ -497,11 +512,25 @@ const createServerViews = (
       void stopNativeCapture(captureOwner);
     };
     view.webContents.ipc.handle(
+      BridgeChannel.GET_SCREEN_SHARE_ENGINE,
+      (event) => {
+        const frame = event.senderFrame;
+        if (
+          !frame ||
+          frame !== view.webContents.mainFrame ||
+          !isSameOrigin(server.url, frame.url)
+        )
+          return;
+        return getDefaultScreenShareEngine();
+      }
+    );
+    view.webContents.ipc.handle(
       BridgeChannel.GET_GLOBAL_MEDIA,
       async (event, version: unknown = LEGACY_DESKTOP_BRIDGE_VERSION) => {
         if (
           version !== LEGACY_DESKTOP_BRIDGE_VERSION &&
           version !== MEDIA_DESKTOP_BRIDGE_VERSION &&
+          version !== PREVIEW_DESKTOP_BRIDGE_VERSION &&
           version !== DESKTOP_BRIDGE_VERSION
         )
           return null;
@@ -584,16 +613,18 @@ const createServerViews = (
         audio?: unknown,
         quickTicket?: unknown
       ) => {
-        if (
-          !event.senderFrame ||
-          event.senderFrame !== view.webContents.mainFrame ||
-          activeId !== server.id ||
-          !voiceServerIds.has(server.id) ||
-          !connectedClients.has(server.id) ||
-          connectionStates.get(server.id) !== 'connected' ||
-          !canUseNativeCapture(server.url) ||
-          !isSameOrigin(server.url, event.senderFrame.url)
-        ) {
+        const frame = event.senderFrame;
+        const canStart = () =>
+          !view.webContents.isDestroyed() &&
+          !!frame &&
+          !frame.detached &&
+          frame === view.webContents.mainFrame &&
+          activeId === server.id &&
+          voiceServerIds.has(server.id) &&
+          connectedClients.has(server.id) &&
+          connectionStates.get(server.id) === 'connected' &&
+          isSameOrigin(server.url, frame.url);
+        if (!canStart() || !canUseNativeCapture(server.url)) {
           throw new Error(
             'Native OBS capture is only available in the active supported voice session'
           );
@@ -629,7 +660,86 @@ const createServerViews = (
               )
                 return;
               frame.send(BridgeChannel.NATIVE_PREVIEW_PACKET, packet);
-            }
+            },
+            process.platform === 'win32'
+              ? async (signal) => {
+                  leagueFollow.prepare();
+                  const followRequest = leagueFollow.begin();
+                  const sources = await desktopCapturer.getSources({
+                    types: ['screen', 'window'],
+                    thumbnailSize: THUMBNAIL_SIZE
+                  });
+                  if (signal.aborted || !canStart()) return;
+                  const selectedId = await pickSource(sources, signal);
+                  if (signal.aborted || !canStart() || !selectedId) return;
+                  const source = sources.find(({ id }) => id === selectedId);
+                  if (!source) return;
+                  if (audio === 'system') {
+                    const { response } = await dialog.showMessageBox(win, {
+                      type: 'question',
+                      title: 'Share system audio',
+                      message:
+                        'Share all sound from the default Windows output?',
+                      detail:
+                        'Everyone watching can hear other apps and Vibekord calls.',
+                      buttons: ['Share audio', 'Cancel'],
+                      defaultId: 1,
+                      cancelId: 1,
+                      noLink: true,
+                      signal
+                    });
+                    if (response !== 0 || signal.aborted || !canStart()) return;
+                  }
+                  const handle = getWindowsWindowHandle(source.id);
+                  if (handle) {
+                    const initial = `window:${handle}`;
+                    await leagueFollow.confirm(source, followRequest, signal);
+                    if (signal.aborted || !canStart()) return;
+                    const lease = await leagueFollow.getTarget(source.id);
+                    if (signal.aborted || !canStart()) return;
+                    if (!lease || lease.captureId !== followRequest.generation)
+                      return { source: initial };
+                    let selectedId = source.id;
+                    return {
+                      source: initial,
+                      nextLeagueWindow: async () => {
+                        if (
+                          !canStart() ||
+                          !leagueFollow.isCurrent(lease.captureId)
+                        )
+                          return;
+                        const next = await leagueFollow.getTarget(selectedId);
+                        if (
+                          !canStart() ||
+                          !next?.verified ||
+                          next.captureId !== lease.captureId ||
+                          !next.sourceId
+                        )
+                          return;
+                        const nextHandle = getWindowsWindowHandle(
+                          next.sourceId
+                        );
+                        if (!nextHandle) return;
+                        selectedId = next.sourceId;
+                        return `window:${nextHandle}`;
+                      }
+                    };
+                  }
+                  if (!source.id.startsWith('screen:')) return;
+                  const displays = screen.getAllDisplays();
+                  const display = displays.find(
+                    ({ id }) => String(id) === source.display_id
+                  );
+                  if (!display)
+                    throw new Error('Selected display is no longer available');
+                  const { x, y, width, height } = display.bounds;
+                  const point = screen.dipToScreenPoint({
+                    x: x + Math.floor(width / 2),
+                    y: y + Math.floor(height / 2)
+                  });
+                  return { source: `screen:${point.x}:${point.y}` };
+                }
+              : undefined
           );
           // Legacy bridge callers still receive void. Quick callers get an opaque local ID.
           if (attempt) {
@@ -842,6 +952,13 @@ const createServerViews = (
         pageLogger.error(server.id, message);
       } else if (level === 'warning') {
         pageLogger.warn(server.id, message);
+      } else if (
+        nativeCaptureDiagnosticsEnabled &&
+        level === 'info' &&
+        message.startsWith('[capture-diagnostics] ') &&
+        message.length <= 2048
+      ) {
+        pageLogger.info(message);
       }
     });
 

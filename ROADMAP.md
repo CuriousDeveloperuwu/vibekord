@@ -71,9 +71,10 @@ platform-specific support.
 - Measure capture copies, frame pacing, decode and multi-stream rendering.
   Compare identical Chromium and OBS workloads with actual encoder use,
   CPU/GPU, RAM/VRAM, dropped frames and capture-to-display latency.
-- The local Linux x64 AppImage passed extraction and native runtime layout
-  checks. Verify capture on a clean matching Linux system. Release packaging
-  still needs a pinned, redistributable OBS runtime and target-system tests.
+- Linux release AppImages require the bundled OBS helper, libraries and
+  modules. The release workflow pins the Arch-built runtime and provides
+  matching sources. Verify end-to-end capture on Arch/CachyOS Wayland and
+  validate the multimedia ABI before expanding distribution support.
 - Validate hardware profiles and encoder fallback, HDR-to-SDR conversion,
   Windows region capture, Wayland portal selection and application audio.
 - Exercise Quick Stream with real games on Windows and Linux X11/Wayland.

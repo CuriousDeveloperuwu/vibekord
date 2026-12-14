@@ -124,12 +124,18 @@ def verify(root, arch, staged_runtime=None, appimage=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--root', type=Path, required=True, help='linux-unpacked or trusted extracted AppImage root')
+    target = parser.add_mutually_exclusive_group(required=True)
+    target.add_argument('--root', type=Path, help='linux-unpacked or trusted extracted AppImage root')
+    target.add_argument('--runtime-only', type=Path, help='Verify the staged OBS runtime before packaging')
     parser.add_argument('--arch', choices=MACHINES, default='x64')
     parser.add_argument('--appimage', type=Path, help='Also check AppImage ELF header and SHA-256')
     parser.add_argument('--staged-runtime', type=Path, help='Expected local OBS runtime; absent means Chromium-only')
     args = parser.parse_args()
     try:
+        if args.runtime_only is not None:
+            runtime_inventory(args.runtime_only, args.arch)
+            print('Staged OBS runtime verified.')
+            return
         result = verify(args.root, args.arch, args.staged_runtime, args.appimage)
     except (OSError, ValueError) as error:
         parser.exit(1, f'Linux package audit: {error}\n')

@@ -360,14 +360,22 @@ The Wayland helper uses the bundled OBS libraries, modules and data from
 OBS package on your daily system just to test this; use a clean same-distro VM
 with the required GPU access and host dependencies instead.
 
-This is not yet a distributable cross-distro binary: the generated
-`host-dependencies.txt` lists remaining host library requirements, including
-FFmpeg/graphics/driver/PipeWire dependencies as applicable. A portable release
-must build and test a version-pinned runtime in a supported build environment,
-include the necessary redistributable dependencies, and satisfy the GPL and
-all third-party source/notice obligations. Do not publish this local test
-bundle as a release. Windows capture, AMF on Windows, dynamic bitrate,
-automatic reconnect and unattended fallback are not implemented by this patch.
+### Release AppImages
+
+Linux AppImage packaging requires the staged OBS helper, OBS libraries, the
+PipeWire module and the WHIP module. The release workflow stages them with
+`bash apps/desktop/native/capture/stage-release-obs.sh`. This builds the helper
+in a pinned Arch Linux container using the matching OBS 33.0.3 package and
+produces a corresponding source archive beside the AppImage.
+
+The current native runtime targets x86-64 Arch/CachyOS with a compatible
+multimedia ABI and a functioning Wayland/PipeWire portal. OBS Studio does
+not need to be installed. The runtime's `host-dependencies.txt` lists the
+system library dependencies, including the Arch FFmpeg and libdatachannel
+ABIs. The packaged helper and its selected modules need verification on a
+clean target system. Hardware encoders and desktop portal flows still need
+testing on a real desktop.
+
 
 ### Remembered stream settings and hardware fallback
 

@@ -1,5 +1,6 @@
 appId: com.vibekord.Vibekord
 productName: Vibekord
+beforePack: ./build/require-linux-obs.cjs
 # static appimage runtime, works with fuse3 and does not need libfuse.so.2
 toolsets:
   appimage: "1.0.3"

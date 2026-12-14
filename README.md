@@ -74,7 +74,7 @@ Hardware acceleration depends on the platform, GPU, drivers, codec and negotiate
 
 ## Capture engines
 
-Chromium is available for browser and desktop sharing. Compatible desktop builds can also use the experimental managed OBS helper. Both use the same saved resolution, frame rate, codec and bitrate settings, subject to engine and server limits. The local Linux x64 AppImage build bundles the staged OBS runtime for Wayland capture. It still needs compatible host graphics and media libraries. See the [native capture build instructions](apps/desktop/native/capture/README.md).
+Chromium is available for browser and desktop sharing. Compatible desktop builds can also use the experimental managed OBS helper. Both use the same saved resolution, frame rate, codec and bitrate settings, subject to engine and server limits. Linux x64 AppImages bundle the OBS runtime for Wayland capture. The current native runtime targets Arch/CachyOS and needs compatible host graphics and media libraries. See the [native capture build instructions](apps/desktop/native/capture/README.md).
 
 External OBS Studio can publish to the built-in WHIP endpoint as your own screen share in the current voice channel:
 

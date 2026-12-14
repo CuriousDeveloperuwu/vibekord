@@ -4,6 +4,7 @@ enum BridgeChannel {
   GET_RAIL_VISIBLE = 'rail:get-visible',
   TOGGLE_RAIL = 'rail:toggle',
   OPEN_SETTINGS = 'settings:open',
+  GET_SCREEN_SHARE_ENGINE = 'screen-share:get-engine',
   GET_GLOBAL_MEDIA = 'media-preferences:get',
   OPEN_MEDIA_SETTINGS = 'media-preferences:open',
   RAIL_VISIBLE_CHANGED = 'rail:visible-changed',

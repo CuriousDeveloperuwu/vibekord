@@ -1,6 +1,7 @@
 import { pauseNewStreamsByDefaultSelector } from '@/features/app/selectors';
 import { store } from '@/features/store';
 import { voiceLogger } from '@/helpers/browser-logger';
+import { getDesktopApi } from '@/helpers/desktop-api';
 import { getTRPCClient } from '@/lib/trpc';
 import type { TRemoteUserStreamKinds } from '@/types';
 import {
@@ -24,6 +25,7 @@ import {
   getStoredStreamQuality,
   savePausedStreamToStorage
 } from '../helpers';
+import { logScreenReceiverStats } from './screen-receiver-diagnostics';
 
 type TUseTransportParams = {
   addRemoteUserStream: (
@@ -379,6 +381,11 @@ const useTransports = ({
           kind: getMediasoupKind(consumerKind),
           rtpParameters: consumerRtpParameters
         });
+
+        const desktop = getDesktopApi();
+        if (kind === StreamKind.SCREEN && desktop?.captureDiagnostics) {
+          logScreenReceiverStats(newConsumer, remoteId);
+        }
 
         voiceLogger.info('consumer: created', {
           remoteId,

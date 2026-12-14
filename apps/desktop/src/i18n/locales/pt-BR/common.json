@@ -123,6 +123,7 @@
   },
   "settings": {
     "title": "Configurações do desktop",
+    "captureEngine": "Mecanismo de captura",
     "nativeEncoderBackend": "Codificador de hardware do OBS",
     "windowsNativeEncoderDescription": "Teste o ambiente local do OBS. O compartilhamento de tela via OBS ainda não está disponível no Windows.",
     "nativeEncoderDescription": "Vale para o próximo compartilhamento via OBS. O modo automático escolhe um codificador de hardware disponível.",

@@ -125,6 +125,31 @@ describe('source picker', () => {
     expect(openStates).toEqual([true, false]);
   });
 
+  test('aborting a native choice closes it and rejects a late answer', async () => {
+    const { picker, openStates } = createPicker();
+    const controller = new AbortController();
+    const picked = picker.pick([SCREEN, WINDOW], controller.signal);
+
+    controller.abort();
+    picker.answer(1, WINDOW.id);
+
+    expect(await picked).toBeNull();
+    expect(openStates).toEqual([true, false]);
+  });
+
+  test('aborting an old native choice leaves the replacement picker open', async () => {
+    const { picker } = createPicker();
+    const controller = new AbortController();
+    const first = picker.pick([SCREEN], controller.signal);
+    const second = picker.pick([WINDOW]);
+
+    controller.abort();
+    picker.answer(2, WINDOW.id);
+
+    expect(await first).toBeNull();
+    expect(await second).toBe(WINDOW.id);
+  });
+
   test('audio selection only accepts an offered source in the current request', async () => {
     const { picker, sent } = createPicker();
     const source = {

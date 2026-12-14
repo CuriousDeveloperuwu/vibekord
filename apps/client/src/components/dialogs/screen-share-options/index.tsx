@@ -38,6 +38,7 @@ type TScreenShareOptionsDialogProps = TDialogBaseProps & {
   settings: TDeviceSettings;
   nativeAvailable?: boolean;
   rememberEngine?: boolean;
+  defaultEngine?: TScreenShareChoice['engine'];
   onConfirm: (choice: TScreenShareChoice) => void;
   onCancel: () => void;
 };
@@ -48,15 +49,22 @@ const ScreenShareOptionsDialog = memo(
     settings,
     nativeAvailable = false,
     rememberEngine = true,
+    defaultEngine,
     onConfirm,
     onCancel
   }: TScreenShareOptionsDialogProps) => {
     const { t } = useTranslation(['dialogs', 'settings']);
-    const nativeVideoOnly = navigator.platform.startsWith('Win');
+    const isWindows = navigator.platform.startsWith('Win');
+    const desktop = getDesktopApi();
+    const windowsObsSystemAudio =
+      isWindows && desktop?.windowsObsSystemAudio === true;
     const [values, setValues] = useState(settings);
     const [preferences] = useState(loadScreenSharePreferences);
     const [engine, setEngine] = useState<'obs' | 'chromium'>(() =>
-      selectScreenShareEngine(preferences, nativeAvailable)
+      selectScreenShareEngine(
+        { ...preferences, engine: defaultEngine ?? preferences.engine },
+        nativeAvailable
+      )
     );
     // Native audio selection remains explicit for each session.
     const [audio, setAudio] = useState('off');
@@ -105,6 +113,10 @@ const ScreenShareOptionsDialog = memo(
       [handleChange]
     );
 
+    const handleWindowsObsAudioChange = useCallback((checked: boolean) => {
+      setAudio(checked ? 'system' : 'off');
+    }, []);
+
     const handleConfirm = () => {
       if (!canConfirm) return;
       // Keep user defaults, including values above a particular server's cap.
@@ -151,12 +163,31 @@ const ScreenShareOptionsDialog = memo(
                 : t('nativeScreenShareInvalidQuality')}
             </p>
           )}
-          {engine === 'obs' && nativeVideoOnly && (
+          {engine === 'obs' && isWindows && !windowsObsSystemAudio && (
             <p className="text-sm text-muted-foreground">
               {t('windowsObsVideoOnly')}
             </p>
           )}
-          {engine === 'obs' && !nativeVideoOnly && (
+          {engine === 'obs' && windowsObsSystemAudio && (
+            <>
+              <div className="flex items-center gap-2">
+                <Switch
+                  id="obs-windows-audio"
+                  checked={audio === 'system'}
+                  onCheckedChange={handleWindowsObsAudioChange}
+                />
+                <Label htmlFor="obs-windows-audio">
+                  {t('shareSystemAudio')}
+                </Label>
+              </div>
+              {audio === 'system' && (
+                <p className="text-sm text-muted-foreground">
+                  {t('windowsObsSystemAudioNote')}
+                </p>
+              )}
+            </>
+          )}
+          {engine === 'obs' && !isWindows && (
             <div className="space-y-3">
               <Label htmlFor="native-audio">Audio</Label>
               <div className="flex gap-2">

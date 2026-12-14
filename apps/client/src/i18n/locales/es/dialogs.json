@@ -102,6 +102,7 @@
   "shareSystemAudio": "Compartir el audio del sistema",
   "shareSystemAudioAllNote": "La aplicación de escritorio compatible para Linux permite elegir por separado el audio de una aplicación o del sistema. Los clientes compatibles en Windows 11 solo comparten el audio de la aplicación seleccionada al compartir una ventana, o el audio del sistema sin Vibekord al compartir un monitor. Si el audio de la aplicación no está disponible, la ventana se comparte sin sonido. Otros clientes pueden capturar todo el audio del sistema.",
   "additionalScreenShareSettings": "Ajustes adicionales para compartir pantalla",
+  "windowsObsSystemAudioNote": "Comparte todo lo que suena en la salida predeterminada, incluidas las llamadas de Vibekord.",
   "windowsObsVideoOnly": "En Windows, OBS comparte una pantalla completa sin audio.",
   "nativeScreenShareInvalidQuality": "Elige una resolución y una frecuencia de fotogramas compatibles con OBS.",
   "screenShareConfirm": "Continuar",

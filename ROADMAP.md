@@ -76,11 +76,25 @@ platform-specific support.
   matching sources. Verify end-to-end capture on Arch/CachyOS Wayland and
   validate the multimedia ABI before expanding distribution support.
 - The OBS preview reuses encoded video through local desktop IPC. Synthetic
-  Linux OBS H.264 and AV1 packets were decoded in Chromium. Verify real
+  Linux OBS H.264 and AV1 packets were decoded in Chromium. The local OBS
+  tile measures presented frames for its FPS display. Verify real
   Windows and Linux source selection and sustained capture on target GPUs.
-- Validate the bundled Windows x64 OBS runtime with real display selection
-  and GPU streaming. The managed Windows path supports entire displays and
-  video only. Use Chromium for Windows screen audio and window sharing.
+- Windows OBS uses the desktop source picker and opens the selected display
+  or window through Windows Graphics Capture. Verify real windows and displays
+  on Windows 10 and 11, including mixed-DPI displays, source closure, H.264 and
+  AV1 hardware, and WHIP playback. Windows OBS can share the default audio
+  output with explicit local approval, including audio from other apps.
+  OBS Game Capture is a separate Windows source. Adding it requires bundling
+  the matching OBS game-capture components and testing its capture modes on
+  real games before exposing it as an explicit picker option. Windows tests
+  confirmed OBS WHIP startup and a paced 1080p60 encode. Windows OBS now follows
+  locally approved League windows without replacing the WHIP session. Verify
+  both directions, fullscreen receiver frame rate, and WASAPI audio on Windows.
+  Collect native progress
+  and viewer RTP logs together using the capture diagnostics flag.
+- Desktop Streaming settings offer local Chromium and OBS tests. The OBS
+  test encodes a paced synthetic 720p60 feed and reports delivered FPS per
+  encoder. Verify the readings and settings persistence on physical hardware.
 - Validate hardware profiles and encoder fallback, HDR-to-SDR conversion,
   Windows region capture, Wayland portal selection and application audio.
 - Exercise Quick Stream with real games on Windows and Linux X11/Wayland.

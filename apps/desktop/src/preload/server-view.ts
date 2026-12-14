@@ -2,6 +2,7 @@ import {
   DESKTOP_BRIDGE_VERSION,
   LEGACY_DESKTOP_BRIDGE_VERSION,
   MEDIA_DESKTOP_BRIDGE_VERSION,
+  PREVIEW_DESKTOP_BRIDGE_VERSION,
   getDesktopMismatch,
   type TDesktopBridge,
   type TDesktopEntry,
@@ -16,6 +17,10 @@ import { BridgeChannel } from '../shared/bridge-channels';
 let mediaBridgeVersion: number = LEGACY_DESKTOP_BRIDGE_VERSION;
 
 const bridge: TDesktopBridge = {
+  captureDiagnostics: process.argv.includes('--vibekord-capture-debug'),
+  windowsObsSystemAudio: process.platform === 'win32',
+  getDefaultScreenShareEngine: () =>
+    ipcRenderer.invoke(BridgeChannel.GET_SCREEN_SHARE_ENGINE),
   prepareQuickStream: (profile, allowPicker) =>
     ipcRenderer.invoke(
       BridgeChannel.PREPARE_QUICK_STREAM,
@@ -47,7 +52,7 @@ const bridge: TDesktopBridge = {
     ),
   endLeagueCapture: () => ipcRenderer.invoke(BridgeChannel.END_LEAGUE_CAPTURE),
   onNativePreviewPacket: (listener) => {
-    if (mediaBridgeVersion !== DESKTOP_BRIDGE_VERSION) return () => {};
+    if (mediaBridgeVersion < PREVIEW_DESKTOP_BRIDGE_VERSION) return () => {};
     const receive = (_event: IpcRendererEvent, packet: TNativePreviewPacket) =>
       listener(packet);
     ipcRenderer.on(BridgeChannel.NATIVE_PREVIEW_PACKET, receive);
@@ -192,7 +197,8 @@ const entry: TDesktopEntry = {
     // upstream clients can still claim the original bridge contract
     const mismatch =
       clientVersion === LEGACY_DESKTOP_BRIDGE_VERSION ||
-      clientVersion === MEDIA_DESKTOP_BRIDGE_VERSION
+      clientVersion === MEDIA_DESKTOP_BRIDGE_VERSION ||
+      clientVersion === PREVIEW_DESKTOP_BRIDGE_VERSION
         ? undefined
         : getDesktopMismatch(DESKTOP_BRIDGE_VERSION, clientVersion);
 

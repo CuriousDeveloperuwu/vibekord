@@ -15,7 +15,8 @@ const UPDATE_INTERVAL_MS = 1000;
 
 const useVideoStats = (
   videoRef: React.RefObject<HTMLVideoElement | null>,
-  enabled: boolean
+  enabled: boolean,
+  preferPresentedFrames = false
 ) => {
   const [stats, setStats] = useState<VideoStats | null>(null);
 
@@ -64,7 +65,12 @@ const useVideoStats = (
     const sample = () => {
       if (source !== video.srcObject) reset();
       const at = performance.now();
-      let current = readPlaybackFrames(video, at);
+      // native OBS preview tracks are generated locally from decoded frames.
+      // use the compositor counter even when playback quality reports zero.
+      let current =
+        preferPresentedFrames && canUseCallbacks
+          ? null
+          : readPlaybackFrames(video, at);
       if (!current) {
         if (!usingCallbacks) previous = null;
         usingCallbacks = true;
@@ -130,7 +136,7 @@ const useVideoStats = (
       video.removeEventListener('leavepictureinpicture', syncSampling);
       video.removeEventListener('emptied', reset);
     };
-  }, [enabled, videoRef]);
+  }, [enabled, preferPresentedFrames, videoRef]);
 
   return enabled ? stats : null;
 };

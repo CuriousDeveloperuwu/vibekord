@@ -13,7 +13,7 @@ I386 = 0x014C
 MSI_MAGIC = bytes.fromhex('d0cf11e0a1b11ae1')
 REQUIRED_RUNTIME = (
     'bin/vibekord-capture.exe', 'bin/obs.dll', 'bin/libobs-d3d11.dll',
-    'modules/win-capture.dll', 'modules/obs-webrtc.dll',
+    'modules/win-capture.dll', 'modules/win-wasapi.dll', 'modules/obs-webrtc.dll',
     'share/obs/libobs/default.effect', 'runtime-layout-v1',
 )
 ENCODER_MODULES = ('obs-nvenc.dll', 'obs-qsv11.dll', 'obs-ffmpeg.dll')

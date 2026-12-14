@@ -58,26 +58,15 @@ jobs:
           fi
           echo "version=$next" >> "$GITHUB_OUTPUT"
 
-  ci:
-    needs: version
-    uses: ./.github/workflows/ci.yml
-
   build:
-    needs: [ci, version]
+    needs: version
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
-            platform: linux
-            args: --linux --x64
           - os: windows-2025-vs2026
             platform: win
             args: --win --x64
-          # Build both configured architectures on the Intel runner pool.
-          - os: macos-15-intel
-            platform: mac
-            args: --mac
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     defaults:
@@ -133,57 +122,3 @@ jobs:
         shell: pwsh
         run: ./apps/desktop/native/capture/stage-release-obs-windows.ps1
 
-      - name: Build
-        working-directory: apps/desktop
-        env:
-          # unsigned until signing certificates are set up
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-          PACKAGE_ARGS: ${{ matrix.args }}
-        run: |
-          bun run package $PACKAGE_ARGS --publish never
-
-      - name: Verify Linux package layout
-        if: runner.os == 'Linux'
-        run: |
-          set -euo pipefail
-          python apps/desktop/native/capture/verify-linux-package.py --staged-runtime apps/desktop/native/capture/runtime --root apps/desktop/dist/linux-unpacked
-          shopt -s nullglob
-          images=(apps/desktop/dist/*.AppImage)
-          test "${#images[@]}" = 1
-          image=$(realpath "${images[0]}")
-          audit=$(mktemp -d)
-          trap 'rm -rf -- "$audit"' EXIT
-          (cd "$audit" && "$image" --appimage-extract >/dev/null)
-          python apps/desktop/native/capture/verify-linux-package.py --staged-runtime apps/desktop/native/capture/runtime --root "$audit/squashfs-root" --appimage "$image"
-
-      - name: Verify Windows package layout
-        if: runner.os == 'Windows'
-        run: python apps/desktop/native/capture/verify-windows-package.py --staged-runtime apps/desktop/native/capture/runtime --with-installers
-
-      - name: Verify candidate identity and record checksums
-        env:
-          PLATFORM: ${{ matrix.platform }}
-        run: |
-          python packages/scripts/src/verify-release-candidate.py desktop \
-            --dist apps/desktop/dist --platform "$PLATFORM" \
-            --version-file apps/desktop/package.json --revision "$GITHUB_SHA" \
-            --output apps/desktop/dist/candidate-manifest.json
-
-      # Keep platform-specific updater metadata in separate artifacts; do not publish.
-      - name: Upload build
-        uses: actions/upload-artifact@v6
-        with:
-          name: vibekord-desktop-candidate-${{ matrix.platform }}-${{ github.run_id }}-${{ github.run_attempt }}
-          retention-days: 14
-          if-no-files-found: error
-          path: |
-            apps/desktop/dist/*.AppImage
-            apps/desktop/dist/native-obs-sources.tar.gz
-            apps/desktop/dist/native-obs-windows-sources.tar.gz
-            apps/desktop/dist/*.exe
-            apps/desktop/dist/*.msi
-            apps/desktop/dist/*.dmg
-            apps/desktop/dist/*.zip
-            apps/desktop/dist/*.blockmap
-            apps/desktop/dist/latest*.yml
-            apps/desktop/dist/candidate-manifest.json

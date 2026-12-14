@@ -32,7 +32,7 @@ const readPlaybackFrames = (
       dropped: quality.droppedVideoFrames,
       at
     };
-    return isFrameSampleValid(sample) ? sample : null;
+    return sample.total > 0 && isFrameSampleValid(sample) ? sample : null;
   } catch {
     return null;
   }

@@ -123,6 +123,7 @@
   },
   "settings": {
     "title": "Nastavení aplikace",
+    "captureEngine": "Modul snímání",
     "nativeEncoderBackend": "Hardwarový enkodér OBS",
     "windowsNativeEncoderDescription": "Otestujte místní OBS. Sdílení obrazovky přes OBS zatím není ve Windows dostupné.",
     "nativeEncoderDescription": "Platí pro příští sdílení přes OBS. Automatická volba vybere dostupný hardwarový enkodér.",

@@ -123,6 +123,7 @@
   },
   "settings": {
     "title": "Desktop settings",
+    "captureEngine": "Capture engine",
     "nativeEncoderBackend": "OBS hardware encoder",
     "windowsNativeEncoderDescription": "Test the local OBS runtime. OBS screen sharing is not available on Windows yet.",
     "nativeEncoderDescription": "Applies to the next OBS screen share. Auto selects an available hardware encoder.",

@@ -123,6 +123,7 @@
   },
   "settings": {
     "title": "桌面设置",
+    "captureEngine": "捕获引擎",
     "nativeEncoderBackend": "OBS 硬件编码器",
     "windowsNativeEncoderDescription": "测试本地 OBS 运行环境。Windows 暂不支持 OBS 屏幕共享。",
     "nativeEncoderDescription": "下次 OBS 屏幕共享时生效。自动模式会选择可用的硬件编码器。",

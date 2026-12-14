@@ -171,8 +171,12 @@ Four mixed Chromium cases passed all eight stages with official Sharkord
 Vibekord candidate (revision `e2ebbed32dc589b33d2883e295da94a9e93fe6cc`).
 Both sender/receiver directions passed on each server. The Sharkord-only
 Firefox-to-Chromium reference reached voice but failed decoded mono audio.
-The Vibekord-to-Sharkord Chromium-to-Firefox case failed at login. These
-six cases are a focused subset of the full browser matrix.
+The initial Vibekord-to-Sharkord Chromium-to-Firefox result was marked
+as login failure by the harness. Both accounts authenticated. Registering
+the diagnostic probes before navigation let both peers join voice, after
+which decoded mono still failed. The test harness now uses pre-navigation
+probes and leaves the application CSP active. These six cases are a focused
+subset of the full browser matrix.
 
 Trivy 0.77.0 scanned the locally built Debian image before and after applying
 available Debian updates in the Docker build. The update removed 90 reported
@@ -183,3 +187,8 @@ Inspection of the Linux AppImage confirmed that `usocket` and its old
 build-tool dependencies, including `request` and `form-data`, are present
 in app.asar even though this build did not contain a usocket native addon.
 Distribution-path review for that dependency chain remains open.
+
+Trivy also emitted a local CycloneDX 1.7 OS inventory with 81 components for
+the updated image. This inventory covers the image OS packages. A candidate
+distribution still needs an inventory for all bundled native and WASM
+components and their notices.

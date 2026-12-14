@@ -87,11 +87,12 @@ async function runCase(row, manifest, engines, passwords) {
     const server = manifest.servers[row.server];
     const [a, b] = server.accounts;
     const mono = `audio[data-user-id="${a.id}"]`;
+    // install test probes before navigation so the page's CSP stays in force
+    await receiver.page.addInitScript({ path: here('../../scripts/opus-audit/measure.js') });
+    await receiver.page.addInitScript({ path: here('./receiver.js') });
     stage('login');
     await login(sender.page, sender.address, a, passwords[a.passwordEnv]);
     await login(receiver.page, receiver.address, b, passwords[b.passwordEnv]);
-    await receiver.page.addScriptTag({ path: here('../../scripts/opus-audit/measure.js') });
-    await receiver.page.addScriptTag({ path: here('./receiver.js') });
     done('login');
     stage('voice');
     // Receiver's synthetic mic is muted before joining; no acoustic feedback.

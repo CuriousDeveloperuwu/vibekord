@@ -151,6 +151,10 @@ async function main() {
         localStorage.setItem('sharkord-devices-settings', JSON.stringify({ noiseSuppression: 'none', echoCancellation: false, autoGainControl: false, noiseGateEnabled: false, shareSystemAudio: true, screenCodec: 'video/VP8', screenResolution: '720p', screenFramerate: 15, screenBitrate: 2000 }));
       });
       await page.addInitScript({ path: here('../interop-0074/capture.js') });
+      if (index === 1) {
+        await page.addInitScript({ path: here('../../scripts/opus-audit/measure.js') });
+        await page.addInitScript({ path: here('../interop-0074/receiver.js') });
+      }
       const signaling = index === 0 ? await routeSignaling(page, address) : null;
       await login(page, address, server.accounts[index], passwords[index]);
       return { page, signaling };
@@ -159,8 +163,6 @@ async function main() {
     const { page: sender, signaling } = await peer(row.sender, row.sendBrowser, 0);
     const { page: receiver } = await peer(row.receiver, row.receiveBrowser, 1);
     const mono = `audio[data-user-id="${server.accounts[0].id}"]`;
-    await receiver.addScriptTag({ path: here('../../scripts/opus-audit/measure.js') });
-    await receiver.addScriptTag({ path: here('../interop-0074/receiver.js') });
     await until(() => verified(signaling.current(), 'valid'));
     const initialSocket = signaling.current().ordinal;
     phase = 'voice-and-stream';

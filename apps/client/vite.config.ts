@@ -20,7 +20,9 @@ export default defineConfig(({ mode }) => {
       }
     },
     define: {
-      VITE_APP_VERSION: JSON.stringify(pkg.version)
+      VITE_APP_VERSION: JSON.stringify(
+        env.VIBEKORD_BUILD_VERSION ?? pkg.version
+      )
     },
     server: {
       proxy: {

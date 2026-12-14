@@ -137,8 +137,11 @@ type TTarget = {
   target: Bun.Build.Target;
 };
 
-const compile = async ({ out, target }: TTarget) => {
-  const version = await getCurrentVersion();
+const compile = async ({
+  out,
+  target,
+  version
+}: TTarget & { version: string }) => {
   const mediasoupVersion = await getMediasoupVersion();
   const mediasoupBinary = await downloadMediasoupBinary(
     mediasoupVersion,
@@ -152,7 +155,7 @@ const compile = async ({ out, target }: TTarget) => {
     path.join(serverCwd, 'build', 'temp', mediasoupBinary)
   ];
 
-  await Bun.build({
+  const result = await Bun.build({
     entrypoints: entryPoints,
     compile: {
       outfile: out,
@@ -166,6 +169,7 @@ const compile = async ({ out, target }: TTarget) => {
       'process.env.CURRENT_VERSION': `"${version}"`
     }
   });
+  if (!result.success) throw new Error(`Failed to compile ${target}`);
 };
 
 const getFileChecksum = async (filePath: string) => {
@@ -181,10 +185,9 @@ const getFileChecksum = async (filePath: string) => {
 
 const getVersionInfo = async (
   targets: TTarget[],
-  outPath: string
+  outPath: string,
+  version: string
 ): Promise<TReleaseMetadata> => {
-  const version = await getCurrentVersion();
-
   const artifacts: TArtifact[] = [];
 
   for (const target of targets) {

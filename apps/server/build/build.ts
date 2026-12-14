@@ -19,11 +19,18 @@ const { values } = parseArgs({
     bump: {
       type: 'string',
       default: 'none'
+    },
+    rc: {
+      type: 'string'
     }
   },
   strict: true,
   allowPositionals: true
 });
+
+if (values.rc !== undefined && !/^[1-9]\d*$/.test(values.rc)) {
+  throw new Error('Expected a positive release candidate number');
+}
 
 if (values.bump && values.bump !== 'none') {
   const newVersion = semver.inc(
@@ -38,6 +45,9 @@ if (values.bump && values.bump !== 'none') {
 
   await patchPackageJsons(newVersion);
 }
+
+const baseVersion = await getCurrentVersion();
+const version = values.rc ? `${baseVersion}-rc.${values.rc}` : baseVersion;
 
 const clientCwd = path.resolve(process.cwd(), '..', 'client');
 const serverCwd = process.cwd();
@@ -59,6 +69,7 @@ console.log('Building client with Vite...');
 
 const viteProc = Bun.spawn(['bun', 'run', 'build'], {
   cwd: clientCwd,
+  env: { ...process.env, VIBEKORD_BUILD_VERSION: version },
   stdout: 'inherit',
   stderr: 'inherit',
   stdin: 'inherit'
@@ -98,11 +109,12 @@ for (const target of targets) {
 
   await compile({
     out: path.join(outPath, target.out),
-    target: target.target
+    target: target.target,
+    version
   });
 }
 
-const releaseInfo = await getVersionInfo(targets, outPath);
+const releaseInfo = await getVersionInfo(targets, outPath, version);
 
 await fs.writeFile(releasePath, JSON.stringify(releaseInfo, null, 2), 'utf8');
 await fs.rm(buildTempPath, { recursive: true, force: true });

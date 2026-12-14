@@ -302,7 +302,6 @@ const startNativeCapture = async (
       ],
       {
         cwd: app.isPackaged ? packagedRuntime() : path.dirname(executable),
-        windowsHide: true,
         stdio: ['pipe', 'pipe', 'ignore'],
         shell: false,
         env: {

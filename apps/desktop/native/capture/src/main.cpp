@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+#ifdef _WIN32
+#include <winsock2.h>
+#endif
 #include <obs.h>
 #include <obs-encoder.h>
 #ifndef _WIN32
@@ -194,7 +197,10 @@ bool checkWindowsRuntime()
         !fs::is_regular_file(runtime / "share/obs/libobs/default.effect")) {
         return false;
     }
-    for (const auto* relative : {L"bin/libobs-d3d11.dll", L"modules/win-capture.dll", L"modules/obs-webrtc.dll"}) {
+    ProbeConfig config;
+    ObsSession obs(config.path());
+    for (const auto* relative : {L"bin/libcurl.dll", L"bin/datachannel.dll", L"bin/libobs-d3d11.dll",
+                                 L"modules/win-capture.dll", L"modules/obs-webrtc.dll"}) {
         const auto library = runtime / relative;
         const auto module = LoadLibraryExW(library.c_str(), nullptr,
             LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
@@ -452,10 +458,21 @@ int main(int argc, char** argv)
     if (!SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32)) {
         return EXIT_FAILURE;
     }
+    WSADATA sockets{};
+    if (WSAStartup(MAKEWORD(2, 2), &sockets) != 0) {
+        std::cerr << "Could not initialize Windows networking\n";
+        return EXIT_FAILURE;
+    }
     if (argc == 2 && command == "--runtime-check") {
-        if (!checkWindowsRuntime()) return EXIT_FAILURE;
-        std::cout << "runtime-check\tok\n";
-        return EXIT_SUCCESS;
+        base_set_log_handler(obsLog, nullptr);
+        try {
+            if (!checkWindowsRuntime()) return EXIT_FAILURE;
+            std::cout << "runtime-check\tok\n";
+            return EXIT_SUCCESS;
+        } catch (const std::exception& error) {
+            std::cerr << error.what() << '\n';
+            return EXIT_FAILURE;
+        }
     }
 #endif
     const bool hardwareProbe = command == "--hardware-probe";

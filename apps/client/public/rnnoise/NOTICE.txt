@@ -1,0 +1,17 @@
+Vibekord RNNoise AudioWorklet
+
+rnnoise-bundle.js combines the sync build from @jitsi/rnnoise-wasm 0.2.1
+with Sharkord's AudioWorklet processor. Sharkord modified two JavaScript
+lines for AudioWorklet loading. The inline WASM bytes are unchanged.
+
+Jitsi wrapper and generated build:
+https://github.com/jitsi/rnnoise-wasm/tree/cb529a59a8478fe604e57986fc96afdaecfa6fb7
+See LICENSE-jitsi.txt.
+
+RNNoise source pinned by the Jitsi build:
+https://github.com/xiph/rnnoise/tree/372f7b4b76cde4ca1ec4605353dd17898a99de38
+See LICENSE-xiph.txt.
+
+Sharkord integration:
+https://github.com/Sharkord/sharkord/commit/d8149e9c
+See LICENSE-sharkord.txt for the worklet processor.

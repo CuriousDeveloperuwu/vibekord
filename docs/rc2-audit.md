@@ -152,3 +152,14 @@ from 56 to 52 after compatible upgrades. The remaining packages need separate
 dependency-path and platform review because Bun found no more fixes within the
 declared version ranges. Twenty proxy tests passed, including cancellation
 before and during DNS resolution.
+
+
+The archived Sharkord RNNoise build instructions led to the exact upstream
+npm input. Adapting `@jitsi/rnnoise-wasm@0.2.1` as documented and appending
+the local worklet produced the shipped bundle, with SHA-256
+`2304d59324d653ccc5bfbffad957582882f066eafe205783ecff51cb92622db2`.
+The corresponding Jitsi and pinned Xiph license texts now ship with the
+bundle. The wider distribution review, including transitive WASM and packaged runtime notices, remains open. The
+DeepFilterNet model was also matched byte for byte to upstream v0.5.6 and the
+WASM to WorkAdventure's pinned source tree. The wrapper and DeepFilterNet MIT
+notices are included with the web client.

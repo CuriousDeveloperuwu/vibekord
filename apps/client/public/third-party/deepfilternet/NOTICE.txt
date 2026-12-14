@@ -1,0 +1,16 @@
+DeepFilterNet3 in Vibekord
+
+Wrapper: @workadventure/noise-suppression 0.2.0, MIT
+https://github.com/workadventure/noise-suppression/tree/7e00a1b7522f044a31776fddc249a97a98de94ed
+See LICENSE-workadventure.txt.
+
+Runtime: DeepFilterNet libDF from d375b2d8309e0935d165700c91da9de862a99c31,
+patched and compiled to WebAssembly by WorkAdventure. The published build
+instructions and patch are in the wrapper's scripts directory.
+https://github.com/Rikorose/DeepFilterNet/tree/d375b2d8309e0935d165700c91da9de862a99c31
+
+The model archive is identical to models/DeepFilterNet3_onnx.tar.gz in
+DeepFilterNet v0.5.6. DeepFilterNet's maintainer confirmed the MIT or
+Apache-2.0 license choice applies to the model weights.
+https://github.com/Rikorose/DeepFilterNet/commit/7b14b895fe7fc42cab72b4a4c1e49c982bd6404b
+See LICENSE-deepfilternet.txt for the MIT terms.

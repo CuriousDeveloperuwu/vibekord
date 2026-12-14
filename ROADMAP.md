@@ -75,6 +75,9 @@ platform-specific support.
   modules. The release workflow pins the Arch-built runtime and provides
   matching sources. Verify end-to-end capture on Arch/CachyOS Wayland and
   validate the multimedia ABI before expanding distribution support.
+- The OBS preview reuses encoded video through local desktop IPC. Synthetic
+  Linux OBS H.264 and AV1 packets were decoded in Chromium. Verify real
+  Windows and Linux source selection and sustained capture on target GPUs.
 - Validate the bundled Windows x64 OBS runtime with real display selection
   and GPU streaming. The managed Windows path supports entire displays and
   video only. Use Chromium for Windows screen audio and window sharing.

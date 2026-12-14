@@ -10,6 +10,7 @@ import { StreamKind } from '@sharkord/shared';
 import { IconButton } from '@sharkord/ui';
 import { Lock, Monitor, ZoomIn, ZoomOut } from 'lucide-react';
 import { memo, useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
 import { CardTheme } from './card-theme';
 import { FullscreenButton } from './fullscreen-button';
 import {
@@ -62,6 +63,7 @@ const ScreenShareCard = memo(
     graceSeconds
   }: TScreenShareCardProps) => {
     const user = useUserById(userId);
+    const { t } = useTranslation('common');
     const ownUserId = useOwnUserId();
     const { getUserScreenVolumeKey } = useVolumeControl();
     const isOwnUser = ownUserId === userId;
@@ -157,10 +159,7 @@ const ScreenShareCard = memo(
           )}
         >
           <Monitor className="size-6" />
-          <p>OBS is sharing your screen</p>
-          <p className="text-xs text-white/70">
-            Local preview unavailable · viewers see the normal screen share
-          </p>
+          <p role="status">{t('loadingStreamPreview')}</p>
         </div>
       );
     }

@@ -1,4 +1,5 @@
 {
+  "loadingStreamPreview": "Cargando la vista previa de la transmisión…",
   "obsShare": {
     "title": "OBS externo / WHIP",
     "active": "La pantalla se está compartiendo mediante OBS.",

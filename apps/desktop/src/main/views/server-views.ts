@@ -4,6 +4,7 @@ import {
   DESKTOP_MISMATCHES,
   LEGACY_DESKTOP_BRIDGE_VERSION,
   legacyDesktopMediaPreferences,
+  MEDIA_DESKTOP_BRIDGE_VERSION,
   QUICK_STREAM_ACTION,
   type TDesktopConnectionState,
   type TDesktopMismatch,
@@ -500,6 +501,7 @@ const createServerViews = (
       async (event, version: unknown = LEGACY_DESKTOP_BRIDGE_VERSION) => {
         if (
           version !== LEGACY_DESKTOP_BRIDGE_VERSION &&
+          version !== MEDIA_DESKTOP_BRIDGE_VERSION &&
           version !== DESKTOP_BRIDGE_VERSION
         )
           return null;
@@ -612,7 +614,22 @@ const createServerViews = (
             bitrate,
             audio,
             attempt?.signal,
-            getNativeEncoderBackend()
+            getNativeEncoderBackend(),
+            (packet) => {
+              const frame = event.senderFrame;
+              if (
+                !frame ||
+                frame.detached ||
+                view.webContents.isDestroyed() ||
+                frame !== view.webContents.mainFrame ||
+                activeId !== server.id ||
+                !voiceServerIds.has(server.id) ||
+                connectionStates.get(server.id) !== 'connected' ||
+                !isSameOrigin(server.url, frame.url)
+              )
+                return;
+              frame.send(BridgeChannel.NATIVE_PREVIEW_PACKET, packet);
+            }
           );
           // Legacy bridge callers still receive void. Quick callers get an opaque local ID.
           if (attempt) {

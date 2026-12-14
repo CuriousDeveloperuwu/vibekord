@@ -3,7 +3,8 @@ import {
   isNativeCaptureCodec,
   isNativeCaptureProfile,
   isNativeCaptureSettingsProfile,
-  NATIVE_CAPTURE_PROFILES
+  NATIVE_CAPTURE_PROFILES,
+  type TNativePreviewPacket
 } from '@sharkord/shared';
 import { app } from 'electron';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
@@ -193,7 +194,8 @@ const startNativeCapture = async (
   bitrate?: unknown,
   audio: unknown = 'off',
   signal?: AbortSignal,
-  selection: TNativeEncoderSelection = 'auto'
+  selection: TNativeEncoderSelection = 'auto',
+  onPreviewPacket?: (packet: TNativePreviewPacket) => void
 ) => {
   if (!isNativeEncoderSelection(selection))
     throw new Error('Unsupported native hardware encoder');
@@ -359,6 +361,36 @@ const startNativeCapture = async (
     deadline.unref();
 
     lines.on('line', (line) => {
+      if (line.startsWith('managed\tpreview\t')) {
+        const maxEncodedLength = Math.ceil((2 * 1024 * 1024) / 3) * 4;
+        if (
+          !onPreviewPacket ||
+          !streaming ||
+          current.stopping ||
+          capture !== current ||
+          line.length > maxEncodedLength + 64
+        )
+          return;
+        const [, , time, type, encoded] = line.split('\t', 5);
+        const timestamp = Number(time);
+        if (
+          !Number.isSafeInteger(timestamp) ||
+          (type !== 'k' && type !== 'd') ||
+          !encoded
+        )
+          return;
+        const data = Buffer.from(encoded, 'base64');
+        if (data.length)
+          onPreviewPacket({
+            captureId: current.id,
+            codec,
+            timestamp,
+            key: type === 'k',
+            data
+          });
+        return;
+      }
+
       if (line === 'managed\t1') protocolReady = true;
       if (protocolReady && process.env.VIBEKORD_NATIVE_CAPTURE_DEBUG === '1') {
         const geometry = parseCaptureGeometry(line);

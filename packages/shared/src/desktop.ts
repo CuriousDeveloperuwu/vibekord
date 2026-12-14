@@ -1,5 +1,13 @@
 import type { TAppNotification, TNotificationTarget } from './notifications';
 
+export type TNativePreviewPacket = {
+  captureId: string;
+  codec: 'h264' | 'av1';
+  timestamp: number;
+  key: boolean;
+  data: Uint8Array;
+};
+
 export type TDesktopUnreadState = {
   count: number;
   mentioned: boolean;
@@ -119,6 +127,9 @@ export type TDesktopBridge = {
   setVibekordHandshake?: (confirmed: boolean) => void;
   // Experimental, optional for bridge v1 compatibility.
   nativeCaptureAvailable?: () => Promise<boolean>;
+  onNativePreviewPacket?: (
+    listener: (packet: TNativePreviewPacket) => void
+  ) => () => void;
   startNativeCapture?: (token: string) => Promise<void>;
   startNativeCaptureWithProfile?: (
     token: string,
@@ -176,7 +187,8 @@ export type TDesktopBridge = {
 
 // the upstream bridge contract stays available alongside the versioned fork media settings
 export const LEGACY_DESKTOP_BRIDGE_VERSION = 1;
-export const DESKTOP_BRIDGE_VERSION = 2;
+export const MEDIA_DESKTOP_BRIDGE_VERSION = 2;
+export const DESKTOP_BRIDGE_VERSION = 3;
 
 // this should NEVER change, it is how every client and desktop app of any version find
 export type TDesktopEntry = {

@@ -6,6 +6,7 @@ import { useOwnVoiceState } from '@/features/server/voice/hooks';
 import { store } from '@/features/store';
 import { releaseCaptureResources } from '@/helpers/media-capture-resources';
 import { playSound } from '@/helpers/sounds';
+import { useNativePreview } from './hooks/use-native-preview';
 
 import { voiceLogger } from '@/helpers/browser-logger';
 import { getDesktopApi } from '@/helpers/desktop-api';
@@ -237,6 +238,9 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
   >({});
   const currentVoiceChannelId = useCurrentVoiceChannelId();
   const ownVoiceState = useOwnVoiceState();
+  const nativePreviewStream = useNativePreview(
+    ownVoiceState.nativeScreenShare === true
+  );
   const pushToTalk = usePushToTalkActive();
   const { devices } = useDevices();
   const { isScreenShareSupported } = useScreenShareSupport();
@@ -1631,7 +1635,7 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
 
       localAudioStream,
       localVideoStream,
-      localScreenShareStream,
+      localScreenShareStream: nativePreviewStream ?? localScreenShareStream,
       localScreenShareAudioStream,
 
       remoteUserStreams,
@@ -1664,6 +1668,7 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
       localAudioStream,
       localVideoStream,
       localScreenShareStream,
+      nativePreviewStream,
       localScreenShareAudioStream,
       remoteUserStreams,
       externalStreams

@@ -4,6 +4,7 @@
 #include "luma-range-sample.h"
 #include "managed-input.h"
 #include "progress-watchdog.h"
+#include "preview-packets.h"
 
 #include <obs.h>
 #include <obs-output.h>
@@ -26,6 +27,7 @@
 #include <string_view>
 #include <new>
 #include <thread>
+#include <utility>
 
 namespace {
 using Clock = std::chrono::steady_clock;
@@ -178,12 +180,16 @@ private:
     FrameStats& stats_;
 };
 
-// Local encoded-video sink. OBS owns the callback context and stops its
-// encoder before destroying it. No encoded payload is copied, stored or sent.
+// OBS retains the same encoder for WHIP and the optional local packet sink.
 struct PacketSink {
     obs_output_t* output;
+    std::shared_ptr<PreviewPackets> preview;
     std::atomic<uint64_t> bytes{0};
 };
+
+// Only the helper control thread creates outputs. The callback owns its
+// reference separately so encoder teardown cannot outlive the queue.
+std::shared_ptr<PreviewPackets> nextPreviewSink;
 
 void registerPacketSink()
 {
@@ -192,7 +198,7 @@ void registerPacketSink()
     info.flags = OBS_OUTPUT_VIDEO | OBS_OUTPUT_ENCODED;
     info.get_name = [](void*) { return "Vibekord diagnostic packet sink"; };
     info.create = [](obs_data_t*, obs_output_t* output) -> void* {
-        return new (std::nothrow) PacketSink{output};
+        return new (std::nothrow) PacketSink{output, std::exchange(nextPreviewSink, {})};
     };
     info.destroy = [](void* data) { delete static_cast<PacketSink*>(data); };
     info.start = [](void* data) {
@@ -206,7 +212,17 @@ void registerPacketSink()
     };
     info.encoded_packet = [](void* data, encoder_packet* packet) {
         if (packet && packet->type == OBS_ENCODER_VIDEO) {
-            static_cast<PacketSink*>(data)->bytes.fetch_add(packet->size, std::memory_order_relaxed);
+            auto& sink = *static_cast<PacketSink*>(data);
+            sink.bytes.fetch_add(packet->size, std::memory_order_relaxed);
+            if (sink.preview && packet->timebase_den > 0) {
+                try {
+                    const auto timestamp = static_cast<int64_t>(
+                        packet->pts * (1000000.0 * packet->timebase_num / packet->timebase_den));
+                    sink.preview->push(packet->data, packet->size, timestamp, packet->keyframe);
+                } catch (const std::bad_alloc&) {
+                    // preview allocation must never interrupt the encoder callback
+                }
+            }
         }
     };
     info.get_total_bytes = [](void* data) -> uint64_t {
@@ -220,6 +236,20 @@ void releaseOutput(obs_output_t* output)
 {
     if (obs_output_active(output)) obs_output_force_stop(output);
     obs_output_release(output);
+}
+
+std::unique_ptr<obs_output_t, decltype(&releaseOutput)>
+startPreviewOutput(obs_encoder_t* encoder, const std::shared_ptr<PreviewPackets>& preview)
+{
+    nextPreviewSink = preview;
+    std::unique_ptr<obs_output_t, decltype(&releaseOutput)> output(
+        obs_output_create("vibekord_packet_smoke", "Vibekord local preview", nullptr, nullptr), releaseOutput);
+    nextPreviewSink.reset();
+    if (output) {
+        obs_output_set_video_encoder(output.get(), encoder);
+        if (!obs_output_start(output.get())) output.reset();
+    }
+    return output;
 }
 
 struct WhipSignals {
@@ -366,6 +396,12 @@ void runWhipSmoke(obs_encoder_t* encoder, obs_source_t* source, const char* toke
     std::cout << (managed ? "managed\tstreaming\n" :
                             "whip\tvideo sending; watch from another Vibekord client for 30 seconds\n")
               << std::flush;
+    std::unique_ptr<obs_output_t, decltype(&releaseOutput)> previewOutput(nullptr, releaseOutput);
+    std::shared_ptr<PreviewPackets> preview;
+    if (managed) {
+        preview = std::make_shared<PreviewPackets>();
+        previewOutput = startPreviewOutput(encoder, preview);
+    }
     const auto started = Clock::now();
     const auto initialBytes = obs_output_get_total_bytes(output.get());
     const auto initialAttempted = obs_get_total_frames();
@@ -376,6 +412,7 @@ void runWhipSmoke(obs_encoder_t* encoder, obs_source_t* source, const char* toke
     ProgressWatchdog progress(started, static_cast<uint64_t>(initialFrames), initialBytes);
     while ((managed || Clock::now() - started < 30s) && !stopRequested(managed)) {
         pumpPortal();
+        if (previewOutput) preview->write(std::cout);
         if (signals.stopped.load() || !obs_output_active(output.get()) || !obs_encoder_active(encoder)) {
             throw std::runtime_error("WHIP output stopped unexpectedly; stop code " + std::to_string(signals.code.load()));
         }
@@ -494,7 +531,7 @@ VideoEncoder createHardwareEncoder(const HardwareEncoder& candidate, uint32_t bi
 
 // Exercise the real encoder with the selected source and requested settings,
 // before using the single-use WHIP token. No payload leaves this process.
-void probeHardwareEncoder(const HardwareEncoder& candidate, uint32_t bitrate, bool managed = true)
+void probeHardwareEncoder(const HardwareEncoder& candidate, uint32_t bitrate, bool managed = true, bool previewTest = false)
 {
     auto encoder = createHardwareEncoder(candidate, bitrate);
     std::unique_ptr<obs_output_t, decltype(&releaseOutput)> output(
@@ -510,6 +547,16 @@ void probeHardwareEncoder(const HardwareEncoder& candidate, uint32_t bitrate, bo
         pumpPortal();
     }
     if (!obs_output_get_total_bytes(output.get())) throw std::runtime_error("Hardware encoder produced no packets");
+    if (previewTest) {
+        auto packets = std::make_shared<PreviewPackets>();
+        auto preview = startPreviewOutput(encoder.get(), packets);
+        if (!preview) throw std::runtime_error("Cannot attach local preview to the active encoder");
+        const auto previewDeadline = Clock::now() + 3s;
+        while (Clock::now() < previewDeadline) {
+            pumpPortal();
+            packets->write(std::cout);
+        }
+    }
     obs_output_force_stop(output.get());
     const auto stopped = Clock::now() + 5s;
     while (obs_output_active(output.get()) && Clock::now() < stopped) {
@@ -720,7 +767,7 @@ void runCapture(const char* encoderId, const char* whipToken, bool managed, uint
 
 } // namespace
 
-void runHardwareProbe(std::string_view codec, uint32_t bitrate)
+void runHardwareProbe(std::string_view codec, uint32_t bitrate, bool previewTest)
 {
     StopSignals signals;
     DestroyQueue destroyQueue;
@@ -739,7 +786,7 @@ void runHardwareProbe(std::string_view codec, uint32_t bitrate)
                 !(obs_get_encoder_caps(candidate.id) & OBS_ENCODER_CAP_PASS_TEXTURE)) continue;
             status = "failed";
             try {
-                probeHardwareEncoder(candidate, bitrate, false);
+                probeHardwareEncoder(candidate, bitrate, false, previewTest);
                 status = "usable";
             } catch (const std::exception&) {
                 checkStop();

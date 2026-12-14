@@ -360,6 +360,15 @@ The Wayland helper uses the bundled OBS libraries, modules and data from
 OBS package on your daily system just to test this; use a clean same-distro VM
 with the required GPU access and host dependencies instead.
 
+### Local OBS preview
+
+The managed helper taps the active OBS video encoder for the preview. It sends
+bounded video packets over the existing local helper pipe. The desktop forwards
+them to the owning server view, where Chromium decodes them into the same
+muted preview tile used for direct screen shares. Preview packets are confined
+to the local process and desktop IPC. A preview uses no SFU consumer, audio
+capture, second encoder or separate screen consent prompt.
+
 ### Release AppImages
 
 Linux AppImage packaging requires the staged OBS helper, OBS libraries, the

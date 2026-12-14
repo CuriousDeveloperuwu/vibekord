@@ -1,4 +1,5 @@
 {
+  "loadingStreamPreview": "Загрузка предпросмотра трансляции…",
   "obsShare": {
     "title": "Внешний OBS / WHIP",
     "active": "Демонстрация экрана через OBS активна.",

@@ -1,11 +1,13 @@
 import {
   DESKTOP_BRIDGE_VERSION,
   LEGACY_DESKTOP_BRIDGE_VERSION,
+  MEDIA_DESKTOP_BRIDGE_VERSION,
   getDesktopMismatch,
   type TDesktopBridge,
   type TDesktopEntry,
   type TDesktopHotkeyError,
   type TDesktopHotkeyPhase,
+  type TNativePreviewPacket,
   type TNotificationTarget
 } from '@sharkord/shared';
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
@@ -44,6 +46,14 @@ const bridge: TDesktopBridge = {
       currentSourceId
     ),
   endLeagueCapture: () => ipcRenderer.invoke(BridgeChannel.END_LEAGUE_CAPTURE),
+  onNativePreviewPacket: (listener) => {
+    if (mediaBridgeVersion !== DESKTOP_BRIDGE_VERSION) return () => {};
+    const receive = (_event: IpcRendererEvent, packet: TNativePreviewPacket) =>
+      listener(packet);
+    ipcRenderer.on(BridgeChannel.NATIVE_PREVIEW_PACKET, receive);
+    return () =>
+      ipcRenderer.removeListener(BridgeChannel.NATIVE_PREVIEW_PACKET, receive);
+  },
   nativeCaptureAvailable: () =>
     ipcRenderer.invoke(BridgeChannel.NATIVE_CAPTURE_AVAILABLE),
   startNativeCapture: (token) =>
@@ -181,7 +191,8 @@ const entry: TDesktopEntry = {
 
     // upstream clients can still claim the original bridge contract
     const mismatch =
-      clientVersion === LEGACY_DESKTOP_BRIDGE_VERSION
+      clientVersion === LEGACY_DESKTOP_BRIDGE_VERSION ||
+      clientVersion === MEDIA_DESKTOP_BRIDGE_VERSION
         ? undefined
         : getDesktopMismatch(DESKTOP_BRIDGE_VERSION, clientVersion);
 

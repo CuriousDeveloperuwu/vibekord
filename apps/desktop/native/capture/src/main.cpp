@@ -377,12 +377,12 @@ void run(std::string_view command, const char* whipToken,
 #else
         const bool captureModule = loadModule(paths, "linux-pipewire");
 #endif
-        if (command == "--hardware-probe") {
+        if (command == "--hardware-probe" || command == "--preview-probe") {
             for (const char* id : {"obs-nvenc", "obs-qsv11", "obs-ffmpeg"}) {
                 loadModule(paths, id);
             }
             obs_post_load_modules();
-            runHardwareProbe(codec, profile.bitrate);
+            runHardwareProbe(codec, profile.bitrate, command == "--preview-probe");
         } else if (command != "--probe") {
             if (!captureModule) throw std::runtime_error("Native capture module unavailable");
             const char* encoder = nullptr;
@@ -475,7 +475,7 @@ int main(int argc, char** argv)
         }
     }
 #endif
-    const bool hardwareProbe = command == "--hardware-probe";
+    const bool hardwareProbe = command == "--hardware-probe" || command == "--preview-probe";
     const bool profiled = (command == "--whip-managed" && argc >= 4 && argc <= 8) ||
         (hardwareProbe && argc == 5);
     if ((argc != 2 && !profiled) || (hardwareProbe && !profiled) ||

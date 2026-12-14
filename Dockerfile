@@ -5,6 +5,10 @@ ENV RUNNING_IN_DOCKER=true
 
 USER root
 
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY apps/server/build/out/vibekord-linux-x64 /tmp/vibekord-linux-x64
 COPY apps/server/build/out/vibekord-linux-arm64 /tmp/vibekord-linux-arm64
 

@@ -163,3 +163,23 @@ bundle. The wider distribution review, including transitive WASM and packaged ru
 DeepFilterNet model was also matched byte for byte to upstream v0.5.6 and the
 WASM to WorkAdventure's pinned source tree. The wrapper and DeepFilterNet MIT
 notices are included with the web client.
+
+### RC2 compatibility and container checks
+
+Four mixed Chromium cases passed all eight stages with official Sharkord
+0.0.34 (revision `861725e8368a5a88f439d767d118985384dc44ec`) and the CI-built
+Vibekord candidate (revision `e2ebbed32dc589b33d2883e295da94a9e93fe6cc`).
+Both sender/receiver directions passed on each server. The Sharkord-only
+Firefox-to-Chromium reference reached voice but failed decoded mono audio.
+The Vibekord-to-Sharkord Chromium-to-Firefox case failed at login. These
+six cases are a focused subset of the full browser matrix.
+
+Trivy 0.77.0 scanned the locally built Debian image before and after applying
+available Debian updates in the Docker build. The update removed 90 reported
+OS package findings with fixes, including 12 high-severity findings. The
+repeat scan reported 46 high, 59 medium, 67 low and 16 unknown findings
+without a fixed package version in that scan. The npm audit remains separate.
+Inspection of the Linux AppImage confirmed that `usocket` and its old
+build-tool dependencies, including `request` and `form-data`, are present
+in app.asar even though this build did not contain a usocket native addon.
+Distribution-path review for that dependency chain remains open.

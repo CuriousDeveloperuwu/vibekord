@@ -79,8 +79,13 @@ platform-specific support.
   Linux OBS H.264 and AV1 packets were decoded in Chromium. Verify real
   Windows and Linux source selection and sustained capture on target GPUs.
 - Validate the bundled Windows x64 OBS runtime with real display selection
-  and GPU streaming. The managed Windows path supports entire displays and
-  video only. Use Chromium for Windows screen audio and window sharing.
+  and GPU streaming. Verify that the display picker opens in front of the app
+  and that cancelling a pending start allows another attempt. The managed
+  Windows path supports entire displays and video only. Use Chromium for
+  Windows screen audio and window sharing. The published RC4 helper passed
+  the Windows runtime check and accepted a managed startup token over Windows
+  Node pipes under headless Wine. Wine stopped at D3D11 initialization before
+  the display picker, which still needs verification on Windows hardware.
 - Validate hardware profiles and encoder fallback, HDR-to-SDR conversion,
   Windows region capture, Wayland portal selection and application audio.
 - Exercise Quick Stream with real games on Windows and Linux X11/Wayland.

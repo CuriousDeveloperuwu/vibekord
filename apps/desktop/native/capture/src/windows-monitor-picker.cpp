@@ -4,6 +4,7 @@
 #include <windows.h>
 #include <commctrl.h>
 #include <chrono>
+#include <iostream>
 #include <memory>
 #include <stdexcept>
 #include <vector>
@@ -32,6 +33,12 @@ std::wstring wide(const char* text)
 HRESULT CALLBACK onDialog(HWND window, UINT notification, WPARAM, LPARAM, LONG_PTR context)
 {
     const auto& state = *reinterpret_cast<DialogState*>(context);
+    if (notification == TDN_CREATED) {
+        // the picker is in a separate process and can open behind Electron.
+        SetWindowPos(window, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+        SetForegroundWindow(window);
+        std::cout << "managed\tpicker-created\n" << std::flush;
+    }
     if (notification == TDN_TIMER && (state.cancelled() || Clock::now() >= state.deadline)) {
         SendMessageW(window, TDM_CLICK_BUTTON, IDCANCEL, 0);
     }

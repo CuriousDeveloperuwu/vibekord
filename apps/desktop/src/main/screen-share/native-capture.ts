@@ -347,6 +347,7 @@ const startNativeCapture = async (
   // Do not forward arbitrary libobs output or credentials to a renderer or log.
   // Only recognize fixed, versioned protocol markers from our helper.
   const lines = createInterface({ input: stdout });
+  let startPhase = 'helper startup';
   let protocolReady = false;
   let streaming = false;
   let noHardwareEncoder = false;
@@ -356,7 +357,10 @@ const startNativeCapture = async (
   let success = false;
   const ready = new Promise<void>((resolve, reject) => {
     const deadline = setTimeout(() => {
-      void stopNativeCapture(owner, current.id);
+      logger.warn('Native capture start timed out', { phase: startPhase });
+      stopNativeCapture(owner, current.id).catch(() =>
+        logger.warn('Native capture timeout cleanup failed')
+      );
     }, START_TIMEOUT_MS);
     deadline.unref();
 
@@ -392,6 +396,27 @@ const startNativeCapture = async (
       }
 
       if (line === 'managed\t1') protocolReady = true;
+      if (protocolReady && line === 'managed\tinitializing-graphics') {
+        startPhase = 'graphics initialization';
+      }
+      if (protocolReady && line === 'managed\tloading-capture-modules') {
+        startPhase = 'loading capture modules';
+      }
+      if (protocolReady && line === 'managed\tpicker-created') {
+        startPhase = 'source picker created';
+        logger.info('Native capture source picker was created');
+      }
+      if (
+        protocolReady &&
+        line === 'portal\tselect a monitor or window within 60 seconds'
+      ) {
+        startPhase = 'source selection';
+        logger.info('Native capture is waiting for source selection');
+      }
+      if (protocolReady && line === 'whip\tconnecting to WHIP') {
+        startPhase = 'WHIP negotiation';
+        logger.info('Native capture is negotiating WHIP');
+      }
       if (protocolReady && process.env.VIBEKORD_NATIVE_CAPTURE_DEBUG === '1') {
         const geometry = parseCaptureGeometry(line);
         if (geometry) logger.info('native capture geometry', geometry);
@@ -528,7 +553,8 @@ const startNativeCapture = async (
         logger.info('native helper stopped cleanly');
       } else {
         logger.warn('native helper exited without a confirmed clean shutdown', {
-          code
+          code,
+          phase: streaming ? 'streaming' : startPhase
         });
       }
       if (!streaming)

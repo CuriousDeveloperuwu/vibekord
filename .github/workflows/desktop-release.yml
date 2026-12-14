@@ -13,6 +13,11 @@ on:
           - minor
           - major
         default: "none"
+      rc:
+        description: "Release candidate number (optional)"
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -33,6 +38,7 @@ jobs:
         id: next
         env:
           BUMP: ${{ inputs.bump }}
+          RC: ${{ inputs.rc }}
         run: |
           current=$(jq -r .version apps/desktop/package.json)
           [[ "$current" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || exit 1
@@ -46,6 +52,10 @@ jobs:
             *) exit 1 ;;
           esac
 
+          if [[ -n "$RC" ]]; then
+            [[ "$RC" =~ ^[1-9][0-9]*$ ]] || exit 1
+            next="$next-rc.$RC"
+          fi
           echo "version=$next" >> "$GITHUB_OUTPUT"
 
   ci:

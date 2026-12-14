@@ -223,6 +223,16 @@ class TemporaryFileManager {
     return tempFile;
   };
 
+  public updateTemporarySize = (file: TTempFile, size: number) => {
+    if (this.temporaryFiles.includes(file)) {
+      const difference = size - file.size;
+      this.temporaryBytes += difference;
+      this.adjustUserBytes(this.temporaryBytesByUser, file.userId, difference);
+    }
+
+    file.size = size;
+  };
+
   public removeTemporaryFile = async (
     id: string,
     skipDelete = false
@@ -378,7 +388,7 @@ class FileManager {
       // the catch block can delete the optimized file that tempFile now points to.
       const optimizedMd5 = await md5File(optimizedPath);
       tempFile.path = optimizedPath;
-      tempFile.size = optimizedStats.size;
+      this.tempFileManager.updateTemporarySize(tempFile, optimizedStats.size);
       tempFile.md5 = optimizedMd5;
       tempFile.extension = '.webp';
       tempFile.originalName = `${originalBaseName}.webp`;
@@ -513,7 +523,7 @@ class FileManager {
 
     await fs.writeFile(tempFile.path, result.bytes);
 
-    tempFile.size = result.bytes.byteLength;
+    this.tempFileManager.updateTemporarySize(tempFile, result.bytes.byteLength);
     tempFile.md5 = await md5File(tempFile.path);
   };
 

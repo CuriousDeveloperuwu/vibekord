@@ -1239,6 +1239,44 @@ describe('file manager – beforeFileSave hooks', () => {
     expect(saved.md5).not.toBe(originalMd5);
   });
 
+  test('tracks resized temporary bytes through a failed save and deletion', async () => {
+    const userId = -2;
+    await tdb.update(settings).set({ storageMaxAvatarSize: 10 });
+    pluginManager.registerHook('beforeFileSave', 'test-plugin', async () => ({
+      update: { bytes: new Uint8Array(20) }
+    }));
+
+    await fs.writeFile(testFilePath, 'small');
+    const tempFile = await fileManager.addTemporaryFile({
+      filePath: testFilePath,
+      size: 5,
+      originalName: testFileName,
+      userId
+    });
+
+    try {
+      await expect(
+        fileManager.saveFile(tempFile.id, userId, FileSaveType.AVATAR)
+      ).rejects.toThrow('Avatar file exceeds');
+
+      const release = fileManager.reserveUpload(userId, 6, 25, 0);
+      try {
+        expect(release).toBeUndefined();
+      } finally {
+        release?.();
+      }
+    } finally {
+      await fileManager.removeTemporaryFile(tempFile.id);
+    }
+
+    const release = fileManager.reserveUpload(userId, 25, 25, 0);
+    try {
+      expect(release).toBeDefined();
+    } finally {
+      release?.();
+    }
+  });
+
   // a replacement has to reach the next hook, or a second rewriting plugin
   // would work off the content the first one already discarded
   test('a later hook reads what an earlier one replaced', async () => {

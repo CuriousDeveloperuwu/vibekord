@@ -102,6 +102,7 @@
   "shareSystemAudio": "Sistem sesini paylaş",
   "shareSystemAudioAllNote": "Desteklenen Linux masaüstü istemcileri uygulama veya sistem sesini ayrı olarak seçmenizi ister. Desteklenen Windows 11 istemcileri pencere paylaşımında yalnızca seçilen uygulamanın sesini, ekran paylaşımında ise Vibekord hariç sistem sesini paylaşır. Uygulama sesi kullanılamıyorsa pencere sessiz paylaşılır. Diğer istemciler tüm sistem sesini yakalayabilir.",
   "additionalScreenShareSettings": "Ek ekran paylaşımı ayarları",
+  "nativeScreenShareInvalidQuality": "OBS tarafından desteklenen bir çözünürlük ve kare hızı seçin.",
   "screenShareConfirm": "Devam",
   "cropImageTitle": "Resmi kırp",
   "cropImageZoom": "Yakınlaştır",

@@ -11,7 +11,11 @@ import {
   VideoCodec,
   type TDeviceSettings
 } from '@/types';
-import { DEFAULT_BITRATE, streamBitrateBounds } from '@sharkord/shared';
+import {
+  DEFAULT_BITRATE,
+  isNativeScreenCodec,
+  streamBitrateBounds
+} from '@sharkord/shared';
 import {
   Group,
   Label,
@@ -21,6 +25,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  StreamBenchmarkPanel,
   StreamValueSlider,
   Switch
 } from '@sharkord/ui';
@@ -30,8 +35,19 @@ import { BrowserGpuWarning } from './browser-gpu-warning';
 import { CodecHelpPopover } from './codec-help-popover';
 import { H264HighAlert } from './h264-high-alert';
 import { RestrictOwnAudioAlert } from './restrict-own-audio-alert';
-import { StreamBenchmarkPanel } from './stream-benchmark-panel';
 import { SuppressLocalAudioPlaybackAlert } from './suppress-local-audio-playback-alert';
+
+const codecOptions = [
+  { value: VideoCodec.AUTO, label: 'Auto' },
+  { value: VideoCodec.VP8, label: 'VP8' },
+  { value: VideoCodec.VP9, label: 'VP9' },
+  { value: VideoCodec.H264, label: 'H.264' },
+  { value: VideoCodec.H264_HIGH, label: 'H.264 High' },
+  { value: VideoCodec.AV1, label: 'AV1' }
+];
+const nativeCodecOptions = codecOptions.filter(({ value }) =>
+  isNativeScreenCodec(value)
+);
 
 type TScreenShareSettingsProps = {
   values: TDeviceSettings;
@@ -116,6 +132,7 @@ const ScreenShareSettings = memo(
             kbps. Server limits and codec negotiation still apply.
           </p>
           <StreamBenchmarkPanel
+            t={t}
             values={{ ...values, screenBitrate: bitrate }}
           />
         </>
@@ -135,7 +152,7 @@ const ScreenShareSettings = memo(
           <div className="flex flex-col gap-2">
             <div className="flex items-center gap-1">
               <Label>{t('codecLabel')}</Label>
-              <CodecHelpPopover />
+              {!native && <CodecHelpPopover />}
             </div>
             <Select
               value={values.screenCodec ?? VideoCodec.AUTO}
@@ -146,18 +163,13 @@ const ScreenShareSettings = memo(
               </SelectTrigger>
               <SelectContent>
                 <SelectGroup>
-                  <SelectItem value={VideoCodec.AUTO}>Auto</SelectItem>
-                  <SelectItem value={VideoCodec.VP8} disabled={native}>
-                    VP8
-                  </SelectItem>
-                  <SelectItem value={VideoCodec.VP9} disabled={native}>
-                    VP9
-                  </SelectItem>
-                  <SelectItem value={VideoCodec.H264}>H264</SelectItem>
-                  <SelectItem value={VideoCodec.H264_HIGH} disabled={native}>
-                    H264 High
-                  </SelectItem>
-                  <SelectItem value={VideoCodec.AV1}>AV1</SelectItem>
+                  {(native ? nativeCodecOptions : codecOptions).map(
+                    ({ value, label }) => (
+                      <SelectItem key={value} value={value}>
+                        {label}
+                      </SelectItem>
+                    )
+                  )}
                 </SelectGroup>
               </SelectContent>
             </Select>
@@ -233,6 +245,7 @@ const ScreenShareSettings = memo(
 
         {!native && !sessionOnly && (
           <StreamBenchmarkPanel
+            t={t}
             values={{ ...values, screenBitrate: bitrate }}
           />
         )}

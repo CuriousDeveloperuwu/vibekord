@@ -247,6 +247,41 @@ for (const ptt of [false, true]) {
             .getByRole('button', { name: /Watch stream|Resume stream/ })
             .click();
           await measure('screen-stereo', stereo, 'stereo');
+          await expect(receiver.getByTitle('External OBS / WHIP')).toHaveCount(
+            0
+          );
+          const benchmark = receiver.getByTitle('Real stream benchmark');
+          await expect(benchmark).toHaveCount(0);
+          if (process.env.VITE_VIBEKORD_BENCHMARK === '1') {
+            await receiver.getByTestId(TestId.USER_SETTINGS_TRIGGER).click();
+            await receiver
+              .getByRole('button', { name: 'Devices', exact: true })
+              .click();
+            await expect(
+              receiver.getByTitle('External OBS / WHIP')
+            ).toBeVisible();
+            await benchmark.click();
+            await receiver
+              .getByRole('button', { name: 'Run 75-second benchmark' })
+              .click();
+            const preview = receiver
+              .getByRole('dialog')
+              .filter({
+                hasText: 'OBS vs Chromium · real stream benchmark'
+              })
+              .locator('video');
+            await expect
+              .poll(() =>
+                preview.evaluate((video) => Reflect.get(video, 'currentTime'))
+              )
+              .toBeGreaterThan(0);
+            await receiver
+              .getByRole('button', { name: 'Cancel', exact: true })
+              .click();
+            await expect(preview).toBeHidden();
+            await receiver.keyboard.press('Escape');
+            await receiver.keyboard.press('Escape');
+          }
           await sender.getByTitle('Stop screen share', { exact: true }).click();
           await expect
             .poll(

@@ -1,5 +1,5 @@
-import { getResWidthHeight } from '@/helpers/get-res-with-height';
 import type { TDeviceSettings } from '@/types';
+import { getResWidthHeight } from '@sharkord/shared';
 
 // Electron supports an explicit desktopCapturer window ID with its legacy
 // getUserMedia desktop constraints. getDisplayMedia cannot target a window ID

@@ -10,7 +10,7 @@
     "build": "electron-vite build",
     "package": "electron-vite build && electron-builder",
     "package:dev": "bun run package --publish never",
-    "package:dev-linux": "bun run package --linux --publish never",
+    "package:dev-linux": "test -x native/capture/runtime/bin/vibekord-capture && electron-vite build && electron-builder --linux --x64 --publish never --config.directories.output=dist/linux-native --config.electronDist=node_modules/electron/dist && python3 native/capture/verify-linux-package.py --root dist/linux-native/linux-unpacked --staged-runtime native/capture/runtime",
     "package:dev-win": "bun run package --win --publish never",
     "package:dev-mac": "bun run package --mac --publish never",
     "test": "ELECTRON_OVERRIDE_DIST_PATH=. bun test",

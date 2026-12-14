@@ -18,6 +18,7 @@ import {
 import {
   Button,
   SettingsSection,
+  StreamBenchmarkPanel,
   StreamValueSlider,
   Switch,
   VoiceCaptureSettings,
@@ -514,6 +515,7 @@ export const GlobalMediaSettings = ({
               checked={d.suppressLocalAudioPlayback}
               onChange={(value) => patch('suppressLocalAudioPlayback', value)}
             />
+            <StreamBenchmarkPanel values={d} t={t} />
           </>
         )}
         <div className="flex flex-wrap gap-2">

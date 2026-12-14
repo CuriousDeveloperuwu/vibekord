@@ -56,10 +56,12 @@ settings. Legacy preferences have migration coverage.
 ## Screen sharing and game streaming
 
 Vibekord supports Chromium sharing, experimental managed OBS capture where
-available, and external OBS Studio through WHIP. Stream quality preferences
-are shared across built-in engines. Independent bitrate caps, codec selection
-and diagnostics, multi-stream layouts, separate stream volume and local
-benchmarks are available. Quick Stream includes a hotkey, local game matching,
+available, and external OBS Studio through WHIP. External WHIP controls live
+in server streaming settings. The local codec benchmark also runs in desktop
+streaming settings without a server. Chromium uses saved quality settings
+when starting a share. OBS also offers a per-session quality disclosure with
+Auto, H.264 and AV1. Independent bitrate caps, diagnostics, multi-stream layouts
+and separate stream volume are available. Quick Stream includes a hotkey, local game matching,
 per-game quality profiles and League client/game capture follow with
 platform-specific support.
 
@@ -69,6 +71,9 @@ platform-specific support.
 - Measure capture copies, frame pacing, decode and multi-stream rendering.
   Compare identical Chromium and OBS workloads with actual encoder use,
   CPU/GPU, RAM/VRAM, dropped frames and capture-to-display latency.
+- The local Linux x64 AppImage passed extraction and native runtime layout
+  checks. Verify capture on a clean matching Linux system. Release packaging
+  still needs a pinned, redistributable OBS runtime and target-system tests.
 - Validate hardware profiles and encoder fallback, HDR-to-SDR conversion,
   Windows region capture, Wayland portal selection and application audio.
 - Exercise Quick Stream with real games on Windows and Linux X11/Wayland.

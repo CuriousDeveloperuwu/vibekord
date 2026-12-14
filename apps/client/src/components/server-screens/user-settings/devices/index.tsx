@@ -1,12 +1,15 @@
+import { StreamBenchmarkPopover } from '@/components/channel-view/voice/stream-benchmark-popover';
 import { useDevices } from '@/components/devices-provider/hooks/use-devices';
 import { HotkeyBindGroup } from '@/components/hotkey-input/hotkey-bind-group';
 import { MicrophoneDiagnostics } from '@/components/microphone-diagnostics';
+import { Protect } from '@/components/protect';
 import { ResolutionFpsControl } from '@/components/resolution-fps-control';
 import { ScreenShareSettings } from '@/components/screen-share-settings';
 import { useSettingsForm } from '@/components/server-screens/settings-shell/use-settings-form';
 import { getVoiceControlsBridge } from '@/components/voice-provider/controls-bridge';
 import { useHotkeysEnabled } from '@/features/app/hooks';
 import { useCurrentVoiceChannelId } from '@/features/server/channels/hooks';
+import { useChannelCan } from '@/features/server/hooks';
 import { useOwnVoiceState } from '@/features/server/voice/hooks';
 import { MICROPHONE_GATE_DEFAULT_THRESHOLD_DB } from '@/helpers/audio-gate';
 import { testMicDspStatus } from '@/helpers/audio-worklet/microphone-dsp-status';
@@ -19,7 +22,11 @@ import { getDesktopApi } from '@/helpers/desktop-api';
 import { isDesktopApp } from '@/helpers/is-desktop-app';
 import { CoreHotkeyAction } from '@/lib/hotkeys/actions';
 import { NoiseSuppression, Resolution, type TDeviceSettings } from '@/types';
-import type { TMicrophoneCalibration } from '@sharkord/shared';
+import {
+  ChannelPermission,
+  Permission,
+  type TMicrophoneCalibration
+} from '@sharkord/shared';
 import {
   Alert,
   AlertDescription,
@@ -55,6 +62,7 @@ import { useMicrophoneTest } from './hooks/use-microphone-test';
 import { useWebcamTest } from './hooks/use-webcam-test';
 import { MicModeGroup } from './mic-mode-group';
 import { MicrophoneTestLevelBar } from './microphone-test-level-bar';
+import { NativeSharePopover } from './native-share-popover';
 import { SupressionHelp } from './supression-help';
 import {
   MicrophoneMonitorSwitch,
@@ -66,6 +74,7 @@ const DEFAULT_NAME = 'default';
 const Devices = memo(() => {
   const { t } = useTranslation('settings');
   const currentVoiceChannelId = useCurrentVoiceChannelId();
+  const channelCan = useChannelCan(currentVoiceChannelId);
   const ownVoiceState = useOwnVoiceState();
   const hotkeysEnabled = useHotkeysEnabled();
   const {
@@ -666,6 +675,23 @@ const Devices = memo(() => {
             onChange={onChange}
             readOnly={!!globalMedia}
           />
+
+          {currentVoiceChannelId && (
+            <div className="flex flex-wrap gap-2">
+              <Protect permission={Permission.SHARE_SCREEN}>
+                <NativeSharePopover
+                  key={currentVoiceChannelId}
+                  disabled={!channelCan(ChannelPermission.SHARE_SCREEN)}
+                />
+              </Protect>
+              {import.meta.env.VITE_VIBEKORD_BENCHMARK === '1' && (
+                <StreamBenchmarkPopover
+                  key={currentVoiceChannelId}
+                  channelId={currentVoiceChannelId}
+                />
+              )}
+            </div>
+          )}
 
           <span className="text-sm text-muted-foreground">
             {t('screenSharingNote')}

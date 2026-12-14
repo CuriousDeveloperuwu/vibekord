@@ -74,12 +74,12 @@ Hardware acceleration depends on the platform, GPU, drivers, codec and negotiate
 
 ## Capture engines
 
-Chromium is available for browser and desktop sharing. Compatible desktop builds can also use the experimental managed OBS helper. Both use the same saved resolution, frame rate, codec and bitrate settings, subject to engine and server limits. Managed OBS needs a separately staged native runtime. See the [native capture build instructions](apps/desktop/native/capture/README.md).
+Chromium is available for browser and desktop sharing. Compatible desktop builds can also use the experimental managed OBS helper. Both use the same saved resolution, frame rate, codec and bitrate settings, subject to engine and server limits. The local Linux x64 AppImage build bundles the staged OBS runtime for Wayland capture. It still needs compatible host graphics and media libraries. See the [native capture build instructions](apps/desktop/native/capture/README.md).
 
 External OBS Studio can publish to the built-in WHIP endpoint as your own screen share in the current voice channel:
 
 1. Join a voice channel with server-wide and channel-level screen sharing permission.
-2. Open **OBS** in the voice controls and prepare a share.
+2. Go to **User Settings → Devices → Screen Sharing → External OBS / WHIP** and prepare a share.
 3. Put the WHIP URL and one-time bearer token in **Settings → Stream → WHIP** in OBS. Generate a fresh token before reconnecting.
 4. Start with one H.264 video stream and optional Opus audio. Stop in OBS or from the Vibekord controls. Leaving voice ends the share.
 

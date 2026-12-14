@@ -12,11 +12,10 @@ import { Button, Popover, PopoverContent, PopoverTrigger } from '@sharkord/ui';
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { useFullscreenPortalContainer } from './hooks/use-fullscreen';
 
-type TProps = { onOpenChange: (open: boolean) => void; disabled: boolean };
+type TProps = { disabled: boolean };
 
-const NegotiatedNativeSharePopover = ({ onOpenChange, disabled }: TProps) => {
+const NegotiatedNativeSharePopover = ({ disabled }: TProps) => {
   const { t, i18n } = useTranslation('common');
   const urlId = useId();
   const tokenId = useId();
@@ -28,7 +27,6 @@ const NegotiatedNativeSharePopover = ({ onOpenChange, disabled }: TProps) => {
   const [expiredAt, setExpiredAt] = useState<number>();
   const expired = !!credentials && expiredAt === credentials.expiresAt;
   const { sharingScreen, nativeScreenShare } = useOwnVoiceState();
-  const container = useFullscreenPortalContainer();
   const endpoint = `${window.location.origin}/whip/native`;
   const desktop = getDesktopApi();
 
@@ -79,7 +77,7 @@ const NegotiatedNativeSharePopover = ({ onOpenChange, disabled }: TProps) => {
     }
   };
   return (
-    <Popover onOpenChange={onOpenChange}>
+    <Popover>
       <PopoverTrigger asChild>
         <Button
           variant="ghost"
@@ -90,13 +88,12 @@ const NegotiatedNativeSharePopover = ({ onOpenChange, disabled }: TProps) => {
           disabled={disabled && !nativeScreenShare}
           title={t('obsShare.title')}
         >
-          OBS / WHIP
+          {t('obsShare.title')}
         </Button>
       </PopoverTrigger>
       <PopoverContent
         side="top"
         align="center"
-        container={container}
         className="w-80 space-y-3"
         aria-label={t('obsShare.title')}
       >

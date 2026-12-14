@@ -1,9 +1,10 @@
 import { ScreenShareSettings } from '@/components/screen-share-settings';
 import { usePublicServerSettings } from '@/features/server/hooks';
 import { getDesktopApi } from '@/helpers/desktop-api';
-import type { TDeviceSettings } from '@/types';
+import { VideoCodec, type TDeviceSettings } from '@/types';
 import {
   clampStreamBitrate,
+  isNativeScreenCodec,
   nativeCaptureSettings,
   streamBitrateBounds
 } from '@sharkord/shared';
@@ -50,7 +51,7 @@ const ScreenShareOptionsDialog = memo(
     onConfirm,
     onCancel
   }: TScreenShareOptionsDialogProps) => {
-    const { t } = useTranslation('dialogs');
+    const { t } = useTranslation(['dialogs', 'settings']);
     const [values, setValues] = useState(settings);
     const [preferences] = useState(loadScreenSharePreferences);
     const [engine, setEngine] = useState<'obs' | 'chromium'>(() =>
@@ -63,8 +64,12 @@ const ScreenShareOptionsDialog = memo(
     const server = usePublicServerSettings();
     const serverCap = server?.webRtcMaxBitrate;
     const bounds = streamBitrateBounds(serverCap, engine === 'obs');
+    const nativeCodec = isNativeScreenCodec(values.screenCodec)
+      ? values.screenCodec
+      : VideoCodec.AUTO;
     const nativeSettings = nativeCaptureSettings({
       ...values,
+      screenCodec: nativeCodec,
       screenBitrate: clampStreamBitrate(values.screenBitrate, serverCap, true)
     });
     const canConfirm =
@@ -113,7 +118,7 @@ const ScreenShareOptionsDialog = memo(
 
     return (
       <AlertDialog open={isOpen}>
-        <AlertDialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+        <AlertDialogContent className="max-h-[85dvh] gap-3 overflow-y-auto p-4 sm:max-w-md">
           <AlertDialogHeader>
             <AlertDialogTitle>{t('screenShareTitle')}</AlertDialogTitle>
             <AlertDialogDescription>
@@ -138,17 +143,11 @@ const ScreenShareOptionsDialog = memo(
               </select>
             </div>
           )}
-          <ScreenShareSettings
-            values={values}
-            onChange={handleChange}
-            native={engine === 'obs'}
-            sessionOnly
-          />
           {engine === 'obs' && !canConfirm && !loadingAudio && (
             <p role="alert" className="text-sm text-destructive">
               {!bounds.supported
                 ? 'Server bitrate limit is too low for OBS.'
-                : 'Select Auto, H.264 or AV1 for OBS.'}
+                : t('nativeScreenShareInvalidQuality')}
             </p>
           )}
           {engine === 'obs' ? (
@@ -197,6 +196,21 @@ const ScreenShareOptionsDialog = memo(
               </div>
               {values.shareSystemAudio && <AllAudioNote />}
             </>
+          )}
+          {engine === 'obs' && (
+            <details className="rounded-md border">
+              <summary className="cursor-pointer px-3 py-2 text-sm font-medium">
+                {t('settings:screenSharingLabel')}
+              </summary>
+              <div className="space-y-3 border-t px-3 py-3">
+                <ScreenShareSettings
+                  values={{ ...values, screenCodec: nativeCodec }}
+                  onChange={handleChange}
+                  native
+                  sessionOnly
+                />
+              </div>
+            </details>
           )}
           <AlertDialogFooter className="gap-2">
             <AlertDialogCancel onClick={onCancel}>

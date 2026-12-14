@@ -34,6 +34,15 @@ export const isNativeCaptureSettingsProfile = (
     );
   return !!match && Number(match[2]) <= 240;
 };
+export const NATIVE_SCREEN_CODECS = [
+  'auto',
+  'video/H264',
+  'video/AV1'
+] as const;
+
+export const isNativeScreenCodec = (value: string) =>
+  NATIVE_SCREEN_CODECS.some((codec) => codec === value);
+
 export const nativeCaptureSettings = (settings: {
   screenResolution: string;
   screenFramerate: number;
@@ -41,18 +50,13 @@ export const nativeCaptureSettings = (settings: {
   screenBitrate: number;
 }) => {
   const profile = `custom:${settings.screenResolution}:${settings.screenFramerate}`;
-  const codec =
-    settings.screenCodec === 'video/AV1'
-      ? 'av1'
-      : settings.screenCodec === 'video/H264' || settings.screenCodec === 'auto'
-        ? 'h264'
-        : undefined;
   if (
     !isNativeCaptureSettingsProfile(profile) ||
-    !codec ||
+    !isNativeScreenCodec(settings.screenCodec) ||
     !isNativeCaptureBitrate(settings.screenBitrate)
   )
     return null;
+  const codec = settings.screenCodec === 'video/AV1' ? 'av1' : 'h264';
   return { profile, codec, bitrate: settings.screenBitrate } as const;
 };
 export type TNativeCaptureCodec = 'h264' | 'av1';

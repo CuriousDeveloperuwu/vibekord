@@ -337,8 +337,8 @@ rejected rather than overflowing the OBS 32 implementation's 16-bit field.
 The alternative Intel/AMD paths require hardware testing, including late join,
 SPS/PPS repetition, correct codec profile, audio and high-bitrate stability.
 
-For a **local Linux package test** on the same distribution/architecture as
-this build, first build the CMake helper, then from the repository root run:
+For a **local Linux x64 package test**, build the CMake helper on the same
+distribution you plan to test, then run these commands from the repository root:
 
 ```sh
 python3 apps/desktop/native/capture/stage-linux-runtime.py
@@ -353,10 +353,10 @@ and checks ELF dependencies in the staged runtime. `--lib-dir`, `--data-dir`,
 `--bin-dir` select a different matching installation; `--extra-lib` explicitly
 adds a trusted dependency under its needed SONAME if appropriate. `ldd` is run
 on trusted local binaries only. The generated `runtime/` directory is ignored
-by Git. Electron-builder places it outside ASAR in
-`resources/native-capture/runtime`. If absent, the packaged app offers the
-existing Chromium path. If present, the packaged Wayland helper uses its own
-fixed module/data directory and library search path. Do not delete the distro
+by Git. The local packaging command requires the staged helper, verifies the
+packaged runtime, and writes the AppImage to `apps/desktop/dist/linux-native/`.
+The Wayland helper uses the bundled OBS libraries, modules and data from
+`resources/native-capture/runtime`. Do not delete the distro
 OBS package on your daily system just to test this; use a clean same-distro VM
 with the required GPU access and host dependencies instead.
 

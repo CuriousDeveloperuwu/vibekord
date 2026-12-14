@@ -20,3 +20,6 @@ export * from './vibekord-protocol';
 export * from './vocal-eq';
 export * from './voice';
 export * from './voice-effects-config';
+
+export * from './stream-resolution';
+export * from './stream-score';

@@ -3,7 +3,7 @@ import {
   estimateStreamScore,
   type TBenchmarkMeasurement,
   type TBenchmarkSettings
-} from './stream-score';
+} from '../stream-score';
 
 const settings: TBenchmarkSettings = {
   width: 1920,

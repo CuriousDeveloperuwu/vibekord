@@ -1,6 +1,5 @@
 import { useVoiceUsersByChannelId } from '@/features/server/hooks';
 import { useOwnUserId } from '@/features/server/users/hooks';
-import { useVoice } from '@/features/server/voice/hooks';
 import { diagnoseReceiver } from '@/helpers/stream-diagnostics';
 import { getBenchmarkConsumer } from '@/helpers/voice-debug';
 import {
@@ -11,9 +10,8 @@ import {
   type TNativeCaptureProfile
 } from '@sharkord/shared';
 import { Button, Popover, PopoverContent, PopoverTrigger } from '@sharkord/ui';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { useFullscreenPortalContainer } from './hooks/use-fullscreen';
 import {
   runStreamBenchmark,
   type TBenchmarkResult,
@@ -31,17 +29,10 @@ import {
 let completedRuns: TBenchmarkResult[] = [];
 const MAX_RUNS = 100;
 
-const StreamBenchmarkPopover = ({
-  channelId,
-  onOpenChange
-}: {
-  channelId: number;
-  onOpenChange: (open: boolean) => void;
-}) => {
+const StreamBenchmarkPopover = ({ channelId }: { channelId: number }) => {
   const users = useVoiceUsersByChannelId(channelId);
   const ownId = useOwnUserId();
-  const { getOrCreateRefs } = useVoice();
-  const container = useFullscreenPortalContainer();
+  const videoRef = useRef<HTMLVideoElement>(null);
   const senders = users.filter(
     (user) => user.id !== ownId && user.state.sharingScreen
   );
@@ -78,7 +69,6 @@ const StreamBenchmarkPopover = ({
     const remoteId = sender.id;
     const engine = sender.state.nativeScreenShare ? 'obs' : 'chromium';
     const consumer = getBenchmarkConsumer(remoteId, StreamKind.SCREEN);
-    const videoRef = getOrCreateRefs(remoteId).screenShareRef;
     const video = videoRef.current;
     if (!consumer || !video) {
       setError('Open the remote screen share first');
@@ -94,8 +84,14 @@ const StreamBenchmarkPopover = ({
     const visibility = () => {
       if (document.visibilityState !== 'visible') controller.abort();
     };
+    const clearVideo = () => {
+      video.srcObject = null;
+    };
     document.addEventListener('visibilitychange', visibility);
+    controller.signal.addEventListener('abort', clearVideo, { once: true });
     try {
+      video.srcObject = new MediaStream([consumer.track]);
+      await video.play();
       const run = await runStreamBenchmark({
         config: {
           channelId,
@@ -133,10 +129,12 @@ const StreamBenchmarkPopover = ({
       setGroup(compareKey(run));
       toast.success(`${engineName(engine)} benchmark complete`);
     } catch (cause) {
-      if (running.current === controller)
+      if (running.current === controller && !controller.signal.aborted)
         setError(cause instanceof Error ? cause.message : 'Benchmark failed');
     } finally {
       document.removeEventListener('visibilitychange', visibility);
+      controller.signal.removeEventListener('abort', clearVideo);
+      clearVideo();
       if (running.current === controller) {
         running.current = null;
         setProgress(undefined);
@@ -164,8 +162,12 @@ const StreamBenchmarkPopover = ({
     setResults([]);
     setGroup(undefined);
   };
+  const handleOpenChange = useCallback((open: boolean) => {
+    if (!open) running.current?.abort();
+  }, []);
+
   return (
-    <Popover onOpenChange={onOpenChange}>
+    <Popover onOpenChange={handleOpenChange}>
       <PopoverTrigger asChild>
         <Button size="sm" variant="ghost" title="Real stream benchmark">
           {progress ? `${progress.secondsLeft}s` : 'Benchmark'}
@@ -174,7 +176,6 @@ const StreamBenchmarkPopover = ({
       <PopoverContent
         side="top"
         align="center"
-        container={container}
         className="w-[min(44rem,calc(100vw-2rem))] max-h-[75vh] overflow-y-auto space-y-3"
       >
         <h4 className="font-medium text-sm">
@@ -203,6 +204,13 @@ const StreamBenchmarkPopover = ({
             </option>
           ))}
         </select>
+        <video
+          ref={videoRef}
+          playsInline
+          muted
+          className="aspect-video max-h-40 w-full rounded bg-black object-contain"
+          hidden={!progress}
+        />
         <div className="grid grid-cols-2 gap-2">
           <div>
             <label className="block text-xs" htmlFor="benchmark-profile">

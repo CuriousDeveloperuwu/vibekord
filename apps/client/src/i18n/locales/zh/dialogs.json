@@ -102,6 +102,7 @@
   "shareSystemAudio": "共享系统音频",
   "shareSystemAudioAllNote": "受支持的 Linux 桌面客户端会让你单独选择应用音频或系统音频。受支持的 Windows 11 客户端在共享窗口时只播放所选应用的声音，共享显示器时则播放排除 Vibekord 的系统声音。如果无法获取应用音频，窗口将静音共享。其他客户端可能会采集全部系统声音。",
   "additionalScreenShareSettings": "其他屏幕共享设置",
+  "nativeScreenShareInvalidQuality": "请选择 OBS 支持的分辨率和帧率。",
   "screenShareConfirm": "继续",
   "cropImageTitle": "裁剪图片",
   "cropImageZoom": "缩放",

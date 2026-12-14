@@ -17,7 +17,6 @@ import {
   getRestrictOwnAudioSupport,
   getSuppressLocalAudioPlaybackSupport
 } from '@/helpers/get-display-media-support';
-import { getResWidthHeight } from '@/helpers/get-res-with-height';
 import { releaseStalePictureInPicture } from '@/helpers/picture-in-picture';
 import { registerVoiceDebugSource } from '@/helpers/voice-debug';
 import { useScreenShareSupport } from '@/hooks/use-screen-share-support';
@@ -26,6 +25,7 @@ import { VideoCodec, type TStreamQuality } from '@/types';
 import {
   clampStreamBitrate,
   DEFAULT_BITRATE,
+  getResWidthHeight,
   StreamKind,
   type ConsumerType,
   type TPausableStreamKind,

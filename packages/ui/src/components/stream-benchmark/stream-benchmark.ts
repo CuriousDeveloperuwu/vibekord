@@ -2,7 +2,7 @@ import type {
   TBenchmarkCodec,
   TBenchmarkMeasurement,
   TBenchmarkSettings
-} from './stream-score';
+} from '@sharkord/shared';
 
 export const BENCHMARK_CODECS: TBenchmarkCodec[] = [
   'h264',

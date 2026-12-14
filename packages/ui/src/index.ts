@@ -51,3 +51,5 @@ export * from './components/voice-effects-editor';
 export * from './lib/hotkey';
 export * from './lib/use-media-query';
 export * from './lib/utils';
+
+export { StreamBenchmarkPanel } from './components/stream-benchmark/stream-benchmark-panel';

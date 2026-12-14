@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
   isNativeCaptureSettingsProfile,
+  isNativeScreenCodec,
   nativeCaptureSettings
 } from '../native-capture';
 import {
@@ -79,6 +80,21 @@ describe('unified stream quality', () => {
       expect(
         nativeCaptureSettings({ ...settings, screenFramerate: fps })
       ).toBeNull();
+  });
+  test('the native codec filter matches the supported capture settings', () => {
+    const codecs = [
+      'auto',
+      'video/VP8',
+      'video/VP9',
+      'video/H264',
+      'video/H264-high',
+      'video/AV1'
+    ];
+    expect(codecs.filter(isNativeScreenCodec)).toEqual([
+      'auto',
+      'video/H264',
+      'video/AV1'
+    ]);
   });
   test('custom native IDs cannot encode arbitrary arguments', () => {
     expect(isNativeCaptureSettingsProfile('custom:1080p:60')).toBe(true);

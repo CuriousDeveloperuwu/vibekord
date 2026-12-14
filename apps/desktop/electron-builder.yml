@@ -1,6 +1,6 @@
 appId: com.vibekord.Vibekord
 productName: Vibekord
-beforePack: ./build/require-linux-obs.cjs
+beforePack: ./build/require-native-obs.cjs
 # static appimage runtime, works with fuse3 and does not need libfuse.so.2
 toolsets:
   appimage: "1.0.3"
@@ -54,6 +54,11 @@ linux:
       filter:
         - runtime/**
 win:
+  extraResources:
+    - from: native/capture
+      to: native-capture
+      filter:
+        - runtime/**
   target:
     - nsis
     - msi

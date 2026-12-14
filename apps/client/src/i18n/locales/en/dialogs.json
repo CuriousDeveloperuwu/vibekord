@@ -102,6 +102,7 @@
   "shareSystemAudio": "Share audio",
   "shareSystemAudioAllNote": "Supported Linux desktop clients ask you to select application or system audio separately. Supported Windows 11 clients share only the selected application for a window, or system audio without Vibekord for a monitor. If application audio is unavailable, the window is shared without sound. Other clients may capture all system audio.",
   "additionalScreenShareSettings": "Additional screen share settings",
+  "windowsObsVideoOnly": "OBS shares an entire display without audio on Windows.",
   "nativeScreenShareInvalidQuality": "Choose a supported resolution and frame rate for OBS.",
   "screenShareConfirm": "Continue",
   "cropImageTitle": "Crop image",

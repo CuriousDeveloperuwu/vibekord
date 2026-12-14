@@ -39,53 +39,34 @@ const STOP_TIMEOUT_MS = 45_000;
 const packagedRuntime = () =>
   path.join(process.resourcesPath, 'native-capture/runtime');
 
-const helperPath = () =>
-  app.isPackaged
-    ? path.join(packagedRuntime(), 'bin/vibekord-capture')
-    : path.join(app.getAppPath(), 'native/capture/build/vibekord-capture');
-
-// Windows can test the explicitly staged runtime without enabling the
-// managed capture bridge. Never search PATH or the user's OBS installation.
-const windowsProbeRuntime = () =>
+const windowsRuntime = () =>
   app.isPackaged
     ? packagedRuntime()
     : path.join(app.getAppPath(), 'native/capture/runtime');
 
-const probeExecutable = () =>
-  process.platform === 'win32'
-    ? path.join(windowsProbeRuntime(), 'bin/vibekord-capture.exe')
-    : helperPath();
+const helperPath = () => {
+  if (process.platform === 'win32')
+    return path.join(windowsRuntime(), 'bin/vibekord-capture.exe');
+
+  return app.isPackaged
+    ? path.join(packagedRuntime(), 'bin/vibekord-capture')
+    : path.join(app.getAppPath(), 'native/capture/build/vibekord-capture');
+};
 
 const canUseNativeCapture = (url: string) => {
   try {
-    if (
-      process.platform !== 'linux' ||
-      process.env.XDG_SESSION_TYPE !== 'wayland'
-    )
-      return false;
+    const windows = process.platform === 'win32' && process.arch === 'x64';
+    const wayland =
+      process.platform === 'linux' &&
+      process.env.XDG_SESSION_TYPE === 'wayland';
+    if (!windows && !wayland) return false;
+
     getWhipEndpoint(url);
     accessSync(helperPath(), constants.X_OK);
-    if (app.isPackaged)
-      accessSync(
-        path.join(packagedRuntime(), 'runtime-layout-v1'),
-        constants.R_OK
-      );
-    return true;
-  } catch {
-    return false;
-  }
-};
-
-const canProbeNativeEncoder = () => {
-  if (process.platform !== 'win32')
-    return canUseNativeCapture('http://127.0.0.1');
-  if (process.arch !== 'x64') return false;
-  try {
-    accessSync(probeExecutable(), constants.R_OK);
-    accessSync(
-      path.join(windowsProbeRuntime(), 'runtime-layout-v1'),
-      constants.R_OK
-    );
+    if (windows || app.isPackaged) {
+      const runtime = windows ? windowsRuntime() : packagedRuntime();
+      accessSync(path.join(runtime, 'runtime-layout-v1'), constants.R_OK);
+    }
     return true;
   } catch {
     return false;
@@ -113,14 +94,14 @@ let probing = false;
 // another GPU encoder while a managed stream is active or starting.
 const runEncoderProbe = (codec: TNativeEncoderCodec, signal: AbortSignal) =>
   new Promise<ReturnType<typeof parseNativeEncoderProbe>>((resolve) => {
-    const executable = probeExecutable();
+    const executable = helperPath();
     execFile(
       executable,
       ['--hardware-probe', '720p60', codec, '4000'],
       {
         cwd:
           process.platform === 'win32'
-            ? windowsProbeRuntime()
+            ? windowsRuntime()
             : app.isPackaged
               ? packagedRuntime()
               : path.dirname(executable),
@@ -147,7 +128,8 @@ const getNativeEncoderReport = async (): Promise<TNativeEncoderReport> => {
   const activeBackend = capture?.stopping ? null : (capture?.backend ?? null);
   const empty = { h264: null, av1: null, activeBackend };
   if (capture || pending || probing) return { ...empty, status: 'busy' };
-  if (!canProbeNativeEncoder()) return { ...empty, status: 'unavailable' };
+  if (!canUseNativeCapture('http://127.0.0.1'))
+    return { ...empty, status: 'unavailable' };
   probing = true;
   const cancellation = new AbortController();
   const onQuit = () => cancellation.abort();
@@ -246,7 +228,7 @@ const startNativeCapture = async (
     throw new Error('A native capture helper is already running');
   if (!canUseNativeCapture(serverUrl)) {
     throw new Error(
-      'Native OBS requires a supported Wayland runtime and HTTPS (or loopback)'
+      'Native OBS requires a supported runtime and HTTPS (or loopback)'
     );
   }
   const executable = helperPath();
@@ -254,6 +236,10 @@ const startNativeCapture = async (
     accessSync(executable, constants.X_OK);
   } catch {
     throw new Error('Native OBS helper is missing; build it with CMake first');
+  }
+
+  if (process.platform === 'win32' && audio !== 'off') {
+    throw new Error('Windows OBS capture currently supports video only');
   }
 
   const audioOwner = `native:${owner}`;
@@ -316,11 +302,12 @@ const startNativeCapture = async (
       ],
       {
         cwd: app.isPackaged ? packagedRuntime() : path.dirname(executable),
+        windowsHide: true,
         stdio: ['pipe', 'pipe', 'ignore'],
         shell: false,
         env: {
           ...process.env,
-          ...(app.isPackaged
+          ...(app.isPackaged && process.platform === 'linux'
             ? { LD_LIBRARY_PATH: path.join(packagedRuntime(), 'lib') }
             : {}),
           NO_PROXY: '127.0.0.1',

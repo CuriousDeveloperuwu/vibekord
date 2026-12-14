@@ -186,6 +186,29 @@ fs::path bundledRuntime()
     return {};
 }
 
+#ifdef _WIN32
+bool checkWindowsRuntime()
+{
+    const auto runtime = bundledRuntime();
+    if (runtime.empty() || obs_get_version() != LIBOBS_API_VER ||
+        !fs::is_regular_file(runtime / "share/obs/libobs/default.effect")) {
+        return false;
+    }
+    for (const auto* relative : {L"bin/libobs-d3d11.dll", L"modules/win-capture.dll", L"modules/obs-webrtc.dll"}) {
+        const auto library = runtime / relative;
+        const auto module = LoadLibraryExW(library.c_str(), nullptr,
+            LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
+        if (!module) {
+            std::cerr << "Could not load " << pathUtf8(library.filename())
+                      << " (Windows error " << GetLastError() << ")\n";
+            return false;
+        }
+        FreeLibrary(module);
+    }
+    return true;
+}
+#endif
+
 ModulePaths modulePaths(const fs::path& runtime)
 {
     if (!runtime.empty()) {
@@ -425,6 +448,16 @@ void run(std::string_view command, const char* whipToken,
 int main(int argc, char** argv)
 {
     const std::string_view command = argc >= 2 ? argv[1] : "";
+#ifdef _WIN32
+    if (!SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32)) {
+        return EXIT_FAILURE;
+    }
+    if (argc == 2 && command == "--runtime-check") {
+        if (!checkWindowsRuntime()) return EXIT_FAILURE;
+        std::cout << "runtime-check\tok\n";
+        return EXIT_SUCCESS;
+    }
+#endif
     const bool hardwareProbe = command == "--hardware-probe";
     const bool profiled = (command == "--whip-managed" && argc >= 4 && argc <= 8) ||
         (hardwareProbe && argc == 5);

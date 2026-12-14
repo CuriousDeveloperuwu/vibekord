@@ -629,6 +629,7 @@ const createServerViews = (
     );
     view.webContents.ipc.handle(BridgeChannel.LIST_NATIVE_AUDIO, (event) => {
       if (
+        process.platform !== 'linux' ||
         event.senderFrame !== view.webContents.mainFrame ||
         activeId !== server.id ||
         !voiceServerIds.has(server.id) ||

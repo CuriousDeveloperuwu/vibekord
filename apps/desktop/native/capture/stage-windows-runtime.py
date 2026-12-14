@@ -2,6 +2,7 @@
 """Stage a local, matching Windows OBS build for experimental capture tests."""
 import argparse
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -23,7 +24,15 @@ def copy(source, destination):
     shutil.copy2(required(source), destination)
 
 
-def stage(helper, obs_root):
+def dependent_dlls(binary):
+    result = subprocess.run(
+        ["dumpbin", "/dependents", str(binary)], check=True,
+        text=True, capture_output=True, timeout=30
+    )
+    return re.findall(r"^\s*([\w.+-]+\.dll)\s*$", result.stdout, re.I | re.M)
+
+
+def stage(helper, obs_root, release=False):
     if os.name != "nt":
         raise RuntimeError("Run this script on Windows with the matching OBS runtime")
     # The caller provides a trusted, unpacked matching OBS Studio build.
@@ -32,8 +41,14 @@ def stage(helper, obs_root):
     data = obs_root / "data"
     for name in ("obs.dll", "libobs-d3d11.dll"):
         required(bins / name)
+    core = obs_root / "core"
+    release_layout = core.is_dir()
+
+    def module_path(name):
+        return (core / name if release_layout else modules) / f"{name}.dll"
+
     for name in ("win-capture", "obs-webrtc"):
-        required(modules / f"{name}.dll")
+        required(module_path(name))
     required(data / "libobs/default.effect")
     target = ROOT / "runtime"
     if target.exists() and (target.is_symlink() or not (target / MARKER).is_file()):
@@ -41,24 +56,44 @@ def stage(helper, obs_root):
     with tempfile.TemporaryDirectory(prefix=".runtime-stage-", dir=ROOT) as temp:
         work = Path(temp) / "runtime"
         copy(helper, work / "bin/vibekord-capture.exe")
-        # OBS core and its DLL dependencies must be adjacent to the executable.
-        # Do not copy other applications/executables or load arbitrary plugins.
-        for source in bins.glob("*.dll"):
-            copy(source, work / "bin" / source.name)
+        # DLLs shipped by OBS go next to the helper. System DLLs stay on Windows.
+        if release:
+            required_dlls = ["obs.dll", "libobs-d3d11.dll", "libobs-winrt.dll"]
+            binaries = [helper, *(module_path(name) for name in MODULES if module_path(name).is_file())]
+            for binary in binaries:
+                required_dlls.extend(dependent_dlls(binary))
+            available = {path.name.lower(): path for path in bins.glob("*.dll")}
+            copied = set()
+            while required_dlls:
+                name = required_dlls.pop().lower()
+                if name in copied or name not in available:
+                    continue
+                binary = available[name]
+                copy(binary, work / "bin" / binary.name)
+                required_dlls.extend(dependent_dlls(binary))
+                copied.add(name)
+        else:
+            for source in bins.glob("*.dll"):
+                copy(source, work / "bin" / source.name)
         for name in ("obs-nvenc-test.exe", "obs-qsv-test.exe"):
             if (bins / name).is_file():
                 copy(bins / name, work / "bin" / name)
         shutil.copytree(data / "libobs", work / "share/obs/libobs")
         for name in MODULES:
-            if (modules / f"{name}.dll").is_file():
-                copy(modules / f"{name}.dll", work / "modules" / f"{name}.dll")
-                if (data / "obs-plugins" / name).is_dir():
-                    shutil.copytree(data / "obs-plugins" / name, work / "share/obs/obs-plugins" / name)
+            binary = module_path(name)
+            if binary.is_file():
+                copy(binary, work / "modules" / binary.name)
+                module_data = core / name / "data" if release_layout else data / "obs-plugins" / name
+                if module_data.is_dir():
+                    shutil.copytree(
+                        module_data, work / "share/obs/obs-plugins" / name,
+                        ignore=shutil.ignore_patterns("*.pdb", "*.exe", "*.dll") if release else None
+                    )
         (work / MARKER).write_text("1\n")
         # Probe on the actual Windows machine before replacing the old bundle.
         # The helper rejects mismatched libobs SDK/API versions.
         executable = work / "bin/vibekord-capture.exe"
-        subprocess.run([str(executable), "--probe"], cwd=work, check=True, timeout=60)
+        subprocess.run([str(executable), "--runtime-check" if release else "--probe"], cwd=work, check=True, timeout=60)
         if target.exists():
             shutil.rmtree(target)
         work.rename(target)
@@ -70,9 +105,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--obs-root", type=Path, required=True)
     parser.add_argument("--helper", type=Path, required=True)
+    parser.add_argument("--release", action="store_true", help="Stage the minimum runtime from the official OBS ZIP")
     args = parser.parse_args()
     try:
-        stage(args.helper.resolve(), args.obs_root.resolve())
+        stage(args.helper.resolve(), args.obs_root.resolve(), args.release)
     except (RuntimeError, OSError, subprocess.SubprocessError) as error:
         parser.exit(1, f"stage-windows-runtime: {error}\n")
 

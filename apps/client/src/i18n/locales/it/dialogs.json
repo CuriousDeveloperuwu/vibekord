@@ -102,6 +102,7 @@
   "shareSystemAudio": "Condividi l'audio di sistema",
   "shareSystemAudioAllNote": "I client desktop compatibili per Linux consentono di scegliere a parte l’audio dell’applicazione o del sistema. Su Windows 11, i client compatibili condividono solo l’audio dell’applicazione scelta per una finestra oppure l’audio di sistema senza Vibekord per un monitor. Se l’audio dell’applicazione non è disponibile, la finestra viene condivisa senza audio. Gli altri client possono acquisire tutto l’audio di sistema.",
   "additionalScreenShareSettings": "Impostazioni aggiuntive di condivisione schermo",
+  "windowsObsVideoOnly": "Su Windows, OBS condivide uno schermo intero senza audio.",
   "nativeScreenShareInvalidQuality": "Scegli una risoluzione e una frequenza dei fotogrammi supportate da OBS.",
   "screenShareConfirm": "Continua",
   "cropImageTitle": "Ritaglia immagine",

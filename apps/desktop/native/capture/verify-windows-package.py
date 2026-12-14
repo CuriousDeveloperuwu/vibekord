@@ -72,21 +72,24 @@ def runtime_inventory(runtime):
     return inventory
 
 
-def verify(dist, version, staged_runtime=None):
+def verify(dist, version, staged_runtime=None, with_installers=False):
     unpacked = dist / 'win-unpacked'
     require_machine(unpacked / 'Vibekord.exe', {AMD64})
     resources = unpacked / 'resources'
     require_file(resources / 'app.asar')
     native = resources / 'native-capture'
+    result = {}
     if staged_runtime is not None:
-        if list(dist.glob('*.exe')) or list(dist.glob('*.msi')):
+        if not with_installers and (list(dist.glob('*.exe')) or list(dist.glob('*.msi'))):
             raise ValueError('Native audit must be unpacked-only, with no installers')
         expected = runtime_inventory(staged_runtime)
         actual = runtime_inventory(native / 'runtime')
         if expected != actual:
             raise ValueError('Packaged native runtime differs from staged runtime')
-        return {'mode': 'native-unpacked', 'runtimeFiles': len(actual)}
-    if native.exists():
+        if not with_installers:
+            return {'mode': 'native-unpacked', 'runtimeFiles': len(actual)}
+        result['runtimeFiles'] = len(actual)
+    elif native.exists():
         raise ValueError('Experimental native runtime in regular Windows package')
     # NSIS bootstrapper can be x86 even when the installed application is x64.
     stem = f'Vibekord-{version}-win-x64'
@@ -96,18 +99,24 @@ def verify(dist, version, staged_runtime=None):
     with msi.open('rb') as file:
         if file.read(8) != MSI_MAGIC:
             raise ValueError(f'Not a compound-file MSI container: {msi}')
-    return {'mode': 'regular-x64', 'installers': [installer.name, msi.name]}
+    return {'mode': 'native-x64' if staged_runtime else 'regular-x64',
+            'installers': [installer.name, msi.name], **result}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--dist', type=Path, default=DESKTOP / 'dist')
-    parser.add_argument('--staged-runtime', type=Path,
-                        help='Verify unpacked-only native test package against this staging tree')
+    parser.add_argument('--staged-runtime', type=Path, help='Verify bundled OBS against this staging tree')
+    parser.add_argument('--runtime-only', type=Path, help='Verify the staged OBS runtime before packaging')
+    parser.add_argument('--with-installers', action='store_true', help='Require both native Windows installers')
     args = parser.parse_args()
     try:
+        if args.runtime_only is not None:
+            runtime_inventory(args.runtime_only)
+            print('Staged Windows OBS runtime verified.')
+            return
         version = json.loads((DESKTOP / 'package.json').read_text(encoding='utf-8'))['version']
-        result = verify(args.dist, version, args.staged_runtime)
+        result = verify(args.dist, version, args.staged_runtime, args.with_installers)
     except (OSError, ValueError, KeyError) as error:
         parser.exit(1, f'Windows package audit: {error}\n')
     print(json.dumps({'layout': 'pass', **result}, indent=2))

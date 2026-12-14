@@ -75,6 +75,9 @@ platform-specific support.
   modules. The release workflow pins the Arch-built runtime and provides
   matching sources. Verify end-to-end capture on Arch/CachyOS Wayland and
   validate the multimedia ABI before expanding distribution support.
+- Validate the bundled Windows x64 OBS runtime with real display selection
+  and GPU streaming. The managed Windows path supports entire displays and
+  video only. Use Chromium for Windows screen audio and window sharing.
 - Validate hardware profiles and encoder fallback, HDR-to-SDR conversion,
   Windows region capture, Wayland portal selection and application audio.
 - Exercise Quick Stream with real games on Windows and Linux X11/Wayland.

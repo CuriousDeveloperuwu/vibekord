@@ -398,9 +398,10 @@ same managed WHIP and hardware encoder code. It recognizes AMF H.264 and
 AV1 texture encoders in addition to NVENC and QSV. The local native picker
 requires explicit selection of an entire display, times out after 60 seconds,
 and observes supervisor cancellation. Windows audio is explicitly rejected;
-there is no microphone or monitor-audio fallback. The Windows desktop bridge
-remains disabled until source, audio and runtime tests pass. Do not interpret
-this as working Windows game/window capture or League auto-follow.
+there is no microphone or monitor-audio fallback. Windows x64 Desktop
+installers bundle this runtime. Start a regular screen share, select OBS,
+and select a display in the native picker. Window capture, game capture and
+League auto-follow use the Chromium path.
 
 For developers on Windows with MSVC, CMake and an ABI-matched OBS SDK/runtime:
 
@@ -411,12 +412,13 @@ python apps/desktop/native/capture/stage-windows-runtime.py --obs-root C:/path/t
 apps/desktop/native/capture/runtime/bin/vibekord-capture.exe --capture-smoke
 ```
 
-The staging script expects the OBS 32-style Windows directory layout. It
-copies a trusted local runtime, tests the helper probe on the actual Windows
-machine and refuses a different libobs SDK/API version. Use the same OBS
-build for the SDK and the DLLs; an equal API version alone is not proof of
-an identical dependency build. Windows packaging and dependency/notice
-redistribution are not yet enabled. The native source picker currently
+The release workflow pins the official OBS 33.0.3 Windows x64 archive and
+matching headers. It builds the helper with MSVC, compares the libobs ABI,
+checks module loading without opening the picker, and includes the matching
+source archive as a separate build artifact. The staging script also supports
+the older local OBS 32 directory layout. Use the same OBS build for the SDK
+and DLLs. Real Windows display selection and hardware streaming still need
+verification on target devices. The native source picker currently
 allows displays only, because OBS window/game source matching can retarget
 by title, class or executable name rather than a verified exact window.
 Chromium's existing Windows/macOS League follow is unchanged by the helper

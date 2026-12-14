@@ -52,6 +52,7 @@ const ScreenShareOptionsDialog = memo(
     onCancel
   }: TScreenShareOptionsDialogProps) => {
     const { t } = useTranslation(['dialogs', 'settings']);
+    const nativeVideoOnly = navigator.platform.startsWith('Win');
     const [values, setValues] = useState(settings);
     const [preferences] = useState(loadScreenSharePreferences);
     const [engine, setEngine] = useState<'obs' | 'chromium'>(() =>
@@ -150,7 +151,12 @@ const ScreenShareOptionsDialog = memo(
                 : t('nativeScreenShareInvalidQuality')}
             </p>
           )}
-          {engine === 'obs' ? (
+          {engine === 'obs' && nativeVideoOnly && (
+            <p className="text-sm text-muted-foreground">
+              {t('windowsObsVideoOnly')}
+            </p>
+          )}
+          {engine === 'obs' && !nativeVideoOnly && (
             <div className="space-y-3">
               <Label htmlFor="native-audio">Audio</Label>
               <div className="flex gap-2">
@@ -182,7 +188,8 @@ const ScreenShareOptionsDialog = memo(
                 </Button>
               </div>
             </div>
-          ) : (
+          )}
+          {engine === 'chromium' && (
             <>
               <div className="flex items-center gap-2">
                 <Switch

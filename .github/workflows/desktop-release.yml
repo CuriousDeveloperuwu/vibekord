@@ -128,6 +128,11 @@ jobs:
         if: runner.os == 'Linux'
         run: bash apps/desktop/native/capture/stage-release-obs.sh
 
+      - name: Stage native OBS for Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./apps/desktop/native/capture/stage-release-obs-windows.ps1
+
       - name: Build
         working-directory: apps/desktop
         env:
@@ -153,7 +158,7 @@ jobs:
 
       - name: Verify Windows package layout
         if: runner.os == 'Windows'
-        run: python apps/desktop/native/capture/verify-windows-package.py
+        run: python apps/desktop/native/capture/verify-windows-package.py --staged-runtime apps/desktop/native/capture/runtime --with-installers
 
       - name: Verify candidate identity and record checksums
         env:
@@ -174,6 +179,7 @@ jobs:
           path: |
             apps/desktop/dist/*.AppImage
             apps/desktop/dist/native-obs-sources.tar.gz
+            apps/desktop/dist/native-obs-windows-sources.tar.gz
             apps/desktop/dist/*.exe
             apps/desktop/dist/*.msi
             apps/desktop/dist/*.dmg

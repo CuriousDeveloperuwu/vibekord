@@ -21,13 +21,14 @@ class MicrophoneGainProcessor extends AudioWorkletProcessor {
     const output = outputs[0]?.[0];
     if (!output) return true;
 
+    const adaptive = enabled[0];
     let power = 0;
     let peak = 0;
     let inputClipped = false;
     for (let i = 0; i < output.length; i++) {
       const sample = signal?.[i] ?? 0;
       power += sample * sample;
-      peak = Math.max(peak, Math.abs(sample));
+      if (adaptive) peak = Math.max(peak, Math.abs(sample));
       if (Math.abs(raw?.[i] ?? 0) >= 0.999) inputClipped = true;
     }
     const duration = output.length / sampleRate;
@@ -43,23 +44,30 @@ class MicrophoneGainProcessor extends AudioWorkletProcessor {
     const speech = power > 0.000063;
     this.speechFrames = speech ? Math.min(sampleRate, this.speechFrames + output.length) : 0;
     this.quietFrames = speech ? 0 : Math.min(sampleRate, this.quietFrames + output.length);
-    let target = 1;
-    if (enabled[0]) {
-      // attenuate peaks promptly, but require sustained audio before boosting
-      target = Math.min(1, 0.8 / Math.max(peak, 0.001));
-      if (speech && this.speechFrames >= sampleRate * 0.12) {
-        target = Math.max(0.25, Math.min(2, 0.126 / Math.sqrt(this.power), 0.8 / Math.max(peak, 0.001)));
-      } else if (this.quietFrames < sampleRate * 0.35) {
-        target = Math.min(this.gain, 0.8 / Math.max(peak, 0.001));
+    if (!adaptive) {
+      // keep the level estimate warm for live enable without processing the output
+      if (signal && signal.length === output.length) output.set(signal);
+      else {
+        for (let i = 0; i < output.length; i++) output[i] = signal?.[i] ?? 0;
       }
+      this.gain = 1;
+      return true;
+    }
+
+    const peakLimit = 0.8 / Math.max(peak, 0.001);
+    let target = Math.min(1, peakLimit);
+    if (speech && this.speechFrames >= sampleRate * 0.12) {
+      target = Math.max(0.25, Math.min(2, 0.126 / Math.sqrt(this.power), peakLimit));
+    } else if (this.quietFrames < sampleRate * 0.35) {
+      target = Math.min(this.gain, peakLimit);
     }
     const seconds = speech && target < this.gain ? 0.025 : 0.9;
     const nextGain = this.gain + (1 - Math.exp(-duration / seconds)) * (target - this.gain);
     for (let i = 0; i < output.length; i++) {
-      const gain = enabled[0] ? this.gain + (nextGain - this.gain) * ((i + 1) / output.length) : 1;
+      const gain = this.gain + (nextGain - this.gain) * ((i + 1) / output.length);
       output[i] = (signal?.[i] ?? 0) * gain;
     }
-    this.gain = enabled[0] ? nextGain : 1;
+    this.gain = nextGain;
     return true;
   }
 }

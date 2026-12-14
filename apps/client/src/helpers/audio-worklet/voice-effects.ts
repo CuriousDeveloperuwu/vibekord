@@ -99,9 +99,14 @@ export const createVoiceEffects = (
   let rawInput: MediaStreamAudioSourceNode | undefined;
   let browserGainOff = false;
   let disposed = false;
+  const targets = new WeakMap<AudioParam, number>();
   const ramp = (param: AudioParam, value: number) => {
-    param.cancelScheduledValues(ctx.currentTime);
-    param.setTargetAtTime(value, ctx.currentTime, 0.015);
+    if (targets.get(param) === value) return;
+
+    const now = ctx.currentTime;
+    param.cancelScheduledValues(now);
+    param.setTargetAtTime(value, now, 0.015);
+    targets.set(param, value);
   };
   const apply = () => {
     const s = voiceEffectsStore.getSnapshot();
@@ -136,6 +141,7 @@ export const createVoiceEffects = (
         node.type = band.type;
         node.Q.cancelScheduledValues(ctx.currentTime);
         node.Q.value = webAudioQ(band);
+        targets.delete(node.Q);
       }
       ramp(node.frequency, band.frequency);
       ramp(node.Q, webAudioQ(band));

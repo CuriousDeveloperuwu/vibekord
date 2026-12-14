@@ -118,7 +118,7 @@ const ServerButton = memo(
               </Avatar>
               {isConnected && vibekord && (
                 <span className="absolute -top-1 -right-1 rounded-full bg-sidebar p-0.5">
-                  <VibekordHandshakeBadge />
+                  <VibekordHandshakeBadge iconSrc={defaultLogo} />
                 </span>
               )}
               <ServerStatusBadge status={status} unread={unread} />

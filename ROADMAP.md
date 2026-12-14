@@ -101,6 +101,13 @@ See the [streaming benchmark procedure](docs/streaming-audit-0059.md),
 See the [feature inventory](docs/feature-inventory-0077.md) and
 [technical handover](docs/handover-0087.md).
 
+## RC2 audit
+
+The [RC2 audit](docs/rc2-audit.md) summarizes the integration candidates and
+tracks the performance and security findings with their verification status.
+The new integration candidates are deferred. Server release binaries use
+`vibekord-*` filenames. RC2 remains pending while audit findings are open.
+
 ## Release acceptance
 
 - Verify all supported features or record each explicit deferral with its
@@ -116,6 +123,9 @@ See the [feature inventory](docs/feature-inventory-0077.md) and
   corresponding source obligations before distribution. Verify build
   provenance, signing where applicable and separate authenticated update
   channels before enabling automatic updates.
+- Packaged desktop clients check the stable `desktop-v<version>` releases on GitHub
+  and offer the release page for manual installation. Verify notifications and
+  manual installation with a published stable release on each supported platform.
 - Keep release notes and documentation aligned with the actual candidate and
   obtain explicit review of failed or missing critical checks before release.
 

@@ -53,6 +53,7 @@ import {
   stopSystemAudio
 } from '../screen-share/system-audio';
 import { resolveWindowsAudioDeviceId } from '../screen-share/windows-application-audio';
+import type { TMediaAccessScope } from '../servers/confirm-media-access';
 import { checkForUpdatesIfStale } from '../updater/auto-updater';
 import { classifyLink } from './classify-link';
 import {
@@ -104,7 +105,10 @@ type TServerViewsOptions = {
   onChange: () => void;
   onNotificationClick: (serverId: string) => void;
   isMediaAllowed: (serverId: string) => boolean;
-  requestMediaAccess: (server: TServer) => Promise<boolean>;
+  requestMediaAccess: (
+    server: TServer,
+    scope?: TMediaAccessScope
+  ) => Promise<boolean>;
   requestExternalLink: (server: TServer, url: string) => Promise<boolean>;
   pickSource: (sources: DesktopCapturerSource[]) => Promise<string | null>;
   pickAudio: (sources: TPickableSource[]) => Promise<string | null>;

@@ -63,14 +63,6 @@ const useVideoStats = (
 
     const sample = () => {
       if (source !== video.srcObject) reset();
-      if (
-        doc.visibilityState === 'hidden' &&
-        'pictureInPictureElement' in doc &&
-        doc.pictureInPictureElement !== video
-      ) {
-        reset();
-        return;
-      }
       const at = performance.now();
       let current = readPlaybackFrames(video, at);
       if (!current) {
@@ -107,16 +99,35 @@ const useVideoStats = (
       });
     };
 
-    doc.addEventListener('visibilitychange', reset);
+    let interval: ReturnType<typeof setInterval> | undefined;
+    const syncSampling = () => {
+      const visible =
+        doc.visibilityState !== 'hidden' ||
+        doc.pictureInPictureElement === video;
+
+      if (visible && interval === undefined) {
+        sample();
+        interval = setInterval(sample, UPDATE_INTERVAL_MS);
+      } else if (!visible && interval !== undefined) {
+        clearInterval(interval);
+        interval = undefined;
+        reset();
+      }
+    };
+
+    doc.addEventListener('visibilitychange', syncSampling);
+    video.addEventListener('enterpictureinpicture', syncSampling);
+    video.addEventListener('leavepictureinpicture', syncSampling);
     video.addEventListener('emptied', reset);
-    sample();
-    const interval = setInterval(sample, UPDATE_INTERVAL_MS);
+    syncSampling();
 
     return () => {
       disposed = true;
       cancelCallback();
       clearInterval(interval);
-      doc.removeEventListener('visibilitychange', reset);
+      doc.removeEventListener('visibilitychange', syncSampling);
+      video.removeEventListener('enterpictureinpicture', syncSampling);
+      video.removeEventListener('leavepictureinpicture', syncSampling);
       video.removeEventListener('emptied', reset);
     };
   }, [enabled, videoRef]);

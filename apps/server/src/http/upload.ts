@@ -7,7 +7,10 @@ import {
 import fs from 'fs';
 import http from 'http';
 import z from 'zod';
-import { userCan } from '../db/queries/roles';
+import {
+  getEffectiveStorageSpaceQuotaByUserId,
+  userCan
+} from '../db/queries/roles';
 import { getSettings } from '../db/queries/server';
 import { getUserByToken } from '../db/queries/users';
 import { fileManager } from '../helpers/file-manager';
@@ -122,14 +125,48 @@ const uploadFileRouteHandler = async (
   }
 
   const safePath = await fileManager.getSafeUploadPath(originalName);
+  const userLimit = await getEffectiveStorageSpaceQuotaByUserId(
+    user.id,
+    settings.storageSpaceQuotaByUser
+  );
+  if (req.destroyed && !req.complete) return;
+
+  const releaseReservation = fileManager.reserveUpload(
+    user.id,
+    contentLength,
+    userLimit,
+    settings.storageQuota
+  );
+  if (!releaseReservation) {
+    req.resume();
+    sendJsonError(res, 413, 'Temporary upload storage limit exceeded');
+    return;
+  }
+
   const fileStream = fs.createWriteStream(safePath);
 
+  let discarding = false;
   const discardPartialFile = () => {
-    fileStream.destroy();
+    if (discarding) return;
+    discarding = true;
+    const removePartial = () => {
+      fs.promises
+        .rm(safePath, { force: true })
+        .catch((error) => {
+          logger.error(
+            'Error removing partial upload: %s',
+            getErrorMessage(error)
+          );
+        })
+        .finally(releaseReservation);
+    };
 
-    fs.promises.rm(safePath, { force: true }).catch((error) => {
-      logger.error('Error removing partial upload: %s', getErrorMessage(error));
-    });
+    if (fileStream.closed) {
+      removePartial();
+    } else {
+      fileStream.once('close', removePartial);
+      fileStream.destroy();
+    }
   };
 
   req.on('close', () => {
@@ -145,7 +182,7 @@ const uploadFileRouteHandler = async (
       const { size } = await fs.promises.stat(safePath);
 
       if (size !== contentLength) {
-        await fs.promises.rm(safePath, { force: true });
+        discardPartialFile();
         sendJsonError(res, 400, 'Upload did not match the declared size');
 
         return;
@@ -158,6 +195,7 @@ const uploadFileRouteHandler = async (
         userId: user.id
       });
 
+      releaseReservation();
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(tempFile));
     } catch (error) {
@@ -165,6 +203,7 @@ const uploadFileRouteHandler = async (
         'Error processing uploaded file: %s',
         getErrorMessage(error)
       );
+      discardPartialFile();
       sendJsonError(res, 500, 'File processing failed');
     }
   });

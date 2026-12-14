@@ -4,6 +4,7 @@ import {
 } from './stream-volume';
 
 // One context for all boosted streams, not one audio thread per participant.
+const BOOST_RELEASE_DELAY_MS = 350;
 let sharedContext: AudioContext | undefined;
 let contextUsers = 0;
 
@@ -88,6 +89,7 @@ const createStreamAudioPlayback = (
   onBoostUnavailable: (error: unknown) => void
 ) => {
   let graph: TBoostGraph | undefined;
+  let releaseTimer: ReturnType<typeof setTimeout> | undefined;
   let graphFailed = false;
   let volume = 0;
   let muted = true;
@@ -116,6 +118,21 @@ const createStreamAudioPlayback = (
     }
   };
 
+  const freeGraph = () => {
+    const previous = graph;
+    if (!previous) return;
+
+    graph = undefined;
+    previous.context.removeEventListener('statechange', apply);
+    // switch back to native playback before stopping the generated track
+    apply();
+    previous.source.disconnect();
+    previous.gain.disconnect();
+    const tracks = previous.destination.stream.getTracks();
+    tracks.forEach((track) => track.stop());
+    releaseContext();
+  };
+
   return {
     update: (nextVolume: number, nextMuted: boolean) => {
       if (disposed) return;
@@ -133,6 +150,16 @@ const createStreamAudioPlayback = (
         }
       }
 
+      if (volume > 100 && releaseTimer !== undefined) {
+        clearTimeout(releaseTimer);
+        releaseTimer = undefined;
+      } else if (volume <= 100 && graph && releaseTimer === undefined) {
+        releaseTimer = setTimeout(() => {
+          releaseTimer = undefined;
+          freeGraph();
+        }, BOOST_RELEASE_DELAY_MS);
+      }
+
       apply();
     },
     dispose: () => {
@@ -141,13 +168,8 @@ const createStreamAudioPlayback = (
       element.muted = true;
       element.srcObject = null;
 
-      if (graph) {
-        graph.context.removeEventListener('statechange', apply);
-        graph.source.disconnect();
-        graph.gain.disconnect();
-        graph.destination.stream.getTracks().forEach((track) => track.stop());
-        releaseContext();
-      }
+      clearTimeout(releaseTimer);
+      freeGraph();
     }
   };
 };

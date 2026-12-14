@@ -18,7 +18,7 @@
     "lint:fix": "eslint ./src/**/*.ts --ext ts --report-unused-disable-directives --fix",
     "check-types": "tsc --noEmit",
     "magic": "bun --bun run lint:fix && bun --bun run format && bun --bun run check-types",
-    "test": "bun test",
+    "test": "bun test ./src",
     "test:watch": "bun test --watch"
   },
   "devDependencies": {
@@ -61,7 +61,7 @@
     "systeminformation": "^5.33.19",
     "ua-parser-js": "^2.0.10",
     "winston": "^3.19.0",
-    "ws": "^8.22.2",
+    "ws": "^8.23.0",
     "yauzl": "^3.4.0",
     "yazl": "^3.3.1",
     "zod": "^4.6.7"

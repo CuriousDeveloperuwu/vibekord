@@ -74,7 +74,7 @@ const LeftSidebar = memo(({ className, onOpenHome }: TLeftSidebarProps) => {
           >
             {serverName}
           </h2>
-          {vibekord && <VibekordHandshakeBadge />}
+          {vibekord && <VibekordHandshakeBadge iconSrc="/icon-192.png" />}
         </div>
         <div>
           <ServerDropdownMenu />

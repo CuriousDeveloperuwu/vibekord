@@ -1,6 +1,7 @@
 import http, { type IncomingMessage } from 'http';
 import https from 'https';
 import { isIP, type LookupFunction } from 'net';
+import { addAbortListener } from 'node:events';
 import { resolvePublicAddress } from './network';
 
 type TFetchPublicUrlOptions = {
@@ -48,6 +49,29 @@ const requestPinned = (
     req.end();
   });
 
+const resolveAddressUntilAbort = (
+  hostname: string,
+  signal: AbortSignal
+): Promise<string | undefined> => {
+  signal.throwIfAborted();
+
+  return new Promise((resolve, reject) => {
+    const listener = addAbortListener(signal, () => reject(signal.reason));
+
+    // the OS lookup may finish later, but the request no longer waits for it
+    resolvePublicAddress(hostname).then(
+      (address) => {
+        listener[Symbol.dispose]();
+        resolve(address);
+      },
+      (error) => {
+        listener[Symbol.dispose]();
+        reject(error);
+      }
+    );
+  });
+};
+
 const toHeaders = (message: IncomingMessage): Headers => {
   const headers = new Headers();
 
@@ -74,7 +98,7 @@ const fetchPublicUrl = async (
 
     if (protocol !== 'http:' && protocol !== 'https:') return undefined;
 
-    const address = await resolvePublicAddress(hostname);
+    const address = await resolveAddressUntilAbort(hostname, signal);
 
     if (!address) return undefined;
 

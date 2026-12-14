@@ -15,6 +15,7 @@ import {
 import { tdb, testsBaseUrl } from '../../__tests__/setup';
 import * as serverQueries from '../../db/queries/server';
 import { settings } from '../../db/schema';
+import { fetchPublicUrl } from '../../helpers/fetch-public-url';
 import { buildMediaProxyUrl } from '../../helpers/media-proxy';
 import * as network from '../../helpers/network';
 import { setRateLimits } from '../../helpers/rate-limits';
@@ -313,6 +314,39 @@ describe('/media-proxy', () => {
 
     expect(response.status).toBe(502);
     expect(await response.json()).toEqual({ error: 'Could not load media' });
+  });
+
+  test('does not resolve a destination after the caller has cancelled', async () => {
+    const resolver = spyOn(network, 'resolvePublicAddress');
+    resolver.mockClear();
+
+    const signal = AbortSignal.abort(new Error('Cancelled by caller'));
+    await expect(
+      fetchPublicUrl('https://cancelled.invalid/image.png', {
+        maxRedirects: 0,
+        signal
+      })
+    ).rejects.toThrow('Cancelled by caller');
+    expect(resolver).not.toHaveBeenCalled();
+  });
+
+  test('lets a cancelled caller finish while DNS is still resolving', async () => {
+    const lookup = Promise.withResolvers<string | undefined>();
+    const resolver = spyOn(network, 'resolvePublicAddress');
+    resolver.mockReturnValueOnce(lookup.promise);
+
+    const controller = new AbortController();
+    const response = fetchPublicUrl('https://cancelled.invalid/image.png', {
+      maxRedirects: 0,
+      signal: controller.signal
+    });
+    controller.abort(new Error('Cancelled by caller'));
+
+    try {
+      await expect(response).rejects.toThrow('Cancelled by caller');
+    } finally {
+      lookup.resolve(undefined);
+    }
   });
 
   test('should give up on an upstream slower than the timeout', async () => {

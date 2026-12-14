@@ -6,51 +6,67 @@ import type { TServerController } from './server-controller';
 
 const pending = new Map<string, Promise<boolean>>();
 
+type TMediaAccessScope = {
+  origin: string;
+  isCurrent: () => boolean;
+};
+
 const askMediaAccess = async (
   win: BrowserWindow,
   controller: TServerController,
-  server: TServer
+  server: TServer,
+  key: string,
+  persistent: boolean,
+  scope?: TMediaAccessScope
 ) => {
+  const name = persistent ? server.name : (scope?.origin ?? server.name);
   try {
     const { isConfirmed: isAllowed } = await showConfirmDialog(win, {
       type: 'question',
-      message: i18n.t('mediaDialog.title', { name: server.name }),
-      detail: i18n.t('mediaDialog.message', { name: server.name }),
+      message: i18n.t('mediaDialog.title', { name }),
+      detail: persistent ? i18n.t('mediaDialog.message', { name }) : '',
       confirmLabel: i18n.t('mediaDialog.allow'),
       cancelLabel: i18n.t('mediaDialog.deny'),
       focusConfirm: true
     });
 
-    if (isAllowed) {
-      controller.allowMedia(server.id);
+    if (isAllowed && (scope?.isCurrent() ?? true)) {
+      if (persistent) controller.allowMedia(server.id);
 
       return true;
     }
 
     return false;
   } finally {
-    pending.delete(server.id);
+    pending.delete(key);
   }
 };
 
 const confirmMediaAccess = (
   win: BrowserWindow,
   controller: TServerController,
-  server: TServer
+  server: TServer,
+  scope?: TMediaAccessScope
 ) => {
-  if (controller.isMediaAllowed(server.id)) {
+  const configuredOrigin = new URL(server.url).origin;
+  const origin = scope?.origin ?? configuredOrigin;
+  const persistent = origin === configuredOrigin;
+  if (persistent && controller.isMediaAllowed(server.id)) {
     return Promise.resolve(true);
   }
 
-  let request = pending.get(server.id);
+  const key = JSON.stringify([server.id, origin]);
+  let request = pending.get(key);
 
   if (!request) {
-    request = askMediaAccess(win, controller, server);
+    request = askMediaAccess(win, controller, server, key, persistent, scope);
 
-    pending.set(server.id, request);
+    pending.set(key, request);
   }
 
   return request;
 };
 
 export { confirmMediaAccess };
+
+export type { TMediaAccessScope };

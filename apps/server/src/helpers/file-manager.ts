@@ -115,6 +115,51 @@ class TemporaryFileManager {
     [id: string]: NodeJS.Timeout;
   } = {};
 
+  private pendingBytesByUser = new Map<number, number>();
+  private pendingBytes = 0;
+  private temporaryBytesByUser = new Map<number, number>();
+  private temporaryBytes = 0;
+
+  public reserveUpload = (
+    userId: number,
+    size: number,
+    userLimit: number,
+    serverLimit: number
+  ): (() => void) | undefined => {
+    const pendingForUser = this.pendingBytesByUser.get(userId) ?? 0;
+    const temporaryForUser = this.temporaryBytesByUser.get(userId) ?? 0;
+    if (
+      (userLimit > 0 && pendingForUser + temporaryForUser + size > userLimit) ||
+      (serverLimit > 0 &&
+        this.pendingBytes + this.temporaryBytes + size > serverLimit)
+    ) {
+      return undefined;
+    }
+
+    this.pendingBytes += size;
+    this.pendingBytesByUser.set(userId, pendingForUser + size);
+
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      this.pendingBytes -= size;
+      this.adjustUserBytes(this.pendingBytesByUser, userId, -size);
+    };
+  };
+
+  private adjustUserBytes = (
+    usage: Map<number, number>,
+    userId: number | null,
+    difference: number
+  ) => {
+    if (userId === null) return;
+
+    const total = (usage.get(userId) ?? 0) + difference;
+    if (total === 0) usage.delete(userId);
+    else usage.set(userId, total);
+  };
+
   public getTemporaryFile = (id: string): TTempFile | undefined => {
     return this.temporaryFiles.find((file) => file.id === id);
   };
@@ -168,6 +213,8 @@ class TemporaryFileManager {
     await moveFile(filePath, tempFile.path);
 
     this.temporaryFiles.push(tempFile);
+    this.temporaryBytes += size;
+    this.adjustUserBytes(this.temporaryBytesByUser, userId, size);
 
     this.timeouts[tempFile.id] = setTimeout(() => {
       this.removeTemporaryFile(tempFile.id);
@@ -187,6 +234,7 @@ class TemporaryFileManager {
     }
 
     clearTimeout(this.timeouts[id]);
+    delete this.timeouts[id];
 
     if (!skipDelete) {
       try {
@@ -196,7 +244,16 @@ class TemporaryFileManager {
       }
     }
 
-    this.temporaryFiles = this.temporaryFiles.filter((file) => file.id !== id);
+    // a save and the expiry timer may have started removing the same file
+    const index = this.temporaryFiles.indexOf(tempFile);
+    if (index === -1) return;
+    this.temporaryFiles.splice(index, 1);
+    this.temporaryBytes -= tempFile.size;
+    this.adjustUserBytes(
+      this.temporaryBytesByUser,
+      tempFile.userId,
+      -tempFile.size
+    );
   };
 
   public getSafeUploadPath = async (name: string): Promise<string> => {
@@ -211,6 +268,8 @@ class FileManager {
   private tempFileManager = new TemporaryFileManager();
 
   public getSafeUploadPath = this.tempFileManager.getSafeUploadPath;
+
+  public reserveUpload = this.tempFileManager.reserveUpload;
 
   public addTemporaryFile = this.tempFileManager.addTemporaryFile;
 

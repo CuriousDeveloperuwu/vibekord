@@ -11,6 +11,7 @@ import { logger } from '../logger';
 import { PayloadTooLargeError } from './errors';
 import { getTextBody, isSecureRequest, sendJsonError } from './helpers';
 
+const OFFER_TIMEOUT_MS = 8_000;
 const NATIVE_SHARE_PATH = '/whip/native';
 const secureOrLocal = (req: http.IncomingMessage) =>
   isSecureRequest(req) ||
@@ -29,9 +30,10 @@ const handleError = (res: http.ServerResponse, error: unknown) => {
     sendJsonError(res, error.status, error.message);
   else if (error instanceof NativeShareSdpError)
     sendJsonError(res, 400, error.message);
-  else if (error instanceof PayloadTooLargeError)
+  else if (error instanceof PayloadTooLargeError) {
+    res.setHeader('Connection', 'close');
     sendJsonError(res, 413, 'SDP offer too large');
-  else {
+  } else {
     // Do not log the untrusted SDP, token, or credentials from the worker.
     logger.warn('Native screen share negotiation failed');
     sendJsonError(res, 500, 'Native screen share negotiation failed');
@@ -70,9 +72,15 @@ const nativeSharePost = async (
       );
     });
 
-    req.setTimeout(8000, () => req.destroy());
-    const offer = await getTextBody(req, 32 * 1024);
-    req.setTimeout(0);
+    const offerTimeout = setTimeout(() => {
+      req.destroy(new Error('WHIP offer deadline exceeded'));
+    }, OFFER_TIMEOUT_MS);
+    let offer: string;
+    try {
+      offer = await getTextBody(req, 32 * 1024);
+    } finally {
+      clearTimeout(offerTimeout);
+    }
     const { answer, id } = await startNativeShare(session, offer);
     if (res.destroyed) {
       logger.info('[OBS WHIP] Response destroyed before sending answer');

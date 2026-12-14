@@ -79,7 +79,7 @@ class CandidateTests(unittest.TestCase):
         self.server()
         with self.assertRaisesRegex(ValueError, 'version'):
             verify('server', self.dist, '0.1.1', REVISION)
-        (self.dist / 'sharkord-macos-x64').write_bytes(b'stale')
+        (self.dist / 'sharkord-linux-x64').write_bytes(b'stale')
         with self.assertRaises(ValueError):
             verify('server', self.dist, VERSION, REVISION)
 

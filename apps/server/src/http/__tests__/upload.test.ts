@@ -85,6 +85,20 @@ describe('/upload', () => {
     expect((await fs.stat(expectedPath)).size).toBe(file.size);
   });
 
+  test('should apply the user temporary storage budget before writing a file', async () => {
+    await tdb.update(settings).set({ storageSpaceQuotaByUser: 4 });
+
+    const response = await uploadFile(
+      getMockFile('longer than four bytes'),
+      token
+    );
+
+    expect(response.status).toBe(413);
+    expect(await response.json()).toEqual({
+      error: 'Temporary upload storage limit exceeded'
+    });
+  });
+
   test('should throw when upload headers are missing', async () => {
     const file = getMockFile('This upload will fail due to missing headers.');
     const response = await fetch(`${testsBaseUrl}/upload`, {

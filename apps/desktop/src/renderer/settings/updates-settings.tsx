@@ -102,15 +102,17 @@ const UpdatesSettings = memo(({ settings }: TUpdatesSettingsProps) => {
         action={<UpdateAction status={status} />}
         versions={versions}
       />
-      <Group
-        label={t('settings.autoUpdate')}
-        description={t('settings.autoUpdateDescription')}
-      >
-        <Switch
-          checked={settings.autoUpdate}
-          onCheckedChange={handleAutoUpdateChange}
-        />
-      </Group>
+      {!manual && (
+        <Group
+          label={t('settings.autoUpdate')}
+          description={t('settings.autoUpdateDescription')}
+        >
+          <Switch
+            checked={settings.autoUpdate}
+            onCheckedChange={handleAutoUpdateChange}
+          />
+        </Group>
+      )}
     </SettingsSection>
   );
 });

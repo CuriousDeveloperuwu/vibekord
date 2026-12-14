@@ -12,6 +12,7 @@ import {
   memo,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useRef,
   useState
@@ -67,11 +68,38 @@ const saveVolumesToStorage = (volumes: TVolumeSettings) => {
   }
 };
 
+const VOLUME_SAVE_DELAY_MS = 250;
+
 const VolumeControlProvider = memo(
   ({ children }: TVolumeControlProviderProps) => {
     const [volumes, setVolumes] = useState<TVolumeSettings>(
       loadVolumesFromStorage
     );
+
+    const savedVolumes = useRef(volumes);
+    const pendingVolumes = useRef(volumes);
+    const flushVolumes = useCallback(() => {
+      if (savedVolumes.current === pendingVolumes.current) return;
+
+      saveVolumesToStorage(pendingVolumes.current);
+      savedVolumes.current = pendingVolumes.current;
+    }, []);
+
+    useEffect(() => {
+      pendingVolumes.current = volumes;
+      if (savedVolumes.current === volumes) return;
+
+      const timeout = setTimeout(flushVolumes, VOLUME_SAVE_DELAY_MS);
+      return () => clearTimeout(timeout);
+    }, [flushVolumes, volumes]);
+
+    useEffect(() => {
+      window.addEventListener('pagehide', flushVolumes);
+      return () => {
+        window.removeEventListener('pagehide', flushVolumes);
+        flushVolumes();
+      };
+    }, [flushVolumes]);
 
     const previousVolumesRef = useRef<TVolumeSettings>({});
     const ownUserId = useOwnUserId();
@@ -92,9 +120,9 @@ const VolumeControlProvider = memo(
     const setVolume = useCallback((key: TVolumeKey, volume: number) => {
       const normalized = normalizeStreamVolume(volume);
       setVolumes((prev) => {
-        const next = { ...prev, [key]: normalized };
-        saveVolumesToStorage(next);
-        return next;
+        if (prev[key] === normalized) return prev;
+
+        return { ...prev, [key]: normalized };
       });
 
       if (normalized > 0) {
@@ -120,9 +148,7 @@ const VolumeControlProvider = memo(
             previousVolumesRef.current[key] = currentVolume;
           }
 
-          const next = { ...prev, [key]: newVolume };
-          saveVolumesToStorage(next);
-          return next;
+          return { ...prev, [key]: newVolume };
         });
       },
       [ownedKeys, muteStreamAudioByDefault]

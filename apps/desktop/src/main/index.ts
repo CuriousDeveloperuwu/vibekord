@@ -107,7 +107,8 @@ const start = () => {
       );
     },
     onOpenMediaSettings: () => controller.setSettingsOpen(true, 'voice-audio'),
-    requestMediaAccess: (server) => confirmMediaAccess(win, controller, server),
+    requestMediaAccess: (server, scope) =>
+      confirmMediaAccess(win, controller, server, scope),
     requestExternalLink: (server, url) =>
       confirmExternalLink(win, controller, server, url),
     pickSource: sourcePicker.pick,

@@ -1,13 +1,15 @@
-import { BadgeCheck } from 'lucide-react';
+type TVibekordHandshakeBadgeProps = {
+  iconSrc: string;
+};
 
-const VibekordHandshakeBadge = () => (
+const VibekordHandshakeBadge = ({ iconSrc }: TVibekordHandshakeBadgeProps) => (
   <span
     className="inline-flex shrink-0"
     role="img"
     aria-label="Vibekord Server"
     title="Vibekord Server"
   >
-    <BadgeCheck aria-hidden="true" className="size-4 fill-sky-500 text-white" />
+    <img src={iconSrc} alt="" className="size-4 object-contain" />
   </span>
 );
 

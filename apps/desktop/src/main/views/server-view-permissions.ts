@@ -1,6 +1,7 @@
 import type { Session } from 'electron';
 import type { TServer } from '../../shared/types';
 import type { createLogger } from '../logs/logger';
+import type { TMediaAccessScope } from '../servers/confirm-media-access';
 
 const ALLOWED_PERMISSIONS = new Set([
   'media',
@@ -15,7 +16,7 @@ const isSameOrigin = (first: string, second: string) => {
     const firstUrl = new URL(first);
     const secondUrl = new URL(second);
 
-    return firstUrl.origin === secondUrl.origin;
+    return firstUrl.origin !== 'null' && firstUrl.origin === secondUrl.origin;
   } catch {
     return false;
   }
@@ -31,7 +32,10 @@ type TServerViewPermissionParams = {
     ReturnType<typeof createLogger>,
     'warn' | 'info' | 'error'
   >;
-  requestMediaAccess: (server: TServer) => Promise<boolean>;
+  requestMediaAccess: (
+    server: TServer,
+    scope?: TMediaAccessScope
+  ) => Promise<boolean>;
   isMediaAllowed: (serverId: string) => boolean;
   openExternal: (server: TServer, url: string) => void;
 };
@@ -44,8 +48,8 @@ const registerServerViewPermissions = ({
   isMediaAllowed,
   openExternal
 }: TServerViewPermissionParams) => {
-  // compared with the page that is open and not with the address that was added,
-  // a server may redirect elsewhere, as the dev server does to its web client
+  const approvedRedirects = new Set<string>();
+
   serverSession.setPermissionRequestHandler(
     (contents, permission, callback, details) => {
       if (permission === 'openExternal') {
@@ -74,9 +78,33 @@ const registerServerViewPermissions = ({
       }
 
       if (permission === 'media') {
+        if (!details.isMainFrame) {
+          callback(false);
+          return;
+        }
+
+        const originalFrame = contents.mainFrame;
+        const origin = new URL(details.requestingUrl).origin;
+        const isCurrent = () =>
+          !contents.isDestroyed() &&
+          contents.mainFrame === originalFrame &&
+          isSameOrigin(origin, contents.getURL());
+
+        if (approvedRedirects.has(origin)) {
+          callback(isCurrent());
+          return;
+        }
+
         const answerMediaRequest = async () => {
           try {
-            const isGranted = await requestMediaAccess(server);
+            const approved = await requestMediaAccess(server, {
+              origin,
+              isCurrent
+            });
+            const isGranted = approved && isCurrent();
+            if (isGranted && !isSameOrigin(origin, server.url)) {
+              approvedRedirects.add(origin);
+            }
 
             serversLogger.info('media access answered', {
               serverId: server.id,
@@ -99,7 +127,7 @@ const registerServerViewPermissions = ({
   );
 
   serverSession.setPermissionCheckHandler(
-    (contents, permission, requestingOrigin) => {
+    (contents, permission, requestingOrigin, details) => {
       if (
         contents === null ||
         !ALLOWED_PERMISSIONS.has(permission) ||
@@ -109,7 +137,13 @@ const registerServerViewPermissions = ({
       }
 
       if (permission === 'media') {
-        return isMediaAllowed(server.id);
+        if (!details.isMainFrame) return false;
+        if (isSameOrigin(requestingOrigin, server.url)) {
+          return isMediaAllowed(server.id);
+        }
+
+        const origin = new URL(requestingOrigin).origin;
+        return approvedRedirects.has(origin);
       }
 
       return true;

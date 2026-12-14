@@ -4,6 +4,11 @@ import type { TUpdateState } from '../../shared/types';
 import { showConfirmDialog } from '../dialogs/show-confirm-dialog';
 import { i18n } from '../i18n';
 import { createLogger } from '../logs/logger';
+import {
+  checkDesktopRelease,
+  desktopReleaseUrl,
+  supportsDesktopRelease
+} from './desktop-release';
 
 const CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000; // 4 hours in milliseconds
 const STALE_CHECK_MS = 10 * 60 * 1000;
@@ -13,15 +18,12 @@ const BUSY_STATUSES = new Set<TUpdateState['status']>([
   'ready'
 ]);
 
-// Vibekord does not have a verified desktop release/update pipeline yet.
-const canUpdate = (): boolean => false;
+const currentVersion = app.getVersion();
+const canUpdate = () =>
+  app.isPackaged && supportsDesktopRelease(currentVersion);
 
-// squirrel.mac only installs an update signed like the running app, so an unsigned mac build
-// offers each release for download instead
-// ponytail: manual updates on macos, drop it once the mac builds are signed with a developer id
-const updatesManually = process.platform === 'darwin';
-// the publish target in electron-builder.yml, releases are tagged v<version>
-const RELEASES_URL = 'https://github.com/CuriousDeveloperuwu/vibekord/releases';
+// in-app installation requires a verified and signed update pipeline
+const updatesManually: boolean = true;
 
 const logger = createLogger('updater');
 
@@ -35,7 +37,7 @@ let openUpdates: () => void = () => {};
 let enabled = true;
 let lastCheckAt = 0;
 let state: TUpdateState = {
-  currentVersion: app.getVersion(),
+  currentVersion,
   status: canUpdate() ? 'idle' : 'unsupported',
   latestVersion: null,
   percent: 0,
@@ -67,6 +69,26 @@ const checkForUpdates = () => {
 
   lastCheckAt = Date.now();
 
+  if (updatesManually) {
+    setState({ status: 'checking', latestVersion: null });
+    checkDesktopRelease(currentVersion)
+      .then((version) => {
+        if (version === null) {
+          setState({ status: 'up-to-date' });
+          return;
+        }
+
+        setState({ status: 'available', latestVersion: version });
+        notifyAvailable(version);
+      })
+      .catch((error) => {
+        logger.error('update check failed', error);
+        setState({ status: 'error' });
+      });
+
+    return;
+  }
+
   autoUpdater.checkForUpdates().catch((error) => {
     logger.error('update check failed', error);
 
@@ -83,13 +105,13 @@ const checkForUpdatesIfStale = () => {
 };
 
 const downloadUpdate = () => {
-  if (state.status !== 'available') {
+  if (state.status !== 'available' || state.latestVersion === null) {
     return;
   }
 
   if (updatesManually) {
     shell
-      .openExternal(`${RELEASES_URL}/tag/v${state.latestVersion}`)
+      .openExternal(desktopReleaseUrl(state.latestVersion))
       .catch((error) => {
         logger.error('failed to open the release page', error);
       });
@@ -145,7 +167,11 @@ const promptUpdate = async (
 };
 
 const notifyAvailable = (version: string) => {
-  if (enabled || notifiedVersion === version || !Notification.isSupported()) {
+  if (
+    (!updatesManually && enabled) ||
+    notifiedVersion === version ||
+    !Notification.isSupported()
+  ) {
     return;
   }
 
@@ -174,6 +200,12 @@ const startAutoUpdater = ({ onOpenUpdates }: TStartAutoUpdaterOptions) => {
   }
 
   openUpdates = onOpenUpdates;
+  if (updatesManually) {
+    checkForUpdates();
+    setInterval(checkForUpdates, CHECK_INTERVAL_MS);
+    return;
+  }
+
   autoUpdater.logger = logger;
 
   autoUpdater.on('checking-for-update', () => {
@@ -187,17 +219,6 @@ const startAutoUpdater = ({ onOpenUpdates }: TStartAutoUpdaterOptions) => {
   autoUpdater.on('update-available', ({ version }) => {
     setState({ status: 'available', latestVersion: version, percent: 0 });
     notifyAvailable(version);
-
-    if (updatesManually) {
-      promptUpdate(version, {
-        title: i18n.t('manualUpdateDialog.title'),
-        message: i18n.t('manualUpdateDialog.message', { version }),
-        confirmLabel: i18n.t('manualUpdateDialog.download'),
-        onConfirm: downloadUpdate
-      }).catch((error) => {
-        logger.error('failed to show the update prompt', error);
-      });
-    }
   });
 
   autoUpdater.on('download-progress', ({ percent }) => {

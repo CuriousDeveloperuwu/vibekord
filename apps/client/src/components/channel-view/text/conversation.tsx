@@ -214,6 +214,29 @@ const Conversation = memo(
       [setReplyingToMessage]
     );
 
+    const messageGroups = useMemo(
+      () =>
+        groupedMessages.map((group) => (
+          <MessagesGroup
+            key={group.key}
+            group={group.messages}
+            onReplyMessageSelect={onReplyMessageSelect}
+            replyTargetMessageId={replyingToMessage?.id}
+            activeThreadMessageId={activeThreadMessageId}
+            editingMessageId={editingMessageId}
+            onEditComplete={handleEditComplete}
+          />
+        )),
+      [
+        activeThreadMessageId,
+        editingMessageId,
+        groupedMessages,
+        handleEditComplete,
+        onReplyMessageSelect,
+        replyingToMessage?.id
+      ]
+    );
+
     if (!channelCan(ChannelPermission.VIEW_CHANNEL)) {
       return <TextNoAccess />;
     }
@@ -244,19 +267,7 @@ const Conversation = memo(
           className="flex-1 overflow-y-auto overflow-x-hidden px-2 pt-2 pb-7 animate-in fade-in duration-500"
         >
           {isEmpty && emptyState}
-          <div className="space-y-4">
-            {groupedMessages.map((group) => (
-              <MessagesGroup
-                key={group.key}
-                group={group.messages}
-                onReplyMessageSelect={onReplyMessageSelect}
-                replyTargetMessageId={replyingToMessage?.id}
-                activeThreadMessageId={activeThreadMessageId}
-                editingMessageId={editingMessageId}
-                onEditComplete={handleEditComplete}
-              />
-            ))}
-          </div>
+          <div className="space-y-4">{messageGroups}</div>
         </div>
 
         {detachedFromPresent && (

@@ -18,9 +18,14 @@ const server = {
   url: 'https://server.example',
   iconUrl: null
 };
-const contents = { getURL: () => 'https://client.example/room' } as WebContents;
 
 const setup = (allowed: boolean) => {
+  let pageUrl = 'https://client.example/room';
+  const contents = {
+    getURL: () => pageUrl,
+    isDestroyed: () => false,
+    mainFrame: {}
+  } as WebContents;
   let request: TRequestHandler | undefined;
   let check: TCheckHandler | undefined;
   const external: string[] = [];
@@ -55,15 +60,26 @@ const setup = (allowed: boolean) => {
   const ask = (
     permission: Parameters<TRequestHandler>[1],
     requestingUrl: string,
-    externalURL?: string
+    externalURL?: string,
+    isMainFrame = true
   ) =>
     new Promise<boolean>((resolve) => {
       requestHandler(contents, permission, resolve, {
         requestingUrl,
+        isMainFrame,
         ...(externalURL === undefined ? {} : { externalURL })
       } as Parameters<TRequestHandler>[3]);
     });
-  return { ask, check: checkHandler, external, requested };
+  return {
+    ask,
+    check: checkHandler,
+    contents,
+    external,
+    requested,
+    navigate: (url: string) => {
+      pageUrl = url;
+    }
+  };
 };
 
 describe('server view permissions', () => {
@@ -81,44 +97,52 @@ describe('server view permissions', () => {
   });
 
   test('uses the loaded page origin and denies unlisted permissions', async () => {
-    const { ask, check, requested } = setup(true);
+    const { ask, check, contents, requested } = setup(true);
     expect(await ask('notifications', 'https://client.example')).toBe(true);
     expect(await ask('notifications', server.url)).toBe(false);
     expect(await ask('geolocation', 'https://client.example')).toBe(false);
     expect(
-      check(
-        contents,
-        'notifications',
-        'https://client.example',
-        {} as Parameters<TCheckHandler>[3]
-      )
+      check(contents, 'notifications', 'https://client.example', {
+        isMainFrame: true
+      })
     ).toBe(true);
     expect(
-      check(
-        null,
-        'notifications',
-        'https://client.example',
-        {} as Parameters<TCheckHandler>[3]
-      )
+      check(null, 'notifications', 'https://client.example', {
+        isMainFrame: true
+      })
     ).toBe(false);
     expect(requested).toEqual([]);
   });
 
   test('keeps media consent separate from the origin allowlist', async () => {
     for (const allowed of [true, false]) {
-      const { ask, check, requested } = setup(allowed);
+      const { ask, check, contents, requested } = setup(allowed);
       expect(await ask('media', 'https://client.example')).toBe(allowed);
       expect(await ask('media', server.url)).toBe(false);
       expect(
-        check(
-          contents,
-          'media',
-          'https://client.example',
-          {} as Parameters<TCheckHandler>[3]
-        )
+        check(contents, 'media', 'https://client.example', {
+          isMainFrame: true
+        })
       ).toBe(allowed);
       expect(requested).toEqual([server.id]);
     }
+  });
+
+  test('checks redirected pages independently and revalidates pending consent', async () => {
+    const { ask, check, contents, navigate } = setup(true);
+    expect(
+      check(contents, 'media', 'https://client.example', { isMainFrame: true })
+    ).toBe(false);
+    expect(await ask('media', 'https://client.example', undefined, false)).toBe(
+      false
+    );
+
+    const pending = ask('media', 'https://client.example');
+    navigate('https://another.example/room');
+    expect(await pending).toBe(false);
+    expect(
+      check(contents, 'media', 'https://another.example', { isMainFrame: true })
+    ).toBe(false);
   });
 
   test('denies Electron external opening and delegates to the existing link policy', async () => {

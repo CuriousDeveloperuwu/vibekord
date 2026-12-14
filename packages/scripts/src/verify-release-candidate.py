@@ -10,10 +10,10 @@ import sys
 
 REPOSITORY = 'CuriousDeveloperuwu/vibekord'
 SERVER_FILES = {
-    'sharkord-linux-x64': 'linux-x64',
-    'sharkord-linux-arm64': 'linux-arm64',
-    'sharkord-windows-x64.exe': 'windows-x64',
-    'sharkord-macos-arm64': 'darwin-arm64',
+    'vibekord-linux-x64': 'linux-x64',
+    'vibekord-linux-arm64': 'linux-arm64',
+    'vibekord-windows-x64.exe': 'windows-x64',
+    'vibekord-macos-arm64': 'darwin-arm64',
 }
 DESKTOP_TARGETS = {
     'linux': ('x86_64.AppImage',),
@@ -54,7 +54,6 @@ def fingerprint(path):
 
 
 def server_files(dist, version):
-    # The internal binary names remain compatible with existing Docker builds.
     expected = set(SERVER_FILES) | {'release.json'}
     if {path.name for path in dist.iterdir()} != expected:
         raise ValueError('Unexpected or missing server build outputs (clean build required)')

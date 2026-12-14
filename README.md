@@ -64,7 +64,7 @@ for test coverage and platform limits.
 | Performance optimizations | Upstream runtime | Deferred server/settings bundles, lower voice-indicator polling, streaming file hashing and cheaper server CPU sampling | Extended |
 | Sender-side simulcast | Configurable multi-encoding streams | Vibekord senders use one encoding. Sharkord peers can still send simulcast | Replaced |
 | DTLN microphone engine | Selectable engine | Removed from active capture. Legacy settings migrate to a supported mode | Replaced |
-| Server and desktop updates | Upstream update feeds on supported deployments | Automatic updates are disabled pending a verified Vibekord feed | Disabled |
+| Server and desktop updates | Upstream update feeds on supported deployments | Desktop checks for stable Vibekord releases and offers a manual download. Automatic installation and server updates are disabled. | Different |
 | Published installers and images | Official Sharkord installers, server binaries and Docker images | Separate Vibekord identity with local builds and candidate artifacts | Changed |
 
 Feature availability depends on the client, OS, permissions and hardware.
@@ -101,10 +101,10 @@ Server binaries are written to `apps/server/build/out/` and currently retain the
 
 | Platform | Binary |
 | --- | --- |
-| Linux x64 | `sharkord-linux-x64` |
-| Linux arm64 | `sharkord-linux-arm64` |
-| Windows x64 | `sharkord-windows-x64.exe` |
-| macOS arm64 | `sharkord-macos-arm64` |
+| Linux x64 | `vibekord-linux-x64` |
+| Linux arm64 | `vibekord-linux-arm64` |
+| Windows x64 | `vibekord-windows-x64.exe` |
+| macOS arm64 | `vibekord-macos-arm64` |
 
 For an isolated local test on Linux x64 (fish):
 
@@ -117,7 +117,7 @@ env SHARKORD_DATA_PATH=$test_data \
     SHARKORD_WEBRTC_PORT=40200 \
     SHARKORD_WEBRTC_ANNOUNCED_ADDRESS=127.0.0.1 \
     SHARKORD_AUTOUPDATE=false \
-    ./apps/server/build/out/sharkord-linux-x64
+    ./apps/server/build/out/vibekord-linux-x64
 ```
 
 Open [http://localhost:4991](http://localhost:4991) in your browser or add that address to the desktop client. This example creates a fresh data directory; reuse the printed path for a persistent test instance. The chosen ports must be free.
@@ -148,6 +148,12 @@ bun run --filter '@sharkord/desktop' package:dev-linux
 Windows and macOS packaging use `package:dev-win` and `package:dev-mac` respectively, on suitable build hosts with the required platform tools. These development scripts do not publish releases.
 
 The Electron desktop app loads the web client served by each connected server. To test Vibekord's frontend changes, connect to a server built from Vibekord; connecting the desktop app to an official Sharkord server still loads Sharkord's frontend.
+
+Packaged desktop clients check GitHub for public stable Vibekord releases tagged
+`desktop-v<version>` (for example, `desktop-v0.1.5`). Publish the matching desktop
+installer assets with that release so clients can detect an update for their
+platform. Drafts, release candidates and server tags are excluded. The Updates
+settings open the release page for manual download and installation.
 
 Use the source build for this development branch. Official Sharkord release binaries, Docker images and installers are upstream products, not Vibekord builds. The [upstream documentation](https://sharkord.com/docs) is useful for general configuration, but its release instructions and automatic updater workflow must not be assumed to publish or install Vibekord.
 

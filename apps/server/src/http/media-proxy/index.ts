@@ -53,71 +53,67 @@ const mediaProxyRouteHandler = async (
 
   const controller = new AbortController();
 
-  res.on('close', () => controller.abort());
-
-  const headersTimeout = setTimeout(
-    () => controller.abort(),
-    storageMediaProxyTimeoutSeconds * 1000
-  );
-
-  const { range } = req.headers;
-  let upstream: Awaited<ReturnType<typeof fetchPublicUrl>>;
+  const abort = () => controller.abort();
+  res.once('close', abort);
+  const timeout = setTimeout(abort, storageMediaProxyTimeoutSeconds * 1000);
 
   try {
-    upstream = await fetchPublicUrl(mediaUrl, {
+    const { range } = req.headers;
+    const upstream = await fetchPublicUrl(mediaUrl, {
       headers: range ? { range } : undefined,
       maxRedirects: storageMediaProxyMaxRedirects,
       signal: controller.signal
-    });
-  } catch {
-    upstream = undefined;
+    }).catch(() => undefined);
+
+    if (!upstream) {
+      sendJsonError(res, 502, 'Could not load media');
+
+      return;
+    }
+
+    const mimeType = getMimeType(upstream.headers.get('content-type'));
+    const totalSize = getTotalSize(upstream.headers);
+    const { body } = upstream;
+
+    if (!INLINE_MIME_TYPES.includes(mimeType)) {
+      body.destroy();
+      sendJsonError(res, 415, 'Unsupported media type');
+
+      return;
+    }
+
+    if (totalSize !== undefined && totalSize > storageMediaProxyMaxSize) {
+      body.destroy();
+      sendJsonError(res, 413, 'Media is too large');
+
+      return;
+    }
+
+    const headers: http.OutgoingHttpHeaders = {
+      'Content-Type': mimeType,
+      'Cache-Control': `public, max-age=${storageMediaProxyCacheSeconds}`,
+      'Content-Security-Policy': "default-src 'none'; sandbox"
+    };
+
+    for (const name of ['content-length', 'content-range', 'accept-ranges']) {
+      const value = upstream.headers.get(name);
+
+      if (value) headers[name] = value;
+    }
+
+    res.writeHead(upstream.status, headers);
+
+    try {
+      await pipeline(body, createSizeLimiter(storageMediaProxyMaxSize), res, {
+        signal: controller.signal
+      });
+    } catch (error) {
+      logger.debug('Media proxy stream ended early: %s', error);
+      res.destroy();
+    }
   } finally {
-    clearTimeout(headersTimeout);
-  }
-
-  if (!upstream) {
-    sendJsonError(res, 502, 'Could not load media');
-
-    return;
-  }
-
-  const mimeType = getMimeType(upstream.headers.get('content-type'));
-  const totalSize = getTotalSize(upstream.headers);
-  const { body } = upstream;
-
-  if (!INLINE_MIME_TYPES.includes(mimeType)) {
-    body.destroy();
-    sendJsonError(res, 415, 'Unsupported media type');
-
-    return;
-  }
-
-  if (totalSize !== undefined && totalSize > storageMediaProxyMaxSize) {
-    body.destroy();
-    sendJsonError(res, 413, 'Media is too large');
-
-    return;
-  }
-
-  const headers: http.OutgoingHttpHeaders = {
-    'Content-Type': mimeType,
-    'Cache-Control': `public, max-age=${storageMediaProxyCacheSeconds}`,
-    'Content-Security-Policy': "default-src 'none'; sandbox"
-  };
-
-  for (const name of ['content-length', 'content-range', 'accept-ranges']) {
-    const value = upstream.headers.get(name);
-
-    if (value) headers[name] = value;
-  }
-
-  res.writeHead(upstream.status, headers);
-
-  try {
-    await pipeline(body, createSizeLimiter(storageMediaProxyMaxSize), res);
-  } catch (error) {
-    logger.debug('Media proxy stream ended early: %s', error);
-    res.destroy();
+    clearTimeout(timeout);
+    res.off('close', abort);
   }
 };
 

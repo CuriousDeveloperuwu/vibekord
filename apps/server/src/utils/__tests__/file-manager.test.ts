@@ -27,6 +27,31 @@ const UNCOMPRESSED_PNG_PATH = path.join(
   '../../__tests__/mocks/uncompressed.png'
 );
 
+test('upload reservations account for concurrent bytes and release only once', () => {
+  const unrelatedUserId = -1;
+  const release = fileManager.reserveUpload(unrelatedUserId, 8, 10, 0);
+  expect(release).toBeDefined();
+
+  try {
+    expect(
+      fileManager.reserveUpload(unrelatedUserId, 3, 10, 0)
+    ).toBeUndefined();
+  } finally {
+    release?.();
+  }
+
+  const next = fileManager.reserveUpload(unrelatedUserId, 10, 10, 0);
+  expect(next).toBeDefined();
+  try {
+    release?.();
+    expect(
+      fileManager.reserveUpload(unrelatedUserId, 1, 10, 0)
+    ).toBeUndefined();
+  } finally {
+    next?.();
+  }
+});
+
 describe('file manager', () => {
   const tempFilesToCleanup: string[] = [];
   let testFilePath: string;
@@ -494,6 +519,7 @@ describe('file manager', () => {
   });
 
   test('should ignore disabled role storage quota override', async () => {
+    const tempFile = await addTempFile('content that exceeds limit');
     await tdb.update(settings).set({ storageSpaceQuotaByUser: 10 }).execute();
     await tdb
       .update(roles)
@@ -503,8 +529,6 @@ describe('file manager', () => {
       })
       .where(eq(roles.id, 2))
       .execute();
-
-    const tempFile = await addTempFile('content that exceeds limit');
 
     await expect(fileManager.saveFile(tempFile.id, 2)).rejects.toThrow(
       'User storage limit exceeded'
@@ -530,6 +554,7 @@ describe('file manager', () => {
   });
 
   test('should block upload when role storage quota override is lower than global quota', async () => {
+    const tempFile = await addTempFile('content that exceeds limit');
     await tdb.update(settings).set({ storageSpaceQuotaByUser: 1000 }).execute();
     await tdb
       .update(roles)
@@ -539,8 +564,6 @@ describe('file manager', () => {
       })
       .where(eq(roles.id, 2))
       .execute();
-
-    const tempFile = await addTempFile('content that exceeds limit');
 
     await expect(fileManager.saveFile(tempFile.id, 2)).rejects.toThrow(
       'User storage limit exceeded'

@@ -94,7 +94,12 @@ jobs:
         uses: ./.github/actions/mediasoup-worker
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: |
+          # macOS desktop packaging does not run the mediasoup server worker.
+          if [[ "$RUNNER_OS" == 'macOS' ]]; then
+            export MEDIASOUP_WORKER_BIN=/dev/null
+          fi
+          bun install --frozen-lockfile
 
       - name: Desktop type check and tests
         working-directory: apps/desktop

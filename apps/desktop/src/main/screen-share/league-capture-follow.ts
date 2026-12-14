@@ -8,24 +8,60 @@ import {
 import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { createLogger } from '../logs/logger';
 import {
   hasLeagueGameProcess,
   isLeagueWindowTitle,
   matchLeagueWindows,
+  matchNativeLeagueWindows,
   pickLeagueWindow,
   type TWindowOwner
 } from './league-window';
 
 const exec = promisify(execFile);
+const logger = createLogger('league-capture');
 const PREPARE_MS = 30_000;
 const IDENTITY_REFRESH_MS = 8_000;
 
 // Fixed scripts, no renderer-controlled arguments or shell interpolation.
 const WINDOWS_OWNERS = `
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$ErrorActionPreference = 'Stop'
+Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+public static class VibekordLeagueWindows {
+  private delegate bool Visitor(IntPtr hwnd, IntPtr context);
+  [StructLayout(LayoutKind.Sequential)] private struct Rect { public int Left, Top, Right, Bottom; }
+  [DllImport("user32.dll")] private static extern bool EnumWindows(Visitor visitor, IntPtr context);
+  [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
+  [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr hwnd, uint command);
+  [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
+  [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+  public static long[] List(uint target) {
+    var windows = new List<long>();
+    EnumWindows((hwnd, context) => {
+      uint pid;
+      GetWindowThreadProcessId(hwnd, out pid);
+      Rect rect;
+      if (pid == target && IsWindowVisible(hwnd) && GetWindow(hwnd, 4) == IntPtr.Zero
+          && GetWindowRect(hwnd, out rect) && rect.Right - rect.Left >= 320 && rect.Bottom - rect.Top >= 180)
+        windows.Add(hwnd.ToInt64());
+      return true;
+    }, IntPtr.Zero);
+    return windows.ToArray();
+  }
+}
+'@
 $rows = @(Get-Process -Name 'LeagueClientUx','League of Legends' -ErrorAction SilentlyContinue | ForEach-Object {
-  if ($_.Path) {
-    @{ id = $_.MainWindowHandle.ToInt64().ToString(); executable = $_.Path }
+  $process = $_
+  if ($process.Path) {
+    $handles = @([VibekordLeagueWindows]::List([uint32]$process.Id))
+    if (!$handles.Count) { $handles = @(0) }
+    foreach ($handle in $handles) {
+      @{ id = $handle.ToString(); executable = $process.Path }
+    }
   }
 })
 ConvertTo-Json -InputObject $rows -Compress
@@ -53,7 +89,11 @@ JSON.stringify(rows);
 `;
 
 const readOwners = async (): Promise<TWindowOwner[]> => {
-  const options = { timeout: 3500, windowsHide: true, maxBuffer: 1024 * 1024 };
+  const options = {
+    timeout: process.platform === 'win32' ? 6000 : 3500,
+    windowsHide: true,
+    maxBuffer: 1024 * 1024
+  };
   const { stdout } =
     process.platform === 'win32'
       ? await exec(
@@ -135,7 +175,7 @@ export const createLeagueCaptureFollow = (win: BrowserWindow) => {
       signal?.aborted ||
       !request.requested ||
       request.generation !== generation ||
-      !isLeagueWindowTitle(source.name)
+      (process.platform !== 'win32' && !isLeagueWindowTitle(source.name))
     )
       return;
     try {
@@ -144,6 +184,8 @@ export const createLeagueCaptureFollow = (win: BrowserWindow) => {
         await readOwners(),
         process.platform
       )[0];
+      if (!verified)
+        logger.info('Selected window has no verified League owner');
       if (
         signal?.aborted ||
         !verified ||
@@ -163,6 +205,9 @@ export const createLeagueCaptureFollow = (win: BrowserWindow) => {
         cancelId: 1,
         noLink: true,
         signal
+      });
+      logger.info('League follow consent answered', {
+        accepted: response === 0 && !signal?.aborted
       });
       if (
         signal?.aborted ||
@@ -194,12 +239,13 @@ export const createLeagueCaptureFollow = (win: BrowserWindow) => {
         lastRole: verified.role
       };
     } catch {
-      // Identity discovery is optional: ordinary capture must still work.
+      logger.warn('League owner lookup or approval failed');
     }
   };
 
   const resolveTarget = async (
-    currentSourceId?: string
+    currentSourceId?: string,
+    nativeWindows = false
   ): Promise<TLeagueCaptureTarget | null> => {
     const active = lease;
     if (!active) return null;
@@ -215,13 +261,18 @@ export const createLeagueCaptureFollow = (win: BrowserWindow) => {
       verified
     });
     try {
-      const sources = (
-        await desktopCapturer.getSources({
-          types: ['window'],
-          thumbnailSize: { width: 0, height: 0 },
-          fetchWindowIcons: false
-        })
-      ).filter((source) => isLeagueWindowTitle(source.name));
+      const sources = nativeWindows
+        ? []
+        : (
+            await desktopCapturer.getSources({
+              types: ['window'],
+              thumbnailSize: { width: 0, height: 0 },
+              fetchWindowIcons: false
+            })
+          ).filter(
+            (source) =>
+              process.platform === 'win32' || isLeagueWindowTitle(source.name)
+          );
       if (lease !== active) return null;
       const signature = sources
         .map((source) => `${source.id}:${source.name}`)
@@ -232,12 +283,15 @@ export const createLeagueCaptureFollow = (win: BrowserWindow) => {
       if (
         !cache ||
         cache.signature !== signature ||
-        Date.now() - cache.at >= IDENTITY_REFRESH_MS ||
-        cache.target !== currentSourceId ||
-        active.last !== currentSourceId
+        Date.now() - cache.at >= (nativeWindows ? 3000 : IDENTITY_REFRESH_MS) ||
+        (nativeWindows
+          ? currentSourceId === cache.target && active.last !== currentSourceId
+          : cache.target !== currentSourceId || active.last !== currentSourceId)
       ) {
         const owners = await readOwners();
-        const windows = matchLeagueWindows(sources, owners, process.platform);
+        const windows = nativeWindows
+          ? matchNativeLeagueWindows(owners)
+          : matchLeagueWindows(sources, owners, process.platform);
         if (lease !== active) return null;
         // A candidate is not the active source until replaceTrack succeeds.
         // Only accept the renderer's reported ID if it was previously offered
@@ -268,6 +322,15 @@ export const createLeagueCaptureFollow = (win: BrowserWindow) => {
           active.last,
           holdGame
         );
+        if (nativeWindows && cache?.target !== target) {
+          logger.info('Verified native League target changed', {
+            role:
+              windows.find(({ sourceId }) => sourceId === target)?.role ??
+              'none',
+            candidates: windows.filter(({ root }) => root === active.root)
+              .length
+          });
+        }
         cache = {
           signature,
           at: Date.now(),
@@ -284,10 +347,10 @@ export const createLeagueCaptureFollow = (win: BrowserWindow) => {
     }
   };
 
-  const getTarget = (currentSourceId?: string) => {
+  const getTarget = (currentSourceId?: string, nativeWindows = false) => {
     if (!lease) return Promise.resolve(null);
     if (pending) return pending;
-    const request = resolveTarget(currentSourceId);
+    const request = resolveTarget(currentSourceId, nativeWindows);
     pending = request;
     void request.finally(() => {
       if (pending === request) pending = undefined;

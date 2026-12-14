@@ -82,8 +82,7 @@ tracked separately.
 Future server build outputs and candidate manifests use `vibekord-*`
 filenames. The Docker build consumes these files while retaining the existing
 container entrypoint and storage conventions. The candidate verifier rejects
-stale `sharkord-*` executables. RC2 publication remains gated on closing the
-outstanding audit findings and recording the corresponding acceptance evidence.
+stale `sharkord-*` executables. [RC2](https://github.com/CuriousDeveloperuwu/vibekord/releases/tag/v0.0.34-rc.2) is an experimental prerelease. Firefox mono interoperability and unresolved acceptance evidence remain tracked below.
 
 The web and desktop server badges use the Starburst application artwork when
 the Vibekord handshake is present. The badge continues to indicate product
@@ -210,3 +209,12 @@ for revision `637c0503` succeeded on Linux, Windows and macOS. All nine
 downloaded macOS files matched the size and SHA-256 values in their CI
 manifest. This verifies build artifacts. Real desktop installation and
 runtime acceptance remain open.
+
+
+RC2 was published at `55937174e2ddc6092a47eed0ac1b70154f176fe2`.
+The release binary passed the Linux loopback smoke test, including the bundled
+web client and DSP notices, and all four mixed Chromium cases on both server
+products. Linux and Windows desktop packages came from the release revision.
+The macOS packages use the verified `637c0503` build because the new macOS
+runner was queued. Desktop build inputs are identical between the revisions.
+All 17 uploaded assets matched their local SHA-256 values.

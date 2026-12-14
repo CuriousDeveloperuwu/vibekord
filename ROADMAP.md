@@ -12,7 +12,7 @@ and a maintainable self-hosted chat platform. The active branch is
 | Automated checks | The parity run passed 2,934 Bun tests and 58 headless Chromium E2E tests, with two configured skips. The separate plugin suite passed all 17 tests. |
 | Linux packaging | The Linux x64 AppImage was built, extracted and verified. Installed runtime, portal and hardware coverage still need target-system checks. |
 | Open regressions | Firefox cases fail at received mono audio, including a Sharkord-only reference case. A consumer-close warning can appear at the end of a stream even when teardown completes. |
-| Release readiness | Local candidate artifacts exist. Platform runtime, full interoperability, stability, security and distribution reviews are still open. |
+| Release readiness | RC2 is an experimental prerelease. Platform runtime, full interoperability, stability, security and distribution reviews remain open. |
 
 See the [upstream comparison](docs/upstream-parity-0.1.4.md) and
 [regression and candidate review](docs/regression-release-0088-0089.md).
@@ -106,7 +106,7 @@ See the [feature inventory](docs/feature-inventory-0077.md) and
 The [RC2 audit](docs/rc2-audit.md) summarizes the integration candidates and
 tracks the performance and security findings with their verification status.
 The new integration candidates are deferred. Server release binaries use
-`vibekord-*` filenames. RC2 remains pending while audit findings are open.
+`vibekord-*` filenames. [RC2](https://github.com/CuriousDeveloperuwu/vibekord/releases/tag/v0.0.34-rc.2) is available for testing, with Firefox mono tracked separately.
 
 ## Release acceptance
 

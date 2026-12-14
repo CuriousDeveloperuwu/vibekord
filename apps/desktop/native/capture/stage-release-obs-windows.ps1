@@ -44,11 +44,12 @@ try {
     lib.exe /nologo /machine:x64 "/def:$root/obs.def" "/out:$root/obs.lib"
     cmake -S $capture -B "$root/build" -G Ninja -DCMAKE_BUILD_TYPE=Release "-DVIBEKORD_OBS_SOURCE=$sourceTree" "-DVIBEKORD_OBS_IMPORT_LIB=$root/obs.lib"
     cmake --build "$root/build"
-    Copy-Item "$obs/bin/64bit/obs.dll" "$root/build/"
-    Copy-Item "$obs/bin/64bit/w32-pthreads.dll" "$root/build/"
     Get-ChildItem "$obs/bin/64bit" -Filter '*.dll' | Copy-Item -Destination "$root/build"
     ctest --test-dir "$root/build" --output-on-failure
-    python "$capture/stage-windows-runtime.py" --release --obs-root $obs --helper "$root/build/vibekord-capture.exe"
+    $crt = Get-ChildItem (Join-Path $env:VCToolsRedistDir 'x64') -Directory -Filter 'Microsoft.VC*.CRT' |
+        Select-Object -First 1
+    if (!$crt) { throw 'MSVC x64 redistributable DLLs are required' }
+    python "$capture/stage-windows-runtime.py" --redist $crt.FullName --obs-root $obs --helper "$root/build/vibekord-capture.exe"
 
     $notices = New-Item -ItemType Directory -Force "$capture/runtime/share/licenses/native-obs"
     Copy-Item "$sourceTree/COPYING" "$notices/COPYING"

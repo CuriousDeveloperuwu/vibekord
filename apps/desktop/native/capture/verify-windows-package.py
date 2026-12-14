@@ -88,6 +88,8 @@ def verify(dist, version, staged_runtime=None, with_installers=False):
             raise ValueError('Packaged native runtime differs from staged runtime')
         if not with_installers:
             return {'mode': 'native-unpacked', 'runtimeFiles': len(actual)}
+        for dll in ('vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll'):
+            require_file(native / 'runtime' / 'bin' / dll)
         result['runtimeFiles'] = len(actual)
     elif native.exists():
         raise ValueError('Experimental native runtime in regular Windows package')

@@ -32,7 +32,8 @@ def dependent_dlls(binary):
     return re.findall(r"^\s*([\w.+-]+\.dll)\s*$", result.stdout, re.I | re.M)
 
 
-def stage(helper, obs_root, release=False):
+def stage(helper, obs_root, redist=None):
+    release = redist is not None
     if os.name != "nt":
         raise RuntimeError("Run this script on Windows with the matching OBS runtime")
     # The caller provides a trusted, unpacked matching OBS Studio build.
@@ -63,6 +64,9 @@ def stage(helper, obs_root, release=False):
             for binary in binaries:
                 required_dlls.extend(dependent_dlls(binary))
             available = {path.name.lower(): path for path in bins.glob("*.dll")}
+            available.update({path.name.lower(): path for path in redist.glob("*.dll")})
+            for name in ("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll"):
+                required(redist / name)
             copied = set()
             while required_dlls:
                 name = required_dlls.pop().lower()
@@ -105,10 +109,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--obs-root", type=Path, required=True)
     parser.add_argument("--helper", type=Path, required=True)
-    parser.add_argument("--release", action="store_true", help="Stage the minimum runtime from the official OBS ZIP")
+    parser.add_argument("--redist", type=Path, help="Stage the release runtime with app-local MSVC x64 CRT DLLs")
     args = parser.parse_args()
     try:
-        stage(args.helper.resolve(), args.obs_root.resolve(), args.release)
+        stage(args.helper.resolve(), args.obs_root.resolve(), args.redist.resolve() if args.redist else None)
     except (RuntimeError, OSError, subprocess.SubprocessError) as error:
         parser.exit(1, f"stage-windows-runtime: {error}\n")
 

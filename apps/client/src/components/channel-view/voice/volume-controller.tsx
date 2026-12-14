@@ -1,5 +1,6 @@
 import { UserAvatar } from '@/components/user-avatar';
 import {
+  useVolume,
   useVolumeControl,
   type TVolumeKey
 } from '@/components/voice-provider/volume-control-context';
@@ -47,8 +48,8 @@ type AudioStream = {
 const AudioStreamControl = memo(
   ({ userId, volumeKey, type, name }: AudioStreamControlProps) => {
     const user = useUserById(userId || 0);
-    const { getVolume, setVolume, toggleMute } = useVolumeControl();
-    const volume = getVolume(volumeKey);
+    const { setVolume, toggleMute } = useVolumeControl();
+    const volume = useVolume(volumeKey);
     const isMuted = volume === 0;
 
     return (

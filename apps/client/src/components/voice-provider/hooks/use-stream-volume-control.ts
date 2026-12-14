@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from 'react';
-import { useVolumeControl } from '../volume-control-context';
+import { useVolume, useVolumeControl } from '../volume-control-context';
 
 type TStreamVolumeProps =
   | { type: 'user' | 'screen'; userId: number }
@@ -7,7 +7,6 @@ type TStreamVolumeProps =
 
 export const useStreamVolumeControl = (props: TStreamVolumeProps) => {
   const {
-    getVolume,
     setVolume,
     toggleMute,
     getUserVolumeKey,
@@ -22,7 +21,7 @@ export const useStreamVolumeControl = (props: TStreamVolumeProps) => {
         ? getUserScreenVolumeKey(props.userId)
         : getUserVolumeKey(props.userId);
 
-  const volume = getVolume(volumeKey);
+  const volume = useVolume(volumeKey);
   const isMuted = volume === 0;
 
   const handleSetVolume = useCallback(

@@ -1,4 +1,5 @@
 import {
+  useVolume,
   useVolumeControl,
   type TVolumeKey
 } from '@/components/voice-provider/volume-control-context';
@@ -30,9 +31,9 @@ const VolumeButton = memo(
     size = 'default',
     portalContainer
   }: TVolumeButtonProps) => {
-    const { getVolume, setVolume, toggleMute } = useVolumeControl();
+    const { setVolume, toggleMute } = useVolumeControl();
     const fullscreenContainer = useFullscreenPortalContainer();
-    const volume = getVolume(volumeKey);
+    const volume = useVolume(volumeKey);
     const isMuted = volume === 0;
 
     const handleVolumeChange = useCallback(

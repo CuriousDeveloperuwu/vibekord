@@ -6,37 +6,32 @@ import {
   LocalStorageKey,
   setLocalStorageItemAsJSON
 } from '@/helpers/storage';
-import { normalizeStreamVolume } from '@/helpers/stream-volume';
 import {
   createContext,
   memo,
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
-  useState
+  useState,
+  useSyncExternalStore
 } from 'react';
 import { useSelector } from 'react-redux';
 import {
   getExternalVolumeKey as buildExternalVolumeKey,
   getUserScreenVolumeKey as buildUserScreenVolumeKey,
-  getOwnedExternalVolumeKeys,
-  resolveVolume
+  getOwnedExternalVolumeKeys
 } from './helpers';
+import { createVolumeStore, type TVolumeSettings } from './volume-store';
 
 // volume keys are string-based for persistence
 // user volumes: "user-{userId}"
 // external stream volumes: "external-{pluginId}-{key}"
 type TVolumeKey = string;
 
-type TVolumeSettings = Record<TVolumeKey, number>;
-
-type TVolumeControlContext = {
-  volumes: TVolumeSettings;
-  getVolume: (key: TVolumeKey) => number;
-  setVolume: (key: TVolumeKey, volume: number) => void;
-  toggleMute: (key: TVolumeKey) => void;
+type TVolumeControlContext = ReturnType<typeof createVolumeStore> & {
   getUserVolumeKey: (userId: number) => TVolumeKey;
   getUserScreenVolumeKey: (userId: number) => TVolumeKey;
   getExternalVolumeKey: (pluginId: string, key: string) => TVolumeKey;
@@ -72,115 +67,53 @@ const VOLUME_SAVE_DELAY_MS = 250;
 
 const VolumeControlProvider = memo(
   ({ children }: TVolumeControlProviderProps) => {
-    const [volumes, setVolumes] = useState<TVolumeSettings>(
-      loadVolumesFromStorage
-    );
-
-    const savedVolumes = useRef(volumes);
-    const pendingVolumes = useRef(volumes);
-    const flushVolumes = useCallback(() => {
-      if (savedVolumes.current === pendingVolumes.current) return;
-
-      saveVolumesToStorage(pendingVolumes.current);
-      savedVolumes.current = pendingVolumes.current;
+    const pending = useRef<TVolumeSettings | undefined>(undefined);
+    const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    const flush = useCallback(() => {
+      clearTimeout(timer.current);
+      if (pending.current) {
+        saveVolumesToStorage(pending.current);
+        pending.current = undefined;
+      }
     }, []);
 
-    useEffect(() => {
-      pendingVolumes.current = volumes;
-      if (savedVolumes.current === volumes) return;
-
-      const timeout = setTimeout(flushVolumes, VOLUME_SAVE_DELAY_MS);
-      return () => clearTimeout(timeout);
-    }, [flushVolumes, volumes]);
-
-    useEffect(() => {
-      window.addEventListener('pagehide', flushVolumes);
-      return () => {
-        window.removeEventListener('pagehide', flushVolumes);
-        flushVolumes();
-      };
-    }, [flushVolumes]);
-
-    const previousVolumesRef = useRef<TVolumeSettings>({});
     const ownUserId = useOwnUserId();
     const externalStreamsMap = useSelector(externalStreamsMapSelector);
     const muteStreamAudioByDefault = useMuteStreamAudioByDefault();
-
     const ownedKeys = useMemo(
       () => getOwnedExternalVolumeKeys(externalStreamsMap, ownUserId),
       [externalStreamsMap, ownUserId]
     );
+    const [control] = useState<TVolumeControlContext>(() => ({
+      ...createVolumeStore(
+        loadVolumesFromStorage(),
+        ownedKeys,
+        muteStreamAudioByDefault,
+        (volumes) => {
+          pending.current = volumes;
+          clearTimeout(timer.current);
+          timer.current = setTimeout(flush, VOLUME_SAVE_DELAY_MS);
+        }
+      ),
+      getUserVolumeKey: (userId) => `user-${userId}`,
+      getUserScreenVolumeKey: buildUserScreenVolumeKey,
+      getExternalVolumeKey: buildExternalVolumeKey
+    }));
 
-    const getVolume = useCallback(
-      (key: TVolumeKey): number =>
-        resolveVolume(volumes, key, ownedKeys, muteStreamAudioByDefault),
-      [volumes, ownedKeys, muteStreamAudioByDefault]
-    );
+    useLayoutEffect(() => {
+      control.setDefaults(ownedKeys, muteStreamAudioByDefault);
+    }, [control, ownedKeys, muteStreamAudioByDefault]);
 
-    const setVolume = useCallback((key: TVolumeKey, volume: number) => {
-      const normalized = normalizeStreamVolume(volume);
-      setVolumes((prev) => {
-        if (prev[key] === normalized) return prev;
-
-        return { ...prev, [key]: normalized };
-      });
-
-      if (normalized > 0) {
-        previousVolumesRef.current[key] = normalized;
-      }
-    }, []);
-
-    const toggleMute = useCallback(
-      (key: TVolumeKey) => {
-        setVolumes((prev) => {
-          const currentVolume = resolveVolume(
-            prev,
-            key,
-            ownedKeys,
-            muteStreamAudioByDefault
-          );
-          const isMuted = currentVolume === 0;
-          const newVolume = isMuted
-            ? (previousVolumesRef.current[key] ?? 100)
-            : 0;
-
-          if (!isMuted) {
-            previousVolumesRef.current[key] = currentVolume;
-          }
-
-          return { ...prev, [key]: newVolume };
-        });
-      },
-      [ownedKeys, muteStreamAudioByDefault]
-    );
-
-    const getUserVolumeKey = useCallback((userId: number): TVolumeKey => {
-      return `user-${userId}`;
-    }, []);
-
-    const getUserScreenVolumeKey = useCallback(
-      (userId: number): TVolumeKey => buildUserScreenVolumeKey(userId),
-      []
-    );
-
-    const getExternalVolumeKey = useCallback(
-      (pluginId: string, key: string): TVolumeKey =>
-        buildExternalVolumeKey(pluginId, key),
-      []
-    );
+    useEffect(() => {
+      window.addEventListener('pagehide', flush);
+      return () => {
+        window.removeEventListener('pagehide', flush);
+        flush();
+      };
+    }, [flush]);
 
     return (
-      <VolumeControlContext.Provider
-        value={{
-          volumes,
-          getVolume,
-          setVolume,
-          toggleMute,
-          getUserVolumeKey,
-          getUserScreenVolumeKey,
-          getExternalVolumeKey
-        }}
-      >
+      <VolumeControlContext.Provider value={control}>
         {children}
       </VolumeControlContext.Provider>
     );
@@ -199,5 +132,21 @@ const useVolumeControl = () => {
   return context;
 };
 
-export { useVolumeControl, VolumeControlContext, VolumeControlProvider };
+const useVolume = (key: TVolumeKey) => {
+  const { getVolume, subscribe } = useVolumeControl();
+  const subscribeToVolume = useCallback(
+    (listener: () => void) => subscribe(key, listener),
+    [key, subscribe]
+  );
+  const readVolume = useCallback(() => getVolume(key), [getVolume, key]);
+
+  return useSyncExternalStore(subscribeToVolume, readVolume, readVolume);
+};
+
+export {
+  useVolume,
+  useVolumeControl,
+  VolumeControlContext,
+  VolumeControlProvider
+};
 export type { TVolumeControlContext, TVolumeKey };

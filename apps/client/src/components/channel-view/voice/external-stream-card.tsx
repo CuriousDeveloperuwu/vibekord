@@ -1,6 +1,7 @@
 import { StreamContextMenu } from '@/components/left-sidebar/stream-context-menu';
 import { UserBanner } from '@/components/user-banner';
 import {
+  useVolume,
   useVolumeControl,
   type TVolumeKey
 } from '@/components/voice-provider/volume-control-context';
@@ -182,7 +183,7 @@ const ExternalStreamCard = memo(
         streamKey: stream.key
       });
 
-    const { getVolume, getExternalVolumeKey } = useVolumeControl();
+    const { getExternalVolumeKey } = useVolumeControl();
 
     const showUserBanners = useShowUserBannersInVoice();
     const {
@@ -192,7 +193,7 @@ const ExternalStreamCard = memo(
       getConsumerCodec
     } = useVoice();
     const volumeKey = getExternalVolumeKey(stream.pluginId, stream.key);
-    const volume = getVolume(volumeKey);
+    const volume = useVolume(volumeKey);
     const isMuted = volume === 0;
 
     const isCompact = isAnyCardPinned && !isPinned;

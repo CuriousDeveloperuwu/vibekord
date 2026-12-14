@@ -1,6 +1,6 @@
 import { useDevices } from '@/components/devices-provider/hooks/use-devices';
 import {
-  useVolumeControl,
+  useVolume,
   type TVolumeKey
 } from '@/components/voice-provider/volume-control-context';
 import { useVoice } from '@/features/server/voice/hooks';
@@ -21,10 +21,9 @@ type TStreamAudioProps = {
 // The video cards and the audio-only components otherwise share the same refs.
 const StreamAudio = memo(
   ({ audioRef, stream, volumeKey, ...data }: TStreamAudioProps) => {
-    const { getVolume } = useVolumeControl();
     const { ownVoiceState } = useVoice();
     const { devices } = useDevices();
-    const volume = getVolume(volumeKey);
+    const volume = useVolume(volumeKey);
     const muted = ownVoiceState.soundMuted;
     const playbackRef =
       useRef<ReturnType<typeof createStreamAudioPlayback>>(undefined);

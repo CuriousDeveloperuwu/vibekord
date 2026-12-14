@@ -30,7 +30,7 @@ other community requests are outside this scope.
 | PERF-01 | Microphone DSP and gate can cross two AudioContexts and an intermediate track. Profile and validate a shared graph at 48 kHz with live switching, DSP modes, device changes and recovery before reorganizing the audio chain. Open. |
 | PERF-02 | Boost graphs previously lasted until stream disposal. The individual graph and its output track now release after 350 ms at or below 100%, with native playback restored first. The last graph also releases the shared context. Verify physical audio transitions and A/B CPU with several streams. |
 | PERF-03 | Hidden Electron server views retain renderer state. Profile CPU and PSS/RSS with one, three and five views before changing retention. The current views preserve drafts, notifications, voice and capture. Open. |
-| PERF-04 | Volume writes now coalesce for 250 ms, skip duplicate values and flush on page hide or provider unmount. The shared context still invalidates consumers. Per-key subscriptions and profiler acceptance remain open. |
+| PERF-04 | Volume writes now coalesce for 250 ms, skip duplicate values and flush on page hide or provider unmount. Consumers now subscribe by stream key through an external store. Unit tests cover isolated updates, mute restoration, duplicate writes and default changes. Profiling on a real desktop remains open. |
 | PERF-05 | Compare the actual encoder, decoder, GPU engines, frame copies and latency for Chromium and OBS under identical settings. No redundant GPU copy has been demonstrated. Open. |
 | PERF-06 | The composer previously traversed all loaded message groups on each render. It now reuses the group elements while their inputs stay stable. Long-chat DOM, scrolling, accessibility and virtualization remain open. |
 | PERF-07 | Video overlays now stop their sampling timer in hidden documents and resume when the document becomes visible or the sampled element enters browser PiP. Transport and adaptive sender stats still need profiling before reports can be consolidated. |
@@ -196,3 +196,17 @@ Trivy also emitted a local CycloneDX 1.7 OS inventory with 81 components for
 the updated image. This inventory covers the image OS packages. A candidate
 distribution still needs an inventory for all bundled native and WASM
 components and their notices.
+
+
+The headless Chromium stability run completed 60 minutes and ten reconnects
+against the Linux CI candidate at `e2ebbed32dc589b33d2883e295da94a9e93fe6cc`.
+All 60 samples passed, all four offer modes were covered, and teardown passed.
+This covers synthetic media through the SFU. Physical device and portal
+acceptance, and a final-revision run, remain open.
+
+The key-specific volume subscriptions passed all 353 client tests, lint,
+type checking, and both headless SFU audio cases. The desktop packaging run
+for revision `637c0503` succeeded on Linux, Windows and macOS. All nine
+downloaded macOS files matched the size and SHA-256 values in their CI
+manifest. This verifies build artifacts. Real desktop installation and
+runtime acceptance remain open.

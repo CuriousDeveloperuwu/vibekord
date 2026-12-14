@@ -157,8 +157,16 @@ const NativeEncoderSettings = ({
                       <th scope="row" className="font-normal">
                         {labels[backend]}
                       </th>
-                      <td>{labelStatus(report.h264?.[backend])}</td>
-                      <td>{labelStatus(report.av1?.[backend])}</td>
+                      <td>
+                        {labelStatus(report.h264?.[backend])}
+                        {report.fps?.h264?.[backend] &&
+                          ` · ${report.fps.h264[backend]} FPS`}
+                      </td>
+                      <td>
+                        {labelStatus(report.av1?.[backend])}
+                        {report.fps?.av1?.[backend] &&
+                          ` · ${report.fps.av1[backend]} FPS`}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

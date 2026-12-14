@@ -131,6 +131,7 @@
     "logsFolder": "Günlük klasörü",
     "logsFolderDescription": "Uygulamanın günlük dosyaları. Sorun bildirirken main.log dosyasını ekleyin.",
     "openLogsFolder": "Günlük klasörünü aç",
+    "captureEngine": "Yakalama motoru",
     "nativeEncoderBackend": "OBS donanım kodlayıcısı",
     "windowsNativeEncoderDescription": "Yerel OBS çalışma ortamını test edin. OBS ekran paylaşımı Windows’ta henüz kullanılamıyor.",
     "nativeEncoderDescription": "Bir sonraki OBS ekran paylaşımında geçerlidir. Otomatik mod, kullanılabilir bir donanım kodlayıcısı seçer.",

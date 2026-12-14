@@ -78,9 +78,13 @@ platform-specific support.
 - The OBS preview reuses encoded video through local desktop IPC. Synthetic
   Linux OBS H.264 and AV1 packets were decoded in Chromium. Verify real
   Windows and Linux source selection and sustained capture on target GPUs.
-- Validate the bundled Windows x64 OBS runtime with real display selection
-  and GPU streaming. The managed Windows path supports entire displays and
-  video only. Use Chromium for Windows screen audio and window sharing.
+- Windows OBS uses the desktop source picker and opens the selected display
+  or window through Windows Graphics Capture. Verify real windows and displays
+  on Windows 10 and 11, including mixed-DPI displays, source closure, H.264 and
+  AV1 hardware, and WHIP playback. Windows OBS capture is video only.
+- Desktop Streaming settings offer local Chromium and OBS tests. The OBS
+  test encodes a paced synthetic 720p60 feed and reports delivered FPS per
+  encoder. Verify the readings and settings persistence on physical hardware.
 - Validate hardware profiles and encoder fallback, HDR-to-SDR conversion,
   Windows region capture, Wayland portal selection and application audio.
 - Exercise Quick Stream with real games on Windows and Linux X11/Wayland.

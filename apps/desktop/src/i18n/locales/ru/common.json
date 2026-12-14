@@ -123,6 +123,7 @@
   },
   "settings": {
     "title": "Настройки приложения",
+    "captureEngine": "Механизм захвата",
     "nativeEncoderBackend": "Аппаратный кодировщик OBS",
     "windowsNativeEncoderDescription": "Проверьте локальную среду OBS. Демонстрация экрана через OBS пока недоступна в Windows.",
     "nativeEncoderDescription": "Применяется при следующей демонстрации через OBS. Автоматический режим выбирает доступный аппаратный кодировщик.",

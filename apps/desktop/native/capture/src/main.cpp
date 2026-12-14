@@ -347,7 +347,7 @@ bool hasCaptureType(bool wayland)
 
 void run(std::string_view command, const char* whipToken,
          const CaptureProfile& profile, std::string_view codec, bool audio,
-         const char* endpoint, std::string_view backend)
+         const char* endpoint, std::string_view backend, std::string_view target)
 {
 #ifdef _WIN32
     // Windows SDK and deployed libobs must come from the same OBS build.
@@ -365,7 +365,13 @@ void run(std::string_view command, const char* whipToken,
             const auto coreDataPath = pathUtf8(runtime / "share/obs/libobs/");
             obs_add_data_path(coreDataPath.c_str());
         }
+        if (command == "--whip-managed") {
+            std::cout << "managed\tinitializing-graphics\n" << std::flush;
+        }
         initMedia(profile, runtime);
+        if (command == "--whip-managed") {
+            std::cout << "managed\tloading-capture-modules\n" << std::flush;
+        }
         std::cout << "libobs\t" << obs_get_version_string() << '\n';
         std::cout << "platform\t" << display.kind() << '\n';
         std::cout << "media\tinitialized\n";
@@ -421,7 +427,7 @@ void run(std::string_view command, const char* whipToken,
                     throw std::runtime_error("No hardware encoder registered for the requested codec");
                 }
             }
-            runCaptureSmoke(encoder, whipToken, command == "--whip-managed", profile.bitrate, audio, endpoint, backend);
+            runCaptureSmoke(encoder, whipToken, command == "--whip-managed", profile.bitrate, audio, endpoint, backend, target);
         } else {
 #ifndef _WIN32
             const bool x11 = loadModule(paths, "linux-capture");
@@ -476,7 +482,7 @@ int main(int argc, char** argv)
     }
 #endif
     const bool hardwareProbe = command == "--hardware-probe" || command == "--preview-probe";
-    const bool profiled = (command == "--whip-managed" && argc >= 4 && argc <= 8) ||
+    const bool profiled = (command == "--whip-managed" && argc >= 4 && argc <= 9) ||
         (hardwareProbe && argc == 5);
     if ((argc != 2 && !profiled) || (hardwareProbe && !profiled) ||
         (command != "--probe" && command != "--capture-smoke" &&
@@ -484,7 +490,7 @@ int main(int argc, char** argv)
          command != "--whip-smoke" && command != "--whip-managed" && !hardwareProbe)) {
         const bool help = argc == 2 && std::string_view(argv[1]) == "--help";
         auto& stream = help ? std::cout : std::cerr;
-        stream << "Usage: vibekord-capture --probe | --hardware-probe profile codec bitrate-kbps | --capture-smoke | --encode-smoke | --encode-smoke-av1 | --whip-smoke | --whip-managed [profile codec [bitrate-kbps [off|venmic [relay-port [auto|nvenc|qsv|vaapi|amf]]]]] | --help\n";
+        stream << "Usage: vibekord-capture --probe | --hardware-probe profile codec bitrate-kbps | --capture-smoke | --encode-smoke | --encode-smoke-av1 | --whip-smoke | --whip-managed [profile codec [bitrate-kbps [off|venmic [relay-port [auto|nvenc|qsv|vaapi|amf [windows-target]]]]]] | --help\n";
         return help ? EXIT_SUCCESS : EXIT_FAILURE;
     }
     base_set_log_handler(obsLog, nullptr);
@@ -507,8 +513,14 @@ int main(int argc, char** argv)
         }
         const std::string_view codec = profiled ? argv[3] : "h264";
         if (profiled) (void)hardwareEncoders(codec);
-        const std::string_view backend = argc == 8 ? argv[7] : "auto";
+        const std::string_view backend = argc >= 8 ? argv[7] : "auto";
         if (!validBackendSelection(backend)) throw std::runtime_error("Unsupported hardware encoder backend");
+        const std::string_view target = argc == 9 ? argv[8] : "";
+#ifdef _WIN32
+        if (!target.empty()) SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+#else
+        if (!target.empty()) throw std::runtime_error("Explicit capture selection is only supported on Windows");
+#endif
         std::string token;
         const bool managed = command == "--whip-managed";
         if (managed) {
@@ -543,7 +555,7 @@ int main(int argc, char** argv)
                 return EXIT_SUCCESS;
             }
         }
-        run(command, token.empty() ? nullptr : token.c_str(), profile, codec, audioMode == "venmic", endpoint.c_str(), backend);
+        run(command, token.empty() ? nullptr : token.c_str(), profile, codec, audioMode == "venmic", endpoint.c_str(), backend, target);
         return EXIT_SUCCESS;
     } catch (const std::exception& error) {
         std::cerr << "[vibekord-capture] " << error.what() << '\n';

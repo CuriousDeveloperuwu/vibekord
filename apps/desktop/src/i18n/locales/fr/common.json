@@ -123,6 +123,7 @@
   },
   "settings": {
     "title": "Paramètres du bureau",
+    "captureEngine": "Moteur de capture",
     "nativeEncoderBackend": "Encodeur matériel OBS",
     "windowsNativeEncoderDescription": "Testez l’environnement OBS local. Le partage d’écran via OBS n’est pas encore disponible sous Windows.",
     "nativeEncoderDescription": "S’applique au prochain partage via OBS. Le mode auto choisit un encodeur matériel disponible.",

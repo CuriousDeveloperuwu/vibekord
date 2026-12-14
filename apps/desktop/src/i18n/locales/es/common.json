@@ -123,6 +123,7 @@
   },
   "settings": {
     "title": "Ajustes de escritorio",
+    "captureEngine": "Motor de captura",
     "nativeEncoderBackend": "Codificador de hardware de OBS",
     "windowsNativeEncoderDescription": "Prueba el entorno local de OBS. Compartir pantalla con OBS aún no está disponible en Windows.",
     "nativeEncoderDescription": "Se aplica al próximo uso compartido con OBS. Auto selecciona un codificador de hardware disponible.",

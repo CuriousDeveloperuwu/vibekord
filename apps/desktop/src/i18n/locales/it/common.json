@@ -123,6 +123,7 @@
   },
   "settings": {
     "title": "Impostazioni desktop",
+    "captureEngine": "Motore di acquisizione",
     "nativeEncoderBackend": "Encoder hardware OBS",
     "windowsNativeEncoderDescription": "Prova l’ambiente OBS locale. La condivisione dello schermo con OBS non è ancora disponibile su Windows.",
     "nativeEncoderDescription": "Si applica alla prossima condivisione con OBS. Auto seleziona un encoder hardware disponibile.",

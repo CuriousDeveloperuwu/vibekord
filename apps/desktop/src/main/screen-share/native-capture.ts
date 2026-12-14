@@ -16,10 +16,12 @@ import {
   isNativeEncoderBackend,
   isNativeEncoderSelection,
   matchesNativeEncoder,
+  parseNativeEncoderFps,
   parseNativeEncoderProbe,
   type TNativeEncoderBackend,
   type TNativeEncoderCodec,
   type TNativeEncoderReport,
+  type TNativeEncoderResults,
   type TNativeEncoderSelection
 } from '../../shared/native-encoder';
 import { createLogger } from '../logs/logger';
@@ -87,14 +89,18 @@ type TCapture = {
 // One helper across all server views. Retain the lease until the process exits.
 let capture: TCapture | undefined;
 let pending:
-  { owner: number; cancelled: boolean; done: Promise<void> } | undefined;
+  | { owner: number; cancellation: AbortController; done: Promise<void> }
+  | undefined;
 
 let probing = false;
 
 // Only the trusted desktop shell can request this diagnostic. Never launch
 // another GPU encoder while a managed stream is active or starting.
 const runEncoderProbe = (codec: TNativeEncoderCodec, signal: AbortSignal) =>
-  new Promise<ReturnType<typeof parseNativeEncoderProbe>>((resolve) => {
+  new Promise<{
+    results: TNativeEncoderResults;
+    fps: NonNullable<TNativeEncoderReport['fps']>[TNativeEncoderCodec];
+  } | null>((resolve) => {
     const executable = helperPath();
     execFile(
       executable,
@@ -120,8 +126,14 @@ const runEncoderProbe = (codec: TNativeEncoderCodec, signal: AbortSignal) =>
         encoding: 'utf8',
         shell: false
       },
-      (error, stdout) =>
-        resolve(error ? null : parseNativeEncoderProbe(stdout, codec))
+      (error, stdout) => {
+        const results = error ? null : parseNativeEncoderProbe(stdout, codec);
+        resolve(
+          results
+            ? { results, fps: parseNativeEncoderFps(stdout, codec, results) }
+            : null
+        );
+      }
     );
   });
 
@@ -142,8 +154,9 @@ const getNativeEncoderReport = async (): Promise<TNativeEncoderReport> => {
       : await runEncoderProbe('av1', cancellation.signal);
     return {
       status: h264 && av1 ? 'ready' : 'failed',
-      h264,
-      av1,
+      h264: h264?.results ?? null,
+      av1: av1?.results ?? null,
+      fps: { h264: h264?.fps, av1: av1?.fps },
       activeBackend: null
     };
   } catch {
@@ -157,7 +170,7 @@ const getNativeEncoderReport = async (): Promise<TNativeEncoderReport> => {
 const stopNativeCapture = async (owner: number, expectedId?: string) => {
   if (expectedId === undefined && pending?.owner === owner) {
     const reservation = pending;
-    reservation.cancelled = true;
+    reservation.cancellation.abort();
     await reservation.done;
     return true;
   }
@@ -195,7 +208,8 @@ const startNativeCapture = async (
   audio: unknown = 'off',
   signal?: AbortSignal,
   selection: TNativeEncoderSelection = 'auto',
-  onPreviewPacket?: (packet: TNativePreviewPacket) => void
+  onPreviewPacket?: (packet: TNativePreviewPacket) => void,
+  pickTarget?: (signal: AbortSignal) => Promise<string | undefined>
 ) => {
   if (!isNativeEncoderSelection(selection))
     throw new Error('Unsupported native hardware encoder');
@@ -259,7 +273,7 @@ const startNativeCapture = async (
   let finishPending!: () => void;
   const reservation = {
     owner,
-    cancelled: false,
+    cancellation: new AbortController(),
     done: new Promise<void>((resolve) => {
       finishPending = resolve;
     })
@@ -267,7 +281,7 @@ const startNativeCapture = async (
   pending = reservation;
   const started: { capture?: TCapture } = {};
   const onAbort = () => {
-    reservation.cancelled = true;
+    reservation.cancellation.abort();
     if (started.capture)
       void stopNativeCapture(owner, started.capture.id).catch(() =>
         logger.warn('Native capture cancellation failed')
@@ -275,11 +289,25 @@ const startNativeCapture = async (
   };
   signal?.addEventListener('abort', onAbort, { once: true });
   if (signal?.aborted) onAbort();
+  let target: string | undefined;
+  if (pickTarget) {
+    try {
+      target = await pickTarget(reservation.cancellation.signal);
+      if (!target || reservation.cancellation.signal.aborted)
+        throw new Error('Native OBS capture cancelled');
+    } catch (error) {
+      signal?.removeEventListener('abort', onAbort);
+      releaseAudio();
+      pending = undefined;
+      finishPending();
+      throw error;
+    }
+  }
   let relay: Awaited<ReturnType<typeof createWhipRelay>>;
   let child: ReturnType<typeof spawn>;
   try {
     relay = await createWhipRelay(serverUrl, token);
-    if (reservation.cancelled) {
+    if (reservation.cancellation.signal.aborted) {
       await relay.close();
       throw new Error('Native OBS capture cancelled');
     }
@@ -300,12 +328,14 @@ const startNativeCapture = async (
         String(selectedBitrate),
         audio === 'off' ? 'off' : 'venmic',
         String(relay.port),
-        ...(selection === 'auto' ? [] : [selection])
+        ...(target || selection !== 'auto' ? [selection] : []),
+        ...(target ? [target] : [])
       ],
       {
         cwd: app.isPackaged ? packagedRuntime() : path.dirname(executable),
         stdio: ['pipe', 'pipe', 'ignore'],
         shell: false,
+        windowsHide: true,
         env: {
           ...process.env,
           ...(app.isPackaged && process.platform === 'linux'
@@ -347,6 +377,7 @@ const startNativeCapture = async (
   // Do not forward arbitrary libobs output or credentials to a renderer or log.
   // Only recognize fixed, versioned protocol markers from our helper.
   const lines = createInterface({ input: stdout });
+  let startPhase = 'helper startup';
   let protocolReady = false;
   let streaming = false;
   let noHardwareEncoder = false;
@@ -356,7 +387,10 @@ const startNativeCapture = async (
   let success = false;
   const ready = new Promise<void>((resolve, reject) => {
     const deadline = setTimeout(() => {
-      void stopNativeCapture(owner, current.id);
+      logger.warn('Native capture start timed out', { phase: startPhase });
+      stopNativeCapture(owner, current.id).catch(() =>
+        logger.warn('Native capture timeout cleanup failed')
+      );
     }, START_TIMEOUT_MS);
     deadline.unref();
 
@@ -392,6 +426,51 @@ const startNativeCapture = async (
       }
 
       if (line === 'managed\t1') protocolReady = true;
+      if (protocolReady && line === 'managed\tinitializing-graphics') {
+        startPhase = 'graphics initialization';
+      }
+      if (protocolReady && line === 'managed\tloading-capture-modules') {
+        startPhase = 'loading capture modules';
+      }
+      if (protocolReady && line === 'managed\tstarting-selected-source') {
+        startPhase = 'starting selected source';
+        logger.info('Native capture is opening the selected source');
+      }
+      if (protocolReady && line === 'managed\tpicker-created') {
+        startPhase = 'source picker created';
+        logger.info('Native capture source picker was created');
+      }
+      if (protocolReady && startPhase === 'source picker created') {
+        switch (line) {
+          case 'managed\tpicker-confirmed':
+            startPhase = 'source confirmed';
+            break;
+          case 'managed\tpicker-dismissed':
+            startPhase = 'source picker dismissed';
+            break;
+          case 'managed\tpicker-timed-out':
+            startPhase = 'source picker timed out';
+            break;
+          case 'managed\tpicker-supervisor-closed':
+            startPhase = 'source picker stopped by desktop';
+            break;
+        }
+        if (startPhase !== 'source picker created')
+          logger.info('Native capture source picker closed', {
+            phase: startPhase
+          });
+      }
+      if (
+        protocolReady &&
+        line === 'portal\tselect a monitor or window within 60 seconds'
+      ) {
+        startPhase = 'source selection';
+        logger.info('Native capture is waiting for source selection');
+      }
+      if (protocolReady && line === 'whip\tconnecting to WHIP') {
+        startPhase = 'WHIP negotiation';
+        logger.info('Native capture is negotiating WHIP');
+      }
       if (protocolReady && process.env.VIBEKORD_NATIVE_CAPTURE_DEBUG === '1') {
         const geometry = parseCaptureGeometry(line);
         if (geometry) logger.info('native capture geometry', geometry);
@@ -528,7 +607,8 @@ const startNativeCapture = async (
         logger.info('native helper stopped cleanly');
       } else {
         logger.warn('native helper exited without a confirmed clean shutdown', {
-          code
+          code,
+          phase: streaming ? 'streaming' : startPhase
         });
       }
       if (!streaming)

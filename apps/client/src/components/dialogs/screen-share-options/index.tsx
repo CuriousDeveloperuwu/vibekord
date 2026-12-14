@@ -38,6 +38,7 @@ type TScreenShareOptionsDialogProps = TDialogBaseProps & {
   settings: TDeviceSettings;
   nativeAvailable?: boolean;
   rememberEngine?: boolean;
+  defaultEngine?: TScreenShareChoice['engine'];
   onConfirm: (choice: TScreenShareChoice) => void;
   onCancel: () => void;
 };
@@ -48,6 +49,7 @@ const ScreenShareOptionsDialog = memo(
     settings,
     nativeAvailable = false,
     rememberEngine = true,
+    defaultEngine,
     onConfirm,
     onCancel
   }: TScreenShareOptionsDialogProps) => {
@@ -56,7 +58,10 @@ const ScreenShareOptionsDialog = memo(
     const [values, setValues] = useState(settings);
     const [preferences] = useState(loadScreenSharePreferences);
     const [engine, setEngine] = useState<'obs' | 'chromium'>(() =>
-      selectScreenShareEngine(preferences, nativeAvailable)
+      selectScreenShareEngine(
+        { ...preferences, engine: defaultEngine ?? preferences.engine },
+        nativeAvailable
+      )
     );
     // Native audio selection remains explicit for each session.
     const [audio, setAudio] = useState('off');

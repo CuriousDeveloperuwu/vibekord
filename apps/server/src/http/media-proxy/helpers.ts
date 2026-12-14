@@ -43,4 +43,20 @@ const createSizeLimiter = (maxBytes: number) => {
   });
 };
 
-export { createSizeLimiter, getMimeType, getTotalSize };
+const createProxySlots = (capacity: number) => {
+  let active = 0;
+
+  return () => {
+    if (active >= capacity) return undefined;
+
+    active++;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      active--;
+    };
+  };
+};
+
+export { createProxySlots, createSizeLimiter, getMimeType, getTotalSize };

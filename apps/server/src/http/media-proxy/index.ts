@@ -10,11 +10,19 @@ import { getRateLimit } from '../../helpers/rate-limits';
 import { logger } from '../../logger';
 import { createRateLimiter } from '../../utils/rate-limiters/rate-limiter';
 import { enforceHttpRateLimit, sendJsonError } from '../helpers';
-import { createSizeLimiter, getMimeType, getTotalSize } from './helpers';
+import {
+  createProxySlots,
+  createSizeLimiter,
+  getMimeType,
+  getTotalSize
+} from './helpers';
 
 const mediaProxyRateLimiter = createRateLimiter({
   getLimit: () => getRateLimit(RateLimiter.MEDIA_PROXY)
 });
+
+// bound global upstream work independently of the per-client request rate
+const reserveProxySlot = createProxySlots(64);
 
 const mediaProxyRouteHandler = async (
   req: http.IncomingMessage,
@@ -48,6 +56,15 @@ const mediaProxyRouteHandler = async (
   if (!mediaUrl || !signature || !verifyMediaUrl(mediaUrl, signature)) {
     sendJsonError(res, 403, 'Forbidden');
 
+    return;
+  }
+
+  if (res.destroyed) return;
+
+  const release = reserveProxySlot();
+  if (!release) {
+    res.setHeader('Retry-After', '1');
+    sendJsonError(res, 503, 'Media proxy is busy. Please try again shortly.');
     return;
   }
 
@@ -114,6 +131,7 @@ const mediaProxyRouteHandler = async (
   } finally {
     clearTimeout(timeout);
     res.off('close', abort);
+    release();
   }
 };
 

@@ -365,7 +365,13 @@ void run(std::string_view command, const char* whipToken,
             const auto coreDataPath = pathUtf8(runtime / "share/obs/libobs/");
             obs_add_data_path(coreDataPath.c_str());
         }
+        if (command == "--whip-managed") {
+            std::cout << "managed\tinitializing-graphics\n" << std::flush;
+        }
         initMedia(profile, runtime);
+        if (command == "--whip-managed") {
+            std::cout << "managed\tloading-capture-modules\n" << std::flush;
+        }
         std::cout << "libobs\t" << obs_get_version_string() << '\n';
         std::cout << "platform\t" << display.kind() << '\n';
         std::cout << "media\tinitialized\n";

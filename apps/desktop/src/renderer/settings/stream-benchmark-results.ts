@@ -27,7 +27,6 @@ const savedBenchmark = z.strictObject({
 });
 const benchmarkHistory = z.array(savedBenchmark).max(12);
 
-type TBenchmarkEngine = z.infer<typeof benchmarkEngine>;
 type TDesktopBenchmarkProfile = z.infer<typeof benchmarkProfile>;
 type TSavedBenchmark = z.infer<typeof savedBenchmark>;
 
@@ -108,4 +107,4 @@ export {
   streamCodecs,
   toBenchmarkSettings
 };
-export type { TBenchmarkEngine, TDesktopBenchmarkProfile, TSavedBenchmark };
+export type { TDesktopBenchmarkProfile, TSavedBenchmark };

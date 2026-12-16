@@ -123,6 +123,19 @@ See the [streaming benchmark procedure](docs/streaming-audit-0059.md),
 
 ## Product and engineering priorities
 
+- Repository cleanup based on `bf1a4004` removed six obsolete workspace
+  lockfiles and unused internal helpers. The root lockfile pins all workspaces,
+  and the client reuses the UI package's class-name helper. Knip now includes
+  the Electron bootstrap, dynamic E2E fixtures and standalone audit tools.
+  The working-tree inventory retains every feature anchor and all 151 upstream
+  tRPC route names. Knip reports no unused files or exports in its configured
+  scope. Client and desktop builds, workspace format/type/lint checks and
+  frozen lockfile validation passed. All 2,957 workspace tests passed with
+  `bun run test --timeout 15000`. The login lockout test took 7.4 seconds and
+  exceeded the default five-second timeout in earlier runs. Chromium E2E
+  passed 57 cases with four skips. Desktop tests now discover tests under
+  `src` without scanning local release archives. Full mixed Sharkord/Vibekord
+  and packaged desktop validation remain open for these changes.
 - Preserve chat, roles, channels, plugins and the SDK, existing storage and
   migrations, and the complete feature inventory. Continue upstream parity
   checks as supported versions change.

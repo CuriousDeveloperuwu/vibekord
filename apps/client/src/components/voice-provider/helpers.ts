@@ -17,24 +17,6 @@ import type {
   RtpCapabilities,
   RtpCodecCapability
 } from 'mediasoup-client/types';
-import {
-  SIMULCAST_HIGH_LAYER_SCALE,
-  SIMULCAST_LOW_LAYER_BITRATE_RATIO,
-  SIMULCAST_LOW_LAYER_MAX_BITRATE,
-  SIMULCAST_LOW_LAYER_MAX_FRAMERATE,
-  SIMULCAST_LOW_LAYER_SCALE,
-  SIMULCAST_MID_LAYER_BITRATE_RATIO,
-  SIMULCAST_MID_LAYER_MAX_BITRATE,
-  SIMULCAST_MID_LAYER_MAX_FRAMERATE,
-  SIMULCAST_MID_LAYER_SCALE,
-  SIMULCAST_MIN_MAX_BITRATE,
-  SIMULCAST_SCREEN_LOW_LAYER_BITRATE_RATIO,
-  SIMULCAST_SCREEN_LOW_LAYER_MAX_BITRATE,
-  SIMULCAST_SCREEN_LOW_LAYER_MAX_FRAMERATE,
-  SIMULCAST_SCREEN_MID_LAYER_BITRATE_RATIO,
-  SIMULCAST_SCREEN_MID_LAYER_MAX_BITRATE,
-  SIMULCAST_SCREEN_MID_LAYER_MAX_FRAMERATE
-} from './statics';
 
 type TStreamQualitySettings = Record<string, TStreamQuality>;
 type TPausedStreamSettings = Record<string, boolean>;
@@ -172,76 +154,6 @@ const getStoredStreamQuality = (
   );
 };
 
-const getSimulcastEncodings = (
-  maxBitrate: number
-): RTCRtpEncodingParameters[] => {
-  const safeMaxBitrate = Math.max(SIMULCAST_MIN_MAX_BITRATE, maxBitrate);
-
-  return [
-    {
-      maxBitrate: Math.min(
-        SIMULCAST_LOW_LAYER_MAX_BITRATE,
-        Math.round(safeMaxBitrate * SIMULCAST_LOW_LAYER_BITRATE_RATIO)
-      ),
-      maxFramerate: SIMULCAST_LOW_LAYER_MAX_FRAMERATE,
-      scaleResolutionDownBy: SIMULCAST_LOW_LAYER_SCALE
-    },
-    {
-      maxBitrate: Math.min(
-        SIMULCAST_MID_LAYER_MAX_BITRATE,
-        Math.round(safeMaxBitrate * SIMULCAST_MID_LAYER_BITRATE_RATIO)
-      ),
-      maxFramerate: SIMULCAST_MID_LAYER_MAX_FRAMERATE,
-      scaleResolutionDownBy: SIMULCAST_MID_LAYER_SCALE
-    },
-    {
-      maxBitrate: safeMaxBitrate,
-      scaleResolutionDownBy: SIMULCAST_HIGH_LAYER_SCALE
-    }
-  ];
-};
-
-const getScreenShareSimulcastEncodings = (
-  maxBitrate: number
-): RTCRtpEncodingParameters[] => {
-  const safeMaxBitrate = Math.max(SIMULCAST_MIN_MAX_BITRATE, maxBitrate);
-
-  return [
-    {
-      maxBitrate: Math.min(
-        SIMULCAST_SCREEN_LOW_LAYER_MAX_BITRATE,
-        Math.round(safeMaxBitrate * SIMULCAST_SCREEN_LOW_LAYER_BITRATE_RATIO)
-      ),
-      maxFramerate: SIMULCAST_SCREEN_LOW_LAYER_MAX_FRAMERATE,
-      scaleResolutionDownBy: SIMULCAST_LOW_LAYER_SCALE
-    },
-    {
-      maxBitrate: Math.min(
-        SIMULCAST_SCREEN_MID_LAYER_MAX_BITRATE,
-        Math.round(safeMaxBitrate * SIMULCAST_SCREEN_MID_LAYER_BITRATE_RATIO)
-      ),
-      maxFramerate: SIMULCAST_SCREEN_MID_LAYER_MAX_FRAMERATE,
-      scaleResolutionDownBy: SIMULCAST_MID_LAYER_SCALE
-    },
-    {
-      maxBitrate: safeMaxBitrate,
-      scaleResolutionDownBy: SIMULCAST_HIGH_LAYER_SCALE
-    }
-  ];
-};
-
-const getSimulcastQualityLayers = (
-  encodings: RTCRtpEncodingParameters[]
-): TStreamQualityLayer[] => {
-  return encodings.map((_, index) => {
-    return {
-      spatialLayer: index,
-      label:
-        index === 0 ? 'Low' : index === encodings.length - 1 ? 'High' : 'Medium'
-    };
-  });
-};
-
 const EXTERNAL_STREAM_KINDS: StreamKind[] = [
   StreamKind.EXTERNAL_AUDIO,
   StreamKind.EXTERNAL_VIDEO
@@ -256,13 +168,6 @@ const isOwnProducerEvent = (
 
   return ownUserId !== undefined && remoteId === ownUserId;
 };
-
-const getSimulcastCodec = (
-  rtpCapabilities: RtpCapabilities | null
-): RtpCodecCapability | undefined =>
-  rtpCapabilities?.codecs?.find(
-    (c) => c.mimeType.toLowerCase() === VideoCodec.VP8.toLowerCase()
-  );
 
 const getH264ProfileLevelId = (codec: RtpCodecCapability) =>
   String(codec.parameters?.['profile-level-id'] ?? '').toLowerCase();
@@ -389,10 +294,6 @@ export {
   getOwnedExternalVolumeKeys,
   getPreferredScreenCodec,
   getRemoteConsumerTypeKey,
-  getScreenShareSimulcastEncodings,
-  getSimulcastCodec,
-  getSimulcastEncodings,
-  getSimulcastQualityLayers,
   getStoredStreamQuality,
   getStreamQualityDropdownValue,
   getStreamQualityStorageKey,

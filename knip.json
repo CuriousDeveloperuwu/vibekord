@@ -13,10 +13,12 @@
     "apps/client": {
       "entry": ["src/main.tsx"],
       "project": ["src/**/*.{ts,tsx}"],
-      "ignore": ["dist/**", "public/**"]
+      "ignore": ["dist/**", "public/**"],
+      "ignoreDependencies": ["tailwindcss", "tw-animate-css"]
     },
     "apps/desktop": {
       "entry": [
+        "src/main/bootstrap.ts",
         "src/main/index.ts",
         "src/preload/index.ts",
         "src/preload/server-view.ts",
@@ -28,6 +30,27 @@
       ],
       "project": ["src/**/*.{ts,tsx}"],
       "ignoreDependencies": ["tailwindcss"]
+    },
+    "packages/e2e": {
+      "entry": [
+        ".eslintrc.cjs",
+        "interop-0074/run.mjs",
+        "interop-0074/capture.js",
+        "interop-0074/receiver.js",
+        "interop-0074/*.test.mjs",
+        "stability-0075/soak.mjs",
+        "stability-0075/*.test.mjs",
+        "tests/fixtures/audio/*.js",
+        "tests/fixtures/plugins/*/{client,server}/index.js"
+      ]
+    },
+    "packages/scripts": {
+      "entry": [
+        ".eslintrc.cjs",
+        "src/*.mjs",
+        "opus-audit/*.mjs",
+        "streaming-quality/*.mjs"
+      ]
     },
     "packages/shared": {
       "entry": ["src/**/*.ts"],

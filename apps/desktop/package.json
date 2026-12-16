@@ -13,7 +13,7 @@
     "package:dev-linux": "test -x native/capture/runtime/bin/vibekord-capture && electron-vite build && electron-builder --linux --x64 --publish never --config.directories.output=dist/linux-native --config.electronDist=node_modules/electron/dist && python3 native/capture/verify-linux-package.py --root dist/linux-native/linux-unpacked --staged-runtime native/capture/runtime",
     "package:dev-win": "bun run package --win --publish never",
     "package:dev-mac": "bun run package --mac --publish never",
-    "test": "ELECTRON_OVERRIDE_DIST_PATH=. bun test",
+    "test": "cd src && ELECTRON_OVERRIDE_DIST_PATH=. bun test",
     "lint": "eslint ./src --ext ts,tsx",
     "lint:fix": "eslint ./src --ext ts,tsx --report-unused-disable-directives --fix",
     "check-types": "tsc --noEmit",

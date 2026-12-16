@@ -2,7 +2,6 @@ import {
   createWorkletLoader,
   isAudioWorkletSupported
 } from './create-worklet-loader';
-import { createMicrophoneAudioContext } from './microphone-context';
 
 const RNNOISE_WORKLET_URL = '/rnnoise/rnnoise-bundle.js';
 const RNNOISE_WORKLET_NAME = 'RnnoiseProcessor';
@@ -37,11 +36,6 @@ const waitForReady = (node: AudioWorkletNode) =>
     };
   });
 
-type TRnnoiseChain = {
-  outputTrack: MediaStreamTrack;
-  contexts: AudioContext[];
-};
-
 const createRnnoiseNode = async (ctx: AudioContext) => {
   if (!isAudioWorkletSupported() || ctx.sampleRate !== RNNOISE_SAMPLE_RATE) {
     throw new Error('RNNoise requires AudioWorklet and a 48 kHz context');
@@ -66,23 +60,4 @@ const createRnnoiseNode = async (ctx: AudioContext) => {
   }
 };
 
-const createRnnoiseChain = async (
-  inputStream: MediaStream
-): Promise<TRnnoiseChain> => {
-  // Web Audio resamples the incoming device stream to the context rate.
-  const ctx = createMicrophoneAudioContext();
-  try {
-    const node = await createRnnoiseNode(ctx);
-    const source = ctx.createMediaStreamSource(inputStream);
-    const destination = ctx.createMediaStreamDestination();
-    source.connect(node).connect(destination);
-    const outputTrack = destination.stream.getAudioTracks()[0];
-    if (!outputTrack) throw new Error('RNNoise produced no output track');
-    return { outputTrack, contexts: [ctx] };
-  } catch (error) {
-    await ctx.close().catch(() => undefined);
-    throw error;
-  }
-};
-
-export { createRnnoiseChain, createRnnoiseNode };
+export { createRnnoiseNode };

@@ -6,16 +6,12 @@ import {
   channelPermissionsByIdSelector,
   channelsByCategoryIdSelector,
   channelsMapSelector,
-  channelsSelector,
   currentVoiceChannelIdSelector,
   directMessagesUnreadCountSelector,
   isCurrentVoiceChannelSelectedSelector,
   selectedChannelIdSelector,
   selectedChannelTypeSelector
 } from './selectors';
-
-export const useChannels = () =>
-  useSelector((state: IRootState) => channelsSelector(state));
 
 export const useChannelById = (channelId: number) =>
   useSelector((state: IRootState) => channelByIdSelector(state, channelId));

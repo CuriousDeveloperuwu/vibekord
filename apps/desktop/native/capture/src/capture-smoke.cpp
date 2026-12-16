@@ -14,6 +14,7 @@
 #ifdef _WIN32
 #include "windows-monitor-picker.h"
 #include "windows-capture-source.h"
+#include "windows-process-audio.h"
 #else
 #include <glib.h>
 #endif
@@ -68,7 +69,9 @@ void pumpPortal()
 {
     // GDBus callbacks are delivered through the GLib main context, not the
     // Wayland display socket. Keep servicing it while waiting and measuring.
-#ifndef _WIN32
+#ifdef _WIN32
+    pumpWindowsGameCapture();
+#else
     for (unsigned i = 0; i < 32 && g_main_context_iteration(nullptr, FALSE); ++i) {}
 #endif
     std::this_thread::sleep_for(10ms);
@@ -283,8 +286,13 @@ public:
         (void)managed;
         std::unique_ptr<obs_data_t, decltype(&obs_data_release)> settings(obs_data_create(), obs_data_release);
         if (!settings) throw std::runtime_error("Cannot allocate Windows audio settings");
-        obs_data_set_string(settings.get(), "device_id", "default");
-        source_.reset(obs_source_create_private("wasapi_output_capture", "Vibekord system audio", settings.get()));
+        if (managedApplicationAudio) {
+            registerWindowsProcessAudioSource();
+            source_.reset(obs_source_create_private(windowsProcessAudioSourceId, "Vibekord application audio", settings.get()));
+        } else {
+            obs_data_set_string(settings.get(), "device_id", "default");
+            source_.reset(obs_source_create_private("wasapi_output_capture", "Vibekord system audio", settings.get()));
+        }
 #else
         constexpr std::string_view device = "vencord-screen-share";
         bool found = false;
@@ -321,16 +329,39 @@ public:
         obs_encoder_set_audio(encoder_.get(), obs_get_audio());
         obs_source_add_audio_capture_callback(source_.get(), onAudio, this);
         obs_set_output_source(1, source_.get());
+#ifdef _WIN32
+        if (managedApplicationAudio) {
+            try { processAudio_ = std::make_unique<WindowsProcessAudio>(source_.get()); }
+            catch (...) {
+                obs_source_remove_audio_capture_callback(source_.get(), onAudio, this);
+                obs_set_output_source(1, nullptr);
+                throw;
+            }
+        }
+#endif
     }
     ~NativeAudio()
     {
+#ifdef _WIN32
+        processAudio_.reset(); // Join before releasing the OBS source or callback.
+#endif
         obs_source_remove_audio_capture_callback(source_.get(), onAudio, this);
         obs_set_output_source(1, nullptr);
     }
     void waitForSamples(bool managed)
     {
 #ifdef _WIN32
-        // a silent device may have no packets before WHIP starts.
+        // A silent application may have no samples; require a successfully
+        // initialized process-loopback client rather than audible playback.
+        if (processAudio_) {
+            const auto deadline = Clock::now() + 8s;
+            while (!processAudio_->ready() && !processAudio_->failed() && Clock::now() < deadline) {
+                checkStop(managed);
+                pumpPortal();
+            }
+            if (!processAudio_->ready())
+                throw std::runtime_error("Application audio unavailable; no system audio fallback");
+        }
         checkStop(managed);
 #else
         const auto deadline = Clock::now() + 5s;
@@ -352,6 +383,9 @@ private:
         if (data && data->frames) static_cast<NativeAudio*>(opaque)->hasSamples_.store(true);
     }
     std::atomic<bool> hasSamples_{false};
+#ifdef _WIN32
+    std::unique_ptr<WindowsProcessAudio> processAudio_;
+#endif
     std::unique_ptr<obs_source_t, decltype(&obs_source_release)> source_{nullptr, obs_source_release};
     std::unique_ptr<obs_encoder_t, decltype(&obs_encoder_release)> encoder_{nullptr, obs_encoder_release};
 };
@@ -450,12 +484,13 @@ void runWhipSmoke(obs_encoder_t* encoder, obs_source_t* source, const char* toke
         const bool sourceActive = obs_source_active(source) && obs_source_get_width(source) && obs_source_get_height(source);
         bool waitingForLeague = false;
 #ifdef _WIN32
-        if (managedWindowFollow) {
+        if (managedWindowFollow || managedGameCapture) {
             if (sourceActive) sourceLostAt = {};
             else if (sourceLostAt == Clock::time_point{}) sourceLostAt = Clock::now();
             // Keep the encoder/WHIP alive through loading and client recreation.
             // No display fallback; after a bounded loss, stop normally.
-            waitingForLeague = !sourceActive && Clock::now() - sourceLostAt < 120s;
+            waitingForLeague = !sourceActive &&
+                Clock::now() - sourceLostAt < (managedWindowFollow ? 120s : 10s);
         }
 #endif
         if (!sourceActive && !waitingForLeague) {
@@ -649,10 +684,10 @@ void runLocalCapture(obs_encoder_t* encoder, obs_source_t* source)
         const bool active = obs_source_active(source) && obs_source_get_width(source) && obs_source_get_height(source);
         bool waiting = false;
 #ifdef _WIN32
-        if (managedWindowFollow) {
+        if (managedWindowFollow || managedGameCapture) {
             if (active) sourceLost = {};
             else if (sourceLost == Clock::time_point{}) sourceLost = Clock::now();
-            waiting = !active && Clock::now() - sourceLost < 120s;
+            waiting = !active && Clock::now() - sourceLost < (managedWindowFollow ? 120s : 10s);
         }
 #else
         (void)sourceLost;

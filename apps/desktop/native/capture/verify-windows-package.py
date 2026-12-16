@@ -11,10 +11,23 @@ DESKTOP = Path(__file__).resolve().parents[2]
 AMD64 = 0x8664
 I386 = 0x014C
 MSI_MAGIC = bytes.fromhex('d0cf11e0a1b11ae1')
+GAME_CAPTURE_FILES = {
+    f'share/obs/obs-plugins/win-capture/{name}{bits}{extension}': (
+        AMD64 if bits == 64 else I386
+    )
+    for bits in (32, 64)
+    for name, extension in (
+        ('graphics-hook', '.dll'),
+        ('inject-helper', '.exe'),
+        ('get-graphics-offsets', '.exe'),
+    )
+}
 REQUIRED_RUNTIME = (
     'bin/vibekord-capture.exe', 'bin/obs.dll', 'bin/libobs-d3d11.dll',
+    'bin/libobs-winrt.dll',
     'modules/win-capture.dll', 'modules/win-wasapi.dll', 'modules/obs-webrtc.dll',
     'share/obs/libobs/default.effect', 'runtime-layout-v1',
+    *GAME_CAPTURE_FILES,
 )
 ENCODER_MODULES = ('obs-nvenc.dll', 'obs-qsv11.dll', 'obs-ffmpeg.dll')
 
@@ -62,7 +75,10 @@ def runtime_inventory(runtime):
         if not file.is_file():
             continue
         relative = file.relative_to(runtime)
-        if relative.parts[0] in ('bin', 'modules'):
+        relative_name = relative.as_posix()
+        if relative_name in GAME_CAPTURE_FILES:
+            require_machine(file, {GAME_CAPTURE_FILES[relative_name]})
+        elif relative.parts[0] in ('bin', 'modules'):
             if file.suffix.lower() in ('.dll', '.exe'):
                 require_machine(file, {AMD64})
             if '.so' in file.name.lower():

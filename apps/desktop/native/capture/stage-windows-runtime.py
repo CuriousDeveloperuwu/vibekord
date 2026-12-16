@@ -11,6 +11,17 @@ import tempfile
 ROOT = Path(__file__).resolve().parent
 MODULES = ("win-capture", "win-wasapi", "obs-nvenc", "obs-qsv11", "obs-ffmpeg", "obs-webrtc")
 MARKER = "runtime-layout-v1"
+# OBS asks obs_module_file() for these exact names. They live in win-capture's
+# module data, even in the current core/<module>/data Windows release layout.
+GAME_CAPTURE_FILES = tuple(
+    name + str(bits) + extension
+    for bits in (32, 64)
+    for name, extension in (
+        ("graphics-hook", ".dll"),
+        ("inject-helper", ".exe"),
+        ("get-graphics-offsets", ".exe"),
+    )
+)
 
 
 def required(path):
@@ -40,7 +51,7 @@ def stage(helper, obs_root, redist=None):
     bins = obs_root / "bin/64bit"
     modules = obs_root / "obs-plugins/64bit"
     data = obs_root / "data"
-    for name in ("obs.dll", "libobs-d3d11.dll"):
+    for name in ("obs.dll", "libobs-d3d11.dll", "libobs-winrt.dll"):
         required(bins / name)
     core = obs_root / "core"
     release_layout = core.is_dir()
@@ -93,6 +104,12 @@ def stage(helper, obs_root, redist=None):
                         module_data, work / "share/obs/obs-plugins" / name,
                         ignore=shutil.ignore_patterns("*.pdb", "*.exe", "*.dll") if release else None
                     )
+                if name == "win-capture":
+                    # The normal release filter excludes executable module data.
+                    # Restore only the pinned matching OBS Game Capture components.
+                    for filename in GAME_CAPTURE_FILES:
+                        copy(module_data / filename,
+                             work / "share/obs/obs-plugins/win-capture" / filename)
         (work / MARKER).write_text("1\n")
         # Probe on the actual Windows machine before replacing the old bundle.
         # The helper rejects mismatched libobs SDK/API versions.

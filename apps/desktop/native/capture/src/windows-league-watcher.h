@@ -64,16 +64,25 @@ struct Candidate {
             GetWindowThreadProcessId(hwnd(), &pid) && pid == key.pid;
     }
 };
-inline std::shared_ptr<Process> openProcess(DWORD pid, const std::wstring& root, bool& complete) {
+inline std::shared_ptr<Process> openIdentity(DWORD pid, bool& complete) {
     auto process = std::make_shared<Process>();
     process->handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, pid);
     if (!process->handle) { complete = false; return {}; }
     if (!process->alive()) return {};
+    FILETIME creation{}, exit{}, kernel{}, user{};
+    if (!GetProcessTimes(process->handle, &creation, &exit, &kernel, &user)) {
+        complete = false; return {};
+    }
+    process->pid = pid;
+    process->started = (static_cast<std::uint64_t>(creation.dwHighDateTime) << 32) | creation.dwLowDateTime;
+    return process->alive() ? process : nullptr;
+}
+inline std::shared_ptr<Process> openProcess(DWORD pid, const std::wstring& root, bool& complete) {
+    auto process = openIdentity(pid, complete);
+    if (!process) return {};
     std::wstring executable(32768, L'\0');
     DWORD size = static_cast<DWORD>(executable.size());
-    FILETIME creation{}, exit{}, kernel{}, user{};
-    if (!QueryFullProcessImageNameW(process->handle, 0, executable.data(), &size) ||
-        !GetProcessTimes(process->handle, &creation, &exit, &kernel, &user)) {
+    if (!QueryFullProcessImageNameW(process->handle, 0, executable.data(), &size)) {
         complete = false; return {};
     }
     executable.resize(size);
@@ -81,8 +90,6 @@ inline std::shared_ptr<Process> openProcess(DWORD pid, const std::wstring& root,
     if (equal(executable, root + L"\\LeagueClientUx.exe")) process->role = Role::Client;
     else if (equal(executable, root + L"\\Game\\League of Legends.exe")) process->role = Role::Game;
     else return {};
-    process->pid = pid;
-    process->started = (static_cast<std::uint64_t>(creation.dwHighDateTime) << 32) | creation.dwLowDateTime;
     return process->alive() ? process : nullptr;
 }
 inline Candidate makeCandidate(HWND hwnd, const std::shared_ptr<Process>& process) {
@@ -120,10 +127,11 @@ inline Observation observe(const std::wstring& root) {
         DWORD pid = 0;
         RECT rect{};
         if (!GetWindowThreadProcessId(hwnd, &pid) || !IsWindowVisible(hwnd) ||
-            IsIconic(hwnd) || GetWindow(hwnd, GW_OWNER) || !GetClientRect(hwnd, &rect) ||
+            IsIconic(hwnd) || !GetClientRect(hwnd, &rect) ||
             rect.right - rect.left < 320 || rect.bottom - rect.top < 180) return TRUE;
         for (const auto& process : ctx.processes) {
             if (process->pid != pid) continue;
+            if (process->role == Role::Client && GetWindow(hwnd, GW_OWNER)) break;
             auto candidate = makeCandidate(hwnd, process);
             if (candidate.valid()) {
                 ctx.result.snapshot.windows.push_back(candidate.key);
@@ -175,12 +183,14 @@ public:
     std::optional<Candidate> target() { std::lock_guard lock(mutex); return desired; }
     void committed(const Key& key) { std::lock_guard lock(mutex); policy.committed(key); }
 };
-inline std::unique_ptr<Watcher> start(HWND hwnd, const std::wstring& root) {
+inline std::unique_ptr<Watcher> start(HWND hwnd, const std::wstring& root,
+    DWORD approvedPid = 0, std::uint64_t approvedStarted = 0) {
     DWORD pid = 0;
     bool complete = true;
     if (root.empty() || !GetWindowThreadProcessId(hwnd, &pid)) return {};
     auto process = openProcess(pid, root, complete);
-    if (!process) return {};
+    if (!process || (approvedPid && (process->pid != approvedPid || process->started != approvedStarted)))
+        return {};
     auto initial = makeCandidate(hwnd, process);
     if (!initial.valid()) return {};
     return std::make_unique<Watcher>(root, std::move(initial));

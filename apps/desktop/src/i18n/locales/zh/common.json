@@ -126,6 +126,20 @@
     "cancel": "取消",
     "alwaysAllow": "始终允许 {{name}} 打开 {{scheme}} 链接"
   },
+  "nativeWindows": {
+    "captureMode": "Windows OBS 捕获",
+    "captureQuestion": "如何捕获此窗口？",
+    "captureDetail": "如果游戏捕获不可用，将共享所选窗口。League 客户端使用窗口捕获。",
+    "windowCapture": "窗口捕获",
+    "gameCapture": "游戏捕获",
+    "applicationAudio": "应用音频",
+    "systemAudio": "系统音频",
+    "audioTitle": "共享 Windows 音频",
+    "audioQuestion": "选择要共享的声音。",
+    "audioDetail": "应用音频仅共享所选进程及其子进程，并跟随当前 League 来源。系统音频包含其他应用以及 Vibekord 通话。",
+    "systemAudioDetail": "此来源或 Windows 版本不支持应用音频。系统音频包含其他应用以及 Vibekord 通话。",
+    "windowChanged": "所选窗口已更改。请重新选择。"
+  },
   "sourcePicker": {
     "title": "选择要共享的内容",
     "audioTitle": "选择要共享的音频",

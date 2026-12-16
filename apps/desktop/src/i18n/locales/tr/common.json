@@ -126,6 +126,20 @@
     "cancel": "İptal",
     "alwaysAllow": "{{name}} sunucusunun {{scheme}} bağlantılarını açmasına her zaman izin ver"
   },
+  "nativeWindows": {
+    "captureMode": "Windows OBS yakalama",
+    "captureQuestion": "Bu pencere nasıl yakalansın?",
+    "captureDetail": "Oyun yakalama kullanılamazsa seçilen pencere paylaşılır. League istemcisi pencere yakalamayı kullanır.",
+    "windowCapture": "Pencere yakalama",
+    "gameCapture": "Oyun yakalama",
+    "applicationAudio": "Uygulama sesi",
+    "systemAudio": "Sistem sesi",
+    "audioTitle": "Windows sesini paylaş",
+    "audioQuestion": "Paylaşılacak sesi seç.",
+    "audioDetail": "Uygulama sesi yalnızca seçilen işlemi ve alt işlemlerini paylaşır ve etkin League kaynağını izler. Sistem sesi diğer uygulamaları ve Vibekord aramalarını içerir.",
+    "systemAudioDetail": "Bu kaynak veya Windows sürümü için uygulama sesi kullanılamıyor. Sistem sesi diğer uygulamaları ve Vibekord aramalarını içerir.",
+    "windowChanged": "Seçilen pencere değişti. Tekrar seç."
+  },
   "sourcePicker": {
     "title": "Paylaşılacak içeriği seçin",
     "audioTitle": "Paylaşılacak sesi seçin",

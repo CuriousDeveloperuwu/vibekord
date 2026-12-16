@@ -126,6 +126,20 @@
     "cancel": "Zrušit",
     "alwaysAllow": "Vždy povolit serveru {{name}} otevírat odkazy {{scheme}}"
   },
+  "nativeWindows": {
+    "captureMode": "Záznam Windows OBS",
+    "captureQuestion": "Jak chcete toto okno snímat?",
+    "captureDetail": "Pokud není záznam hry dostupný, snímá se vybrané okno. Okna klienta League používají záznam okna.",
+    "windowCapture": "Záznam okna",
+    "gameCapture": "Záznam hry",
+    "applicationAudio": "Zvuk aplikace",
+    "systemAudio": "Zvuk systému",
+    "audioTitle": "Sdílení zvuku Windows",
+    "audioQuestion": "Vyberte zvuk, který chcete sdílet.",
+    "audioDetail": "Zvuk aplikace sdílí pouze vybraný proces a jeho podřízené procesy a sleduje aktivní zdroj League. Zvuk systému zahrnuje jiné aplikace a hovory Vibekord.",
+    "systemAudioDetail": "Zvuk aplikace není pro tento zdroj nebo verzi Windows dostupný. Zvuk systému zahrnuje jiné aplikace a hovory Vibekord.",
+    "windowChanged": "Vybrané okno se změnilo. Vyberte ho znovu."
+  },
   "sourcePicker": {
     "title": "Vyberte, co sdílet",
     "audioTitle": "Vyberte zvuk ke sdílení",

@@ -466,3 +466,55 @@ redirects; open only the dedicated WebRTC ports. Test from another network,
 including bad certificates, lost connections, upload saturation and cleanup
 of the old share. Do not publish a runtime bundle until all redistributable
 library and corresponding-source obligations have been verified.
+
+
+## Windows game capture and application audio (experimental)
+
+The desktop asks for a capture mode after a window is selected. Window Capture
+is the default. Game Capture uses the bundled OBS 33.0.3 `game_capture` source
+in window-specific mode; it never selects arbitrary fullscreen applications.
+The standalone helper and physical display capture still use the existing paths.
+The picker retains the window handle, PID and exact process creation FILETIME,
+then rechecks them after consent. The native helper verifies them again.
+
+While the hook initializes, WGC remains available. When the graphics hook is
+ready, the same source, canvas, encoder and WHIP session continue. A failed
+hook, lost hook or ambiguous title falls back to the exact approved WGC window;
+there is one hook attempt per selected window/process identity. The League
+watcher uses WGC for the lobby and can enable Game Capture for the verified
+game only if explicitly selected. No automatic anti-cheat compatibility mode,
+elevation or bypass is attempted.
+
+Stock OBS window-title matching is not a hard PID pin for the graphics hook.
+Vibekord checks the configured title, uniqueness, OBS's matcher and the
+approved process lifetime; races in the stock hook cannot be ruled out. Keep
+the feature opt-in and test it before promoting it as production-safe.
+
+Windows 11 exposes a separate Application audio choice for a verified window.
+WASAPI process loopback includes that process and its descendants. On a
+committed League transition the old audio client is stopped and the new
+process is opened; a missing/unavailable source stays silent rather than
+falling back to the system mix. Initial activation failure aborts the start.
+System audio still requires separate consent and includes Vibekord calls.
+Windows 10 and unverified windows retain explicit system audio or no audio.
+The upstream local-video/WebRTC compatibility route remains video-only.
+
+The staging and package audit require `libobs-winrt.dll` and matching 32/64-bit
+`graphics-hook`, `inject-helper` and `get-graphics-offsets` components in the
+win-capture module data. The helper is not elevated. Actual OBS, WGC, game
+capture and WASAPI behavior must be checked on a real Windows desktop.
+
+### Acceptance checks
+
+- Build the Windows Package Audit workflow and inspect CTest/package verification.
+- On Windows 11, share a game with app audio while another app and a Vibekord
+  call produce sound. The remote viewer must hear only the approved process
+  tree. Stop the selected process; no other process may replace its audio.
+- Exercise an ordinary game and League lobby / match / lobby with both capture
+  modes, fullscreen, source closure, duplicate titles and a hook failure.
+  Confirm the WHIP resource stays unchanged during successful source swaps.
+- Inspect `obs.log` for `game-capture-ready`, fallback and process-audio
+  readiness/unavailability messages. Confirm the application-audio option is
+  absent on Windows 10 and display-only sources.
+- Verify H.264 and AV1, remote frame rate, audio/video sync, stop/restart,
+  cancellation during both dialogs, and Linux/Wayland regression tests.

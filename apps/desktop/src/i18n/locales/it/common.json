@@ -126,6 +126,20 @@
     "cancel": "Annulla",
     "alwaysAllow": "Consenti sempre a {{name}} di aprire i link {{scheme}}"
   },
+  "nativeWindows": {
+    "captureMode": "Cattura Windows OBS",
+    "captureQuestion": "Come vuoi catturare questa finestra?",
+    "captureDetail": "Se la cattura del gioco non è disponibile, viene condivisa la finestra selezionata. Il client di League usa la cattura della finestra.",
+    "windowCapture": "Cattura finestra",
+    "gameCapture": "Cattura gioco",
+    "applicationAudio": "Audio applicazione",
+    "systemAudio": "Audio di sistema",
+    "audioTitle": "Condividi audio Windows",
+    "audioQuestion": "Scegli quale audio condividere.",
+    "audioDetail": "L’audio applicazione condivide solo il processo selezionato e i suoi processi figli e segue la sorgente League attiva. L’audio di sistema include altre applicazioni e le chiamate Vibekord.",
+    "systemAudioDetail": "L’audio applicazione non è disponibile per questa sorgente o versione di Windows. L’audio di sistema include altre applicazioni e le chiamate Vibekord.",
+    "windowChanged": "La finestra selezionata è cambiata. Selezionala di nuovo."
+  },
   "sourcePicker": {
     "title": "Scegli cosa condividere",
     "audioTitle": "Scegli l’audio da condividere",

@@ -82,17 +82,22 @@ platform-specific support.
 - Windows OBS uses the desktop source picker and opens the selected display
   or window through Windows Graphics Capture. Verify real windows and displays
   on Windows 10 and 11, including mixed-DPI displays, source closure, H.264 and
-  AV1 hardware, and WHIP playback. Windows OBS can share the default audio
-  output with explicit local approval in the desktop picker, including audio
-  from other apps. Earlier Windows test logs show video-only starts.
-  OBS Game Capture is a separate Windows source. Adding it requires bundling
-  the matching OBS game-capture components and testing its capture modes on
-  real games before exposing it as an explicit picker option. Windows tests
-  confirmed OBS WHIP startup and a paced 1080p60 encode. Windows OBS watches
-  the selected League installation from the native helper. It checks process
-  creation time, waits for WGC dimensions before switching, and confirms a game
-  exit before returning to the launcher. Verify both transitions, fullscreen
-  receiver frame rate, and WASAPI audio on Windows hardware.
+  AV1 hardware, and WHIP playback. The experimental Windows picker now offers
+  app-only process loopback on Windows 11, system audio or no audio; app audio
+  is bound to the committed window owner and follows League source changes.
+  The opt-in OBS Game Capture mode uses the matching packaged graphics hooks,
+  verifies the selected window and falls back to WGC without restarting WHIP.
+  OBS's stock hook still uses window-title matching internally; this guarded
+  mode is experimental, not an absolute HWND/PID pin. Keep normal WGC available.
+  Earlier Windows tests confirmed OBS WHIP startup and a paced 1080p60 encode,
+  not these new game/audio paths. Verify both League transitions, fullscreen
+  receiver frame rate, audio isolation, hook failure and Windows installer
+  contents on physical hardware before release.
+  The Linux helper build passed all 10 CTest cases, including the portable
+  Windows target parser. The Windows and Linux package verifier suites passed
+  13 and 21 cases respectively. The workspace passed 2,958 tests with
+  `bun run test --timeout 15000`. Windows native build and runtime
+  verification remain open.
   Capture progress, OBS module status, WHIP responses and opt-in viewer RTP
   diagnostics are recorded in the desktop log directory as `obs.log`.
 - With OBS selected in Desktop Streaming settings, upstream Sharkord

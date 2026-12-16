@@ -15,6 +15,8 @@ inline bool isManagedPipe(int fd)
 }
 
 inline bool managedWindowFollow = false;
+inline bool managedGameCapture = false;
+inline bool managedApplicationAudio = false;
 
 inline bool managedInputStopped(int fd)
 {

@@ -238,7 +238,8 @@ const stopNativeCapture = async (owner: number, expectedId?: string) => {
 
 type TNativeCaptureTarget = {
   source: string;
-  shareWindowsAudio?: boolean;
+  windowsAudio?: 'off' | 'system' | 'application';
+  gameCapture?: boolean;
   leagueRoot?: string;
 };
 
@@ -309,7 +310,7 @@ const startNativeCapture = async (
 
   const windows = process.platform === 'win32';
   if (windows && audio !== 'off' && audio !== 'system') {
-    throw new Error('Windows OBS only supports system audio');
+    throw new Error('Windows OBS audio must be approved in the local picker');
   }
   const linuxAudio = !windows && audio !== 'off';
   const audioOwner = `native:${owner}`;
@@ -357,14 +358,19 @@ const startNativeCapture = async (
       throw error;
     }
   }
-  const target = selected?.leagueRoot
+  const followTarget = selected?.leagueRoot
     ? `follow:${selected.source}:${Buffer.from(selected.leagueRoot, 'utf8').toString('hex')}`
     : selected?.source;
+  const target = selected?.gameCapture ? `game:${followTarget}` : followTarget;
+  const windowsAudio = selected?.windowsAudio ?? 'off';
   const shareAudio =
-    !localCapture &&
-    (windows ? selected?.shareWindowsAudio === true : linuxAudio);
+    !localCapture && (windows ? windowsAudio !== 'off' : linuxAudio);
   let audioArgument = 'off';
-  if (shareAudio) audioArgument = windows ? 'wasapi' : 'venmic';
+  if (shareAudio) {
+    audioArgument = 'venmic';
+    if (windows)
+      audioArgument = windowsAudio === 'application' ? 'wasapi-app' : 'wasapi';
+  }
   let relay: Awaited<ReturnType<typeof createWhipRelay>> | undefined;
   let child: ReturnType<typeof spawn>;
   try {
@@ -604,6 +610,16 @@ const startNativeCapture = async (
       if (line === 'managed\taudio-enabled' && protocolReady) audioReady = true;
       if (protocolReady && line === 'managed\taudio-samples')
         logger.info('Native OBS received audio samples');
+      if (protocolReady && line === 'managed\tgame-capture-ready')
+        logger.info('Native OBS Game Capture is ready');
+      if (protocolReady && line === 'managed\tgame-capture-fallback')
+        logger.warn('Native OBS Game Capture unavailable; using approved WGC');
+      if (protocolReady && line === 'managed\tapp-audio-ready')
+        logger.info('Native Windows process audio initialized');
+      if (protocolReady && line === 'managed\tapp-audio-unavailable')
+        logger.warn(
+          'Native Windows process audio unavailable; no system fallback'
+        );
       const failure =
         /^managed\tfailure\t(source-inactive|encoder-inactive|whip-stopped|video-stalled|send-stalled|wgc-open-failed|graphics-initialization-failed)\t(-?\d{1,5})$/.exec(
           line

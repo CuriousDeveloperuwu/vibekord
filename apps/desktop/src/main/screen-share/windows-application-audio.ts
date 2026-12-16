@@ -80,10 +80,23 @@ if ($target.ProcessName -in @('ApplicationFrameHost', 'svchost', 'dwm')) { exit 
 [uint32]$confirmed = 0
 $thread = [VibekordWindowAudio]::GetWindowThreadProcessId($hwnd, [ref]$confirmed)
 if ($thread -eq 0 -or $confirmed -ne $owner -or $target.HasExited) { exit 1 }
-[Console]::WriteLine($owner)
+$started = $target.StartTime.ToUniversalTime().ToFileTimeUtc()
+if ($target.HasExited) { exit 1 }
+[Console]::WriteLine("$owner,$started")
 `;
 
-const resolveWindowsWindowPid = async (sourceId: string) => {
+const parseWindowsWindowIdentity = (value: string) => {
+  const match = /^([1-9]\d{0,9}),([1-9]\d{0,19})$/.exec(value.trim());
+  if (
+    !match ||
+    Number(match[1]) > 0xffffffff ||
+    BigInt(match[2]) > 0xffffffffffffffffn
+  )
+    return undefined;
+  return { pid: Number(match[1]), started: match[2] };
+};
+
+const resolveWindowsWindowIdentity = async (sourceId: string) => {
   const handle = getWindowsWindowHandle(sourceId);
   if (!handle) return undefined;
 
@@ -104,8 +117,7 @@ const resolveWindowsWindowPid = async (sourceId: string) => {
         maxBuffer: 64 * 1024
       }
     );
-    const value = stdout.trim();
-    return /^[1-9]\d{0,9}$/.test(value) ? Number(value) : undefined;
+    return parseWindowsWindowIdentity(stdout);
   } catch {
     // Never substitute the desktop mix for a missing or inaccessible owner.
     return undefined;
@@ -121,13 +133,20 @@ const resolveWindowsAudioDeviceId = async (
   const version = release();
   if (!supportsWindowsProcessLoopback(version)) return undefined;
 
-  const pid = await resolveWindowsWindowPid(sourceId);
-  return getWindowsAudioDeviceId(sourceId, version, pid, getOwnPids());
+  const identity = await resolveWindowsWindowIdentity(sourceId);
+  return getWindowsAudioDeviceId(
+    sourceId,
+    version,
+    identity?.pid,
+    getOwnPids()
+  );
 };
 
 export {
   getWindowsAudioDeviceId,
   getWindowsWindowHandle,
+  parseWindowsWindowIdentity,
   resolveWindowsAudioDeviceId,
+  resolveWindowsWindowIdentity,
   supportsWindowsProcessLoopback
 };

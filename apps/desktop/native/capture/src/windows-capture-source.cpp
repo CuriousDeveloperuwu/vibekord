@@ -1,36 +1,141 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "windows-capture-source.h"
 #include "windows-league-watcher.h"
+#include "windows-capture-target.h"
 #include "managed-input.h"
 
 #include <obs.h>
+#include <util/windows/window-helpers.h>
 #include <windows.h>
 #include <atomic>
-#include <charconv>
 #include <chrono>
-#include <cstdint>
 #include <iostream>
 #include <memory>
 #include <mutex>
-#include <string_view>
+#include <string>
+#include <utility>
 
 namespace {
+using Clock = std::chrono::steady_clock;
+using league_follow::Candidate;
+using league_follow::Key;
 
+std::shared_ptr<league_follow::Process> audioProcess;
 struct WinrtCapture;
+
+struct Dstr {
+    dstr value{};
+    ~Dstr() { dstr_free(&value); }
+    std::string string() const { return value.array ? value.array : ""; }
+};
+std::wstring titleOf(HWND window) {
+    // Limit allocations and reject truncated/empty titles, not a wildcard.
+    wchar_t text[4096]{};
+    const int size = GetWindowTextW(window, text, 4096);
+    if (size <= 0 || size >= 4095) return {};
+    return std::wstring(text, static_cast<size_t>(size));
+}
+std::string escapeWindowField(const std::string& field) {
+    std::string encoded;
+    for (char c : field) {
+        if (c == '#') encoded += "#22";
+        else if (c == ':') encoded += "#3A";
+        else encoded += c;
+    }
+    return encoded;
+}
+struct Match {
+    std::wstring wideTitle;
+    std::string title, cls, exe;
+    bool uniqueTitle(const Candidate& target) const {
+        if (!target.valid() || wideTitle.empty() ||
+            !league_follow::equal(titleOf(target.hwnd()), wideTitle)) return false;
+        // OBS 33's TITLE priority matches by title alone. Reject duplicate
+        // titles and verify the actual OBS lookup resolves to the approved HWND.
+        struct Context { const std::wstring& title; HWND selected; bool duplicate = false; };
+        Context ctx{wideTitle, target.hwnd()};
+        if (!EnumWindows([](HWND window, LPARAM opaque) -> BOOL {
+            auto& ctx = *reinterpret_cast<Context*>(opaque);
+            if (window != ctx.selected && IsWindowVisible(window) &&
+                    league_follow::equal(titleOf(window), ctx.title)) ctx.duplicate = true;
+            return TRUE;
+        }, reinterpret_cast<LPARAM>(&ctx)) || ctx.duplicate) return false;
+        return true;
+    }
+    bool valid(const Candidate& target) const {
+        if (!uniqueTitle(target)) return false;
+        return ms_find_window(INCLUDE_MINIMIZED, WINDOW_PRIORITY_TITLE,
+            cls.c_str(), title.c_str(), exe.c_str()) == target.hwnd();
+    }
+    std::string encoded() const {
+        return escapeWindowField(title) + ":" + escapeWindowField(cls) + ":" + escapeWindowField(exe);
+    }
+};
+std::optional<Match> matchFor(const Candidate& target) {
+    if (!target.valid() || ms_is_uwp_window(target.hwnd())) return {};
+    Dstr title, cls, exe;
+    ms_get_window_title(&title.value, target.hwnd());
+    ms_get_window_class(&cls.value, target.hwnd());
+    if (!ms_get_window_exe(&exe.value, target.hwnd())) return {};
+    Match match{titleOf(target.hwnd()), title.string(), cls.string(), exe.string()};
+    if (match.title.empty() || match.cls.empty() || match.exe.empty() ||
+        match.cls == "dwm" || !match.valid(target)) return {};
+    return match;
+}
+struct GameHook {
+    Candidate target;
+    Match match;
+    obs_source_t* source = nullptr;
+    Clock::time_point deadline = Clock::now() + std::chrono::seconds(8);
+    bool verified = true, wasReady = false;
+    GameHook(Candidate candidate, Match windowMatch)
+        : target(std::move(candidate)), match(std::move(windowMatch)) {}
+    ~GameHook() {
+        if (source) {
+            obs_source_dec_showing(source);
+            obs_source_release(source);
+        }
+    }
+    bool ready() const {
+        return source && verified && target.valid() &&
+            league_follow::equal(titleOf(target.hwnd()), match.wideTitle) &&
+            obs_source_get_width(source) && obs_source_get_height(source);
+    }
+};
+std::unique_ptr<GameHook> createGame(const Candidate& target) {
+    auto match = matchFor(target);
+    if (!match) return {};
+    auto hook = std::make_unique<GameHook>(target, std::move(*match));
+    std::unique_ptr<obs_data_t, decltype(&obs_data_release)> settings(obs_data_create(), obs_data_release);
+    if (!settings) return {};
+    obs_data_set_string(settings.get(), "capture_mode", "window");
+    obs_data_set_string(settings.get(), "window", hook->match.encoded().c_str());
+    obs_data_set_int(settings.get(), "priority", WINDOW_PRIORITY_TITLE);
+    obs_data_set_bool(settings.get(), "capture_cursor", true);
+    obs_data_set_bool(settings.get(), "capture_overlays", false);
+    obs_data_set_bool(settings.get(), "capture_audio", false);
+    // Never switch to any-fullscreen, hotkey, or anti-cheat compatibility mode.
+    obs_data_set_bool(settings.get(), "anti_cheat_hook", false);
+    hook->source = obs_source_create_private("game_capture", "Vibekord approved game", settings.get());
+    if (!hook->source) return {};
+    obs_source_inc_showing(hook->source);
+    return hook;
+}
 
 struct Capture {
     HMODULE library = LoadLibraryExW(L"libobs-winrt.dll", nullptr, LOAD_LIBRARY_SEARCH_APPLICATION_DIR);
-    std::atomic<HWND> window{nullptr};
-    HWND attemptedWindow = nullptr;
-    std::chrono::steady_clock::time_point retryAt{};
-    std::mutex access;
+    HWND window = nullptr;
     HMONITOR monitor = nullptr;
-    std::atomic<WinrtCapture*> handle{nullptr};
-    bool attempted = false;
+    std::mutex access;
+    WinrtCapture* handle = nullptr;
+    std::optional<Candidate> fixed, onAir, opening;
     std::unique_ptr<league_follow::Watcher> follow;
-    std::optional<league_follow::Candidate> onAir, opening;
     WinrtCapture* pendingCapture = nullptr;
-    std::chrono::steady_clock::time_point pendingDeadline{}, nextOpen{};
+    Clock::time_point pendingDeadline{}, nextOpen{}, fixedDeadline{};
+    // Only the helper's control thread creates/releases game_capture sources.
+    std::unique_ptr<GameHook> game;
+    std::optional<Key> attemptedGame;
+    Clock::time_point nextGameCheck{};
     FARPROC import(const char* name) const { return GetProcAddress(library, name); }
     using InitWindow = WinrtCapture* (*)(BOOL, HWND, BOOL, BOOL);
     using InitMonitor = WinrtCapture* (*)(BOOL, HMONITOR, BOOL);
@@ -48,16 +153,15 @@ struct Capture {
     Dimension height = nullptr;
     ColorSpace colorSpace = nullptr;
 
-    ~Capture()
-    {
-        follow.reset(); // join watcher before unloading libobs-winrt
+    ~Capture() {
+        std::atomic_store(&audioProcess, std::shared_ptr<league_follow::Process>{});
+        game.reset();
+        follow.reset();
         if (pendingCapture) freeCapture(pendingCapture);
-        if (auto* capture = handle.load()) freeCapture(capture);
+        if (handle) freeCapture(handle);
         if (library) FreeLibrary(library);
     }
-
-    bool load()
-    {
+    bool load() {
         if (!library) return false;
         initWindow = reinterpret_cast<InitWindow>(import("winrt_capture_init_window"));
         initMonitor = reinterpret_cast<InitMonitor>(import("winrt_capture_init_monitor"));
@@ -69,20 +173,75 @@ struct Capture {
         colorSpace = reinterpret_cast<ColorSpace>(import("winrt_capture_get_color_space"));
         return initWindow && initMonitor && freeCapture && active && render && width && height && colorSpace;
     }
-
-    WinrtCapture* current() const
-    {
-        auto* capture = handle.load();
+    std::optional<Candidate> desired() const {
+        return follow ? follow->target() : fixed;
+    }
+    bool gameReadyFor(const std::optional<Candidate>& candidate) const {
+        return game && candidate && game->target.key == candidate->key && game->ready();
+    }
+    WinrtCapture* current() const {
         if (follow && (!onAir || !onAir->valid())) return nullptr;
-        return capture && active(capture) ? capture : nullptr;
+        if (!follow && fixed && !fixed->valid()) return nullptr;
+        if (window && !IsWindow(window) && !follow) return nullptr;
+        return handle && active(handle) ? handle : nullptr;
+    }
+    const std::optional<Candidate>& committed() const { return follow ? onAir : fixed; }
+
+    void publishAudio() {
+        if (!managedApplicationAudio) return;
+        auto& candidate = committed();
+        auto* wgc = current();
+        const bool ready = gameReadyFor(candidate) || (wgc && width(wgc) && height(wgc));
+        const auto process = ready && candidate && candidate->valid() ? candidate->process : nullptr;
+        std::atomic_store(&audioProcess, process);
     }
 
-    // Keep the old source on air until the replacement has received a texture.
-    // The scene and its encoder never change. An invalid HWND is never rendered.
-    void tickLeague()
-    {
-        const auto desired = follow->target();
-        const auto now = std::chrono::steady_clock::now();
+    // Re-evaluate the OBS matcher outside the graphics lock. This does not
+    // authorize arbitrary replacements: one attempt per approved process/HWND.
+    void pumpGame() {
+        if (!managedGameCapture || Clock::now() < nextGameCheck) return;
+        nextGameCheck = Clock::now() + std::chrono::milliseconds(100);
+        auto target = desired();
+        if (follow && target && target->key.role != league_follow::Role::Game) target.reset();
+        if (target && !target->valid()) target.reset();
+        std::unique_ptr<GameHook> retired;
+        bool tryOpen = false;
+        // the control thread alone mutates game; OBS getters read it under access.
+        const bool stillMatched = game && target && game->target.key == target->key &&
+            game->match.valid(game->target);
+        {
+            const std::lock_guard lock(access);
+            if (game) {
+                game->verified = stillMatched;
+                const bool ready = game->ready();
+                if (ready && !game->wasReady) {
+                    game->wasReady = true;
+                    std::cout << "managed\tgame-capture-ready\n" << std::flush;
+                }
+                if (!game->verified || (!ready && (game->wasReady || Clock::now() >= game->deadline))) {
+                    retired = std::move(game);
+                    std::cout << "managed\tgame-capture-fallback\n" << std::flush;
+                }
+            }
+            if (target && !game && (!attemptedGame || *attemptedGame != target->key)) {
+                attemptedGame = target->key;
+                tryOpen = true;
+            }
+        }
+        retired.reset();
+        if (!tryOpen) return;
+        auto next = createGame(*target);
+        if (!next) {
+            std::cout << "managed\tgame-capture-fallback\n" << std::flush;
+            return;
+        }
+        const std::lock_guard lock(access);
+        game = std::move(next);
+    }
+
+    void tickLeague() {
+        const auto target = desired();
+        const auto now = Clock::now();
         WinrtCapture* retiredActive = nullptr;
         WinrtCapture* retiredPending = nullptr;
         bool switched = false;
@@ -90,145 +249,172 @@ struct Capture {
         {
             const std::lock_guard lock(access);
             if (onAir && !onAir->valid()) {
-                retiredActive = handle.exchange(nullptr);
+                retiredActive = std::exchange(handle, nullptr);
                 onAir.reset();
             }
-            if (pendingCapture && (!desired || !opening || !opening->valid() ||
-                    opening->key != desired->key || now >= pendingDeadline)) {
-                retiredPending = pendingCapture;
-                pendingCapture = nullptr;
+            const bool hookReady = gameReadyFor(target);
+            if (pendingCapture && (!target || !opening || !opening->valid() ||
+                    opening->key != target->key || now >= pendingDeadline || hookReady)) {
+                retiredPending = std::exchange(pendingCapture, nullptr);
                 opening.reset();
             }
-            const bool needsReplacement = desired && desired->valid() &&
-                (!onAir || onAir->key != desired->key || !current() ||
-                    !width(handle.load()) || !height(handle.load()));
-            if (needsReplacement && !pendingCapture && !retiredPending && now >= nextOpen) {
-                nextOpen = now + std::chrono::seconds(1);
-                pendingCapture = initWindow(TRUE, desired->hwnd(), FALSE, FALSE);
-                if (pendingCapture) {
-                    opening = desired;
-                    pendingDeadline = now + std::chrono::seconds(8);
+            if (hookReady) {
+                if (handle) retiredActive = std::exchange(handle, nullptr);
+                if (!onAir || onAir->key != target->key) {
+                    onAir = target;
+                    follow->committed(onAir->key);
+                    switched = true;
+                }
+            } else {
+                const bool needsReplacement = target && target->valid() &&
+                    (!onAir || onAir->key != target->key || !current() ||
+                        !width(handle) || !height(handle));
+                if (needsReplacement && !pendingCapture && !retiredPending && now >= nextOpen) {
+                    nextOpen = now + std::chrono::seconds(1);
+                    pendingCapture = initWindow(TRUE, target->hwnd(), FALSE, FALSE);
+                    if (pendingCapture) {
+                        opening = target;
+                        pendingDeadline = now + std::chrono::seconds(8);
+                    }
+                }
+                if (pendingCapture && opening && opening->valid() && active(pendingCapture) &&
+                        width(pendingCapture) && height(pendingCapture)) {
+                    if (handle) retiredActive = handle;
+                    handle = std::exchange(pendingCapture, nullptr);
+                    switched = !onAir || onAir->key != opening->key;
+                    onAir = std::move(opening);
+                    opening.reset();
+                    follow->committed(onAir->key);
                 }
             }
-            if (pendingCapture && opening && opening->valid() && active(pendingCapture) &&
-                    width(pendingCapture) && height(pendingCapture)) {
-                auto* old = handle.exchange(pendingCapture);
-                if (old) retiredActive = old;
-                pendingCapture = nullptr;
-                onAir = std::move(opening);
-                opening.reset();
-                follow->committed(onAir->key);
-                switched = true;
-            }
+            publishAudio();
         }
         obs_leave_graphics();
         if (retiredPending) freeCapture(retiredPending);
         if (retiredActive) freeCapture(retiredActive);
         if (switched) std::cout << "managed\tleague-target-updated\n" << std::flush;
     }
+
+    void tickFixed() {
+        WinrtCapture* retired = nullptr;
+        obs_enter_graphics();
+        {
+            const std::lock_guard lock(access);
+            if (gameReadyFor(fixed)) {
+                retired = std::exchange(handle, nullptr);
+            } else if (Clock::now() >= nextOpen &&
+                (!current() || ((!width(handle) || !height(handle)) && Clock::now() >= fixedDeadline))) {
+                nextOpen = Clock::now() + std::chrono::seconds(1);
+                WinrtCapture* next = nullptr;
+                if (window && IsWindow(window) && (!fixed || fixed->valid()))
+                    next = initWindow(TRUE, window, FALSE, FALSE);
+                else if (monitor) next = initMonitor(TRUE, monitor, FALSE);
+                if (next) {
+                    retired = std::exchange(handle, next);
+                    fixedDeadline = Clock::now() + std::chrono::seconds(8);
+                }
+            }
+            publishAudio();
+        }
+        obs_leave_graphics();
+        if (retired) freeCapture(retired);
+    }
 };
+// There is one selected capture source in this helper. The weak reference
+// permits control-thread work without holding a lock across source destruction.
+std::weak_ptr<Capture> liveCapture;
+using OwnedCapture = std::shared_ptr<Capture>;
+Capture& self(void* data) { return **static_cast<OwnedCapture*>(data); }
 
-template<typename T>
-bool parseNumber(std::string_view text, T& out)
-{
-    const auto result = std::from_chars(text.data(), text.data() + text.size(), out);
-    return result.ec == std::errc{} && result.ptr == text.data() + text.size();
-}
-
-void* create(obs_data_t* settings, obs_source_t*)
-{
+void* create(obs_data_t* settings, obs_source_t*) {
     std::string_view target = obs_data_get_string(settings, "target");
-    auto capture = std::make_unique<Capture>();
+    auto capture = std::make_shared<Capture>();
     if (!capture->load()) return nullptr;
     if (target.substr(0, 7) == "window:") {
-        std::uintptr_t handle = 0;
-        const auto separator = target.find(':', 7);
-        const auto value = target.substr(7, separator == std::string_view::npos
-            ? std::string_view::npos : separator - 7);
-        if (!parseNumber(value, handle) || !handle) return nullptr;
-        capture->window = reinterpret_cast<HWND>(handle);
-        if (!IsWindow(capture->window.load())) return nullptr;
+        const auto parsed = windows_target::parse(target, managedWindowFollow,
+            managedGameCapture || managedApplicationAudio);
+        if (!parsed) return nullptr;
+        capture->window = reinterpret_cast<HWND>(parsed->hwnd);
+        if (!IsWindow(capture->window)) return nullptr;
         if (managedWindowFollow) {
-            if (separator == std::string_view::npos) return nullptr;
             try {
-                capture->follow = league_follow::start(capture->window.load(),
-                    league_follow::decodeRoot(target.substr(separator + 1)));
+                capture->follow = league_follow::start(capture->window,
+                    league_follow::decodeRoot(parsed->root), parsed->pid, parsed->started);
             } catch (...) { return nullptr; }
             if (!capture->follow) return nullptr;
-        } else if (separator != std::string_view::npos) return nullptr;
+        } else if (parsed->pid) {
+            DWORD pid = 0;
+            bool complete = true;
+            if (!GetWindowThreadProcessId(capture->window, &pid) || pid != parsed->pid)
+                return nullptr;
+            auto process = league_follow::openIdentity(pid, complete);
+            if (!process || process->started != parsed->started) return nullptr;
+            auto candidate = league_follow::makeCandidate(capture->window, process);
+            if (!candidate.valid()) return nullptr;
+            capture->fixed = std::move(candidate);
+        }
     } else if (target.substr(0, 7) == "screen:") {
+        if (managedGameCapture || managedApplicationAudio) return nullptr;
         target.remove_prefix(7);
         const auto separator = target.find(':');
         POINT center{};
         if (separator == std::string_view::npos ||
-            !parseNumber(target.substr(0, separator), center.x) ||
-            !parseNumber(target.substr(separator + 1), center.y)) return nullptr;
+            !windows_target::number(target.substr(0, separator), center.x) ||
+            !windows_target::number(target.substr(separator + 1), center.y)) return nullptr;
         capture->monitor = MonitorFromPoint(center, MONITOR_DEFAULTTONULL);
         if (!capture->monitor) return nullptr;
-    } else {
-        return nullptr;
-    }
-    return capture.release();
+    } else return nullptr;
+    liveCapture = capture;
+    return new OwnedCapture(std::move(capture));
 }
-
 } // namespace
 
-void registerWindowsCaptureSource()
-{
+std::shared_ptr<league_follow::Process> windowsCaptureAudioProcess() {
+    return std::atomic_load(&audioProcess);
+}
+void pumpWindowsGameCapture() {
+    if (auto capture = liveCapture.lock()) capture->pumpGame();
+}
+void registerWindowsCaptureSource() {
     obs_source_info info{};
     info.id = windowsCaptureSourceId;
     info.type = OBS_SOURCE_TYPE_INPUT;
     info.output_flags = OBS_SOURCE_VIDEO | OBS_SOURCE_CUSTOM_DRAW | OBS_SOURCE_DO_NOT_DUPLICATE | OBS_SOURCE_SRGB;
-    info.get_name = [](void*) { return "Vibekord Windows Graphics Capture"; };
+    info.get_name = [](void*) { return "Vibekord Windows Capture"; };
     info.create = create;
-    info.destroy = [](void* data) { delete static_cast<Capture*>(data); };
+    info.destroy = [](void* data) { delete static_cast<OwnedCapture*>(data); };
     info.video_tick = [](void* data, float) {
-        auto& capture = *static_cast<Capture*>(data);
-        if (capture.follow) { capture.tickLeague(); return; }
-        const auto window = capture.window.load();
-        const bool sameWindow = capture.attempted && capture.attemptedWindow == window;
-        if (sameWindow && std::chrono::steady_clock::now() < capture.retryAt) return;
-        capture.attempted = true;
-        capture.attemptedWindow = window;
-        capture.retryAt = std::chrono::steady_clock::time_point::max();
-        obs_enter_graphics();
-        WinrtCapture* next = nullptr;
-        if (window && IsWindow(window))
-            next = capture.initWindow(TRUE, window, FALSE, FALSE);
-        if (capture.monitor)
-            next = capture.initMonitor(TRUE, capture.monitor, FALSE);
-        WinrtCapture* previous = nullptr;
-        if (next) {
-            const std::lock_guard lock(capture.access);
-            previous = capture.handle.exchange(next);
-        }
-        obs_leave_graphics();
-        if (previous) capture.freeCapture(previous);
-        if (!next) {
-            if (window) capture.retryAt = std::chrono::steady_clock::now() + std::chrono::seconds(1);
-            if (!sameWindow) std::cout << "managed\tfailure\twgc-open-failed\t0\n" << std::flush;
-        }
+        auto& capture = self(data);
+        if (capture.follow) capture.tickLeague();
+        else capture.tickFixed();
     };
     info.video_render = [](void* data, gs_effect_t*) {
-        auto& capture = *static_cast<Capture*>(data);
+        auto& capture = self(data);
         const std::lock_guard lock(capture.access);
-        if (auto* handle = capture.current()) capture.render(handle);
+        if (capture.gameReadyFor(capture.committed())) {
+            if (capture.game->match.uniqueTitle(capture.game->target))
+                obs_source_video_render(capture.game->source);
+        } else if (auto* handle = capture.current()) capture.render(handle);
     };
     info.get_width = [](void* data) -> uint32_t {
-        auto& capture = *static_cast<Capture*>(data);
+        auto& capture = self(data);
         const std::lock_guard lock(capture.access);
+        if (capture.gameReadyFor(capture.committed())) return obs_source_get_width(capture.game->source);
         auto* handle = capture.current();
         return handle ? capture.width(handle) : 0;
     };
     info.get_height = [](void* data) -> uint32_t {
-        auto& capture = *static_cast<Capture*>(data);
+        auto& capture = self(data);
         const std::lock_guard lock(capture.access);
+        if (capture.gameReadyFor(capture.committed())) return obs_source_get_height(capture.game->source);
         auto* handle = capture.current();
         return handle ? capture.height(handle) : 0;
     };
     info.video_get_color_space = [](void* data, size_t count, const gs_color_space* preferred) {
-        auto& capture = *static_cast<Capture*>(data);
+        auto& capture = self(data);
         const std::lock_guard lock(capture.access);
+        if (capture.gameReadyFor(capture.committed()))
+            return obs_source_get_color_space(capture.game->source, count, preferred);
         auto* handle = capture.current();
         const auto actual = handle ? capture.colorSpace(handle) : GS_CS_SRGB;
         for (size_t i = 0; i < count; ++i) {

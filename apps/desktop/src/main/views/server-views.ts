@@ -25,6 +25,7 @@ import {
   type DesktopCapturerSource,
   type WebFrameMain
 } from 'electron';
+import { release } from 'node:os';
 import path from 'path';
 import { z } from 'zod';
 import { BridgeChannel } from '../../shared/bridge-channels';
@@ -40,6 +41,7 @@ import {
   getHotkeyCapabilities,
   setServerHotkeys
 } from '../hotkeys/global-hotkeys';
+import { i18n } from '../i18n';
 import { createLogger, createObsLogger } from '../logs/logger';
 import { attachContextMenu } from '../menu/context-menu';
 import { notificationSchema } from '../notifications/notification-schema';
@@ -62,7 +64,9 @@ import {
 } from '../screen-share/system-audio';
 import {
   getWindowsWindowHandle,
-  resolveWindowsAudioDeviceId
+  resolveWindowsAudioDeviceId,
+  resolveWindowsWindowIdentity,
+  supportsWindowsProcessLoopback
 } from '../screen-share/windows-application-audio';
 import type { TMediaAccessScope } from '../servers/confirm-media-access';
 import { checkForUpdatesIfStale } from '../updater/auto-updater';
@@ -648,31 +652,87 @@ const createServerViews = (
         if (signal.aborted || !canStart() || !selectedId) return;
         const source = sources.find(({ id }) => id === selectedId);
         if (!source) return;
-        let shareWindowsAudio = false;
-        if (askForAudio) {
+        const handle = getWindowsWindowHandle(source.id);
+        const identity = handle
+          ? await resolveWindowsWindowIdentity(source.id)
+          : undefined;
+        if (signal.aborted || !canStart()) return;
+        const metrics = app.getAppMetrics();
+        const ownPids = [process.pid, ...metrics.map(({ pid }) => pid)];
+        const canUseApp = Boolean(
+          identity &&
+          !ownPids.includes(identity.pid) &&
+          supportsWindowsProcessLoopback(release())
+        );
+        let gameCapture = false;
+        if (handle && identity && !ownPids.includes(identity.pid)) {
           const { response } = await dialog.showMessageBox(win, {
             type: 'question',
-            title: 'Share system audio',
-            message: 'Include sound from the default Windows output?',
-            detail: 'Everyone watching can hear other apps and Vibekord calls.',
-            buttons: ['Share audio', 'Share without audio', 'Cancel'],
-            defaultId: 1,
+            title: i18n.t('nativeWindows.captureMode'),
+            message: i18n.t('nativeWindows.captureQuestion'),
+            detail: i18n.t('nativeWindows.captureDetail'),
+            buttons: [
+              i18n.t('nativeWindows.windowCapture'),
+              i18n.t('nativeWindows.gameCapture'),
+              i18n.t('cancel')
+            ],
+            defaultId: 0,
             cancelId: 2,
             noLink: true,
             signal
           });
           if (response === 2 || signal.aborted || !canStart()) return;
-          shareWindowsAudio = response === 0;
+          gameCapture = response === 1;
         }
-        const handle = getWindowsWindowHandle(source.id);
+        let windowsAudio: 'off' | 'system' | 'application' = 'off';
+        if (askForAudio) {
+          const buttons = [
+            i18n.t('nativeWindows.systemAudio'),
+            i18n.t('sourcePicker.noAudio'),
+            i18n.t('cancel')
+          ];
+          if (canUseApp)
+            buttons.unshift(i18n.t('nativeWindows.applicationAudio'));
+          const { response } = await dialog.showMessageBox(win, {
+            type: 'question',
+            title: i18n.t('nativeWindows.audioTitle'),
+            message: i18n.t('nativeWindows.audioQuestion'),
+            detail: canUseApp
+              ? i18n.t('nativeWindows.audioDetail')
+              : i18n.t('nativeWindows.systemAudioDetail'),
+            buttons,
+            defaultId: canUseApp ? 2 : 1,
+            cancelId: buttons.length - 1,
+            noLink: true,
+            signal
+          });
+          if (response === buttons.length - 1 || signal.aborted || !canStart())
+            return;
+          if (canUseApp && response === 0) windowsAudio = 'application';
+          else if (response === (canUseApp ? 1 : 0)) windowsAudio = 'system';
+        }
         if (handle) {
-          const initial = `window:${handle}`;
+          const initial = identity
+            ? `window:${handle}:${identity.pid}:${identity.started}`
+            : `window:${handle}`;
           await leagueFollow.confirm(source, followRequest, signal);
           if (signal.aborted || !canStart()) return;
+          // Recheck identity after potentially long confirmation dialogs.
+          if (identity) {
+            const confirmed = await resolveWindowsWindowIdentity(source.id);
+            if (
+              !confirmed ||
+              confirmed.pid !== identity.pid ||
+              confirmed.started !== identity.started ||
+              signal.aborted ||
+              !canStart()
+            )
+              throw new Error(i18n.t('nativeWindows.windowChanged'));
+          }
           const leagueRoot = leagueFollow.getApprovedRoot(
             followRequest.generation
           );
-          return { source: initial, shareWindowsAudio, leagueRoot };
+          return { source: initial, windowsAudio, leagueRoot, gameCapture };
         }
         if (!source.id.startsWith('screen:')) return;
         const displays = screen.getAllDisplays();
@@ -688,7 +748,7 @@ const createServerViews = (
         });
         return {
           source: `screen:${point.x}:${point.y}`,
-          shareWindowsAudio
+          windowsAudio
         };
       };
 

@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   getWindowsAudioDeviceId,
   getWindowsWindowHandle,
+  parseWindowsWindowIdentity,
   supportsWindowsProcessLoopback
 } from '../windows-application-audio';
 
@@ -29,6 +30,24 @@ describe('Windows application audio', () => {
       'window:1:1'
     ]) {
       expect(getWindowsWindowHandle(id)).toBeUndefined();
+    }
+  });
+
+  test('validates the PID and exact FILETIME without rounding', () => {
+    expect(parseWindowsWindowIdentity('42,133742123456789012\r\n')).toEqual({
+      pid: 42,
+      started: '133742123456789012'
+    });
+    for (const invalid of [
+      '0,123',
+      '42,0',
+      '4294967296,123',
+      '42,18446744073709551616',
+      '42,123,456',
+      '42',
+      '42,abc'
+    ]) {
+      expect(parseWindowsWindowIdentity(invalid)).toBeUndefined();
     }
   });
 

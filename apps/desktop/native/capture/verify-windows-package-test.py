@@ -50,7 +50,7 @@ class WindowsPackageTest(unittest.TestCase):
         for name in verifier.REQUIRED_RUNTIME:
             path = runtime / name
             if path.suffix in ('.exe', '.dll'):
-                pe(path)
+                pe(path, verifier.GAME_CAPTURE_FILES.get(name, verifier.AMD64))
             else:
                 put(path, b'1\n' if name == 'runtime-layout-v1' else b'fixture')
         pe(runtime / 'modules/obs-nvenc.dll')
@@ -95,6 +95,18 @@ class WindowsPackageTest(unittest.TestCase):
         (target / 'share/obs/libobs/default.effect').write_bytes(b'different')
         with self.assertRaises(ValueError):
             verifier.verify(self.dist, '0.1.0', staged)
+
+    def test_native_missing_game_hook(self):
+        staged, _ = self.native()
+        (staged / 'share/obs/obs-plugins/win-capture/graphics-hook64.dll').unlink()
+        with self.assertRaises(ValueError):
+            verifier.runtime_inventory(staged)
+
+    def test_native_wrong_hook_arch(self):
+        staged, _ = self.native()
+        pe(staged / 'share/obs/obs-plugins/win-capture/graphics-hook32.dll')
+        with self.assertRaises(ValueError):
+            verifier.runtime_inventory(staged)
 
     def test_native_missing_encoder(self):
         staged, target = self.native()

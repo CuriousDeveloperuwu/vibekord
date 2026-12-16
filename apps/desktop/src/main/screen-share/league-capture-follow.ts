@@ -353,8 +353,20 @@ export const createLeagueCaptureFollow = (win: BrowserWindow) => {
     getTarget,
     cancel,
     // Only the locally confirmed lease may authorize native process following.
-    getApprovedRoot: (id: number) =>
-      lease?.id === id && generation === id ? lease.root : undefined,
+    getApprovedWindow: (id: number) =>
+      lease?.id === id && generation === id
+        ? { root: lease.root, role: lease.lastRole }
+        : undefined,
     isCurrent: (id: number) => id === generation
   };
+};
+
+export const listNativeLeagueWindows = async () => {
+  try {
+    const owners = await readOwners();
+    return matchNativeLeagueWindows(owners);
+  } catch {
+    logger.warn('Native League window discovery failed');
+    return [];
+  }
 };

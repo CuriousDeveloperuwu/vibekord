@@ -195,5 +195,15 @@
   "openInNewTab": "Abrir en una pestaña nueva",
   "tableShowingRange_one": "Mostrando {{from}} a {{to}} de {{count}} elemento",
   "tableShowingRange_other": "Mostrando {{from}} a {{to}} de {{count}} elementos",
-  "tableNoMatches": "No se encontraron elementos que coincidan con \"{{query}}\""
+  "tableNoMatches": "No se encontraron elementos que coincidan con \"{{query}}\"",
+  "streamPresentation": "Apariencia de la transmisión",
+  "streamPresentationUpscale": "Mejora de imagen",
+  "streamPresentationOff": "Desactivado",
+  "streamPresentationSharpness": "Nitidez",
+  "streamPresentationFallback": "Mejora de imagen no disponible. Se usa la reproducción normal.",
+  "streamPresentationCrop": "Recortar a",
+  "streamPresentationOriginal": "Original",
+  "streamPresentationHorizontal": "Posición horizontal",
+  "streamPresentationVertical": "Posición vertical",
+  "streamPresentationReset": "Restablecer"
 }

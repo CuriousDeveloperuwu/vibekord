@@ -11,13 +11,17 @@ type TPendingPick = {
 };
 
 const toPickableSource = (source: DesktopCapturerSource): TPickableSource => {
-  const jpeg = source.thumbnail.toJPEG(JPEG_QUALITY);
+  let thumbnail = '';
+  if (!source.thumbnail.isEmpty()) {
+    const jpeg = source.thumbnail.toJPEG(JPEG_QUALITY);
+    thumbnail = `data:image/jpeg;base64,${jpeg.toString('base64')}`;
+  }
 
   return {
     id: source.id,
     name: source.name,
     kind: source.id.startsWith('screen:') ? 'screen' : 'window',
-    thumbnail: `data:image/jpeg;base64,${jpeg.toString('base64')}`
+    thumbnail
   };
 };
 

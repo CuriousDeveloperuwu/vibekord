@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils';
 import { StreamKind } from '@sharkord/shared';
 import { IconButton } from '@sharkord/ui';
 import { Lock, Monitor, ZoomIn, ZoomOut } from 'lucide-react';
-import { memo, useCallback } from 'react';
+import { memo, useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CardTheme } from './card-theme';
 import { FullscreenButton } from './fullscreen-button';
@@ -35,6 +35,10 @@ import { PinButton } from './pin-button';
 import { QualityButton } from './quality-button';
 import { StreamAudio } from './stream-audio';
 import { StreamInfo } from './stream-info';
+import { defaultPresentation } from './stream-presentation/model';
+import { useStreamPresentation } from './stream-presentation/preferences';
+import { PresentationButton } from './stream-presentation/presentation-button';
+import { StreamPresentation } from './stream-presentation/stream-presentation';
 import { UnplayableStreamOverlay } from './unplayable-stream-overlay';
 import { VolumeButton } from './volume-button';
 
@@ -70,6 +74,9 @@ const ScreenShareCard = memo(
     const { nativeScreenShare } = useOwnVoiceState();
     const webRtcSimulcastEnabled = useWebRtcSimulcastEnabled();
     const volumeKey = getUserScreenVolumeKey(userId);
+    const { prefs: presentation, update: updatePresentation } =
+      useStreamPresentation(volumeKey);
+    const [presentationFallback, setPresentationFallback] = useState(false);
 
     const isCompact = isAnyCardPinned && !isPinned;
     const density = cardDensity(isCompact);
@@ -85,6 +92,7 @@ const ScreenShareCard = memo(
     const {
       getConsumerCodec,
       isStreamUnplayable,
+      isStreamPaused,
       leagueFollowActive,
       disableLeagueFollow
     } = useVoice();
@@ -190,16 +198,19 @@ const ScreenShareCard = memo(
       >
         <CardTheme />
 
-        <video
-          ref={screenShareRef}
-          autoPlay
-          muted
-          playsInline
-          className="absolute inset-0 w-full h-full object-contain bg-black"
-          style={{
-            transform: `scale(${zoom}) translate(${position.x / zoom}px, ${position.y / zoom}px)`,
-            transition: isDragging ? 'none' : 'transform 0.1s ease-out'
-          }}
+        <StreamPresentation
+          videoRef={screenShareRef}
+          prefs={isOwnUser ? defaultPresentation : presentation}
+          processingEnabled={
+            !isOwnUser &&
+            hasScreenShareStream &&
+            !isUnplayable &&
+            !isStreamPaused(userId, StreamKind.SCREEN)
+          }
+          onFallback={setPresentationFallback}
+          zoom={zoom}
+          position={position}
+          isDragging={isDragging}
         />
 
         {!isOwnUser && (
@@ -266,6 +277,15 @@ const ScreenShareCard = memo(
                 size={density.icon}
                 className={cardControlClass()}
                 portalContainer={fullscreenElement}
+              />
+            )}
+            {!isOwnUser && hasScreenShareStream && !isUnplayable && (
+              <PresentationButton
+                prefs={presentation}
+                update={updatePresentation}
+                fallback={presentationFallback}
+                size={density.icon}
+                className={cardControlClass()}
               />
             )}
             <FullscreenButton

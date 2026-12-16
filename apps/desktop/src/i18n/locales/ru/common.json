@@ -127,11 +127,10 @@
     "alwaysAllow": "Всегда разрешать {{name}} открывать ссылки {{scheme}}"
   },
   "nativeWindows": {
-    "captureMode": "Захват Windows OBS",
-    "captureQuestion": "Как захватывать это окно?",
-    "captureDetail": "Если захват игры недоступен, будет показано выбранное окно. Клиент League использует захват окна.",
-    "windowCapture": "Захват окна",
-    "gameCapture": "Захват игры",
+    "league": {
+      "client": "Клиент League of Legends",
+      "game": "Матч League of Legends"
+    },
     "applicationAudio": "Звук приложения",
     "systemAudio": "Звук системы",
     "audioTitle": "Поделиться звуком Windows",

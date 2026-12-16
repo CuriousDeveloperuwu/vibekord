@@ -11,9 +11,12 @@
 #include <ks.h>
 #include <ksmedia.h>
 #include <util/platform.h>
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <iostream>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace {
@@ -82,6 +85,8 @@ struct Session {
     ComPtr<IAudioClient> client;
     ComPtr<IAudioCaptureClient> capture;
     std::vector<uint8_t> silence;
+    std::chrono::steady_clock::time_point nextPeak = std::chrono::steady_clock::now() + 5s;
+    float peak = 0.0f;
     bool started = false;
     ~Session() { if (started && client) client->Stop(); }
     bool open(ActivateFn activate, const std::shared_ptr<Process>& process,
@@ -126,6 +131,20 @@ struct Session {
         started = true;
         return true;
     }
+    void logPeak(const BYTE* bytes, UINT32 frames, DWORD flags) {
+        if (!(flags & AUDCLNT_BUFFERFLAGS_SILENT)) {
+            const auto* samples = reinterpret_cast<const float*>(bytes);
+            for (size_t sample = 0; sample < static_cast<size_t>(frames) * 2; ++sample)
+                peak = std::max(peak, std::abs(samples[sample]));
+        }
+        const auto now = std::chrono::steady_clock::now();
+        if (now < nextPeak) return;
+        const auto bounded = std::clamp(peak, 0.00001f, 1.0f);
+        const auto dbfs = std::lround(20.0f * std::log10(bounded));
+        std::cout << ("managed\tapp-audio-peak\t" + std::to_string(dbfs) + '\n') << std::flush;
+        peak = 0.0f;
+        nextPeak = now + 5s;
+    }
     bool read(obs_source_t* source, const std::shared_ptr<Process>& process,
               const std::atomic<bool>& stop) {
         const auto signal = WaitForSingleObject(receive.value, 50);
@@ -158,6 +177,7 @@ struct Session {
                 if (timestamp && !(flags & AUDCLNT_BUFFERFLAGS_TIMESTAMP_ERROR))
                     packet.timestamp = timestamp * 100;
                 obs_source_output_audio(source, &packet);
+                logPeak(bytes, frames, flags);
             }
             if (FAILED(capture->ReleaseBuffer(frames))) return false;
         }

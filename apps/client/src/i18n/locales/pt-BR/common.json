@@ -195,5 +195,15 @@
   "openInNewTab": "Abrir em nova aba",
   "tableShowingRange_one": "Mostrando {{from}} a {{to}} de {{count}} item",
   "tableShowingRange_other": "Mostrando {{from}} a {{to}} de {{count}} itens",
-  "tableNoMatches": "Nenhum item encontrado para \"{{query}}\""
+  "tableNoMatches": "Nenhum item encontrado para \"{{query}}\"",
+  "streamPresentation": "Aparência da transmissão",
+  "streamPresentationUpscale": "Melhoria de imagem",
+  "streamPresentationOff": "Desativado",
+  "streamPresentationSharpness": "Nitidez",
+  "streamPresentationFallback": "Melhoria de imagem indisponível. Usando reprodução normal.",
+  "streamPresentationCrop": "Recortar para",
+  "streamPresentationOriginal": "Original",
+  "streamPresentationHorizontal": "Posição horizontal",
+  "streamPresentationVertical": "Posição vertical",
+  "streamPresentationReset": "Redefinir"
 }

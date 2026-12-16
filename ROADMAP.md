@@ -65,6 +65,14 @@ and separate stream volume are available. Quick Stream includes a hotkey, local 
 per-game quality profiles and League client/game capture follow with
 platform-specific support.
 
+- Remote screen and external video cards offer local per-stream framing and
+  optional WebGL2 NIS, FSR 1 EASU/RCAS or CAS enhancement. Cropping is also
+  available without WebGL2. These settings never change the received track,
+  sender, audio, negotiated quality or server protocol. Native picture-in-picture
+  retains the original video. Verify actual GPU performance, frame pacing, color,
+  zoom, multi-stream layouts and recovery on Windows and Linux before release.
+  See [local stream presentation](docs/stream-presentation.md) for the shader
+  smoke, local limits and remaining verification.
 - Verify Chromium, managed OBS and external WHIP end to end. Cover source and
   audio consent, expired tokens, reconnect, failed starts, repeated stop and
   cleanup. Retain the Chromium path.
@@ -85,19 +93,28 @@ platform-specific support.
   AV1 hardware, and WHIP playback. The experimental Windows picker now offers
   app-only process loopback on Windows 11, system audio or no audio; app audio
   is bound to the committed window owner and follows League source changes.
-  The opt-in OBS Game Capture mode uses the matching packaged graphics hooks,
-  verifies the selected window and falls back to WGC without restarting WHIP.
+  The picker supplements Chromium's source list with locally verified League
+  windows. After source approval, OBS automatically tries Game Capture for
+  verified League matches and recognized Steam games. League lobby windows,
+  other applications and displays use WGC. If Game Capture fails it falls back
+  to the approved window without restarting WHIP.
   OBS's stock hook still uses window-title matching internally; this guarded
   mode is experimental, not an absolute HWND/PID pin. Keep normal WGC available.
-  Earlier Windows tests confirmed OBS WHIP startup and a paced 1080p60 encode,
-  not these new game/audio paths. Verify both League transitions, fullscreen
-  receiver frame rate, audio isolation, hook failure and Windows installer
-  contents on physical hardware before release.
+  On Windows x64 build `24aceb23`, a League test confirmed lobby-to-match and
+  match-to-lobby transitions and audible application audio in both. The tester
+  reported quiet lobby audio and difficulty finding the lobby window. The
+  logs did not measure audio levels. Process-loopback peak levels are now
+  logged locally in dBFS without changing gain. Verify the updated picker,
+  automatic capture mode, lobby audio levels, fullscreen receiver frame rate,
+  audio isolation and hook failure on Windows hardware.
   The Linux helper build passed all 10 CTest cases, including the portable
   Windows target parser. The Windows and Linux package verifier suites passed
   13 and 21 cases respectively. The workspace passed 2,958 tests with
-  `bun run test --timeout 15000`. Windows native build and runtime
-  verification remain open.
+  `bun run test --timeout 15000` for `24aceb23`, which also passed the
+  Windows x64 CI build and installer audit.
+  The automatic picker change passed 2,961 workspace tests, formatting,
+  types, lint and the desktop build. The updated Windows x64 helper
+  cross-compiled and passed the staged runtime audit and Wine startup check.
   Capture progress, OBS module status, WHIP responses and opt-in viewer RTP
   diagnostics are recorded in the desktop log directory as `obs.log`.
 - With OBS selected in Desktop Streaming settings, upstream Sharkord

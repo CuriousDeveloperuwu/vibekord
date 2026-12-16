@@ -127,11 +127,10 @@
     "alwaysAllow": "Always allow {{name}} to open {{scheme}} links"
   },
   "nativeWindows": {
-    "captureMode": "Windows OBS capture",
-    "captureQuestion": "How should this window be captured?",
-    "captureDetail": "If Game Capture is unavailable, the selected window is shared. The League client uses Window Capture.",
-    "windowCapture": "Window Capture",
-    "gameCapture": "Game Capture",
+    "league": {
+      "client": "League of Legends client",
+      "game": "League of Legends match"
+    },
     "applicationAudio": "Application audio",
     "systemAudio": "System audio",
     "audioTitle": "Share Windows audio",

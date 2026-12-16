@@ -1,6 +1,7 @@
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 import {
+  findMissingLeagueWindows,
   matchLeagueWindows,
   matchNativeLeagueWindows,
   pickLeagueWindow
@@ -121,4 +122,16 @@ test('native matching rejects zero handles, unknown executables and duplicate ow
     owners[1]
   ]);
   assert.deepEqual(native, []);
+});
+
+test('adds only native League windows missing from the picker', () => {
+  const native = matchNativeLeagueWindows(owners);
+  assert.deepEqual(
+    findMissingLeagueWindows([game], native).map(({ sourceId, role }) => ({
+      sourceId,
+      role
+    })),
+    [{ sourceId: client.id, role: 'client' }]
+  );
+  assert.deepEqual(findMissingLeagueWindows([client, game], native), []);
 });

@@ -197,5 +197,15 @@
   "openInNewTab": "Открыть в новой вкладке",
   "tableShowingRange_one": "Показано с {{from}} по {{to}} из {{count}} элемента",
   "tableShowingRange_other": "Показано с {{from}} по {{to}} из {{count}} элементов",
-  "tableNoMatches": "Ничего не найдено по запросу «{{query}}»"
+  "tableNoMatches": "Ничего не найдено по запросу «{{query}}»",
+  "streamPresentation": "Отображение трансляции",
+  "streamPresentationUpscale": "Улучшение изображения",
+  "streamPresentationOff": "Выкл.",
+  "streamPresentationSharpness": "Резкость",
+  "streamPresentationFallback": "Улучшение изображения недоступно. Используется обычное воспроизведение.",
+  "streamPresentationCrop": "Обрезать до",
+  "streamPresentationOriginal": "Исходное",
+  "streamPresentationHorizontal": "Горизонтальное положение",
+  "streamPresentationVertical": "Вертикальное положение",
+  "streamPresentationReset": "Сбросить"
 }

@@ -3,6 +3,7 @@ import {
   getWindowsAudioDeviceId,
   getWindowsWindowHandle,
   parseWindowsWindowIdentity,
+  shouldEnableWindowsGameCapture,
   supportsWindowsProcessLoopback
 } from '../windows-application-audio';
 
@@ -60,6 +61,21 @@ describe('Windows application audio', () => {
     expect(
       getWindowsAudioDeviceId('window:123:0', WIN10, 42, [])
     ).toBeUndefined();
+  });
+
+  test('automatically enables game capture for verified Steam and League sources', () => {
+    const steam = parseWindowsWindowIdentity(
+      '42,133742123456789012\r\nD:\\Steam\\steamapps\\common\\Game\\Game.exe'
+    );
+    const ordinary = parseWindowsWindowIdentity(
+      '42,133742123456789012\r\nC:\\Windows\\notepad.exe'
+    );
+    expect(shouldEnableWindowsGameCapture(steam, [])).toBe(true);
+    expect(shouldEnableWindowsGameCapture(ordinary, [])).toBe(false);
+    expect(shouldEnableWindowsGameCapture(steam, [42])).toBe(false);
+    expect(shouldEnableWindowsGameCapture(ordinary, [], 'client')).toBe(true);
+    expect(shouldEnableWindowsGameCapture(ordinary, [], 'game')).toBe(true);
+    expect(shouldEnableWindowsGameCapture(undefined, [], 'game')).toBe(false);
   });
 
   test('malformed screen IDs never authorize system audio', () => {

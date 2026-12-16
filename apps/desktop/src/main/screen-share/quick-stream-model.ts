@@ -79,7 +79,9 @@ export const gameProfileKey = (
   return createHash('sha256').update(`${platform}\0${canonical}`).digest('hex');
 };
 
-export const isSteamGame = (identity: TGameWindowIdentity) =>
+export const isSteamGame = (
+  identity: Pick<TGameWindowIdentity, 'gameExecutable'>
+) =>
   /(?:^|[\\/])steamapps[\\/]common[\\/]/i.test(identity.gameExecutable ?? '') &&
   !/(?:^|[\\/])(?:Proton[^\\/]*|SteamLinuxRuntime[^\\/]*)(?:[\\/]|$)/i.test(
     identity.gameExecutable ?? ''

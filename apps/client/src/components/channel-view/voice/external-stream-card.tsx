@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils';
 import { StreamKind, type TExternalStream } from '@sharkord/shared';
 import { Avatar, AvatarFallback, AvatarImage, IconButton } from '@sharkord/ui';
 import { Headphones, Router, Video, ZoomIn, ZoomOut } from 'lucide-react';
-import { memo, useCallback, type RefObject } from 'react';
+import { memo, useCallback, useState, type RefObject } from 'react';
 import { CardTheme } from './card-theme';
 import { FullscreenButton } from './fullscreen-button';
 import {
@@ -38,6 +38,10 @@ import { PinButton } from './pin-button';
 import { QualityButton } from './quality-button';
 import { getStreamQualityMetadataLabel } from './quality-options';
 import { StreamInfo } from './stream-info';
+import type { TPresentationPreferences } from './stream-presentation/model';
+import { useStreamPresentation } from './stream-presentation/preferences';
+import { PresentationButton } from './stream-presentation/presentation-button';
+import { StreamPresentation } from './stream-presentation/stream-presentation';
 import { VolumeButton } from './volume-button';
 
 type TExternalStreamControlsProps = {
@@ -56,6 +60,9 @@ type TExternalStreamControlsProps = {
   videoRef: RefObject<HTMLVideoElement | null>;
   streamId: number;
   isCompact: boolean;
+  presentation: TPresentationPreferences;
+  updatePresentation: (patch: Partial<TPresentationPreferences>) => void;
+  presentationFallback: boolean;
 };
 
 const ExternalStreamControls = memo(
@@ -74,7 +81,10 @@ const ExternalStreamControls = memo(
     volumeKey,
     videoRef,
     streamId,
-    isCompact
+    isCompact,
+    presentation,
+    updatePresentation,
+    presentationFallback
   }: TExternalStreamControlsProps) => {
     const density = cardDensity(isCompact);
 
@@ -117,6 +127,15 @@ const ExternalStreamControls = memo(
           {hasVideo && (
             <PictureInPictureButton
               videoRef={videoRef}
+              size={density.icon}
+              className={cardControlClass()}
+            />
+          )}
+          {hasVideo && (
+            <PresentationButton
+              prefs={presentation}
+              update={updatePresentation}
+              fallback={presentationFallback}
               size={density.icon}
               className={cardControlClass()}
             />
@@ -190,9 +209,13 @@ const ExternalStreamCard = memo(
       getStreamQuality,
       getStreamQualityLayers,
       isSimulcastConsumer,
-      getConsumerCodec
+      getConsumerCodec,
+      isStreamPaused
     } = useVoice();
     const volumeKey = getExternalVolumeKey(stream.pluginId, stream.key);
+    const { prefs: presentation, update: updatePresentation } =
+      useStreamPresentation(volumeKey);
+    const [presentationFallback, setPresentationFallback] = useState(false);
     const volume = useVolume(volumeKey);
     const isMuted = volume === 0;
 
@@ -329,19 +352,22 @@ const ExternalStreamCard = memo(
           videoRef={externalVideoRef}
           streamId={streamId}
           isCompact={isCompact}
+          presentation={presentation}
+          updatePresentation={updatePresentation}
+          presentationFallback={presentationFallback}
         />
 
         {hasVideo ? (
-          <video
-            ref={externalVideoRef}
-            autoPlay
-            muted
-            playsInline
-            className="absolute inset-0 w-full h-full object-contain bg-black"
-            style={{
-              transform: `scale(${zoom}) translate(${position.x / zoom}px, ${position.y / zoom}px)`,
-              transition: isDragging ? 'none' : 'transform 0.1s ease-out'
-            }}
+          <StreamPresentation
+            videoRef={externalVideoRef}
+            prefs={presentation}
+            processingEnabled={
+              !isStreamPaused(streamId, StreamKind.EXTERNAL_VIDEO)
+            }
+            onFallback={setPresentationFallback}
+            zoom={zoom}
+            position={position}
+            isDragging={isDragging}
           />
         ) : (
           <div className="flex flex-col items-center justify-center gap-4 p-8">

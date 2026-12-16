@@ -620,6 +620,13 @@ const startNativeCapture = async (
         logger.warn(
           'Native Windows process audio unavailable; no system fallback'
         );
+      const audioPeak = /^managed\tapp-audio-peak\t(0|-[1-9]\d?|-100)$/.exec(
+        line
+      );
+      if (protocolReady && audioPeak)
+        logger.info('Native Windows process audio peak', {
+          dbfs: Number(audioPeak[1])
+        });
       const failure =
         /^managed\tfailure\t(source-inactive|encoder-inactive|whip-stopped|video-stalled|send-stalled|wgc-open-failed|graphics-initialization-failed)\t(-?\d{1,5})$/.exec(
           line

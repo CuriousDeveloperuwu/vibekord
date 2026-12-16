@@ -2,6 +2,8 @@ import { execFile } from 'node:child_process';
 import { release } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import type { TLeagueWindow } from './league-window';
+import { isSteamGame } from './quick-stream-model';
 
 const exec = promisify(execFile);
 
@@ -56,6 +58,7 @@ const getWindowsAudioDeviceId = (
 // Fixed script. Only the main-process-validated HWND is passed via the child
 // environment; no renderer-provided command or executable is evaluated.
 const WINDOWS_WINDOW_PID = `
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $ErrorActionPreference = 'Stop'
 Add-Type -TypeDefinition @'
 using System;
@@ -81,20 +84,40 @@ if ($target.ProcessName -in @('ApplicationFrameHost', 'svchost', 'dwm')) { exit 
 $thread = [VibekordWindowAudio]::GetWindowThreadProcessId($hwnd, [ref]$confirmed)
 if ($thread -eq 0 -or $confirmed -ne $owner -or $target.HasExited) { exit 1 }
 $started = $target.StartTime.ToUniversalTime().ToFileTimeUtc()
+$executable = $target.Path
 if ($target.HasExited) { exit 1 }
 [Console]::WriteLine("$owner,$started")
+if ($executable) { [Console]::WriteLine($executable) }
 `;
 
 const parseWindowsWindowIdentity = (value: string) => {
-  const match = /^([1-9]\d{0,9}),([1-9]\d{0,19})$/.exec(value.trim());
+  const [identity, executable, ...extra] = value.trim().split(/\r?\n/);
+  const match = /^([1-9]\d{0,9}),([1-9]\d{0,19})$/.exec(identity);
   if (
+    extra.length ||
     !match ||
     Number(match[1]) > 0xffffffff ||
     BigInt(match[2]) > 0xffffffffffffffffn
   )
     return undefined;
-  return { pid: Number(match[1]), started: match[2] };
+  return {
+    pid: Number(match[1]),
+    started: match[2],
+    ...(executable && path.win32.isAbsolute(executable) ? { executable } : {})
+  };
 };
+
+// for a verified League session, the native watcher only tries Game Capture in the match.
+const shouldEnableWindowsGameCapture = (
+  identity: ReturnType<typeof parseWindowsWindowIdentity>,
+  ownPids: readonly number[],
+  leagueRole?: TLeagueWindow['role']
+) =>
+  Boolean(
+    identity &&
+    !ownPids.includes(identity.pid) &&
+    (leagueRole || isSteamGame({ gameExecutable: identity.executable }))
+  );
 
 const resolveWindowsWindowIdentity = async (sourceId: string) => {
   const handle = getWindowsWindowHandle(sourceId);
@@ -148,5 +171,6 @@ export {
   parseWindowsWindowIdentity,
   resolveWindowsAudioDeviceId,
   resolveWindowsWindowIdentity,
+  shouldEnableWindowsGameCapture,
   supportsWindowsProcessLoopback
 };

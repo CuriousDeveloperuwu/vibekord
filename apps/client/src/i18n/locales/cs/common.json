@@ -197,5 +197,15 @@
   "openInNewTab": "Otevřít v nové kartě",
   "tableShowingRange_one": "Zobrazeno {{from}} až {{to}} z {{count}} položky",
   "tableShowingRange_other": "Zobrazeno {{from}} až {{to}} z {{count}} položek",
-  "tableNoMatches": "Nebyly nalezeny žádné položky odpovídající „{{query}}“"
+  "tableNoMatches": "Nebyly nalezeny žádné položky odpovídající „{{query}}“",
+  "streamPresentation": "Zobrazení streamu",
+  "streamPresentationUpscale": "Vylepšení obrazu",
+  "streamPresentationOff": "Vypnuto",
+  "streamPresentationSharpness": "Ostrost",
+  "streamPresentationFallback": "Vylepšení obrazu není dostupné. Používá se běžné přehrávání.",
+  "streamPresentationCrop": "Oříznout na",
+  "streamPresentationOriginal": "Původní",
+  "streamPresentationHorizontal": "Vodorovná poloha",
+  "streamPresentationVertical": "Svislá poloha",
+  "streamPresentationReset": "Obnovit"
 }

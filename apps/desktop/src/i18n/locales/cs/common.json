@@ -127,11 +127,10 @@
     "alwaysAllow": "Vždy povolit serveru {{name}} otevírat odkazy {{scheme}}"
   },
   "nativeWindows": {
-    "captureMode": "Záznam Windows OBS",
-    "captureQuestion": "Jak chcete toto okno snímat?",
-    "captureDetail": "Pokud není záznam hry dostupný, snímá se vybrané okno. Okna klienta League používají záznam okna.",
-    "windowCapture": "Záznam okna",
-    "gameCapture": "Záznam hry",
+    "league": {
+      "client": "Klient League of Legends",
+      "game": "Zápas v League of Legends"
+    },
     "applicationAudio": "Zvuk aplikace",
     "systemAudio": "Zvuk systému",
     "audioTitle": "Sdílení zvuku Windows",

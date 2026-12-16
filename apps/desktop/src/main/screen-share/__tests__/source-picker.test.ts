@@ -11,7 +11,7 @@ const createSource = (id: string, name: string) =>
   ({
     id,
     name,
-    thumbnail: { toJPEG: () => JPEG }
+    thumbnail: { isEmpty: () => false, toJPEG: () => JPEG }
   }) as unknown as DesktopCapturerSource;
 
 const SCREEN = createSource('screen:0:0', 'Entire screen');
@@ -72,6 +72,19 @@ describe('source picker', () => {
 
     expect(await picked).toBe('window:42:0');
     expect(openStates).toEqual([true, false]);
+  });
+
+  test('offers an approved window even when a thumbnail is unavailable', async () => {
+    const { picker, sent } = createPicker();
+    const window = {
+      ...WINDOW,
+      thumbnail: { isEmpty: () => true } as Electron.NativeImage
+    };
+    const picked = picker.pick([window]);
+
+    expect(sent[0].sources[0].thumbnail).toBe('');
+    picker.answer(1, window.id);
+    expect(await picked).toBe(window.id);
   });
 
   test('shares nothing when the user cancels', async () => {

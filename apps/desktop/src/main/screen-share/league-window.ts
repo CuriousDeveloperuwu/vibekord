@@ -69,6 +69,14 @@ export const matchNativeLeagueWindows = (owners: TWindowOwner[]) => {
   return matchLeagueWindows(sources, owners, 'win32');
 };
 
+export const findMissingLeagueWindows = (
+  sources: readonly TWindowSource[],
+  windows: readonly TLeagueWindow[]
+) => {
+  const offered = new Set(sources.map(({ id }) => id));
+  return windows.filter(({ sourceId }) => !offered.has(sourceId));
+};
+
 // A process without a window (HWND 0) is useful only as a lifecycle hint,
 // never as permission to capture. Only the locally verified installation counts.
 export const hasLeagueGameProcess = (

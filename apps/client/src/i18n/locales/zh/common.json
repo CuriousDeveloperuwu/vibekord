@@ -195,5 +195,15 @@
   "openInNewTab": "在新标签页中打开",
   "tableShowingRange_one": "显示第 {{from}} 至 {{to}} 项，共 {{count}} 项",
   "tableShowingRange_other": "显示第 {{from}} 至 {{to}} 项，共 {{count}} 项",
-  "tableNoMatches": "未找到与“{{query}}”匹配的项目"
+  "tableNoMatches": "未找到与“{{query}}”匹配的项目",
+  "streamPresentation": "直播显示",
+  "streamPresentationUpscale": "图像增强",
+  "streamPresentationOff": "关闭",
+  "streamPresentationSharpness": "锐度",
+  "streamPresentationFallback": "图像增强不可用，正在使用普通播放。",
+  "streamPresentationCrop": "裁剪为",
+  "streamPresentationOriginal": "原始比例",
+  "streamPresentationHorizontal": "水平位置",
+  "streamPresentationVertical": "垂直位置",
+  "streamPresentationReset": "重置"
 }

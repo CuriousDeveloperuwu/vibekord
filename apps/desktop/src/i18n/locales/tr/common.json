@@ -127,11 +127,10 @@
     "alwaysAllow": "{{name}} sunucusunun {{scheme}} bağlantılarını açmasına her zaman izin ver"
   },
   "nativeWindows": {
-    "captureMode": "Windows OBS yakalama",
-    "captureQuestion": "Bu pencere nasıl yakalansın?",
-    "captureDetail": "Oyun yakalama kullanılamazsa seçilen pencere paylaşılır. League istemcisi pencere yakalamayı kullanır.",
-    "windowCapture": "Pencere yakalama",
-    "gameCapture": "Oyun yakalama",
+    "league": {
+      "client": "League of Legends istemcisi",
+      "game": "League of Legends maçı"
+    },
     "applicationAudio": "Uygulama sesi",
     "systemAudio": "Sistem sesi",
     "audioTitle": "Windows sesini paylaş",

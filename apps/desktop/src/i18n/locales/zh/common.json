@@ -127,11 +127,10 @@
     "alwaysAllow": "始终允许 {{name}} 打开 {{scheme}} 链接"
   },
   "nativeWindows": {
-    "captureMode": "Windows OBS 捕获",
-    "captureQuestion": "如何捕获此窗口？",
-    "captureDetail": "如果游戏捕获不可用，将共享所选窗口。League 客户端使用窗口捕获。",
-    "windowCapture": "窗口捕获",
-    "gameCapture": "游戏捕获",
+    "league": {
+      "client": "英雄联盟客户端",
+      "game": "英雄联盟对局"
+    },
     "applicationAudio": "应用音频",
     "systemAudio": "系统音频",
     "audioTitle": "共享 Windows 音频",

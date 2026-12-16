@@ -17,6 +17,7 @@ import {
   app,
   desktopCapturer,
   dialog,
+  nativeImage,
   screen,
   session,
   shell,
@@ -47,7 +48,11 @@ import { attachContextMenu } from '../menu/context-menu';
 import { notificationSchema } from '../notifications/notification-schema';
 import { showNotification } from '../notifications/show-notification';
 import type { TChromiumAudioSelection } from '../screen-share/chromium-audio-processes';
-import { createLeagueCaptureFollow } from '../screen-share/league-capture-follow';
+import {
+  createLeagueCaptureFollow,
+  listNativeLeagueWindows
+} from '../screen-share/league-capture-follow';
+import { findMissingLeagueWindows } from '../screen-share/league-window';
 import {
   canUseNativeCapture,
   listNativeAudioApplications,
@@ -66,6 +71,7 @@ import {
   getWindowsWindowHandle,
   resolveWindowsAudioDeviceId,
   resolveWindowsWindowIdentity,
+  shouldEnableWindowsGameCapture,
   supportsWindowsProcessLoopback
 } from '../screen-share/windows-application-audio';
 import type { TMediaAccessScope } from '../servers/confirm-media-access';
@@ -643,14 +649,31 @@ const createServerViews = (
       async (signal: AbortSignal) => {
         leagueFollow.prepare();
         const followRequest = leagueFollow.begin();
-        const sources = await desktopCapturer.getSources({
-          types: ['screen', 'window'],
-          thumbnailSize: THUMBNAIL_SIZE
-        });
+        const [sources, nativeLeague] = await Promise.all([
+          desktopCapturer.getSources({
+            types: ['screen', 'window'],
+            thumbnailSize: THUMBNAIL_SIZE
+          }),
+          listNativeLeagueWindows()
+        ]);
         if (signal.aborted || !canStart()) return;
-        const selectedId = await pickSource(sources, signal);
+        const missing = findMissingLeagueWindows(sources, nativeLeague);
+        const offered = [
+          ...sources,
+          ...missing.map(({ sourceId, role }): DesktopCapturerSource => {
+            const image = nativeImage.createEmpty();
+            return {
+              id: sourceId,
+              name: i18n.t(`nativeWindows.league.${role}`),
+              thumbnail: image,
+              display_id: '',
+              appIcon: image
+            };
+          })
+        ];
+        const selectedId = await pickSource(offered, signal);
         if (signal.aborted || !canStart() || !selectedId) return;
-        const source = sources.find(({ id }) => id === selectedId);
+        const source = offered.find(({ id }) => id === selectedId);
         if (!source) return;
         const handle = getWindowsWindowHandle(source.id);
         const identity = handle
@@ -659,31 +682,16 @@ const createServerViews = (
         if (signal.aborted || !canStart()) return;
         const metrics = app.getAppMetrics();
         const ownPids = [process.pid, ...metrics.map(({ pid }) => pid)];
+        const nativeSelection = missing.find(
+          ({ sourceId }) => sourceId === selectedId
+        );
+        if (nativeSelection && !identity)
+          throw new Error(i18n.t('nativeWindows.windowChanged'));
         const canUseApp = Boolean(
           identity &&
           !ownPids.includes(identity.pid) &&
           supportsWindowsProcessLoopback(release())
         );
-        let gameCapture = false;
-        if (handle && identity && !ownPids.includes(identity.pid)) {
-          const { response } = await dialog.showMessageBox(win, {
-            type: 'question',
-            title: i18n.t('nativeWindows.captureMode'),
-            message: i18n.t('nativeWindows.captureQuestion'),
-            detail: i18n.t('nativeWindows.captureDetail'),
-            buttons: [
-              i18n.t('nativeWindows.windowCapture'),
-              i18n.t('nativeWindows.gameCapture'),
-              i18n.t('cancel')
-            ],
-            defaultId: 0,
-            cancelId: 2,
-            noLink: true,
-            signal
-          });
-          if (response === 2 || signal.aborted || !canStart()) return;
-          gameCapture = response === 1;
-        }
         let windowsAudio: 'off' | 'system' | 'application' = 'off';
         if (askForAudio) {
           const buttons = [
@@ -729,10 +737,25 @@ const createServerViews = (
             )
               throw new Error(i18n.t('nativeWindows.windowChanged'));
           }
-          const leagueRoot = leagueFollow.getApprovedRoot(
+          const league = leagueFollow.getApprovedWindow(
             followRequest.generation
           );
-          return { source: initial, windowsAudio, leagueRoot, gameCapture };
+          if (
+            nativeSelection &&
+            (league?.root !== nativeSelection.root ||
+              league.role !== nativeSelection.role)
+          )
+            throw new Error(i18n.t('nativeWindows.windowChanged'));
+          return {
+            source: initial,
+            windowsAudio,
+            leagueRoot: league?.root,
+            gameCapture: shouldEnableWindowsGameCapture(
+              identity,
+              ownPids,
+              league?.role
+            )
+          };
         }
         if (!source.id.startsWith('screen:')) return;
         const displays = screen.getAllDisplays();

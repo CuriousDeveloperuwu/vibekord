@@ -195,5 +195,15 @@
   "openInNewTab": "Yeni sekmede aç",
   "tableShowingRange_one": "{{count}} öğeden {{from}} ile {{to}} arası gösteriliyor",
   "tableShowingRange_other": "{{count}} öğeden {{from}} ile {{to}} arası gösteriliyor",
-  "tableNoMatches": "\"{{query}}\" ile eşleşen öğe bulunamadı"
+  "tableNoMatches": "\"{{query}}\" ile eşleşen öğe bulunamadı",
+  "streamPresentation": "Yayın görünümü",
+  "streamPresentationUpscale": "Görüntü iyileştirme",
+  "streamPresentationOff": "Kapalı",
+  "streamPresentationSharpness": "Keskinlik",
+  "streamPresentationFallback": "Görüntü iyileştirme kullanılamıyor. Normal oynatma kullanılıyor.",
+  "streamPresentationCrop": "Kırpma oranı",
+  "streamPresentationOriginal": "Orijinal",
+  "streamPresentationHorizontal": "Yatay konum",
+  "streamPresentationVertical": "Dikey konum",
+  "streamPresentationReset": "Sıfırla"
 }

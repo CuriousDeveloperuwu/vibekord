@@ -195,5 +195,15 @@
   "openInNewTab": "Open in new tab",
   "tableShowingRange_one": "Showing {{from}} to {{to}} of {{count}} item",
   "tableShowingRange_other": "Showing {{from}} to {{to}} of {{count}} items",
-  "tableNoMatches": "No items found matching \"{{query}}\""
+  "tableNoMatches": "No items found matching \"{{query}}\"",
+  "streamPresentation": "Stream appearance",
+  "streamPresentationUpscale": "Image enhancement",
+  "streamPresentationOff": "Off",
+  "streamPresentationSharpness": "Sharpness",
+  "streamPresentationFallback": "Image enhancement unavailable. Using normal playback.",
+  "streamPresentationCrop": "Crop to",
+  "streamPresentationOriginal": "Original",
+  "streamPresentationHorizontal": "Horizontal position",
+  "streamPresentationVertical": "Vertical position",
+  "streamPresentationReset": "Reset"
 }

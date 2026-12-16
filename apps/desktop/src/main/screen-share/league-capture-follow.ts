@@ -1,31 +1,84 @@
 import type { TLeagueCaptureTarget } from '@sharkord/shared';
 import {
   desktopCapturer,
-  dialog,
   type BrowserWindow,
   type DesktopCapturerSource
 } from 'electron';
 import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { createObsLogger } from '../logs/logger';
 import {
   hasLeagueGameProcess,
   isLeagueWindowTitle,
   matchLeagueWindows,
+  matchNativeLeagueWindows,
   pickLeagueWindow,
+  pickWindowsLeagueWindow,
   type TWindowOwner
 } from './league-window';
 
 const exec = promisify(execFile);
+const logger = createObsLogger('league-capture');
 const PREPARE_MS = 30_000;
 const IDENTITY_REFRESH_MS = 8_000;
 
 // Fixed scripts, no renderer-controlled arguments or shell interpolation.
 const WINDOWS_OWNERS = `
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$ErrorActionPreference = 'Stop'
+Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class VibekordLeagueWindows {
+  private delegate bool Visitor(IntPtr hwnd, IntPtr context);
+  [StructLayout(LayoutKind.Sequential)] private struct Rect { public int Left, Top, Right, Bottom; }
+  [DllImport("user32.dll")] private static extern bool EnumWindows(Visitor visitor, IntPtr context);
+  [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
+  [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr hwnd, uint command);
+  [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
+  [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+  [DllImport("kernel32.dll")] private static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+  [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr handle);
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+  private static extern bool QueryFullProcessImageName(IntPtr process, uint flags, StringBuilder path, ref uint size);
+  public static string Path(uint pid) {
+    var process = OpenProcess(0x1000, false, pid);
+    if (process == IntPtr.Zero) return null;
+    try {
+      var path = new StringBuilder(32768);
+      uint size = (uint)path.Capacity;
+      return QueryFullProcessImageName(process, 0, path, ref size) ? path.ToString() : null;
+    } finally { CloseHandle(process); }
+  }
+  public static long[] List(uint target, bool includeOwned) {
+    var windows = new List<long>();
+    EnumWindows((hwnd, context) => {
+      uint pid;
+      GetWindowThreadProcessId(hwnd, out pid);
+      Rect rect;
+      if (pid == target && IsWindowVisible(hwnd) && (includeOwned || GetWindow(hwnd, 4) == IntPtr.Zero)
+          && GetWindowRect(hwnd, out rect) && rect.Right - rect.Left >= 320 && rect.Bottom - rect.Top >= 180)
+        windows.Add(hwnd.ToInt64());
+      return true;
+    }, IntPtr.Zero);
+    return windows.ToArray();
+  }
+}
+'@
 $rows = @(Get-Process -Name 'LeagueClientUx','League of Legends' -ErrorAction SilentlyContinue | ForEach-Object {
-  if ($_.Path) {
-    @{ id = $_.MainWindowHandle.ToInt64().ToString(); executable = $_.Path }
+  $process = $_
+  $executable = [VibekordLeagueWindows]::Path([uint32]$process.Id)
+  if (!$executable) { $executable = $process.Path }
+  if ($executable) {
+    $game = $process.ProcessName -eq 'League of Legends'
+    $handles = @([VibekordLeagueWindows]::List([uint32]$process.Id, $game))
+    if (!$handles.Count) { $handles = @(0) }
+    foreach ($handle in $handles) {
+      @{ id = $handle.ToString(); executable = $executable }
+    }
   }
 })
 ConvertTo-Json -InputObject $rows -Compress
@@ -53,7 +106,11 @@ JSON.stringify(rows);
 `;
 
 const readOwners = async (): Promise<TWindowOwner[]> => {
-  const options = { timeout: 3500, windowsHide: true, maxBuffer: 1024 * 1024 };
+  const options = {
+    timeout: process.platform === 'win32' ? 6000 : 3500,
+    windowsHide: true,
+    maxBuffer: 1024 * 1024
+  };
   const { stdout } =
     process.platform === 'win32'
       ? await exec(
@@ -81,7 +138,7 @@ const readOwners = async (): Promise<TWindowOwner[]> => {
 };
 
 // One instance per server view. A remote page cannot request arbitrary window IDs;
-// only a locally confirmed League installation is eligible, until stop/navigation.
+// only the installation of the locally selected League window is eligible, until stop/navigation.
 export const createLeagueCaptureFollow = (win: BrowserWindow) => {
   let generation = 0;
   let preparedUntil = 0;
@@ -97,6 +154,7 @@ export const createLeagueCaptureFollow = (win: BrowserWindow) => {
   let cache:
     | {
         signature: string;
+        gameRunning: boolean;
         at: number;
         target: string | null;
         sourceIds: string[];
@@ -128,12 +186,14 @@ export const createLeagueCaptureFollow = (win: BrowserWindow) => {
 
   const confirm = async (
     source: DesktopCapturerSource,
-    request: ReturnType<typeof begin>
+    request: ReturnType<typeof begin>,
+    signal?: AbortSignal
   ) => {
     if (
+      signal?.aborted ||
       !request.requested ||
       request.generation !== generation ||
-      !isLeagueWindowTitle(source.name)
+      (process.platform !== 'win32' && !isLeagueWindowTitle(source.name))
     )
       return;
     try {
@@ -142,32 +202,11 @@ export const createLeagueCaptureFollow = (win: BrowserWindow) => {
         await readOwners(),
         process.platform
       )[0];
-      if (!verified || request.generation !== generation || win.isDestroyed())
-        return;
-      const { response } = await dialog.showMessageBox(win, {
-        type: 'question',
-        title: 'League of Legends screen share',
-        message:
-          'Automatically follow League of Legends into the game and back to the lobby?',
-        detail:
-          'Only verified League windows from this installation will be selected. Stop sharing to revoke this permission.',
-        buttons: ['Follow League', 'Share selected window only'],
-        defaultId: 1,
-        cancelId: 1,
-        noLink: true
-      });
-      if (response !== 0 || request.generation !== generation) return;
-      // The user may spend time in the consent dialog. Verify the owner again
-      // rather than granting a lease to an HWND that has since been reused.
-      const confirmed = matchLeagueWindows(
-        [source],
-        await readOwners(),
-        process.platform
-      )[0];
+      if (!verified)
+        logger.info('Selected window has no verified League owner');
       if (
-        !confirmed ||
-        confirmed.root !== verified.root ||
-        confirmed.role !== verified.role ||
+        signal?.aborted ||
+        !verified ||
         request.generation !== generation ||
         win.isDestroyed()
       )
@@ -179,13 +218,15 @@ export const createLeagueCaptureFollow = (win: BrowserWindow) => {
         last: source.id,
         lastRole: verified.role
       };
+      logger.info('League follow enabled', { role: verified.role });
     } catch {
-      // Identity discovery is optional: ordinary capture must still work.
+      logger.warn('League owner lookup failed');
     }
   };
 
   const resolveTarget = async (
-    currentSourceId?: string
+    currentSourceId?: string,
+    nativeWindows = false
   ): Promise<TLeagueCaptureTarget | null> => {
     const active = lease;
     if (!active) return null;
@@ -201,13 +242,18 @@ export const createLeagueCaptureFollow = (win: BrowserWindow) => {
       verified
     });
     try {
-      const sources = (
-        await desktopCapturer.getSources({
-          types: ['window'],
-          thumbnailSize: { width: 0, height: 0 },
-          fetchWindowIcons: false
-        })
-      ).filter((source) => isLeagueWindowTitle(source.name));
+      const sources = nativeWindows
+        ? []
+        : (
+            await desktopCapturer.getSources({
+              types: ['window'],
+              thumbnailSize: { width: 0, height: 0 },
+              fetchWindowIcons: false
+            })
+          ).filter(
+            (source) =>
+              process.platform === 'win32' || isLeagueWindowTitle(source.name)
+          );
       if (lease !== active) return null;
       const signature = sources
         .map((source) => `${source.id}:${source.name}`)
@@ -218,12 +264,15 @@ export const createLeagueCaptureFollow = (win: BrowserWindow) => {
       if (
         !cache ||
         cache.signature !== signature ||
-        Date.now() - cache.at >= IDENTITY_REFRESH_MS ||
-        cache.target !== currentSourceId ||
-        active.last !== currentSourceId
+        Date.now() - cache.at >= (nativeWindows ? 3000 : IDENTITY_REFRESH_MS) ||
+        (nativeWindows
+          ? currentSourceId === cache.target && active.last !== currentSourceId
+          : cache.target !== currentSourceId || active.last !== currentSourceId)
       ) {
         const owners = await readOwners();
-        const windows = matchLeagueWindows(sources, owners, process.platform);
+        const windows = nativeWindows
+          ? matchNativeLeagueWindows(owners)
+          : matchLeagueWindows(sources, owners, process.platform);
         if (lease !== active) return null;
         // A candidate is not the active source until replaceTrack succeeds.
         // Only accept the renderer's reported ID if it was previously offered
@@ -241,21 +290,37 @@ export const createLeagueCaptureFollow = (win: BrowserWindow) => {
             active.lastRole = current.role;
           }
         }
-        // Windows reports the game process even between window recreation and
-        // teardown. Do not bounce to the lobby just because its HWND vanished.
-        // This is a process-lifecycle hint, not the Riot client gameflow API.
-        const holdGame =
-          process.platform === 'win32' &&
-          active.lastRole === 'game' &&
+        const windowsPlatform = process.platform === 'win32';
+        const gameRunning =
+          windowsPlatform &&
           hasLeagueGameProcess(owners, active.root, process.platform);
-        const target = pickLeagueWindow(
-          windows,
-          active.root,
-          active.last,
-          holdGame
-        );
+        if (nativeWindows && cache?.gameRunning !== gameRunning) {
+          logger.info('Verified League game process state changed', {
+            running: gameRunning
+          });
+        }
+        const target = windowsPlatform
+          ? pickWindowsLeagueWindow(
+              windows,
+              active.root,
+              active.last,
+              active.lastRole,
+              gameRunning
+            )
+          : pickLeagueWindow(windows, active.root, active.last);
+        if (nativeWindows && cache?.target !== target) {
+          logger.info('Verified native League target changed', {
+            role:
+              windows.find(({ sourceId }) => sourceId === target)?.role ??
+              'none',
+            candidates: windows.filter(({ root }) => root === active.root)
+              .length,
+            gameProcessFound: gameRunning
+          });
+        }
         cache = {
           signature,
+          gameRunning,
           at: Date.now(),
           target,
           sourceIds: windows
@@ -270,10 +335,10 @@ export const createLeagueCaptureFollow = (win: BrowserWindow) => {
     }
   };
 
-  const getTarget = (currentSourceId?: string) => {
+  const getTarget = (currentSourceId?: string, nativeWindows = false) => {
     if (!lease) return Promise.resolve(null);
     if (pending) return pending;
-    const request = resolveTarget(currentSourceId);
+    const request = resolveTarget(currentSourceId, nativeWindows);
     pending = request;
     void request.finally(() => {
       if (pending === request) pending = undefined;
@@ -287,6 +352,9 @@ export const createLeagueCaptureFollow = (win: BrowserWindow) => {
     confirm,
     getTarget,
     cancel,
+    // Only the locally confirmed lease may authorize native process following.
+    getApprovedRoot: (id: number) =>
+      lease?.id === id && generation === id ? lease.root : undefined,
     isCurrent: (id: number) => id === generation
   };
 };

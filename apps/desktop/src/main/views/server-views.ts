@@ -5,6 +5,8 @@ import {
   LEGACY_DESKTOP_BRIDGE_VERSION,
   legacyDesktopMediaPreferences,
   MEDIA_DESKTOP_BRIDGE_VERSION,
+  nativeCaptureSettings,
+  PREVIEW_DESKTOP_BRIDGE_VERSION,
   QUICK_STREAM_ACTION,
   type TDesktopConnectionState,
   type TDesktopMismatch,
@@ -14,11 +16,14 @@ import {
 import {
   app,
   desktopCapturer,
+  dialog,
+  screen,
   session,
   shell,
   WebContentsView,
   type BrowserWindow,
-  type DesktopCapturerSource
+  type DesktopCapturerSource,
+  type WebFrameMain
 } from 'electron';
 import path from 'path';
 import { z } from 'zod';
@@ -35,7 +40,7 @@ import {
   getHotkeyCapabilities,
   setServerHotkeys
 } from '../hotkeys/global-hotkeys';
-import { createLogger } from '../logs/logger';
+import { createLogger, createObsLogger } from '../logs/logger';
 import { attachContextMenu } from '../menu/context-menu';
 import { notificationSchema } from '../notifications/notification-schema';
 import { showNotification } from '../notifications/show-notification';
@@ -44,6 +49,8 @@ import { createLeagueCaptureFollow } from '../screen-share/league-capture-follow
 import {
   canUseNativeCapture,
   listNativeAudioApplications,
+  LOCAL_CAPTURE,
+  nativeCaptureDiagnosticsEnabled,
   startNativeCapture,
   stopNativeCapture
 } from '../screen-share/native-capture';
@@ -53,7 +60,10 @@ import {
   startSystemAudio,
   stopSystemAudio
 } from '../screen-share/system-audio';
-import { resolveWindowsAudioDeviceId } from '../screen-share/windows-application-audio';
+import {
+  getWindowsWindowHandle,
+  resolveWindowsAudioDeviceId
+} from '../screen-share/windows-application-audio';
 import type { TMediaAccessScope } from '../servers/confirm-media-access';
 import { checkForUpdatesIfStale } from '../updater/auto-updater';
 import { classifyLink } from './classify-link';
@@ -99,6 +109,22 @@ const hotkeyBindingsSchema = z
 const serversLogger = createLogger('servers');
 const screenShareLogger = createLogger('screen-share');
 const pageLogger = createLogger('page');
+const captureDiagnosticsLogger = createObsLogger('screen-receiver');
+const receiverDiagnostics = z.object({
+  event: z.literal('screen receiver'),
+  remoteId: z.number().int(),
+  paused: z.boolean(),
+  muted: z.boolean(),
+  decodedFps: z.number().optional(),
+  framesPerSecond: z.number().optional(),
+  framesReceived: z.number().optional(),
+  framesDecoded: z.number().optional(),
+  framesDropped: z.number().optional(),
+  packetsLost: z.number().optional(),
+  freezeCount: z.number().optional(),
+  totalFreezesDuration: z.number().optional(),
+  jitter: z.number().optional()
+});
 
 const getPartition = (id: string) => `persist:server-${id}`;
 
@@ -111,9 +137,13 @@ type TServerViewsOptions = {
     scope?: TMediaAccessScope
   ) => Promise<boolean>;
   requestExternalLink: (server: TServer, url: string) => Promise<boolean>;
-  pickSource: (sources: DesktopCapturerSource[]) => Promise<string | null>;
+  pickSource: (
+    sources: DesktopCapturerSource[],
+    signal?: AbortSignal
+  ) => Promise<string | null>;
   pickAudio: (sources: TPickableSource[]) => Promise<string | null>;
   shouldCaptureAllAudioOutputs: () => boolean;
+  getDefaultScreenShareEngine?: () => 'obs' | 'chromium' | undefined;
   getNativeEncoderBackend?: () => TNativeEncoderSelection;
   getGlobalMediaPreferences: (
     serverId: string,
@@ -135,6 +165,7 @@ const createServerViews = (
     pickSource,
     pickAudio,
     shouldCaptureAllAudioOutputs,
+    getDefaultScreenShareEngine = () => undefined,
     getNativeEncoderBackend = () => 'auto',
     getGlobalMediaPreferences,
     onOpenMediaSettings
@@ -457,6 +488,9 @@ const createServerViews = (
       webPreferences: {
         session: serverSession,
         preload: path.join(__dirname, '../preload/server-view.js'),
+        additionalArguments: nativeCaptureDiagnosticsEnabled
+          ? ['--vibekord-capture-debug']
+          : [],
         sandbox: true,
         contextIsolation: true,
         nodeIntegration: false,
@@ -497,11 +531,25 @@ const createServerViews = (
       void stopNativeCapture(captureOwner);
     };
     view.webContents.ipc.handle(
+      BridgeChannel.GET_SCREEN_SHARE_ENGINE,
+      (event) => {
+        const frame = event.senderFrame;
+        if (
+          !frame ||
+          frame !== view.webContents.mainFrame ||
+          !isSameOrigin(server.url, frame.url)
+        )
+          return;
+        return getDefaultScreenShareEngine();
+      }
+    );
+    view.webContents.ipc.handle(
       BridgeChannel.GET_GLOBAL_MEDIA,
       async (event, version: unknown = LEGACY_DESKTOP_BRIDGE_VERSION) => {
         if (
           version !== LEGACY_DESKTOP_BRIDGE_VERSION &&
           version !== MEDIA_DESKTOP_BRIDGE_VERSION &&
+          version !== PREVIEW_DESKTOP_BRIDGE_VERSION &&
           version !== DESKTOP_BRIDGE_VERSION
         )
           return null;
@@ -573,6 +621,130 @@ const createServerViews = (
         isSameOrigin(server.url, event.senderFrame.url) &&
         canUseNativeCapture(server.url)
     );
+    const isCurrentObsFrame = (frame: WebFrameMain | null) =>
+      !view.webContents.isDestroyed() &&
+      !!frame &&
+      !frame.detached &&
+      frame === view.webContents.mainFrame &&
+      isSameOrigin(server.url, frame.url);
+    const ownsObsSession = (frame: WebFrameMain | null) =>
+      isCurrentObsFrame(frame) &&
+      voiceServerIds.has(server.id) &&
+      connectedClients.has(server.id) &&
+      connectionStates.get(server.id) === 'connected';
+    const canStartObs = (frame: WebFrameMain | null) =>
+      activeId === server.id && ownsObsSession(frame);
+    const pickWindowsObsSource =
+      (canStart: () => boolean, askForAudio: boolean) =>
+      async (signal: AbortSignal) => {
+        leagueFollow.prepare();
+        const followRequest = leagueFollow.begin();
+        const sources = await desktopCapturer.getSources({
+          types: ['screen', 'window'],
+          thumbnailSize: THUMBNAIL_SIZE
+        });
+        if (signal.aborted || !canStart()) return;
+        const selectedId = await pickSource(sources, signal);
+        if (signal.aborted || !canStart() || !selectedId) return;
+        const source = sources.find(({ id }) => id === selectedId);
+        if (!source) return;
+        let shareWindowsAudio = false;
+        if (askForAudio) {
+          const { response } = await dialog.showMessageBox(win, {
+            type: 'question',
+            title: 'Share system audio',
+            message: 'Include sound from the default Windows output?',
+            detail: 'Everyone watching can hear other apps and Vibekord calls.',
+            buttons: ['Share audio', 'Share without audio', 'Cancel'],
+            defaultId: 1,
+            cancelId: 2,
+            noLink: true,
+            signal
+          });
+          if (response === 2 || signal.aborted || !canStart()) return;
+          shareWindowsAudio = response === 0;
+        }
+        const handle = getWindowsWindowHandle(source.id);
+        if (handle) {
+          const initial = `window:${handle}`;
+          await leagueFollow.confirm(source, followRequest, signal);
+          if (signal.aborted || !canStart()) return;
+          const leagueRoot = leagueFollow.getApprovedRoot(
+            followRequest.generation
+          );
+          return { source: initial, shareWindowsAudio, leagueRoot };
+        }
+        if (!source.id.startsWith('screen:')) return;
+        const displays = screen.getAllDisplays();
+        const display = displays.find(
+          ({ id }) => String(id) === source.display_id
+        );
+        if (!display)
+          throw new Error('Selected display is no longer available');
+        const { x, y, width, height } = display.bounds;
+        const point = screen.dipToScreenPoint({
+          x: x + Math.floor(width / 2),
+          y: y + Math.floor(height / 2)
+        });
+        return {
+          source: `screen:${point.x}:${point.y}`,
+          shareWindowsAudio
+        };
+      };
+
+    view.webContents.ipc.handle(
+      BridgeChannel.START_LOCAL_SCREEN_CAPTURE,
+      async ({ senderFrame }) => {
+        if (
+          !canStartObs(senderFrame) ||
+          !senderFrame ||
+          vibekordServers.has(server.id) ||
+          getDefaultScreenShareEngine() !== 'obs' ||
+          !canUseNativeCapture(server.url)
+        )
+          return null;
+
+        const defaults = getGlobalMediaPreferences(server.id);
+        const devices = defaults?.devices;
+        if (!devices) return null;
+        const config = nativeCaptureSettings({
+          ...devices,
+          screenCodec:
+            devices.screenCodec === 'video/AV1' ? 'video/AV1' : 'video/H264',
+          screenBitrate: Math.max(500, devices.screenBitrate)
+        });
+        if (!config) throw new Error('Unsupported local OBS capture settings');
+        const canStart = () => canStartObs(senderFrame);
+        const captureId = await startNativeCapture(
+          captureOwner,
+          server.url,
+          LOCAL_CAPTURE,
+          config.profile,
+          config.codec,
+          config.bitrate,
+          'off',
+          undefined,
+          getNativeEncoderBackend(),
+          (packet) => {
+            if (ownsObsSession(senderFrame))
+              senderFrame.send(BridgeChannel.LOCAL_SCREEN_PACKET, packet);
+          },
+          process.platform === 'win32'
+            ? pickWindowsObsSource(canStart, false)
+            : undefined,
+          (endedId) => {
+            if (isCurrentObsFrame(senderFrame))
+              senderFrame.send(BridgeChannel.LOCAL_SCREEN_ENDED, endedId);
+          }
+        );
+        if (!canStart()) {
+          await stopNativeCapture(captureOwner, captureId);
+          throw new Error('Voice session changed');
+        }
+        return captureId;
+      }
+    );
+
     view.webContents.ipc.handle(
       BridgeChannel.START_NATIVE_CAPTURE,
       async (
@@ -584,16 +756,9 @@ const createServerViews = (
         audio?: unknown,
         quickTicket?: unknown
       ) => {
-        if (
-          !event.senderFrame ||
-          event.senderFrame !== view.webContents.mainFrame ||
-          activeId !== server.id ||
-          !voiceServerIds.has(server.id) ||
-          !connectedClients.has(server.id) ||
-          connectionStates.get(server.id) !== 'connected' ||
-          !canUseNativeCapture(server.url) ||
-          !isSameOrigin(server.url, event.senderFrame.url)
-        ) {
+        const frame = event.senderFrame;
+        const canStart = () => canStartObs(frame);
+        if (!canStart() || !canUseNativeCapture(server.url)) {
           throw new Error(
             'Native OBS capture is only available in the active supported voice session'
           );
@@ -629,7 +794,10 @@ const createServerViews = (
               )
                 return;
               frame.send(BridgeChannel.NATIVE_PREVIEW_PACKET, packet);
-            }
+            },
+            process.platform === 'win32'
+              ? pickWindowsObsSource(canStart, true)
+              : undefined
           );
           // Legacy bridge callers still receive void. Quick callers get an opaque local ID.
           if (attempt) {
@@ -842,6 +1010,24 @@ const createServerViews = (
         pageLogger.error(server.id, message);
       } else if (level === 'warning') {
         pageLogger.warn(server.id, message);
+      } else if (
+        nativeCaptureDiagnosticsEnabled &&
+        level === 'info' &&
+        message.startsWith('[capture-diagnostics] ') &&
+        message.length <= 2048
+      ) {
+        const payload = message.slice('[capture-diagnostics] '.length);
+        if (payload === 'screen receiver stats failed') {
+          captureDiagnosticsLogger.warn(payload);
+          return;
+        }
+        try {
+          const result = receiverDiagnostics.safeParse(JSON.parse(payload));
+          if (result.success)
+            captureDiagnosticsLogger.info('Screen receiver stats', result.data);
+        } catch {
+          // ignore messages outside the diagnostic protocol
+        }
       }
     });
 

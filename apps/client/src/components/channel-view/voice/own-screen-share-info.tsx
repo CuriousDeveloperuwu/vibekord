@@ -4,16 +4,18 @@ import { StreamInfo } from './stream-info';
 
 type TOwnScreenShareInfoProps = {
   videoRef: RefObject<HTMLVideoElement | null>;
+  isNativePreview: boolean;
   qualityLabel: string | null | undefined;
 };
 
 const OwnScreenShareInfo = memo(
-  ({ videoRef, qualityLabel }: TOwnScreenShareInfoProps) => {
+  ({ videoRef, isNativePreview, qualityLabel }: TOwnScreenShareInfoProps) => {
     const { screenShare } = useVoiceStats();
 
     return (
       <StreamInfo
         videoRef={videoRef}
+        preferPresentedFrames={isNativePreview}
         mimeType={screenShare?.codec}
         qualityLabel={qualityLabel}
       />

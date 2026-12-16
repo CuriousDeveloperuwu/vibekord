@@ -4,16 +4,24 @@ const NATIVE_ENCODER_SELECTIONS = ['auto', ...NATIVE_ENCODER_BACKENDS] as const;
 type TNativeEncoderBackend = (typeof NATIVE_ENCODER_BACKENDS)[number];
 type TNativeEncoderSelection = (typeof NATIVE_ENCODER_SELECTIONS)[number];
 type TNativeEncoderCodec = 'h264' | 'av1';
+type TNativeEncoderBenchmarkRequest = {
+  requestId?: string;
+  profile: string;
+  bitrate: number;
+  codec?: TNativeEncoderCodec;
+};
 type TNativeEncoderStatus = 'usable' | 'unavailable' | 'failed';
 type TNativeEncoderResults = Record<
   TNativeEncoderBackend,
   TNativeEncoderStatus
 >;
+type TNativeEncoderFps = Partial<Record<TNativeEncoderBackend, number>>;
 type TNativeEncoderReport = {
   status: 'ready' | 'busy' | 'unavailable' | 'failed';
   h264: TNativeEncoderResults | null;
   av1: TNativeEncoderResults | null;
   activeBackend: TNativeEncoderBackend | null;
+  fps?: Partial<Record<TNativeEncoderCodec, TNativeEncoderFps>>;
 };
 
 const isNativeEncoderBackend = (
@@ -82,16 +90,39 @@ const parseNativeEncoderProbe = (
   };
 };
 
+const parseNativeEncoderFps = (
+  stdout: string,
+  codec: TNativeEncoderCodec,
+  results: TNativeEncoderResults
+): TNativeEncoderFps => {
+  const values: TNativeEncoderFps = {};
+  for (const line of stdout.split(/\r?\n/)) {
+    const [, reportedCodec, backend, value] =
+      /^encoder-fps\t(h264|av1)\t([a-z]+)\t([1-9]\d{0,2})$/.exec(line) ?? [];
+    if (
+      reportedCodec !== codec ||
+      !isNativeEncoderBackend(backend) ||
+      results[backend] !== 'usable'
+    )
+      continue;
+    const fps = Number(value);
+    if (fps <= 240) values[backend] = fps;
+  }
+  return values;
+};
+
 export {
   NATIVE_ENCODER_BACKENDS,
   NATIVE_ENCODER_SELECTIONS,
   isNativeEncoderBackend,
   isNativeEncoderSelection,
   matchesNativeEncoder,
+  parseNativeEncoderFps,
   parseNativeEncoderProbe
 };
 export type {
   TNativeEncoderBackend,
+  TNativeEncoderBenchmarkRequest,
   TNativeEncoderCodec,
   TNativeEncoderReport,
   TNativeEncoderResults,

@@ -94,6 +94,9 @@ export type TQuickStreamTarget =
     };
 
 export type TDesktopBridge = {
+  captureDiagnostics?: boolean;
+  windowsObsSystemAudio?: boolean;
+  getDefaultScreenShareEngine?: () => Promise<'obs' | 'chromium' | undefined>;
   prepareQuickStream?: (
     profile: TQuickStreamProfile,
     allowPicker?: true
@@ -188,7 +191,8 @@ export type TDesktopBridge = {
 // the upstream bridge contract stays available alongside the versioned fork media settings
 export const LEGACY_DESKTOP_BRIDGE_VERSION = 1;
 export const MEDIA_DESKTOP_BRIDGE_VERSION = 2;
-export const DESKTOP_BRIDGE_VERSION = 3;
+export const PREVIEW_DESKTOP_BRIDGE_VERSION = 3;
+export const DESKTOP_BRIDGE_VERSION = 4;
 
 // this should NEVER change, it is how every client and desktop app of any version find
 export type TDesktopEntry = {

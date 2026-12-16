@@ -5,6 +5,7 @@ import {
   GLOBAL_CURSORS,
   GLOBAL_MEDIA_FILE_LIMIT,
   GLOBAL_RESOLUTIONS,
+  isNativeScreenCodec,
   normalizeDesktopMedia,
   normalizeVoiceEffects,
   parseGlobalMediaPreferences,
@@ -18,7 +19,6 @@ import {
 import {
   Button,
   SettingsSection,
-  StreamBenchmarkPanel,
   StreamValueSlider,
   Switch,
   VoiceCaptureSettings,
@@ -29,8 +29,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TDesktopSettings, TServer } from '../../shared/types';
 import { DesktopMicrophoneTest } from './desktop-microphone-test';
+import { DesktopStreamBenchmark } from './desktop-stream-benchmark';
+import type { TSavedBenchmark } from './stream-benchmark-results';
 import { useGlobalMediaDraft } from './use-global-media-draft';
 import { useLocalMediaDevices } from './use-local-media-devices';
+
+import { NativeEncoderSettings } from './native-encoder-settings';
 
 const choiceLabels: Record<string, string> = {
   none: 'Off',
@@ -45,9 +49,12 @@ const choiceLabels: Record<string, string> = {
   'video/AV1': 'AV1',
   always: 'Always',
   motion: 'Motion',
+  obs: 'OBS',
+  chromium: 'Chromium',
   never: 'Never',
   detail: 'Detail'
 };
+const obsCodecs = GLOBAL_CODECS.filter(isNativeScreenCodec);
 const fieldClass =
   'rounded border border-border bg-background px-2 py-1 text-sm';
 const Choice = <T extends string>({
@@ -166,6 +173,25 @@ export const GlobalMediaSettings = ({
   section: 'voice' | 'camera' | 'streaming';
 }) => {
   const { t } = useTranslation();
+  const canUseObs =
+    navigator.platform.startsWith('Win') ||
+    navigator.platform.startsWith('Linux');
+  const platformDefault = navigator.platform.startsWith('Linux')
+    ? 'obs'
+    : 'chromium';
+  const engine = canUseObs
+    ? (settings.screenShareEngine ?? platformDefault)
+    : 'chromium';
+  const [engineSaveFailed, setEngineSaveFailed] = useState(false);
+  const changeEngine = useCallback(async (value: string) => {
+    if (value !== 'obs' && value !== 'chromium') return;
+    try {
+      await window.desktop.updateSettings({ screenShareEngine: value });
+      setEngineSaveFailed(false);
+    } catch {
+      setEngineSaveFailed(true);
+    }
+  }, []);
   const {
     draft,
     update: setDraft,
@@ -298,6 +324,29 @@ export const GlobalMediaSettings = ({
     }
   };
   const d = draft.devices;
+  const applyBenchmark = useCallback(
+    async (result: TSavedBenchmark) => {
+      const { profile, backend } = result;
+      await window.desktop.updateSettings({
+        screenShareEngine: profile.engine,
+        ...(backend && profile.engine === 'obs'
+          ? { nativeEncoderBackend: backend }
+          : {})
+      });
+      setDraft((previous) => ({
+        ...previous,
+        devices: {
+          ...previous.devices,
+          screenResolution: profile.resolution,
+          screenFramerate: profile.fps,
+          screenCodec: profile.codec,
+          screenBitrate: profile.bitrate,
+          screenContentHint: profile.contentHint
+        }
+      }));
+    },
+    [setDraft]
+  );
   return (
     <SettingsSection
       title={
@@ -458,6 +507,21 @@ export const GlobalMediaSettings = ({
           </>
         ) : (
           <>
+            {canUseObs && (
+              <>
+                <Choice
+                  label={t('settings.captureEngine')}
+                  options={['chromium', 'obs'] as const}
+                  value={engine}
+                  onChange={changeEngine}
+                />
+                {engineSaveFailed && (
+                  <p role="alert" className="text-sm text-destructive">
+                    {t('settings.encoderSaveFailed')}
+                  </p>
+                )}
+              </>
+            )}
             <Choice
               label="Resolution"
               options={GLOBAL_RESOLUTIONS}
@@ -475,8 +539,12 @@ export const GlobalMediaSettings = ({
             />
             <Choice
               label="Encoder"
-              options={GLOBAL_CODECS}
-              value={d.screenCodec}
+              options={engine === 'obs' ? obsCodecs : GLOBAL_CODECS}
+              value={
+                engine === 'obs' && !isNativeScreenCodec(d.screenCodec)
+                  ? 'auto'
+                  : d.screenCodec
+              }
               onChange={(value) => patch('screenCodec', value)}
             />
             <StreamValueSlider
@@ -488,34 +556,53 @@ export const GlobalMediaSettings = ({
               value={d.screenBitrate}
               onChange={(value) => patch('screenBitrate', value)}
             />
-            <Choice
-              label="Cursor"
-              options={GLOBAL_CURSORS}
-              value={d.screenCursor}
-              onChange={(value) => patch('screenCursor', value)}
+            {engine === 'chromium' && (
+              <>
+                <Choice
+                  label="Cursor"
+                  options={GLOBAL_CURSORS}
+                  value={d.screenCursor}
+                  onChange={(value) => patch('screenCursor', value)}
+                />
+                <Choice
+                  label="Content hint"
+                  options={GLOBAL_CONTENT_HINTS}
+                  value={d.screenContentHint}
+                  onChange={(value) => patch('screenContentHint', value)}
+                />
+                <Toggle
+                  label="Share system audio"
+                  checked={d.shareSystemAudio}
+                  onChange={(value) => patch('shareSystemAudio', value)}
+                />
+                <Toggle
+                  label="Restrict own audio"
+                  checked={d.restrictOwnAudio}
+                  onChange={(value) => patch('restrictOwnAudio', value)}
+                />
+                <Toggle
+                  label="Suppress local audio playback"
+                  checked={d.suppressLocalAudioPlayback}
+                  onChange={(value) =>
+                    patch('suppressLocalAudioPlayback', value)
+                  }
+                />
+              </>
+            )}
+            {engine === 'obs' && <NativeEncoderSettings settings={settings} />}
+            <DesktopStreamBenchmark
+              obsAvailable={canUseObs}
+              backend={settings.nativeEncoderBackend}
+              profile={{
+                engine,
+                resolution: d.screenResolution,
+                fps: d.screenFramerate,
+                codec: d.screenCodec,
+                bitrate: d.screenBitrate,
+                contentHint: d.screenContentHint
+              }}
+              apply={applyBenchmark}
             />
-            <Choice
-              label="Content hint"
-              options={GLOBAL_CONTENT_HINTS}
-              value={d.screenContentHint}
-              onChange={(value) => patch('screenContentHint', value)}
-            />
-            <Toggle
-              label="Share system audio"
-              checked={d.shareSystemAudio}
-              onChange={(value) => patch('shareSystemAudio', value)}
-            />
-            <Toggle
-              label="Restrict own audio"
-              checked={d.restrictOwnAudio}
-              onChange={(value) => patch('restrictOwnAudio', value)}
-            />
-            <Toggle
-              label="Suppress local audio playback"
-              checked={d.suppressLocalAudioPlayback}
-              onChange={(value) => patch('suppressLocalAudioPlayback', value)}
-            />
-            <StreamBenchmarkPanel values={d} t={t} />
           </>
         )}
         <div className="flex flex-wrap gap-2">

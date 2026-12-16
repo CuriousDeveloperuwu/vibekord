@@ -42,12 +42,16 @@ const BITS_PER_PIXEL_FRAME: Record<TBenchmarkCodec, number> = {
 
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
 
-export const estimateStreamScore = (
+const estimate = (
   settings: TBenchmarkSettings,
-  measurement: TBenchmarkMeasurement
+  measurement: Pick<
+    TBenchmarkMeasurement,
+    'codec' | 'width' | 'height' | 'bitrateKbps' | 'limitationReasons'
+  >,
+  fps: number,
+  stability: number
 ) => {
   const pixels = settings.width * settings.height;
-  const fps = Math.min(measurement.encodedFps, measurement.decodedFps);
   // Use requested resolution AND framerate, not the degraded output: dropping frames
   // must never turn a starved bitrate budget into a good score.
   const effectiveKbps = measurement.limitationReasons.includes('bandwidth')
@@ -65,12 +69,6 @@ export const estimateStreamScore = (
   );
   const delivery = clamp(fps / settings.fps);
   const smoothness = clamp(fps / 60);
-  const stability = Math.min(
-    clamp(measurement.lowFps / settings.fps),
-    measurement.freezeSeconds === undefined
-      ? 1
-      : clamp(1 - measurement.freezeSeconds / measurement.durationSeconds)
-  );
   // Weighted geometric mean with hard caps: no high bitrate or resolution can
   // compensate for a slideshow; no high FPS can compensate for a starved image.
   const weighted =
@@ -97,3 +95,38 @@ export const estimateStreamScore = (
     resolution
   };
 };
+
+export const estimateStreamScore = (
+  settings: TBenchmarkSettings,
+  measurement: TBenchmarkMeasurement
+) =>
+  estimate(
+    settings,
+    measurement,
+    Math.min(measurement.encodedFps, measurement.decodedFps),
+    Math.min(
+      clamp(measurement.lowFps / settings.fps),
+      measurement.freezeSeconds === undefined
+        ? 1
+        : clamp(1 - measurement.freezeSeconds / measurement.durationSeconds)
+    )
+  );
+
+export const estimateStreamEncodeScore = (
+  settings: TBenchmarkSettings,
+  fps: number,
+  width: number,
+  height: number
+) =>
+  estimate(
+    settings,
+    {
+      codec: settings.codec,
+      width,
+      height,
+      bitrateKbps: settings.bitrateKbps,
+      limitationReasons: []
+    },
+    fps,
+    clamp(fps / settings.fps)
+  );

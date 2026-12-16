@@ -1,4 +1,19 @@
 {
+  "benchmark": {
+    "title": "Test de streaming",
+    "description": "Mesure l’encodage local d’un motif animé à la qualité choisie. Aucun partage d’écran ou de son.",
+    "testNow": "Tester",
+    "testAll": "Tester tous les codecs",
+    "cancel": "Annuler",
+    "running": "Test de {{candidate}}…",
+    "recommended": "Recommandé : {{engine}} avec {{codec}}",
+    "unavailable": "Indisponibles ou en échec : {{candidates}}",
+    "saved": "Résultats enregistrés",
+    "applyNamed": "Appliquer les réglages de {{candidate}}",
+    "apply": "Appliquer",
+    "saveFailed": "Impossible d’enregistrer les résultats.",
+    "applyFailed": "Impossible d’appliquer les réglages."
+  },
   "microphoneClipping": "Entrée du microphone saturée",
   "browserGainLabel": "Gain automatique du navigateur",
   "micStatus": {
@@ -123,6 +138,7 @@
   },
   "settings": {
     "title": "Paramètres du bureau",
+    "captureEngine": "Moteur de capture",
     "nativeEncoderBackend": "Encodeur matériel OBS",
     "windowsNativeEncoderDescription": "Testez l’environnement OBS local. Le partage d’écran via OBS n’est pas encore disponible sous Windows.",
     "nativeEncoderDescription": "S’applique au prochain partage via OBS. Le mode auto choisit un encodeur matériel disponible.",

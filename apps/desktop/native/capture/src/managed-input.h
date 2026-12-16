@@ -2,6 +2,7 @@
 #pragma once
 
 #ifdef _WIN32
+#include <cstdint>
 #include <io.h>
 #include <windows.h>
 
@@ -13,13 +14,15 @@ inline bool isManagedPipe(int fd)
     return handle != -1 && GetFileType(reinterpret_cast<HANDLE>(handle)) == FILE_TYPE_PIPE;
 }
 
+inline bool managedWindowFollow = false;
+
 inline bool managedInputStopped(int fd)
 {
     const auto handle = _get_osfhandle(fd);
     if (handle == -1) return true;
     DWORD available = 0;
-    // Broken pipe, parent death or any extra command is a stop request.
-    return !PeekNamedPipe(reinterpret_cast<HANDLE>(handle), nullptr, 0, nullptr, &available, nullptr) || available != 0;
+    return !PeekNamedPipe(reinterpret_cast<HANDLE>(handle), nullptr, 0, nullptr, &available, nullptr)
+        || available != 0;
 }
 #else
 #include <cerrno>

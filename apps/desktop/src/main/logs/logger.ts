@@ -11,6 +11,15 @@ const getLogsFolder = () => path.join(app.getPath('userData'), 'logs');
 
 const createLogger = (scope: string) => log.scope(scope);
 
+const obsLog = log.create({ logId: 'obs' });
+obsLog.transports.file.resolvePathFn = () =>
+  path.join(getLogsFolder(), 'obs.log');
+obsLog.transports.file.maxSize = MAX_LOG_SIZE;
+obsLog.transports.console.level = false;
+obsLog.transports.ipc.level = false;
+
+const createObsLogger = (scope: string) => obsLog.scope(scope);
+
 const logEnvironment = () => {
   const logger = createLogger('app');
 
@@ -48,4 +57,4 @@ const initLogger = () => {
   logEnvironment();
 };
 
-export { createLogger, getLogsFolder, initLogger };
+export { createLogger, createObsLogger, getLogsFolder, initLogger };

@@ -1,4 +1,19 @@
 {
+  "benchmark": {
+    "title": "Teste de transmissão",
+    "description": "Mede a codificação local de movimento sintético na qualidade escolhida. Não compartilha tela nem áudio.",
+    "testNow": "Testar agora",
+    "testAll": "Testar todos os codecs",
+    "cancel": "Cancelar",
+    "running": "Testando {{candidate}}…",
+    "recommended": "Recomendado: {{engine}} com {{codec}}",
+    "unavailable": "Indisponíveis ou com falha: {{candidates}}",
+    "saved": "Resultados salvos",
+    "applyNamed": "Aplicar configurações de {{candidate}}",
+    "apply": "Aplicar",
+    "saveFailed": "Não foi possível salvar os resultados.",
+    "applyFailed": "Não foi possível aplicar as configurações."
+  },
   "microphoneClipping": "Entrada do microfone saturada",
   "browserGainLabel": "Ganho automático do navegador",
   "micStatus": {
@@ -123,6 +138,7 @@
   },
   "settings": {
     "title": "Configurações do desktop",
+    "captureEngine": "Mecanismo de captura",
     "nativeEncoderBackend": "Codificador de hardware do OBS",
     "windowsNativeEncoderDescription": "Teste o ambiente local do OBS. O compartilhamento de tela via OBS ainda não está disponível no Windows.",
     "nativeEncoderDescription": "Vale para o próximo compartilhamento via OBS. O modo automático escolhe um codificador de hardware disponível.",

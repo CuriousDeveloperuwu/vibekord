@@ -37,7 +37,12 @@ const api: TDesktopApi = {
   setRailHidden: (hidden) => invoke(IpcChannel.SET_RAIL_HIDDEN, hidden),
   setSettingsOpen: (open) => invoke(IpcChannel.SET_SETTINGS_OPEN, open),
   updateSettings: (settings) => invoke(IpcChannel.UPDATE_SETTINGS, settings),
-  getNativeEncoderReport: () => invoke(IpcChannel.GET_NATIVE_ENCODER_REPORT),
+  cancelNativeEncoderBenchmark: (id) =>
+    invoke(IpcChannel.CANCEL_NATIVE_ENCODER_BENCHMARK, id),
+  getNativeEncoderReport: (request) =>
+    request
+      ? invoke(IpcChannel.GET_NATIVE_ENCODER_REPORT, request)
+      : invoke(IpcChannel.GET_NATIVE_ENCODER_REPORT),
   togglePerformanceOverlay: () => invoke(IpcChannel.TOGGLE_PERFORMANCE_OVERLAY),
   toggleMenuBar: () => invoke(IpcChannel.TOGGLE_MENU_BAR),
   getUpdateState: () => invoke(IpcChannel.GET_UPDATE_STATE),

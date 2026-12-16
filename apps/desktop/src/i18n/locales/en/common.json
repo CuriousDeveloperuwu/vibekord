@@ -1,4 +1,19 @@
 {
+  "benchmark": {
+    "title": "Stream benchmark",
+    "description": "Tests synthetic motion locally at the selected quality. Scores estimate encoding performance. No screen or audio is shared.",
+    "testNow": "Test now",
+    "testAll": "Test all codecs",
+    "cancel": "Cancel",
+    "running": "Testing {{candidate}}…",
+    "recommended": "Recommended: {{engine}} with {{codec}}",
+    "unavailable": "Unavailable or failed: {{candidates}}",
+    "saved": "Saved results",
+    "applyNamed": "Apply {{candidate}} settings",
+    "apply": "Apply",
+    "saveFailed": "Could not save benchmark results.",
+    "applyFailed": "Could not apply the tested settings."
+  },
   "microphoneClipping": "Microphone input clipping",
   "browserGainLabel": "Browser automatic gain",
   "micStatus": {
@@ -123,6 +138,7 @@
   },
   "settings": {
     "title": "Desktop settings",
+    "captureEngine": "Capture engine",
     "nativeEncoderBackend": "OBS hardware encoder",
     "windowsNativeEncoderDescription": "Test the local OBS runtime. OBS screen sharing is not available on Windows yet.",
     "nativeEncoderDescription": "Applies to the next OBS screen share. Auto selects an available hardware encoder.",

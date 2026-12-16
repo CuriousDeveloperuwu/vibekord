@@ -10,8 +10,10 @@
 #include <obs-output.h>
 #include <obs-encoder.h>
 #include <graphics/vec2.h>
+#include <graphics/vec4.h>
 #ifdef _WIN32
 #include "windows-monitor-picker.h"
+#include "windows-capture-source.h"
 #else
 #include <glib.h>
 #endif
@@ -277,6 +279,13 @@ class NativeAudio {
 public:
     explicit NativeAudio(bool managed)
     {
+#ifdef _WIN32
+        (void)managed;
+        std::unique_ptr<obs_data_t, decltype(&obs_data_release)> settings(obs_data_create(), obs_data_release);
+        if (!settings) throw std::runtime_error("Cannot allocate Windows audio settings");
+        obs_data_set_string(settings.get(), "device_id", "default");
+        source_.reset(obs_source_create_private("wasapi_output_capture", "Vibekord system audio", settings.get()));
+#else
         constexpr std::string_view device = "vencord-screen-share";
         bool found = false;
         const auto deadline = Clock::now() + 5s;
@@ -301,6 +310,7 @@ public:
         if (!settings) throw std::runtime_error("Cannot allocate audio settings");
         obs_data_set_string(settings.get(), "device_id", device.data());
         source_.reset(obs_source_create_private("pulse_input_capture", "Vibekord share audio", settings.get()));
+#endif
         if (!source_) throw std::runtime_error("Cannot create native audio source");
         obs_source_set_audio_mixers(source_.get(), 1);
         std::unique_ptr<obs_data_t, decltype(&obs_data_release)> encoderSettings(obs_data_create(), obs_data_release);
@@ -319,17 +329,23 @@ public:
     }
     void waitForSamples(bool managed)
     {
+#ifdef _WIN32
+        // a silent device may have no packets before WHIP starts.
+        checkStop(managed);
+#else
         const auto deadline = Clock::now() + 5s;
         while (!hasSamples_.load() && Clock::now() < deadline) {
             checkStop(managed);
             pumpPortal();
         }
         if (!hasSamples_.load()) throw std::runtime_error("Virtual audio source delivered no samples; start playback and retry");
+#endif
         std::cout << "managed\taudio-enabled\n" << std::flush;
     }
     NativeAudio(const NativeAudio&) = delete;
     NativeAudio& operator=(const NativeAudio&) = delete;
     obs_encoder_t* encoder() const { return encoder_.get(); }
+    bool hasSamples() const { return hasSamples_.load(); }
 private:
     static void onAudio(void* opaque, obs_source_t*, const audio_data* data, bool)
     {
@@ -406,25 +422,57 @@ void runWhipSmoke(obs_encoder_t* encoder, obs_source_t* source, const char* toke
     const auto initialBytes = obs_output_get_total_bytes(output.get());
     const auto initialAttempted = obs_get_total_frames();
     const auto initialLagged = obs_get_lagged_frames();
+    bool audioSamplesLogged = false;
     auto reportAt = started + 5s;
     auto sampleAt = started + 1s;
     const auto initialFrames = obs_output_get_total_frames(output.get());
     ProgressWatchdog progress(started, static_cast<uint64_t>(initialFrames), initialBytes);
+#ifdef _WIN32
+    auto sourceLostAt = Clock::time_point{};
+#endif
     while ((managed || Clock::now() - started < 30s) && !stopRequested(managed)) {
         pumpPortal();
         if (previewOutput) preview->write(std::cout);
-        if (signals.stopped.load() || !obs_output_active(output.get()) || !obs_encoder_active(encoder)) {
+        if (managed && audio && !audioSamplesLogged && audio->hasSamples()) {
+            audioSamplesLogged = true;
+            std::cout << "managed\taudio-samples\n" << std::flush;
+        }
+        if (signals.stopped.load() || !obs_output_active(output.get())) {
+            if (managed) std::cout << "managed\tfailure\twhip-stopped\t" << signals.code.load() << '\n' << std::flush;
             throw std::runtime_error("WHIP output stopped unexpectedly; stop code " + std::to_string(signals.code.load()));
         }
-        if (!obs_source_active(source) || !obs_source_get_width(source) || !obs_source_get_height(source)) {
+        if (!obs_encoder_active(encoder)) {
+            if (managed) std::cout << "managed\tfailure\tencoder-inactive\t0\n" << std::flush;
+            throw std::runtime_error("Video encoder stopped unexpectedly");
+        }
+        // The native capture source owns process observation and commits a
+        // replacement only when WGC has opened it and reports dimensions.
+        const bool sourceActive = obs_source_active(source) && obs_source_get_width(source) && obs_source_get_height(source);
+        bool waitingForLeague = false;
+#ifdef _WIN32
+        if (managedWindowFollow) {
+            if (sourceActive) sourceLostAt = {};
+            else if (sourceLostAt == Clock::time_point{}) sourceLostAt = Clock::now();
+            // Keep the encoder/WHIP alive through loading and client recreation.
+            // No display fallback; after a bounded loss, stop normally.
+            waitingForLeague = !sourceActive && Clock::now() - sourceLostAt < 120s;
+        }
+#endif
+        if (!sourceActive && !waitingForLeague) {
+            if (managed) std::cout << "managed\tfailure\tsource-inactive\t0\n" << std::flush;
             throw std::runtime_error("Capture source became inactive or lost dimensions");
         }
         const auto now = Clock::now();
         if (now >= sampleAt) {
             const auto frames = obs_output_get_total_frames(output.get());
             const auto bytes = obs_output_get_total_bytes(output.get());
-            if (frames < 0 || progress.observe(now, static_cast<uint64_t>(frames), bytes) != ProgressWatchdog::State::Healthy) {
-                if (managed) std::cout << "managed\tmedia-stalled\n" << std::flush;
+            const auto state = frames < 0 ? ProgressWatchdog::State::VideoStalled :
+                progress.observe(now, static_cast<uint64_t>(frames), bytes);
+            if (state != ProgressWatchdog::State::Healthy) {
+                if (managed) {
+                    const auto reason = state == ProgressWatchdog::State::VideoStalled ? "video-stalled" : "send-stalled";
+                    std::cout << "managed\tfailure\t" << reason << "\t0\n" << std::flush;
+                }
                 throw std::runtime_error("WHIP encoded video or sent bytes stopped progressing");
             }
             sampleAt = now + 1s;
@@ -531,7 +579,7 @@ VideoEncoder createHardwareEncoder(const HardwareEncoder& candidate, uint32_t bi
 
 // Exercise the real encoder with the selected source and requested settings,
 // before using the single-use WHIP token. No payload leaves this process.
-void probeHardwareEncoder(const HardwareEncoder& candidate, uint32_t bitrate, bool managed = true, bool previewTest = false)
+int probeHardwareEncoder(const HardwareEncoder& candidate, uint32_t bitrate, bool managed = true, bool previewTest = false)
 {
     auto encoder = createHardwareEncoder(candidate, bitrate);
     std::unique_ptr<obs_output_t, decltype(&releaseOutput)> output(
@@ -539,7 +587,8 @@ void probeHardwareEncoder(const HardwareEncoder& candidate, uint32_t bitrate, bo
     if (!output) throw std::runtime_error("Cannot create local encoder probe");
     obs_output_set_video_encoder(output.get(), encoder.get());
     if (!obs_output_start(output.get())) throw std::runtime_error("Hardware encoder initialization failed");
-    const auto deadline = Clock::now() + 4s;
+    const auto started = Clock::now();
+    const auto deadline = started + 4s;
     while (Clock::now() < deadline && obs_output_get_total_bytes(output.get()) == 0) {
         checkStop(managed);
         if (!obs_output_active(output.get()) || !obs_encoder_active(encoder.get()))
@@ -557,6 +606,15 @@ void probeHardwareEncoder(const HardwareEncoder& candidate, uint32_t bitrate, bo
             packets->write(std::cout);
         }
     }
+    if (!managed && !previewTest) {
+        const auto sampleDeadline = Clock::now() + 2s;
+        while (Clock::now() < sampleDeadline && obs_output_active(output.get())) {
+            checkStop(false);
+            pumpPortal();
+        }
+        if (!obs_output_active(output.get())) throw std::runtime_error("Hardware encoder stopped during measurement");
+    }
+    const auto elapsed = std::chrono::duration<double>(Clock::now() - started).count();
     obs_output_force_stop(output.get());
     const auto stopped = Clock::now() + 5s;
     while (obs_output_active(output.get()) && Clock::now() < stopped) {
@@ -564,6 +622,46 @@ void probeHardwareEncoder(const HardwareEncoder& candidate, uint32_t bitrate, bo
         pumpPortal();
     }
     if (obs_output_active(output.get())) throw std::runtime_error("Hardware probe did not stop");
+    if (managed || previewTest) return 0;
+    return static_cast<int>(obs_output_get_total_frames(output.get()) / elapsed + 0.5);
+}
+
+void runLocalCapture(obs_encoder_t* encoder, obs_source_t* source)
+{
+    auto packets = std::make_shared<PreviewPackets>();
+    auto output = startPreviewOutput(encoder, packets);
+    if (!output) throw std::runtime_error("Cannot start the local OBS output");
+
+    const auto deadline = Clock::now() + 15s;
+    while (!obs_output_get_total_bytes(output.get()) && Clock::now() < deadline) {
+        checkStop(true);
+        if (!obs_output_active(output.get())) break;
+        pumpPortal();
+    }
+    if (!obs_output_get_total_bytes(output.get()))
+        throw std::runtime_error("Local OBS output produced no packets");
+
+    std::cout << "managed\tstreaming\n" << std::flush;
+    auto sourceLost = Clock::time_point{};
+    while (!stopRequested(true)) {
+        if (!obs_output_active(output.get()) || !obs_encoder_active(encoder))
+            throw std::runtime_error("Local OBS output became inactive");
+        const bool active = obs_source_active(source) && obs_source_get_width(source) && obs_source_get_height(source);
+        bool waiting = false;
+#ifdef _WIN32
+        if (managedWindowFollow) {
+            if (active) sourceLost = {};
+            else if (sourceLost == Clock::time_point{}) sourceLost = Clock::now();
+            waiting = !active && Clock::now() - sourceLost < 120s;
+        }
+#else
+        (void)sourceLost;
+#endif
+        if (!active && !waiting) throw std::runtime_error("Local OBS source became inactive");
+        packets->write(std::cout);
+        if (!std::cout) throw std::runtime_error("Local OBS output pipe closed");
+        pumpPortal();
+    }
 }
 
 void runManagedEncoder(std::string_view codec, obs_source_t* source, const char* token,
@@ -588,7 +686,8 @@ void runManagedEncoder(std::string_view codec, obs_source_t* source, const char*
         }
         std::cout << "managed\tencoder\t" << backendName(candidate.backend) << '\n' << std::flush;
         // Once negotiation begins, never retry a consumed WHIP token.
-        runWhipSmoke(encoder.get(), source, token, true, audio, endpoint);
+        if (token) runWhipSmoke(encoder.get(), source, token, true, audio, endpoint);
+        else runLocalCapture(encoder.get(), source);
         return;
     }
     checkStop(true);
@@ -650,7 +749,7 @@ struct DestroyQueue {
     ~DestroyQueue() { obs_wait_for_destroy_queue(); }
 };
 
-void runCapture(const char* encoderId, const char* whipToken, bool managed, uint32_t bitrate, bool audio, const char* endpoint, std::string_view backend)
+void runCapture(const char* encoderId, const char* whipToken, bool managed, uint32_t bitrate, bool audio, const char* endpoint, std::string_view backend, std::string_view target)
 {
     StopSignals signals;
     DestroyQueue destroyQueue;
@@ -661,27 +760,40 @@ void runCapture(const char* encoderId, const char* whipToken, bool managed, uint
         throw std::runtime_error("Capture requires initialized NV12 BT.709 limited-range SDR video");
     }
     const char* type = captureType();
+#ifdef _WIN32
+    if (!target.empty()) {
+        registerWindowsCaptureSource();
+        type = windowsCaptureSourceId;
+    }
+#else
+    (void)target;
+#endif
     std::cout << "capture-source\t" << type << '\n'
               << "capture-output-color\tNV12\tBT709\tlimited\n"
               << "capture-reference-nits\t" << obs_get_video_sdr_white_level()
-              << '\t' << obs_get_video_hdr_nominal_peak_level() << '\n'
-              << "portal\tselect a monitor or window within 60 seconds\n" << std::flush;
+              << '\t' << obs_get_video_hdr_nominal_peak_level() << '\n';
+    std::cout << (target.empty() ? "portal\tselect a monitor or window within 60 seconds\n"
+                                 : "managed\tstarting-selected-source\n") << std::flush;
 
     std::unique_ptr<obs_data_t, decltype(&obs_data_release)> settings(obs_data_create(), obs_data_release);
     if (!settings) throw std::runtime_error("Cannot allocate capture settings");
 #ifdef _WIN32
-    const auto monitor = pickWindowsMonitor([managed]() { return stopRequested(managed); });
-    if (monitor.empty()) {
-        if (managed) throw ManagedCancelled{};
-        throw std::runtime_error("Windows display selection cancelled");
+    if (!target.empty()) {
+        obs_data_set_string(settings.get(), "target", std::string(target).c_str());
+    } else {
+        const auto monitor = pickWindowsMonitor([managed]() { return stopRequested(managed); });
+        if (monitor.empty()) {
+            if (managed) throw ManagedCancelled{};
+            throw std::runtime_error("Windows display selection cancelled");
+        }
+        obs_data_set_string(settings.get(), "monitor_id", monitor.c_str());
+        obs_data_set_bool(settings.get(), "capture_cursor", true);
+        // Keep HDR precision when the selected Windows source supports it.
+        // OBS's DXGI/WGC render path maps HDR to our SDR canvas. Forcing SDR
+        // at acquisition can lose highlights before that conversion happens.
+        // SDR sources stay SDR; do not attach a second tone-mapping filter.
+        obs_data_set_bool(settings.get(), "force_sdr", false);
     }
-    obs_data_set_string(settings.get(), "monitor_id", monitor.c_str());
-    obs_data_set_bool(settings.get(), "capture_cursor", true);
-    // Keep HDR precision when the selected Windows source supports it.
-    // OBS's DXGI/WGC render path maps HDR to our SDR canvas. Forcing SDR
-    // at acquisition can lose highlights before that conversion happens.
-    // SDR sources stay SDR; do not attach a second tone-mapping filter.
-    obs_data_set_bool(settings.get(), "force_sdr", false);
 #else
     obs_data_set_bool(settings.get(), "ShowCursor", true);
     // Never import a saved restore token. The portal must ask for permission.
@@ -725,7 +837,7 @@ void runCapture(const char* encoderId, const char* whipToken, bool managed, uint
                                 "capture\tmove something in the selected source for 10 seconds\n"))
               << std::flush;
 
-    if (managed && whipToken && encoderId) {
+    if (managed && encoderId) {
         runManagedEncoder(encoderId, source.get(), whipToken, bitrate, audio, endpoint, backend);
         return;
     }
@@ -765,6 +877,62 @@ void runCapture(const char* encoderId, const char* whipToken, bool managed, uint
     checkStop(managed);
 }
 
+struct BenchmarkPattern {
+    uint32_t width = 0;
+    uint32_t height = 0;
+    float position = 0;
+};
+
+void registerBenchmarkPattern()
+{
+    obs_source_info info{};
+    info.id = "vibekord_encoder_pattern";
+    info.type = OBS_SOURCE_TYPE_INPUT;
+    info.output_flags = OBS_SOURCE_VIDEO | OBS_SOURCE_CUSTOM_DRAW;
+    info.get_name = [](void*) { return "Vibekord encoder benchmark pattern"; };
+    info.create = [](obs_data_t*, obs_source_t*) -> void* {
+        obs_video_info video{};
+        if (!obs_get_video_info(&video)) return nullptr;
+        return new (std::nothrow) BenchmarkPattern{video.base_width, video.base_height};
+    };
+    info.destroy = [](void* data) { delete static_cast<BenchmarkPattern*>(data); };
+    info.get_width = [](void* data) { return static_cast<BenchmarkPattern*>(data)->width; };
+    info.get_height = [](void* data) { return static_cast<BenchmarkPattern*>(data)->height; };
+    info.video_tick = [](void* data, float seconds) {
+        auto& pattern = *static_cast<BenchmarkPattern*>(data);
+        pattern.position += seconds * 250.0f;
+        if (pattern.position >= 512.0f) pattern.position -= 512.0f;
+    };
+    info.video_render = [](void* data, gs_effect_t*) {
+        const auto& pattern = *static_cast<BenchmarkPattern*>(data);
+        auto* effect = obs_get_base_effect(OBS_EFFECT_SOLID);
+        auto* color = gs_effect_get_param_by_name(effect, "color");
+        auto* technique = gs_effect_get_technique(effect, "Solid");
+        const auto draw = [&](float x, float y, uint32_t width, uint32_t height, float tint) {
+            vec4 value;
+            vec4_set(&value, tint, 0.26f + tint * 0.35f, 0.74f - tint * 0.4f, 1.0f);
+            gs_effect_set_vec4(color, &value);
+            gs_matrix_push();
+            gs_matrix_translate3f(x, y, 0);
+            gs_technique_begin(technique);
+            gs_technique_begin_pass(technique, 0);
+            gs_draw_sprite(nullptr, 0, width, height);
+            gs_technique_end_pass(technique);
+            gs_technique_end(technique);
+            gs_matrix_pop();
+        };
+        draw(0, 0, pattern.width, pattern.height, 0.09f);
+        const auto stripe = pattern.width / 16;
+        for (uint32_t i = 0; i < 16; ++i) {
+            const auto offset = static_cast<uint32_t>(pattern.position * (1.0f + i / 12.0f));
+            const auto y = (offset + i * 73) % pattern.height;
+            draw(static_cast<float>(i * stripe), static_cast<float>(y), stripe,
+                 pattern.height / 3, 0.18f + (i % 5) * 0.13f);
+        }
+    };
+    obs_register_source(&info);
+}
+
 } // namespace
 
 void runHardwareProbe(std::string_view codec, uint32_t bitrate, bool previewTest)
@@ -774,6 +942,11 @@ void runHardwareProbe(std::string_view codec, uint32_t bitrate, bool previewTest
     std::unique_ptr<obs_scene_t, decltype(&removeScene)> scene(
         obs_scene_create("Vibekord hardware probe"), removeScene);
     if (!scene) throw std::runtime_error("Cannot create hardware probe scene");
+    registerBenchmarkPattern();
+    std::unique_ptr<obs_source_t, decltype(&obs_source_release)> pattern(
+        obs_source_create_private("vibekord_encoder_pattern", "Benchmark pattern", nullptr), obs_source_release);
+    if (!pattern || !obs_scene_add(scene.get(), pattern.get()))
+        throw std::runtime_error("Cannot create benchmark motion pattern");
     SceneOutput output(scene.get());
     registerPacketSink();
     for (const auto backend : hardwareBackends) {
@@ -786,7 +959,11 @@ void runHardwareProbe(std::string_view codec, uint32_t bitrate, bool previewTest
                 !(obs_get_encoder_caps(candidate.id) & OBS_ENCODER_CAP_PASS_TEXTURE)) continue;
             status = "failed";
             try {
-                probeHardwareEncoder(candidate, bitrate, false, previewTest);
+                const auto fps = probeHardwareEncoder(candidate, bitrate, false, previewTest);
+                if (fps > 0) {
+                    std::cout << "encoder-fps\t" << codec << '\t' << backendName(backend)
+                              << '\t' << fps << '\n';
+                }
                 status = "usable";
             } catch (const std::exception&) {
                 checkStop();
@@ -800,10 +977,10 @@ void runHardwareProbe(std::string_view codec, uint32_t bitrate, bool previewTest
     checkStop();
 }
 
-void runCaptureSmoke(const char* encoderId, const char* whipToken, bool managed, uint32_t bitrate, bool audio, const char* endpoint, std::string_view backend)
+void runCaptureSmoke(const char* encoderId, const char* whipToken, bool managed, uint32_t bitrate, bool audio, const char* endpoint, std::string_view backend, std::string_view target)
 {
     try {
-        runCapture(encoderId, whipToken, managed, bitrate, audio, endpoint, backend);
+        runCapture(encoderId, whipToken, managed, bitrate, audio, endpoint, backend, target);
     } catch (const ManagedCancelled&) {
         // All local OBS objects and the deferred destroy queue have unwound.
         std::cout << "managed\tcancelled\n" << std::flush;

@@ -113,6 +113,9 @@ const start = () => {
       confirmExternalLink(win, controller, server, url),
     pickSource: sourcePicker.pick,
     pickAudio: sourcePicker.pickAudio,
+    getDefaultScreenShareEngine: () =>
+      controller.getState().settings.screenShareEngine ??
+      (process.platform === 'win32' ? 'chromium' : undefined),
     getNativeEncoderBackend: () =>
       controller.getState().settings.nativeEncoderBackend ?? 'auto',
     shouldCaptureAllAudioOutputs: () => {

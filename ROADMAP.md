@@ -76,11 +76,37 @@ platform-specific support.
   matching sources. Verify end-to-end capture on Arch/CachyOS Wayland and
   validate the multimedia ABI before expanding distribution support.
 - The OBS preview reuses encoded video through local desktop IPC. Synthetic
-  Linux OBS H.264 and AV1 packets were decoded in Chromium. Verify real
+  Linux OBS H.264 and AV1 packets were decoded in Chromium. The local OBS
+  tile measures presented frames for its FPS display. Verify real
   Windows and Linux source selection and sustained capture on target GPUs.
-- Validate the bundled Windows x64 OBS runtime with real display selection
-  and GPU streaming. The managed Windows path supports entire displays and
-  video only. Use Chromium for Windows screen audio and window sharing.
+- Windows OBS uses the desktop source picker and opens the selected display
+  or window through Windows Graphics Capture. Verify real windows and displays
+  on Windows 10 and 11, including mixed-DPI displays, source closure, H.264 and
+  AV1 hardware, and WHIP playback. Windows OBS can share the default audio
+  output with explicit local approval in the desktop picker, including audio
+  from other apps. Earlier Windows test logs show video-only starts.
+  OBS Game Capture is a separate Windows source. Adding it requires bundling
+  the matching OBS game-capture components and testing its capture modes on
+  real games before exposing it as an explicit picker option. Windows tests
+  confirmed OBS WHIP startup and a paced 1080p60 encode. Windows OBS watches
+  the selected League installation from the native helper. It checks process
+  creation time, waits for WGC dimensions before switching, and confirms a game
+  exit before returning to the launcher. Verify both transitions, fullscreen
+  receiver frame rate, and WASAPI audio on Windows hardware.
+  Capture progress, OBS module status, WHIP responses and opt-in viewer RTP
+  diagnostics are recorded in the desktop log directory as `obs.log`.
+- With OBS selected in Desktop Streaming settings, upstream Sharkord
+  screen sharing can use the native helper as a local video source. The
+  desktop decodes the helper output for the upstream WebRTC screen producer.
+  Source approval remains in the desktop picker or Wayland portal. Verify the
+  path with an unmodified upstream server, Windows and Wayland, and measure
+  the cost of local decoding and WebRTC re-encoding. Compatibility audio
+  and a dedicated upstream hide-paused control are open.
+- Desktop Streaming settings offer a benchmark regardless of the selected
+  engine. Test current quality or compare Chromium codec profiles with native
+  OBS H.264 and AV1. The recommendation uses a common estimated encode score.
+  Saved results can reapply the tested engine, quality and OBS encoder locally.
+  Test the results on physical hardware and compare with real screen motion.
 - Validate hardware profiles and encoder fallback, HDR-to-SDR conversion,
   Windows region capture, Wayland portal selection and application audio.
 - Exercise Quick Stream with real games on Windows and Linux X11/Wayland.

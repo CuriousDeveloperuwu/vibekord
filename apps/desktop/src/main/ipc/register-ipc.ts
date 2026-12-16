@@ -13,7 +13,9 @@ import { downloadUpdateCall, registerDownloadUpdate } from './download-update';
 import { getAppFolderCall, registerGetAppFolder } from './get-app-folder';
 import { getLogsFolderCall, registerGetLogsFolder } from './get-logs-folder';
 import {
+  cancelNativeEncoderBenchmarkCall,
   getNativeEncoderReportCall,
+  registerCancelNativeEncoderBenchmark,
   registerGetNativeEncoderReport
 } from './get-native-encoder-report';
 import { getRailVisibleCall, registerGetRailVisible } from './get-rail-visible';
@@ -63,6 +65,7 @@ const IPC_ROUTES = [
   [setSettingsOpenCall, registerSetSettingsOpen],
   [updateSettingsCall, registerUpdateSettings],
   [getNativeEncoderReportCall, registerGetNativeEncoderReport],
+  [cancelNativeEncoderBenchmarkCall, registerCancelNativeEncoderBenchmark],
   [openSettingsCall, registerOpenSettings],
   [togglePerformanceOverlayCall, registerTogglePerformanceOverlay],
   [toggleMenuBarCall, registerToggleMenuBar],

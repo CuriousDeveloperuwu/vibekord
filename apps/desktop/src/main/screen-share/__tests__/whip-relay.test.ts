@@ -68,6 +68,7 @@ test('only HTTPS and literal loopback HTTP; resource stays on the exact origin',
 
 test('relay substitutes a private token, rewrites Location, and deletes on exit', async () => {
   const methods: string[] = [];
+  const diagnostics: [string, number][] = [];
   const authorizations: (string | undefined)[] = [];
   const upstream = await listen((req, res) => {
     methods.push(req.method ?? '');
@@ -84,7 +85,13 @@ test('relay substitutes a private token, rewrites Location, and deletes on exit'
       else res.writeHead(204).end();
     });
   });
-  const relay = await createWhipRelay(upstream.origin, bearer);
+  const relay = await createWhipRelay(
+    upstream.origin,
+    bearer,
+    (method, status) => {
+      diagnostics.push([method, status]);
+    }
+  );
   try {
     assert.notEqual(relay.token, bearer);
     assert.equal((await post(relay, bearer)).status, 403);
@@ -99,6 +106,10 @@ test('relay substitutes a private token, rewrites Location, and deletes on exit'
     assert.equal((await post(relay)).status, 404);
     await relay.close();
     assert.deepEqual(methods, ['POST', 'DELETE']);
+    assert.deepEqual(diagnostics, [
+      ['POST', 201],
+      ['DELETE', 204]
+    ]);
     assert.deepEqual(authorizations, [`Bearer ${bearer}`, `Bearer ${bearer}`]);
   } finally {
     await relay.close();

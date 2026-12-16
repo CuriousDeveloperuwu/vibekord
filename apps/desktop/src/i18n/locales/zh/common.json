@@ -1,4 +1,19 @@
 {
+  "benchmark": {
+    "title": "直播基准测试",
+    "description": "以所选画质测试本地合成画面的编码表现。不会共享屏幕或音频。",
+    "testNow": "立即测试",
+    "testAll": "测试所有编解码器",
+    "cancel": "取消",
+    "running": "正在测试 {{candidate}}…",
+    "recommended": "推荐：{{engine}} 搭配 {{codec}}",
+    "unavailable": "不可用或测试失败：{{candidates}}",
+    "saved": "已保存的结果",
+    "applyNamed": "应用 {{candidate}} 设置",
+    "apply": "应用",
+    "saveFailed": "无法保存测试结果。",
+    "applyFailed": "无法应用测试设置。"
+  },
   "microphoneClipping": "麦克风输入削波",
   "browserGainLabel": "浏览器自动增益",
   "micStatus": {
@@ -123,6 +138,7 @@
   },
   "settings": {
     "title": "桌面设置",
+    "captureEngine": "捕获引擎",
     "nativeEncoderBackend": "OBS 硬件编码器",
     "windowsNativeEncoderDescription": "测试本地 OBS 运行环境。Windows 暂不支持 OBS 屏幕共享。",
     "nativeEncoderDescription": "下次 OBS 屏幕共享时生效。自动模式会选择可用的硬件编码器。",

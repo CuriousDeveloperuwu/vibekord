@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   hasLeagueGameProcess,
   matchLeagueWindows,
-  pickLeagueWindow
+  pickWindowsLeagueWindow
 } from '../league-window';
 
 const root = 'C:/Riot Games/League of Legends';
@@ -21,8 +21,24 @@ test('holds the game across temporary HWND loss, then returns to the lobby after
   const windows = matchLeagueWindows([client], duringLoading, 'win32');
   const hold = hasLeagueGameProcess(duringLoading, installation, 'win32');
   assert.equal(hold, true);
-  assert.equal(pickLeagueWindow(windows, installation, game.id, hold), null);
-  assert.equal(pickLeagueWindow(windows, installation, client.id), client.id);
+  const ready = matchLeagueWindows(
+    [client, game],
+    [lobbyOwner, gameOwner],
+    'win32'
+  );
+  assert.equal(
+    pickWindowsLeagueWindow(ready, installation, client.id, 'client', hold),
+    game.id
+  );
+
+  assert.equal(
+    pickWindowsLeagueWindow(windows, installation, game.id, 'game', hold),
+    null
+  );
+  assert.equal(
+    pickWindowsLeagueWindow(windows, installation, client.id, 'client', hold),
+    client.id
+  );
   const next = { ...game, id: 'window:30:0' };
   const restored = matchLeagueWindows(
     [client, next],
@@ -30,14 +46,15 @@ test('holds the game across temporary HWND loss, then returns to the lobby after
     'win32'
   );
   assert.equal(
-    pickLeagueWindow(restored, installation, game.id, true),
+    pickWindowsLeagueWindow(restored, installation, game.id, 'game', true),
     next.id
   );
   assert.equal(
-    pickLeagueWindow(
-      windows,
+    pickWindowsLeagueWindow(
+      restored,
       installation,
-      game.id,
+      next.id,
+      'game',
       hasLeagueGameProcess([lobbyOwner], installation, 'win32')
     ),
     client.id

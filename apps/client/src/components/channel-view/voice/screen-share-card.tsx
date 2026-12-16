@@ -310,6 +310,7 @@ const ScreenShareCard = memo(
               {isHovered && isOwnUser && (
                 <OwnScreenShareInfo
                   videoRef={screenShareRef}
+                  isNativePreview={!!nativeScreenShare}
                   qualityLabel={qualityLabel}
                 />
               )}

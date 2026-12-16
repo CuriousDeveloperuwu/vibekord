@@ -1,4 +1,19 @@
 {
+  "benchmark": {
+    "title": "Test dello streaming",
+    "description": "Misura la codifica locale di un motivo in movimento alla qualità scelta. Schermo e audio non vengono condivisi.",
+    "testNow": "Prova ora",
+    "testAll": "Prova tutti i codec",
+    "cancel": "Annulla",
+    "running": "Test di {{candidate}}…",
+    "recommended": "Consigliato: {{engine}} con {{codec}}",
+    "unavailable": "Non disponibili o non riusciti: {{candidates}}",
+    "saved": "Risultati salvati",
+    "applyNamed": "Applica le impostazioni di {{candidate}}",
+    "apply": "Applica",
+    "saveFailed": "Impossibile salvare i risultati.",
+    "applyFailed": "Impossibile applicare le impostazioni."
+  },
   "microphoneClipping": "Ingresso del microfono saturo",
   "browserGainLabel": "Guadagno automatico del browser",
   "micStatus": {
@@ -123,6 +138,7 @@
   },
   "settings": {
     "title": "Impostazioni desktop",
+    "captureEngine": "Motore di acquisizione",
     "nativeEncoderBackend": "Encoder hardware OBS",
     "windowsNativeEncoderDescription": "Prova l’ambiente OBS locale. La condivisione dello schermo con OBS non è ancora disponibile su Windows.",
     "nativeEncoderDescription": "Si applica alla prossima condivisione con OBS. Auto seleziona un encoder hardware disponibile.",

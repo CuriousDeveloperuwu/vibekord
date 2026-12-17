@@ -157,5 +157,6 @@
   "serverWizardDoneButton": "Let's go",
   "automaticShareAudioNote": "A monitor shares system audio; a window or game shares only its application audio. If the audio scope cannot be verified, only video is shared.",
   "automaticShareAudioUpgrade": "Update the desktop app to use automatic audio routing.",
+  "automaticShareAudioBrowser": "Tabs and monitors can include audio if the browser offers it. Native windows share video only because their audio scope cannot be verified.",
   "automaticShareAudioPortal": "Native OBS on Wayland cannot yet verify the audio scope. Only video is shared."
 }

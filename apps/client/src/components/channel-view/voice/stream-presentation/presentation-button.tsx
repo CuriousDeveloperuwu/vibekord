@@ -37,7 +37,10 @@ export const PresentationButton = memo(
   ({ prefs, update, fallback, size, className }: TPresentationButtonProps) => {
     const { t } = useTranslation('common');
     const fullscreenContainer = useFullscreenPortalContainer();
-    const active = prefs.mode !== 'off' || prefs.ratio !== 'original';
+    const active =
+      prefs.mode !== 'off' ||
+      prefs.ratio !== 'original' ||
+      prefs.contentRatio !== 'original';
     const labels = {
       off: t('streamPresentationOff'),
       nis: 'NVIDIA NIS',
@@ -47,6 +50,11 @@ export const PresentationButton = memo(
     const handleMode = useCallback(
       (event: ChangeEvent<HTMLSelectElement>) =>
         update({ mode: event.currentTarget.value as TPresentationMode }),
+      [update]
+    );
+    const handleContentRatio = useCallback(
+      (event: ChangeEvent<HTMLSelectElement>) =>
+        update({ contentRatio: event.currentTarget.value as TCropRatio }),
       [update]
     );
     const handleRatio = useCallback(
@@ -134,6 +142,22 @@ export const PresentationButton = memo(
               {t('streamPresentationFallback')}
             </p>
           )}
+          <label className="flex flex-col gap-1 text-sm">
+            {t('streamPresentationContentRatio')}
+            <select
+              className="bg-background text-foreground rounded border p-1.5"
+              value={prefs.contentRatio}
+              onChange={handleContentRatio}
+            >
+              {cropRatios.map((ratio) => (
+                <option key={ratio} value={ratio}>
+                  {ratio === 'original'
+                    ? t('streamPresentationOriginal')
+                    : ratio}
+                </option>
+              ))}
+            </select>
+          </label>
           <label className="flex flex-col gap-1 text-sm">
             {t('streamPresentationCrop')}
             <select

@@ -15,7 +15,7 @@
     globalThis.vibekordDisplayAudit = stream;
     const [video] = stream.getVideoTracks();
     const getSettings = video.getSettings.bind(video);
-    video.getSettings = () => ({ ...getSettings(), displaySurface: 'monitor' });
+    video.getSettings = () => ({ ...getSettings(), displaySurface: 'browser' });
     let context, oscillators = [];
     try {
       if (constraints?.audio) {

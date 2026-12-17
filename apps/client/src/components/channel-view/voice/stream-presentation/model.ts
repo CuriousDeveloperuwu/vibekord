@@ -7,6 +7,7 @@ export type TPresentationPreferences = {
   mode: TPresentationMode;
   sharpness: number;
   ratio: TCropRatio;
+  contentRatio: TCropRatio;
   x: number;
   y: number;
 };
@@ -18,6 +19,7 @@ export const defaultPresentation: TPresentationPreferences = {
   mode: 'off',
   sharpness: 30,
   ratio: 'original',
+  contentRatio: 'original',
   x: 50,
   y: 50
 };
@@ -40,6 +42,10 @@ export const normalizePresentation = (
       entry.ratio && cropRatios.includes(entry.ratio)
         ? entry.ratio
         : 'original',
+    contentRatio:
+      entry.contentRatio && cropRatios.includes(entry.contentRatio)
+        ? entry.contentRatio
+        : 'original',
     x: percent(entry.x, 50),
     y: percent(entry.y, 50)
   };
@@ -50,6 +56,26 @@ const aspects: Record<Exclude<TCropRatio, 'original'>, number> = {
   '21:9': 21 / 9,
   '4:3': 4 / 3,
   '1:1': 1
+};
+
+const cropInside = (
+  { width, height }: TSize,
+  ratio: TCropRatio,
+  x: number,
+  y: number
+): TCrop => {
+  if (ratio === 'original') return { width, height, left: 0, top: 0 };
+
+  const aspect = aspects[ratio];
+  const cropWidth = Math.max(1, Math.min(width, Math.round(height * aspect)));
+  const cropHeight = Math.max(1, Math.min(height, Math.round(width / aspect)));
+
+  return {
+    width: cropWidth,
+    height: cropHeight,
+    left: Math.round(((width - cropWidth) * x) / 100),
+    top: Math.round(((height - cropHeight) * y) / 100)
+  };
 };
 
 export const getCrop = (
@@ -66,17 +92,14 @@ export const getCrop = (
     return null;
   }
 
-  if (prefs.ratio === 'original') return { width, height, left: 0, top: 0 };
-
-  const aspect = aspects[prefs.ratio];
-  const cropWidth = Math.max(1, Math.min(width, Math.round(height * aspect)));
-  const cropHeight = Math.max(1, Math.min(height, Math.round(width / aspect)));
-
+  // native OBS may already have fitted the content into a fixed encoder frame.
+  // remove known centered bars before applying the viewer's output crop.
+  const content = cropInside(source, prefs.contentRatio, 50, 50);
+  const crop = cropInside(content, prefs.ratio, prefs.x, prefs.y);
   return {
-    width: cropWidth,
-    height: cropHeight,
-    left: Math.round(((width - cropWidth) * prefs.x) / 100),
-    top: Math.round(((height - cropHeight) * prefs.y) / 100)
+    ...crop,
+    left: content.left + crop.left,
+    top: content.top + crop.top
   };
 };
 
@@ -86,6 +109,27 @@ export const fitInside = (source: TSize, bounds: TSize): TSize => {
     bounds.height / source.height
   );
   return { width: source.width * scale, height: source.height * scale };
+};
+
+// scale the full decoded frame uniformly, then clip it to the crop viewport.
+export const getCropLayout = (
+  source: TSize,
+  crop: TCrop,
+  bounds: TSize
+): { frame: TSize; video: TCrop } => {
+  const scale = Math.min(
+    bounds.width / crop.width,
+    bounds.height / crop.height
+  );
+  return {
+    frame: { width: crop.width * scale, height: crop.height * scale },
+    video: {
+      width: source.width * scale,
+      height: source.height * scale,
+      left: 0 - crop.left * scale,
+      top: 0 - crop.top * scale
+    }
+  };
 };
 
 // cap processing at 2x the crop and 4K-class pixel count, never allocate

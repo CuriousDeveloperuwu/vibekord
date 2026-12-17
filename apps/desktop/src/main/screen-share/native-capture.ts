@@ -627,6 +627,15 @@ const startNativeCapture = async (
         line === 'managed\tsource-switch-ready'
       )
         current.sourceSwitchable = !localCapture;
+      const switchStage =
+        /^managed\tsource-switch-stage\t(no-live-capture|target-invalid|retry|open-failed|no-frame|not-ready|cancelled|ready)$/.exec(
+          line
+        );
+      if (protocolReady && streaming && current.switchReply && switchStage)
+        logger.info('Native capture source switch stage', {
+          id: current.switchReply.id,
+          stage: switchStage[1]
+        });
       const switched = /^managed\tsource-switch\t(\d{1,10})\t(ok|failed)$/.exec(
         line
       );
@@ -894,6 +903,16 @@ const switchNativeCapture = async (
     )
       return false;
     const id = String(++switchSequence % 1_000_000_000);
+    const started = Date.now();
+    let sourceKind = 'portal';
+    if (windows)
+      sourceKind = target.source.startsWith('window:') ? 'window' : 'screen';
+    logger.info('Native capture source switch requested', {
+      id,
+      sourceKind,
+      audioMode: mode,
+      gameCapture: !!target.gameCapture
+    });
     const changed = await new Promise<boolean>((resolve) => {
       const finish = (success: boolean) => {
         clearTimeout(timeout);
@@ -908,6 +927,7 @@ const switchNativeCapture = async (
       // may leave a subsequently committed unowned capture running.
       const timeout = setTimeout(
         () => {
+          logger.warn('Native capture source switch timed out', { id });
           finish(false);
           void stopNativeCapture(owner, current.id);
         },
@@ -918,11 +938,17 @@ const switchNativeCapture = async (
         `switch\t${id}\t${target.source}\t${mode}\t${target.gameCapture ? 1 : 0}\n`,
         (error) => {
           if (error && current.switchReply?.id === id) {
+            logger.warn('Native capture source switch command failed', { id });
             finish(false);
             void stopNativeCapture(owner, current.id);
           }
         }
       );
+    });
+    logger.info('Native capture source switch finished', {
+      id,
+      changed,
+      elapsedMs: Date.now() - started
     });
     if (!changed && capture === current && !current.stopping && canSwitch())
       throw new Error('The selected source could not be opened');

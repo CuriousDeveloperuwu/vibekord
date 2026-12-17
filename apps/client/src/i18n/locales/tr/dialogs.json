@@ -157,5 +157,6 @@
   "serverWizardDoneButton": "Hadi başlayalım",
   "automaticShareAudioNote": "Monitör sistem sesini, pencere veya oyun yalnızca kendi uygulamasının sesini paylaşır. Ses kapsamı doğrulanamıyorsa yalnızca video paylaşılır.",
   "automaticShareAudioUpgrade": "Otomatik ses yönlendirme için masaüstü uygulamasını güncelleyin.",
+  "automaticShareAudioBrowser": "Tarayıcı izin verirse sekmeler ve monitörler ses içerebilir. Yerel pencereler yalnızca video paylaşır, çünkü ses kapsamı doğrulanamaz.",
   "automaticShareAudioPortal": "Wayland üzerindeki yerel OBS henüz ses kapsamını doğrulayamıyor. Yalnızca video paylaşılır."
 }

@@ -29,10 +29,13 @@ Base: Vibekord dev RC5, commit `75cd0a61e7a97dc8abdd256ad5bc77fe8daeff1d`.
 | Windows managed OBS | Existing default-output WASAPI system mix | Verified process tree on supported Windows |
 | Linux Chromium (X11) | Confirmed monitor, PipeWire with own audio excluded | Video only; the X11 window PID is client-controlled |
 | Linux Wayland Chromium and OBS | Video only when the portal does not expose a trusted source scope | Video only |
-| Browser without desktop bridge | Monitor audio if browser grants it | Video only when application scope cannot be verified |
+| Browser without desktop bridge | Monitor audio if browser grants it | Browser tab audio if granted; native windows video only |
 
 Share audio off never selects an audio route. Missing or unsupported application
-audio must never fall back to system audio. Native Windows maintains one Opus
+audio must never fall back to system audio. The standalone web client requests
+monitor audio where available and suppresses unverified native-window audio.
+A missing audio track is a supported video-only outcome, not a notification;
+capture errors remain in diagnostics. Native Windows maintains one Opus
 encoder when the switch is on, including a silent route for unavailable audio.
 The screen-to-window transition disconnects the old system route before
 committing the image. Chromium reuses its screen-audio producer when present.

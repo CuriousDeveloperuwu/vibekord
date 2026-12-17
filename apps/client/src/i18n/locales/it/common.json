@@ -201,6 +201,7 @@
   "streamPresentationOff": "Disattivato",
   "streamPresentationSharpness": "Nitidezza",
   "streamPresentationFallback": "Miglioramento immagine non disponibile. Riproduzione normale attiva.",
+  "streamPresentationContentRatio": "Formato del contenuto (bande nere)",
   "streamPresentationCrop": "Ritaglia a",
   "streamPresentationOriginal": "Originale",
   "streamPresentationHorizontal": "Posizione orizzontale",
@@ -209,6 +210,5 @@
   "screenShareActions": "Azioni condivisione",
   "switchScreenShareSource": "Cambia sorgente",
   "stopScreenShare": "Interrompi condivisione",
-  "failedSwitchScreenShare": "Impossibile cambiare la sorgente della condivisione.",
-  "captureAudioUnavailable": "Audio della sorgente non disponibile. Viene condiviso solo il video."
+  "failedSwitchScreenShare": "Impossibile cambiare la sorgente della condivisione."
 }

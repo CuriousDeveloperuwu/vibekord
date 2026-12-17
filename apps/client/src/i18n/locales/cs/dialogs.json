@@ -157,5 +157,6 @@
   "serverWizardDoneButton": "Jdeme na to",
   "automaticShareAudioNote": "Monitor sdílí systémový zvuk; okno nebo hra pouze zvuk příslušné aplikace. Pokud rozsah nelze ověřit, sdílí se pouze obraz.",
   "automaticShareAudioUpgrade": "Aktualizujte desktopovou aplikaci pro automatické směrování zvuku.",
+  "automaticShareAudioBrowser": "Prohlížeč umožňuje sdílet zvuk karty nebo monitoru, pokud ho nabízí. Zvuk samostatných oken nelze bezpečně ověřit, proto se sdílí pouze obraz.",
   "automaticShareAudioPortal": "OBS na Waylandu zatím nemůže ověřit rozsah zvuku. Sdílí se pouze obraz."
 }

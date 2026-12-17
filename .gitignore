@@ -8,3 +8,4 @@
 .claude
 /data-test/
 __pycache__/
+*.log

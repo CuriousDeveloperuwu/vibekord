@@ -157,5 +157,6 @@
   "serverWizardDoneButton": "C'est parti",
   "automaticShareAudioNote": "Un écran partage le son du système ; une fenêtre ou un jeu partage uniquement le son de son application. Si la portée audio ne peut pas être vérifiée, seule la vidéo est partagée.",
   "automaticShareAudioUpgrade": "Mettez à jour l’application de bureau pour utiliser le routage audio automatique.",
+  "automaticShareAudioBrowser": "Les onglets et les écrans peuvent inclure le son si le navigateur le propose. Les fenêtres natives partagent uniquement la vidéo car la portée audio ne peut pas être vérifiée.",
   "automaticShareAudioPortal": "OBS natif sous Wayland ne peut pas encore vérifier la portée audio. Seule la vidéo est partagée."
 }

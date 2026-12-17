@@ -2,6 +2,7 @@
 #include "windows-capture-source.h"
 #include "windows-league-watcher.h"
 #include "windows-capture-target.h"
+#include "windows-capture-stage.h"
 #include "managed-input.h"
 
 #include <obs.h>
@@ -380,83 +381,107 @@ void pumpWindowsGameCapture() {
 bool switchWindowsCapture(std::string_view target, bool enableGame, bool applicationAudio,
     const std::function<bool()>& cancelled, const std::function<void()>& pump,
     const std::function<void()>& beforeCommit) {
+    const auto stage = [](const char* reason) {
+        std::cout << "managed\tsource-switch-stage\t" << reason << '\n' << std::flush;
+    };
+    const auto fail = [&](const char* reason) {
+        stage(reason);
+        return false;
+    };
     auto capture = liveCapture.lock();
-    if (!capture) return false;
+    if (!capture) return fail("no-live-capture");
     HWND window = nullptr;
     HMONITOR monitor = nullptr;
     std::optional<Candidate> candidate;
     if (target.substr(0, 7) == "window:") {
         const auto parsed = windows_target::parse(target, false, true);
-        if (!parsed) return false;
+        if (!parsed) return fail("target-invalid");
         window = reinterpret_cast<HWND>(parsed->hwnd);
         DWORD pid = 0;
         bool complete = true;
-        if (!GetWindowThreadProcessId(window, &pid) || pid != parsed->pid) return false;
+        if (!GetWindowThreadProcessId(window, &pid) || pid != parsed->pid) return fail("target-invalid");
         auto process = league_follow::openIdentity(pid, complete);
-        if (!process || process->started != parsed->started) return false;
+        if (!process || process->started != parsed->started) return fail("target-invalid");
         candidate = league_follow::makeCandidate(window, process);
-        if (!candidate->valid()) return false;
+        if (!candidate->valid()) return fail("target-invalid");
     } else if (target.substr(0, 7) == "screen:" && !enableGame && !applicationAudio) {
         target.remove_prefix(7);
         const auto separator = target.find(':');
         POINT center{};
         if (separator == std::string_view::npos ||
             !windows_target::number(target.substr(0, separator), center.x) ||
-            !windows_target::number(target.substr(separator + 1), center.y)) return false;
+            !windows_target::number(target.substr(separator + 1), center.y)) return fail("target-invalid");
         monitor = MonitorFromPoint(center, MONITOR_DEFAULTTONULL);
-        if (!monitor) return false;
-    } else return false;
+        if (!monitor) return fail("target-invalid");
+    } else return fail("target-invalid");
 
+    const auto targetValid = [&]() {
+        if (candidate) return candidate->valid();
+        MONITORINFO info{};
+        info.cbSize = sizeof(info);
+        return GetMonitorInfoW(monitor, &info) != FALSE;
+    };
+
+    // keep the approved old source and audio live while staging the replacement.
+    // one fresh WGC session can recover a transient open/first-frame failure.
+    std::unique_ptr<WinrtCapture, Capture::Free> next(nullptr, capture->freeCapture);
+    const windows_stage::Operations ops{
+        []() { return Clock::now(); },
+        [&]() {
+            obs_enter_graphics();
+            auto* opened = window ? capture->initWindow(TRUE, window, FALSE, FALSE)
+                                  : capture->initMonitor(TRUE, monitor, FALSE);
+            obs_leave_graphics();
+            next.reset(opened);
+            return opened != nullptr;
+        },
+        [&]() {
+            obs_enter_graphics();
+            const bool ready = capture->active(next.get()) && capture->width(next.get()) && capture->height(next.get());
+            obs_leave_graphics();
+            return ready;
+        },
+        [&]() { next.reset(); },
+        targetValid, cancelled, pump, stage
+    };
+    if (!windows_stage::wait(window != nullptr, ops)) return false;
+    if (cancelled()) return fail("cancelled");
+    if (!targetValid()) return fail("target-invalid");
+    stage("ready");
+    // never let the old system/application audio play over the new image.
+    beforeCommit();
+    if (cancelled()) return fail("cancelled");
+    if (!targetValid()) return fail("target-invalid");
+    std::unique_ptr<GameHook> oldGame;
+    std::unique_ptr<league_follow::Watcher> oldFollow;
+    WinrtCapture* oldHandle = nullptr;
+    WinrtCapture* oldPending = nullptr;
     obs_enter_graphics();
-    auto* opened = window ? capture->initWindow(TRUE, window, FALSE, FALSE)
-                          : capture->initMonitor(TRUE, monitor, FALSE);
-    obs_leave_graphics();
-    if (!opened) return false;
-    std::unique_ptr<WinrtCapture, Capture::Free> next(opened, capture->freeCapture);
-    const auto deadline = Clock::now() + std::chrono::seconds(8);
-    while (Clock::now() < deadline && !cancelled()) {
-        pump();
-        if (candidate && !candidate->valid()) return false;
-        obs_enter_graphics();
-        const bool ready = capture->active(next.get()) && capture->width(next.get()) && capture->height(next.get());
-        obs_leave_graphics();
-        if (!ready) continue;
-        if (cancelled()) return false;
-        // Never let the old system/application audio play over the new image.
-        beforeCommit();
-        if (cancelled() || (candidate && !candidate->valid())) return false;
-        std::unique_ptr<GameHook> oldGame;
-        std::unique_ptr<league_follow::Watcher> oldFollow;
-        WinrtCapture* oldHandle = nullptr;
-        WinrtCapture* oldPending = nullptr;
-        obs_enter_graphics();
-        {
-            const std::lock_guard lock(capture->access);
-            oldHandle = std::exchange(capture->handle, next.release());
-            oldPending = std::exchange(capture->pendingCapture, nullptr);
-            oldGame = std::move(capture->game);
-            oldFollow = std::move(capture->follow);
-            capture->fixed = std::move(candidate);
-            capture->onAir.reset();
-            capture->opening.reset();
-            capture->window = window;
-            capture->monitor = monitor;
-            capture->attemptedGame.reset();
-            capture->nextOpen = {};
-            capture->nextGameCheck = {};
-            capture->fixedDeadline = Clock::now() + std::chrono::seconds(8);
-            managedWindowFollow = false;
-            managedGameCapture = enableGame;
-            managedApplicationAudio = applicationAudio;
-            std::atomic_store(&audioProcess, std::shared_ptr<league_follow::Process>{});
-            capture->publishAudio();
-        }
-        obs_leave_graphics();
-        if (oldHandle) capture->freeCapture(oldHandle);
-        if (oldPending) capture->freeCapture(oldPending);
-        return true;
+    {
+        const std::lock_guard lock(capture->access);
+        oldHandle = std::exchange(capture->handle, next.release());
+        oldPending = std::exchange(capture->pendingCapture, nullptr);
+        oldGame = std::move(capture->game);
+        oldFollow = std::move(capture->follow);
+        capture->fixed = std::move(candidate);
+        capture->onAir.reset();
+        capture->opening.reset();
+        capture->window = window;
+        capture->monitor = monitor;
+        capture->attemptedGame.reset();
+        capture->nextOpen = {};
+        capture->nextGameCheck = {};
+        capture->fixedDeadline = Clock::now() + std::chrono::seconds(8);
+        managedWindowFollow = false;
+        managedGameCapture = enableGame;
+        managedApplicationAudio = applicationAudio;
+        std::atomic_store(&audioProcess, std::shared_ptr<league_follow::Process>{});
+        capture->publishAudio();
     }
-    return false;
+    obs_leave_graphics();
+    if (oldHandle) capture->freeCapture(oldHandle);
+    if (oldPending) capture->freeCapture(oldPending);
+    return true;
 }
 void registerWindowsCaptureSource() {
     obs_source_info info{};

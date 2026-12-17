@@ -7,8 +7,8 @@ import {
   type RefObject
 } from 'react';
 import {
-  fitInside,
   getCrop,
+  getCropLayout,
   type TPresentationPreferences,
   type TSize
 } from './model';
@@ -40,7 +40,10 @@ export const StreamPresentation = memo(
     const [source, setSource] = useState<TSize>({ width: 0, height: 0 });
     const [bounds, setBounds] = useState<TSize>({ width: 0, height: 0 });
     const useCanvas = processingEnabled && prefs.mode !== 'off';
-    const needsFraming = useCanvas || prefs.ratio !== 'original';
+    const needsFraming =
+      useCanvas ||
+      prefs.ratio !== 'original' ||
+      prefs.contentRatio !== 'original';
 
     useLayoutEffect(() => {
       if (!needsFraming) return;
@@ -80,13 +83,12 @@ export const StreamPresentation = memo(
     const frameStyle: CSSProperties = { width: '100%', height: '100%' };
     const videoStyle: CSSProperties = {};
     if (crop && needsFraming && bounds.width > 0 && bounds.height > 0) {
-      Object.assign(frameStyle, fitInside(crop, bounds));
-      Object.assign(videoStyle, {
-        width: `${(100 * source.width) / crop.width}%`,
-        height: `${(100 * source.height) / crop.height}%`,
-        left: `${(-100 * crop.left) / crop.width}%`,
-        top: `${(-100 * crop.top) / crop.height}%`,
-        objectFit: 'fill'
+      const layout = getCropLayout(source, crop, bounds);
+      Object.assign(frameStyle, layout.frame);
+      Object.assign(videoStyle, layout.video, {
+        // tailwind's default video max-width would shrink the enlarged frame.
+        maxWidth: 'none',
+        maxHeight: 'none'
       });
     }
 
@@ -111,7 +113,7 @@ export const StreamPresentation = memo(
       >
         <div
           ref={frameRef}
-          className="relative overflow-hidden"
+          className="relative flex-none overflow-hidden"
           style={frameStyle}
         >
           <video
@@ -119,7 +121,7 @@ export const StreamPresentation = memo(
             autoPlay
             muted
             playsInline
-            className="absolute inset-0 size-full object-contain bg-black"
+            className="absolute left-0 top-0 size-full object-contain bg-black"
             style={videoStyle}
           />
           {useCanvas && (

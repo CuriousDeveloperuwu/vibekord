@@ -201,6 +201,7 @@
   "streamPresentationOff": "关闭",
   "streamPresentationSharpness": "锐度",
   "streamPresentationFallback": "图像增强不可用，正在使用普通播放。",
+  "streamPresentationContentRatio": "内容宽高比（黑边）",
   "streamPresentationCrop": "裁剪为",
   "streamPresentationOriginal": "原始比例",
   "streamPresentationHorizontal": "水平位置",
@@ -209,6 +210,5 @@
   "screenShareActions": "直播操作",
   "switchScreenShareSource": "切换来源",
   "stopScreenShare": "结束直播",
-  "failedSwitchScreenShare": "无法切换直播来源。",
-  "captureAudioUnavailable": "此来源的音频不可用，仅分享画面。"
+  "failedSwitchScreenShare": "无法切换直播来源。"
 }

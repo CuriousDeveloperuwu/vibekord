@@ -157,5 +157,6 @@
   "serverWizardDoneButton": "¡Vamos!",
   "automaticShareAudioNote": "Un monitor comparte el audio del sistema; una ventana o juego, solo el audio de su aplicación. Si no se puede verificar el alcance, solo se comparte vídeo.",
   "automaticShareAudioUpgrade": "Actualiza la aplicación de escritorio para usar el enrutamiento automático de audio.",
+  "automaticShareAudioBrowser": "Las pestañas y los monitores pueden incluir audio si el navegador lo ofrece. Las ventanas nativas solo comparten vídeo porque no se puede verificar el alcance del audio.",
   "automaticShareAudioPortal": "OBS nativo en Wayland aún no puede verificar el alcance del audio. Solo se comparte vídeo."
 }

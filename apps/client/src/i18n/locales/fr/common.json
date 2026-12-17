@@ -201,6 +201,7 @@
   "streamPresentationOff": "Désactivé",
   "streamPresentationSharpness": "Netteté",
   "streamPresentationFallback": "Amélioration de l’image indisponible. Lecture normale utilisée.",
+  "streamPresentationContentRatio": "Format du contenu (bandes noires)",
   "streamPresentationCrop": "Recadrer en",
   "streamPresentationOriginal": "Original",
   "streamPresentationHorizontal": "Position horizontale",
@@ -209,6 +210,5 @@
   "screenShareActions": "Actions du partage",
   "switchScreenShareSource": "Changer de source",
   "stopScreenShare": "Arrêter le partage",
-  "failedSwitchScreenShare": "Impossible de changer la source du partage.",
-  "captureAudioUnavailable": "Le son de cette source est indisponible. Seule la vidéo est partagée."
+  "failedSwitchScreenShare": "Impossible de changer la source du partage."
 }

@@ -90,11 +90,13 @@ const ScreenShareOptionsDialog = memo(
     let audioNote:
       | 'automaticShareAudioNote'
       | 'automaticShareAudioUpgrade'
+      | 'automaticShareAudioBrowser'
       | 'automaticShareAudioPortal' = 'automaticShareAudioNote';
     if (engine === 'obs' && !desktop?.automaticShareAudio)
       audioNote = 'automaticShareAudioUpgrade';
     else if (engine === 'obs' && !isWindows)
       audioNote = 'automaticShareAudioPortal';
+    else if (!desktop) audioNote = 'automaticShareAudioBrowser';
 
     const handleConfirm = () => {
       if (!canConfirm) return;

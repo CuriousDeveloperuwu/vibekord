@@ -3,6 +3,7 @@ import {
   defaultPresentation,
   fitInside,
   getCrop,
+  getCropLayout,
   getPassPlan,
   getRenderSize,
   needsUpscale,
@@ -47,6 +48,60 @@ describe('local stream presentation', () => {
     expect(crop).toEqual({ left: 0, top: 257, width: 1920, height: 823 });
   });
 
+  test('scales the decoded video uniformly beyond the clipping frame', () => {
+    const source = { width: 3440, height: 1440 };
+    const crop = getCrop(source, { ...defaultPresentation, ratio: '16:9' });
+    if (!crop) throw new Error('Missing crop');
+    expect(getCropLayout(source, crop, { width: 1280, height: 720 })).toEqual({
+      frame: { width: 1280, height: 720 },
+      video: { width: 1720, height: 720, left: -220, top: 0 }
+    });
+
+    const vertical = getCrop(
+      { width: 1920, height: 1080 },
+      { ...defaultPresentation, ratio: '21:9', y: 100 }
+    );
+    if (!vertical) throw new Error('Missing crop');
+    expect(
+      getCropLayout({ width: 1920, height: 1080 }, vertical, {
+        width: 960,
+        height: 600
+      })
+    ).toEqual({
+      frame: { width: 960, height: 411.5 },
+      video: { width: 960, height: 540, left: 0, top: -128.5 }
+    });
+  });
+
+  test('removes encoded black bars before cropping to the target aspect', () => {
+    const source = { width: 1920, height: 1080 };
+    const prefs = { ...defaultPresentation, contentRatio: '21:9' as const };
+    expect(getCrop(source, prefs)).toEqual({
+      width: 1920,
+      height: 823,
+      left: 0,
+      top: 129
+    });
+    expect(getCrop(source, { ...prefs, ratio: '16:9' })).toEqual({
+      width: 1463,
+      height: 823,
+      left: 229,
+      top: 129
+    });
+    expect(getCrop(source, { ...prefs, ratio: '16:9', x: 100 })).toEqual({
+      width: 1463,
+      height: 823,
+      left: 457,
+      top: 129
+    });
+    expect(getCrop(source, { ...prefs, contentRatio: '4:3' })).toEqual({
+      width: 1440,
+      height: 1080,
+      left: 240,
+      top: 0
+    });
+  });
+
   test('keeps all crop pixels inside odd sized and tiny frames', () => {
     for (const source of [
       { width: 1279, height: 719 },
@@ -75,17 +130,24 @@ describe('local stream presentation', () => {
       normalizePresentation({
         mode: 'dlss',
         ratio: 'broken',
+        contentRatio: 'broken',
         sharpness: Infinity,
         x: -1,
         y: 251
       })
     ).toEqual({ ...defaultPresentation, x: 0, y: 100 });
     expect(
-      normalizePresentation({ mode: 'nis', ratio: '4:3', sharpness: 42.6 })
+      normalizePresentation({
+        mode: 'nis',
+        ratio: '4:3',
+        contentRatio: '21:9',
+        sharpness: 42.6
+      })
     ).toEqual({
       ...defaultPresentation,
       mode: 'nis',
       ratio: '4:3',
+      contentRatio: '21:9',
       sharpness: 43
     });
   });

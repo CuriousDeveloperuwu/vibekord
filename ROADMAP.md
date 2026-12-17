@@ -12,7 +12,7 @@ and a maintainable self-hosted chat platform. The active branch is
 | Automated checks | The parity run passed 2,934 Bun tests and 58 headless Chromium E2E tests, with two configured skips. The separate plugin suite passed all 17 tests. |
 | Linux packaging | The Linux x64 AppImage was built, extracted and verified. Installed runtime, portal and hardware coverage still need target-system checks. |
 | Open regressions | Firefox cases fail at received mono audio, including a Sharkord-only reference case. A consumer-close warning can appear at the end of a stream even when teardown completes. |
-| Release readiness | RC2 is an experimental prerelease. Platform runtime, full interoperability, stability, security and distribution reviews remain open. |
+| Release readiness | [RC6](https://github.com/CuriousDeveloperuwu/vibekord/releases/tag/v0.0.34-rc.6) is the current experimental candidate. Platform runtime, full interoperability, stability, security and distribution reviews remain open. |
 
 See the [upstream comparison](docs/upstream-parity-0.1.4.md) and
 [regression and candidate review](docs/regression-release-0088-0089.md).
@@ -67,12 +67,13 @@ platform-specific support.
 
 - Remote screen and external video cards offer local per-stream framing and
   optional WebGL2 NIS, FSR 1 EASU/RCAS or CAS enhancement. Cropping is also
-  available without WebGL2. These settings never change the received track,
-  sender, audio, negotiated quality or server protocol. Native picture-in-picture
+  available without WebGL2, with uniform video scaling and optional content
+  ratio correction for OBS black bars. These settings never change the received
+  track, sender, audio, negotiated quality or server protocol. Native picture-in-picture
   retains the original video. Verify actual GPU performance, frame pacing, color,
   zoom, multi-stream layouts and recovery on Windows and Linux before release.
   See [local stream presentation](docs/stream-presentation.md) for the shader
-  smoke, local limits and remaining verification.
+  smoke, the Chromium CSS clipping regression test and remaining verification.
 - Active sharing controls offer source switching separately from stopping.
   Chromium keeps its video producer and session quality; managed OBS stages a
   replacement WGC or Wayland portal source without another encoder or WHIP
@@ -81,6 +82,10 @@ platform-specific support.
   process audio, or video only if the scope is not available. Windows process
   loopback requires a supported OS. Linux Chromium can share monitor audio
   on X11, while X11 windows and Wayland portal sources share video only.
+  Standalone browser captures retain explicitly granted tab and monitor
+  audio. Unverified native windows remain video-only. Missing audio no longer
+  generates a warning on each start or switch; the capture dialog explains
+  browser limits and actual audio errors remain in diagnostics.
   Linux legacy OBS streams with an explicitly routed audio lease cannot switch
   without restarting; the new automatic video-only route can switch. Chromium
   League video follow silences the old application audio rather than reusing it.
@@ -95,6 +100,12 @@ platform-specific support.
 - Verify Chromium, managed OBS and external WHIP end to end. Cover source and
   audio consent, expired tokens, reconnect, failed starts, repeated stop and
   cleanup. Retain the Chromium path.
+- Windows manual window switching retries an unsuccessful WGC staging once
+  within a bounded deadline, retaining the approved old capture until the new
+  one is ready. Logs include the switch stage and outcome without window titles
+  or raw source identifiers. The staging policy passed deterministic C++ tests
+  for retry, timeout, invalid identity and cancellation. The Firefox-window
+  switching check on Windows hardware remains pending.
 - Measure capture copies, frame pacing, decode and multi-stream rendering.
   Compare identical Chromium and OBS workloads with actual encoder use,
   CPU/GPU, RAM/VRAM, dropped frames and capture-to-display latency.
@@ -198,7 +209,7 @@ See the [feature inventory](docs/feature-inventory-0077.md) and
 The [RC2 audit](docs/rc2-audit.md) summarizes the integration candidates and
 tracks the performance and security findings with their verification status.
 The new integration candidates are deferred. Server release binaries use
-`vibekord-*` filenames. [RC2](https://github.com/CuriousDeveloperuwu/vibekord/releases/tag/v0.0.34-rc.2) is available for testing, with Firefox mono tracked separately.
+`vibekord-*` filenames. Firefox mono remains tracked separately.
 
 ## Release acceptance
 

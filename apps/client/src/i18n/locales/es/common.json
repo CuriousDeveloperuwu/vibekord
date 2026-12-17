@@ -201,6 +201,7 @@
   "streamPresentationOff": "Desactivado",
   "streamPresentationSharpness": "Nitidez",
   "streamPresentationFallback": "Mejora de imagen no disponible. Se usa la reproducción normal.",
+  "streamPresentationContentRatio": "Proporción del contenido (barras negras)",
   "streamPresentationCrop": "Recortar a",
   "streamPresentationOriginal": "Original",
   "streamPresentationHorizontal": "Posición horizontal",
@@ -209,6 +210,5 @@
   "screenShareActions": "Acciones de transmisión",
   "switchScreenShareSource": "Cambiar fuente",
   "stopScreenShare": "Detener transmisión",
-  "failedSwitchScreenShare": "No se pudo cambiar la fuente de transmisión.",
-  "captureAudioUnavailable": "El audio de esta fuente no está disponible. Solo se comparte vídeo."
+  "failedSwitchScreenShare": "No se pudo cambiar la fuente de transmisión."
 }

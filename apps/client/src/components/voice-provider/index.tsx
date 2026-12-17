@@ -57,6 +57,10 @@ import {
   clearVoiceControlsBridge,
   setVoiceControlsBridge
 } from './controls-bridge';
+import {
+  filterDisplayAudio,
+  getDisplayAudioHints
+} from './display-audio-scope';
 import { FloatingPinnedCard } from './floating-pinned-card';
 import {
   getPreferredScreenCodec,
@@ -870,6 +874,7 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
         };
 
         const displayMediaConstraints: MediaStreamConstraints = {
+          ...getDisplayAudioHints(wantsSystemAudio, !!desktopApi),
           video: {
             ...captureLimits,
             // @ts-expect-error - display capture only, not in MediaTrackConstraints
@@ -970,22 +975,13 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
           throw new Error('Voice session changed while selecting capture');
         }
         screenShareCaptureRef.current = stream;
-        const filterUnverifiedBrowserAudio = (capture: MediaStream) => {
-          if (
-            !wantsSystemAudio ||
-            (!desktopApi &&
-              capture.getVideoTracks()[0]?.getSettings().displaySurface !==
-                'monitor')
-          ) {
-            for (const track of capture.getAudioTracks()) {
-              capture.removeTrack(track);
-              track.stop();
-            }
-          }
-        };
-        filterUnverifiedBrowserAudio(stream);
+        filterDisplayAudio(stream, wantsSystemAudio, !!desktopApi);
 
-        if (wantsSystemAudio && stream.getAudioTracks().length === 0) {
+        if (
+          desktopApi &&
+          wantsSystemAudio &&
+          stream.getAudioTracks().length === 0
+        ) {
           const systemAudioTrack = await getDesktopSystemAudioTrack();
 
           if (systemAudioTrack) {
@@ -1004,8 +1000,6 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
 
         const videoTrack = stream.getVideoTracks()[0];
         const audioTrack = stream.getAudioTracks()[0];
-        if (wantsSystemAudio && !audioTrack)
-          toast.warning(t('captureAudioUnavailable'));
 
         if (videoTrack) {
           const capture = await limitScreenCapture(videoTrack, captureLimits);
@@ -1394,7 +1388,7 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
               candidate = await navigator.mediaDevices.getDisplayMedia(
                 displayMediaConstraints
               );
-              filterUnverifiedBrowserAudio(candidate);
+              filterDisplayAudio(candidate, wantsSystemAudio, !!desktopApi);
               const nextTrack = candidate.getVideoTracks()[0];
               if (!nextTrack || !isCurrent()) return false;
               await limitScreenCapture(nextTrack, captureLimits);
@@ -1441,7 +1435,7 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
                 .getAudioTracks()
                 .find((track) => track.readyState === 'live');
               try {
-                if (!nextAudio && wantsSystemAudio && isCurrent())
+                if (!nextAudio && wantsSystemAudio && desktopApi && isCurrent())
                   nextAudio = await getDesktopSystemAudioTrack();
                 else stopDesktopSystemAudio();
                 if (nextAudio && isCurrent()) {
@@ -1456,7 +1450,9 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
                   if (isCurrent()) {
                     stopDesktopSystemAudio();
                     if (wantsSystemAudio)
-                      toast.warning(t('captureAudioUnavailable'));
+                      voiceLogger.info(
+                        'screen: switched without an audio track'
+                      );
                   }
                 }
               } catch (error) {
@@ -1467,8 +1463,6 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
                 if (isCurrent()) {
                   setLocalScreenShareAudio(undefined);
                   stopDesktopSystemAudio();
-                  if (wantsSystemAudio)
-                    toast.warning(t('captureAudioUnavailable'));
                   voiceLogger.warn('screen: switched without audio', {
                     error: String(error)
                   });

@@ -10,8 +10,14 @@ audio, capture permissions, encoder or the upstream protocol is modified.
 - Aspect ratio presets: original, 16:9, 21:9, 4:3 and 1:1, with horizontal and
   vertical position controls. A 3440x1440 source cropped to 16:9 shows
   2560x1440, with 440 pixels discarded from each side when centered.
-- Cropping uses the video element's CSS viewport and works without GPU
-  enhancement. It also clips every shader tap to the selected source rectangle.
+- Cropping uniformly scales the decoded video and clips it at the viewport
+  (including when WebGL is unavailable); Tailwind's default video size cap is
+  disabled for the cropped video. Shader taps use the same source rectangle.
+- Managed OBS can fit ultrawide or portrait sources into a fixed 16:9 encoder
+  frame, leaving centered black bars. For a known padded 21:9 source, choose
+  Content ratio (black bars): 21:9, then Crop to: 16:9. The content ratio defaults
+  to Original and applies only locally. No automatic black-bar detection is
+  attempted, so dark game scenes are not mistaken for bars.
 - NIS uses a scalar FP32 SDR fragment port of NVIDIA's SDK 1.0.3 directional
   scaler, edge map, 64-phase coefficient banks and USM. FSR 1 uses FP32 EASU
   and RCAS with noise suppression. CAS uses AMD's linear-light three-channel
@@ -55,7 +61,12 @@ EASU/RCAS, bilinear/CAS and bilinear/NIS framebuffer sequences. Pure geometry,
 preference normalization and pass selection assertions passed with Node 24
 using a test adapter (Bun was not installed in the patch workspace).
 
-The integration passed the seven Bun model tests and the Mesa shader smoke.
+The original integration passed seven Bun model tests and Mesa shader smoke.
+For the RC5 crop fix, all nine model tests passed with the Node test adapter
+and the five Mesa shader programs passed the smoke test again. The opt-in SFU
+audio E2E now also checks that a square crop actually extends the decoded video
+past the viewport without distorting its aspect. That browser integration test
+has not yet been run against the patch.
 On CachyOS (X11 and Wayland) and Windows, exercise
 1080p60 and 3440x1440 streams with changing simulcast layers, different DPI,
 fullscreen/zoom/pin, pause/resume, hidden tabs, stream end/restart, multiple

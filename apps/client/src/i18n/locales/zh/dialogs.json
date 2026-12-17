@@ -157,5 +157,6 @@
   "serverWizardDoneButton": "开始吧",
   "automaticShareAudioNote": "分享显示器时使用系统音频；分享窗口或游戏时仅使用对应应用的音频。无法验证音频范围时，仅分享画面。",
   "automaticShareAudioUpgrade": "请更新桌面应用以使用自动音频路由。",
+  "automaticShareAudioBrowser": "如果浏览器支持，标签页和显示器可以分享音频。由于无法验证原生窗口的音频范围，窗口仅分享画面。",
   "automaticShareAudioPortal": "Wayland 上的原生 OBS 暂时无法验证音频范围，仅分享画面。"
 }

@@ -201,6 +201,7 @@
   "streamPresentationOff": "Off",
   "streamPresentationSharpness": "Sharpness",
   "streamPresentationFallback": "Image enhancement unavailable. Using normal playback.",
+  "streamPresentationContentRatio": "Content ratio (black bars)",
   "streamPresentationCrop": "Crop to",
   "streamPresentationOriginal": "Original",
   "streamPresentationHorizontal": "Horizontal position",
@@ -209,6 +210,5 @@
   "screenShareActions": "Stream actions",
   "switchScreenShareSource": "Switch source",
   "stopScreenShare": "Stop stream",
-  "failedSwitchScreenShare": "Could not switch the stream source.",
-  "captureAudioUnavailable": "Audio for this source is unavailable. Sharing video only."
+  "failedSwitchScreenShare": "Could not switch the stream source."
 }

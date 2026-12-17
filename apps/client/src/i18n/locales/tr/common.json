@@ -201,6 +201,7 @@
   "streamPresentationOff": "Kapalı",
   "streamPresentationSharpness": "Keskinlik",
   "streamPresentationFallback": "Görüntü iyileştirme kullanılamıyor. Normal oynatma kullanılıyor.",
+  "streamPresentationContentRatio": "İçerik oranı (siyah çubuklar)",
   "streamPresentationCrop": "Kırpma oranı",
   "streamPresentationOriginal": "Orijinal",
   "streamPresentationHorizontal": "Yatay konum",
@@ -209,6 +210,5 @@
   "screenShareActions": "Yayın işlemleri",
   "switchScreenShareSource": "Kaynağı değiştir",
   "stopScreenShare": "Yayını durdur",
-  "failedSwitchScreenShare": "Yayın kaynağı değiştirilemedi.",
-  "captureAudioUnavailable": "Bu kaynağın sesi kullanılamıyor. Yalnızca video paylaşılıyor."
+  "failedSwitchScreenShare": "Yayın kaynağı değiştirilemedi."
 }

@@ -247,6 +247,38 @@ for (const ptt of [false, true]) {
             .getByRole('button', { name: /Watch stream|Resume stream/ })
             .click();
           await measure('screen-stereo', stereo, 'stereo');
+          const shareCard = receiver.locator(
+            '[class~="group/screen-share-card"]'
+          );
+          const shareVideo = shareCard.locator('video');
+          await shareCard.hover();
+          await shareCard.getByTitle('Stream appearance').click();
+          await receiver
+            .getByLabel('Crop to', { exact: true })
+            .selectOption('1:1');
+          // the decoded synthetic display is 16:9; a square crop must clip the
+          // sides, not squeeze the video down to the square viewport.
+          const viewport = shareVideo.locator('xpath=..');
+          await expect
+            .poll(async () => {
+              const [video, frame] = await Promise.all([
+                shareVideo.boundingBox(),
+                viewport.boundingBox()
+              ]);
+              if (!video || !frame || !video.height || !frame.height)
+                return false;
+              return (
+                Math.abs(frame.width / frame.height - 1) < 0.02 &&
+                Math.abs(video.width / video.height - 640 / 360) < 0.02 &&
+                video.x < frame.x &&
+                video.x + video.width > frame.x + frame.width
+              );
+            })
+            .toBe(true);
+          await receiver
+            .getByRole('button', { name: 'Reset', exact: true })
+            .click();
+          await receiver.keyboard.press('Escape');
           await expect(receiver.getByTitle('External OBS / WHIP')).toHaveCount(
             0
           );

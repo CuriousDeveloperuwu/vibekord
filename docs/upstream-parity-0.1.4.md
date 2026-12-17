@@ -15,7 +15,7 @@ per-server Trusted Links.
 | SDK | Integrated the upstream channel-list item slot and its capability filtering. |
 | Server | Integrated upstream role hierarchy and channel access checks, plus address pinning for outbound media proxy and preview requests. |
 | Vibekord | Retained the native capture, OBS, Quick Stream, audio processing and desktop bridge extensions. Vibekord remains a separate release and updater identity. |
-| Branding | Derived the Web, PWA and desktop icon assets from the user-supplied Retro CRT Starburst PNG. Public icon paths and the source PNG are preserved. |
+| Branding | Derived the Web, PWA and desktop icon assets from the user-supplied Retro CRT Starburst PNG. Public icon paths and the [source PNG](assets/retro-crt-starburst.png) are preserved. |
 
 The address-pinning work addresses the specific missing connection binding
 identified in H87-02. Broader outbound and release acceptance remain separate

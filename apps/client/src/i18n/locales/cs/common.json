@@ -203,6 +203,7 @@
   "streamPresentationOff": "Vypnuto",
   "streamPresentationSharpness": "Ostrost",
   "streamPresentationFallback": "Vylepšení obrazu není dostupné. Používá se běžné přehrávání.",
+  "streamPresentationContentRatio": "Poměr obsahu (černé pruhy)",
   "streamPresentationCrop": "Oříznout na",
   "streamPresentationOriginal": "Původní",
   "streamPresentationHorizontal": "Vodorovná poloha",
@@ -211,6 +212,5 @@
   "screenShareActions": "Možnosti sdílení",
   "switchScreenShareSource": "Změnit zdroj",
   "stopScreenShare": "Ukončit sdílení",
-  "failedSwitchScreenShare": "Zdroj sdílení se nepodařilo změnit.",
-  "captureAudioUnavailable": "Zvuk vybraného zdroje není dostupný. Sdílí se pouze obraz."
+  "failedSwitchScreenShare": "Zdroj sdílení se nepodařilo změnit."
 }

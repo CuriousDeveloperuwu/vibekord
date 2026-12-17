@@ -203,6 +203,7 @@
   "streamPresentationOff": "Выкл.",
   "streamPresentationSharpness": "Резкость",
   "streamPresentationFallback": "Улучшение изображения недоступно. Используется обычное воспроизведение.",
+  "streamPresentationContentRatio": "Формат содержимого (чёрные полосы)",
   "streamPresentationCrop": "Обрезать до",
   "streamPresentationOriginal": "Исходное",
   "streamPresentationHorizontal": "Горизонтальное положение",
@@ -211,6 +212,5 @@
   "screenShareActions": "Действия трансляции",
   "switchScreenShareSource": "Сменить источник",
   "stopScreenShare": "Остановить трансляцию",
-  "failedSwitchScreenShare": "Не удалось сменить источник трансляции.",
-  "captureAudioUnavailable": "Звук этого источника недоступен. Передаётся только видео."
+  "failedSwitchScreenShare": "Не удалось сменить источник трансляции."
 }

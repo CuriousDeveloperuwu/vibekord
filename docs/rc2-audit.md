@@ -82,7 +82,7 @@ tracked separately.
 Future server build outputs and candidate manifests use `vibekord-*`
 filenames. The Docker build consumes these files while retaining the existing
 container entrypoint and storage conventions. The candidate verifier rejects
-stale `sharkord-*` executables. [RC2](https://github.com/CuriousDeveloperuwu/vibekord/releases/tag/v0.0.34-rc.2) is an experimental prerelease. Firefox mono interoperability and unresolved acceptance evidence remain tracked below.
+stale `sharkord-*` executables. RC2 was an experimental prerelease. Firefox mono interoperability and unresolved acceptance evidence remain tracked below.
 
 The web and desktop server badges use the Starburst application artwork when
 the Vibekord handshake is present. The badge continues to indicate product

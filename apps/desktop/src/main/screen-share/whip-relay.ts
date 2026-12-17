@@ -154,7 +154,8 @@ const createWhipRelay = async (
     status: number,
     elapsedMs: number,
     whipId?: string
-  ) => void
+  ) => void,
+  geometryTiming = { retryMs: 1000, maxRetryMs: 30_000, refreshMs: 30_000 }
 ) => {
   const endpoint = getWhipEndpoint(serverUrl);
   if (!/^[a-f0-9]{64}$/i.test(serverToken))
@@ -169,45 +170,56 @@ const createWhipRelay = async (
   let closePromise: Promise<void> | undefined;
   let geometryInFlight = false;
   let geometryUnsupported = false;
-  let pendingGeometry: { width: number; height: number } | undefined;
-  let previousGeometry = '';
-  let geometryRetries = 0;
+  let geometryReady = false;
+  let desiredGeometry: string | undefined;
+  let retryMs = geometryTiming.retryMs;
   let geometryTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const scheduleGeometry = (delay: number) => {
+    clearTimeout(geometryTimer);
+    if (closing || !geometryReady || !desiredGeometry || geometryUnsupported)
+      return;
+    geometryTimer = setTimeout(() => void sendGeometry(), delay);
+    geometryTimer.unref();
+  };
 
   const sendGeometry = async () => {
     if (
       closing ||
       !resource ||
+      !geometryReady ||
       geometryUnsupported ||
       geometryInFlight ||
-      !pendingGeometry
+      !desiredGeometry
     )
       return;
-    const { width, height } = pendingGeometry;
-    pendingGeometry = undefined;
-    const size = `${width}x${height}`;
-    if (size === previousGeometry) return;
+    const size = desiredGeometry;
     geometryInFlight = true;
+    let acknowledged = false;
     try {
       const url = new URL(resource.href);
       url.pathname += `/geometry/${size}`;
       const reply = await exchange(url, 'POST', serverToken);
-      if (reply.status === 204) {
-        previousGeometry = size;
-        geometryRetries = 0;
-      } else if ([400, 401, 403, 404, 405, 501].includes(reply.status)) {
+      acknowledged = reply.status === 204;
+      if ([400, 401, 403, 404, 405, 501].includes(reply.status))
         geometryUnsupported = true;
-      } else if (!pendingGeometry && geometryRetries++ < 3) {
-        pendingGeometry = { width, height };
-      }
     } catch {
-      if (!pendingGeometry && geometryRetries++ < 3)
-        pendingGeometry = { width, height };
+      // Delivery is ambiguous: the server may have applied the update already.
     } finally {
       geometryInFlight = false;
-      if (!closing && pendingGeometry && !geometryUnsupported) {
-        geometryTimer = setTimeout(sendGeometry, 1000);
-        geometryTimer.unref();
+      if (!closing && geometryReady && !geometryUnsupported) {
+        if (desiredGeometry !== size) {
+          // Coalesce any changes made during the request to the latest value.
+          retryMs = geometryTiming.retryMs;
+          scheduleGeometry(retryMs);
+        } else if (acknowledged) {
+          retryMs = geometryTiming.retryMs;
+          // Reassert periodically in case a timed-out older write completes late.
+          scheduleGeometry(geometryTiming.refreshMs);
+        } else {
+          scheduleGeometry(retryMs);
+          retryMs = Math.min(retryMs * 2, geometryTiming.maxRetryMs);
+        }
       }
     }
   };
@@ -223,12 +235,16 @@ const createWhipRelay = async (
       geometryUnsupported
     )
       return;
-    pendingGeometry = { width, height };
-    geometryRetries = 0;
+    const size = `${width}x${height}`;
+    if (size === desiredGeometry) return;
+    desiredGeometry = size;
+    retryMs = geometryTiming.retryMs;
     clearTimeout(geometryTimer);
-    sendGeometry().catch(() => undefined);
+    void sendGeometry();
   };
   const removeResource = async () => {
+    geometryReady = false;
+    clearTimeout(geometryTimer);
     if (!resource) return;
     const current = resource;
     const started = Date.now();
@@ -310,6 +326,8 @@ const createWhipRelay = async (
               })
               .end(reply.body);
             answered = true;
+            geometryReady = true;
+            void sendGeometry();
           } finally {
             // Do not wait for a failed helper's eventual exit if the upstream
             // resource is already known. close() retries a failed DELETE.
@@ -351,7 +369,7 @@ const createWhipRelay = async (
     if (closePromise) return closePromise;
     closing = true;
     clearTimeout(geometryTimer);
-    pendingGeometry = undefined;
+    desiredGeometry = undefined;
     closePromise = (async () => {
       const stopped = new Promise<void>((resolve) =>
         server.close(() => resolve())

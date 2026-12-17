@@ -28,6 +28,7 @@ import {
   type TNativeEncoderSelection
 } from '../../shared/native-encoder';
 import { createObsLogger } from '../logs/logger';
+import { parseSourceSwitchReply } from './capture-control';
 import { parseCaptureGeometry } from './capture-geometry';
 import { matchesNativeCapture } from './quick-stream-model';
 import {
@@ -94,7 +95,10 @@ type TCapture = {
   sourceSwitchable?: boolean;
   audioRequested?: boolean;
   switching?: AbortController;
-  switchReply?: { id: string; resolve: (success: boolean) => void };
+  switchReply?: {
+    id: string;
+    resolve: (success: boolean, cancelled?: boolean) => void;
+  };
   backend?: TNativeEncoderBackend;
   stopTimer?: ReturnType<typeof setTimeout>;
 };
@@ -608,6 +612,15 @@ const startNativeCapture = async (
         startPhase = 'source selection';
         logger.info('Native capture is waiting for source selection');
       }
+      if (
+        protocolReady &&
+        !streaming &&
+        startPhase === 'source selection' &&
+        line === 'managed\tportal-picker-cancelled'
+      ) {
+        startPhase = 'source picker dismissed';
+        logger.info('Native Wayland portal selection cancelled');
+      }
       if (protocolReady && line === 'whip\tconnecting to WHIP') {
         startPhase = 'WHIP negotiation';
         logger.info('Native capture is negotiating WHIP');
@@ -661,16 +674,14 @@ const startNativeCapture = async (
           switchId: Number(current.switchReply.id),
           stage: switchStage[1]
         });
-      const switched = /^managed\tsource-switch\t(\d{1,10})\t(ok|failed)$/.exec(
-        line
-      );
+      const switched = parseSourceSwitchReply(line);
       if (
         protocolReady &&
         streaming &&
         switched &&
-        current.switchReply?.id === switched[1]
+        current.switchReply?.id === switched.id
       )
-        current.switchReply.resolve(switched[2] === 'ok');
+        current.switchReply.resolve(switched.success, switched.cancelled);
       if (line === 'managed\taudio-enabled' && protocolReady) audioReady = true;
       if (protocolReady && line === 'managed\taudio-samples')
         logger.info('Native OBS received audio samples');
@@ -841,7 +852,11 @@ const startNativeCapture = async (
       if (capture === current) capture = undefined;
       finish();
       onClosed?.(current.id);
-      if (code === 0 && shutdown && success) {
+      if (
+        code === 0 &&
+        shutdown &&
+        (success || startPhase === 'source picker dismissed')
+      ) {
         logger.info('native helper stopped cleanly');
       } else {
         logger.warn('native helper exited without a confirmed clean shutdown', {
@@ -946,8 +961,10 @@ const switchNativeCapture = async (
       audioMode: mode,
       gameCapture: !!target.gameCapture
     });
+    let cancelled = false;
     const changed = await new Promise<boolean>((resolve) => {
-      const finish = (success: boolean) => {
+      const finish = (success: boolean, userCancelled = false) => {
+        cancelled = userCancelled;
         clearTimeout(timeout);
         current.switchReply = undefined;
         const owned = capture === current && !current.stopping;
@@ -985,9 +1002,16 @@ const switchNativeCapture = async (
     logger.info('Native capture source switch finished', {
       switchId: Number(id),
       changed,
+      cancelled,
       elapsedMs: Date.now() - started
     });
-    if (!changed && capture === current && !current.stopping && canSwitch())
+    if (
+      !changed &&
+      !cancelled &&
+      capture === current &&
+      !current.stopping &&
+      canSwitch()
+    )
       throw new Error('The selected source could not be opened');
     return changed;
   } finally {

@@ -1,4 +1,4 @@
-import type { DesktopCapturerSource, WebContents } from 'electron';
+import type { DesktopCapturerSource, NativeImage, WebContents } from 'electron';
 import { IpcChannel } from '../../shared/constants';
 import type { TPickableSource } from '../../shared/types';
 
@@ -12,11 +12,18 @@ type TPendingPick = {
   refreshTimer?: ReturnType<typeof setTimeout>;
 };
 
-const toPickableSource = (source: DesktopCapturerSource): TPickableSource => {
-  let thumbnail = '';
-  if (!source.thumbnail.isEmpty()) {
-    const jpeg = source.thumbnail.toJPEG(JPEG_QUALITY);
-    thumbnail = `data:image/jpeg;base64,${jpeg.toString('base64')}`;
+const toPickableSource = (
+  source: DesktopCapturerSource,
+  thumbnails: WeakMap<NativeImage, string>
+): TPickableSource => {
+  let thumbnail = thumbnails.get(source.thumbnail);
+  if (thumbnail === undefined) {
+    thumbnail = '';
+    if (!source.thumbnail.isEmpty()) {
+      const jpeg = source.thumbnail.toJPEG(JPEG_QUALITY);
+      thumbnail = `data:image/jpeg;base64,${jpeg.toString('base64')}`;
+    }
+    thumbnails.set(source.thumbnail, thumbnail);
   }
 
   return {
@@ -78,7 +85,23 @@ const createSourcePicker = (
       };
       signal?.addEventListener('abort', abort, { once: true });
 
+      let published: TPickableSource[] | undefined;
       const publish = (next: TPickableSource[]) => {
+        const previous = published;
+        if (
+          previous?.length === next.length &&
+          next.every((source, i) => {
+            const old = previous[i];
+            return (
+              old.id === source.id &&
+              old.name === source.name &&
+              old.kind === source.kind &&
+              old.thumbnail === source.thumbnail
+            );
+          })
+        )
+          return;
+        published = next;
         shellContents.send(IpcChannel.SOURCE_PICK_REQUESTED, {
           requestId,
           sources: next,
@@ -116,15 +139,13 @@ const createSourcePicker = (
     signal?: AbortSignal,
     refresh?: () => Promise<DesktopCapturerSource[]>
   ) => {
+    const thumbnails = new WeakMap<NativeImage, string>();
+    const convert = (source: DesktopCapturerSource) =>
+      toPickableSource(source, thumbnails);
     const refreshPickable = refresh
-      ? async () => (await refresh()).map(toPickableSource)
+      ? async () => (await refresh()).map(convert)
       : undefined;
-    return pickSources(
-      sources.map(toPickableSource),
-      false,
-      signal,
-      refreshPickable
-    );
+    return pickSources(sources.map(convert), false, signal, refreshPickable);
   };
 
   const pickAudio = (sources: TPickableSource[]) => pickSources(sources, true);

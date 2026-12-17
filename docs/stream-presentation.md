@@ -14,10 +14,13 @@ audio, capture permissions, encoder or the upstream protocol is modified.
   (including when WebGL is unavailable); Tailwind's default video size cap is
   disabled for the cropped video. Shader taps use the same source rectangle.
 - Managed OBS can fit ultrawide or portrait sources into a fixed 16:9 encoder
-  frame, leaving centered black bars. For a known padded 21:9 source, choose
-  Content ratio (black bars): 21:9, then Crop to: 16:9. The content ratio defaults
-  to Original and applies only locally. No automatic black-bar detection is
-  attempted, so dark game scenes are not mistaken for bars.
+  frame, leaving centered black bars. RC7 reports the actual source geometry
+  over the scoped WHIP resource. Compatible viewers use that metadata to
+  reconstruct the content rectangle and retain the user's crop preference
+  across source changes. The relay retries the latest geometry with backoff
+  (up to 30 seconds between attempts), reasserting it periodically without
+  restarting media. Older servers without geometry support retain the manual
+  content-ratio fallback. No pixel-based black-bar detection is attempted.
 - NIS uses a scalar FP32 SDR fragment port of NVIDIA's SDK 1.0.3 directional
   scaler, edge map, 64-phase coefficient banks and USM. FSR 1 uses FP32 EASU
   and RCAS with noise suppression. CAS uses AMD's linear-light three-channel

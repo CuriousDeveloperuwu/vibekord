@@ -19,6 +19,7 @@
 #include "windows-process-audio.h"
 #else
 #include <glib.h>
+#include "portal-selection.h"
 #endif
 
 #include <atomic>
@@ -565,6 +566,7 @@ void runWhipSmoke(obs_encoder_t* encoder, obs_source_t* source, const char* toke
             const auto request = managed_switch::parse(line);
             if (!request || (!audio && request->audio != "off")) throw ManagedCancelled{};
             bool switched = false;
+            bool cancelled = false;
 #ifdef _WIN32
             bool muted = false;
             const auto previousMode = audio ? audio->windowsAudioMode() : std::string_view("off");
@@ -578,12 +580,18 @@ void runWhipSmoke(obs_encoder_t* encoder, obs_source_t* source, const char* toke
                 audio->routeWindowsAudio(switched ? request->audio : previousMode);
 #else
             if (request->target != "portal" || audio) throw ManagedCancelled{};
+            PortalSelection selection;
             auto candidate = std::make_unique<PortalStage>();
             const auto deadline = Clock::now() + 60s;
             if (candidate->open()) {
                 while (!stopRequested(managed) && !signals.stopped.load() && Clock::now() < deadline) {
                     pumpPortal();
                     if (previewOutput) preview->write(std::cout);
+                    const auto selectionResult = selection.result();
+                    if (selectionResult != PortalSelection::Result::Waiting) {
+                        cancelled = selectionResult == PortalSelection::Result::Cancelled;
+                        break;
+                    }
                     if (candidate->ready() && !stopRequested(managed) && !signals.stopped.load()) {
                         candidate->commit();
                         source = candidate->source.get();
@@ -597,7 +605,7 @@ void runWhipSmoke(obs_encoder_t* encoder, obs_source_t* source, const char* toke
             }
 #endif
             const std::string reply = "managed\tsource-switch\t" + std::string(request->id) +
-                (switched ? "\tok\n" : "\tfailed\n");
+                (switched ? "\tok\n" : cancelled ? "\tcancelled\n" : "\tfailed\n");
             std::cout << reply << std::flush;
         }
         if (previewOutput) preview->write(std::cout);
@@ -978,6 +986,7 @@ void runCapture(const char* encoderId, const char* whipToken, bool managed, uint
 #else
     obs_data_set_bool(settings.get(), "ShowCursor", true);
     // Never import a saved restore token. The portal must ask for permission.
+    auto portalSelection = std::make_unique<PortalSelection>();
 #endif
     std::unique_ptr<obs_source_t, decltype(&obs_source_release)> source(
         obs_source_create(type, "Vibekord capture smoke", settings.get(), nullptr), obs_source_release);
@@ -1004,6 +1013,18 @@ void runCapture(const char* encoderId, const char* whipToken, bool managed, uint
     while (Clock::now() < selectionDeadline) {
         checkStop(managed);
         pumpPortal();
+#ifndef _WIN32
+        const auto selectionResult = portalSelection->result();
+        if (selectionResult == PortalSelection::Result::Cancelled) {
+            if (managed) {
+                std::cout << "managed\tportal-picker-cancelled\n" << std::flush;
+                throw ManagedCancelled{};
+            }
+            throw std::runtime_error("Portal capture selection cancelled");
+        }
+        if (selectionResult == PortalSelection::Result::Failed)
+            throw std::runtime_error("Portal capture selection failed");
+#endif
         width = obs_source_get_width(source.get());
         height = obs_source_get_height(source.get());
         if (width && height && obs_source_active(source.get())) break;
@@ -1011,6 +1032,9 @@ void runCapture(const char* encoderId, const char* whipToken, bool managed, uint
     if (!width || !height || !obs_source_active(source.get())) {
         throw std::runtime_error("No active capture source (portal cancelled, denied or timed out)");
     }
+#ifndef _WIN32
+    portalSelection.reset();
+#endif
     std::cout << "source-size\t" << width << 'x' << height << '\n'
               << "output-size\t" << video.output_width << 'x' << video.output_height << '\n'
               << (managed ? "capture\tselected source\n" :

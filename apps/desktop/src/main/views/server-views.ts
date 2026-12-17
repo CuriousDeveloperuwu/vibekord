@@ -57,7 +57,10 @@ import {
   createLeagueCaptureFollow,
   listNativeLeagueWindows
 } from '../screen-share/league-capture-follow';
-import { findMissingLeagueWindows } from '../screen-share/league-window';
+import {
+  findMissingLeagueWindows,
+  matchNativeLeagueWindows
+} from '../screen-share/league-window';
 import {
   canUseNativeCapture,
   listNativeAudioApplications,
@@ -68,6 +71,7 @@ import {
   switchNativeCapture
 } from '../screen-share/native-capture';
 import { createQuickStream } from '../screen-share/quick-stream';
+import { createSourcePickerRefresh } from '../screen-share/source-picker-refresh';
 import {
   startSystemAudio,
   stopSystemAudio
@@ -659,14 +663,19 @@ const createServerViews = (
       async (signal: AbortSignal) => {
         if (!manual) leagueFollow.prepare();
         const followRequest = manual ? undefined : leagueFollow.begin();
-        const enumerate = async () => {
-          const [sources, nativeLeague] = await Promise.all([
+        const refreshSources = createSourcePickerRefresh(
+          (withThumbnails) =>
             desktopCapturer.getSources({
               types: ['screen', 'window'],
-              thumbnailSize: THUMBNAIL_SIZE
+              thumbnailSize: withThumbnails
+                ? THUMBNAIL_SIZE
+                : { width: 0, height: 0 },
+              fetchWindowIcons: false
             }),
-            listNativeLeagueWindows()
-          ]);
+          listNativeLeagueWindows
+        );
+        const enumerate = async () => {
+          const { sources, native: nativeLeague } = await refreshSources();
           const missing = findMissingLeagueWindows(sources, nativeLeague);
           const offered = [
             ...sources,
@@ -709,8 +718,22 @@ const createServerViews = (
         const nativeSelection = missing.find(
           ({ sourceId }) => sourceId === selectedId
         );
-        if (nativeSelection && !identity)
-          throw new Error(i18n.t('nativeWindows.windowChanged'));
+        // A cached native-only item is only a display hint. Revalidate its
+        // actual executable before granting capture or process-audio access.
+        if (nativeSelection) {
+          const actual =
+            identity?.executable && handle
+              ? matchNativeLeagueWindows([
+                  { id: handle, executable: identity.executable }
+                ])[0]
+              : undefined;
+          if (
+            !actual ||
+            actual.role !== nativeSelection.role ||
+            actual.root !== nativeSelection.root
+          )
+            throw new Error(i18n.t('nativeWindows.windowChanged'));
+        }
         const canUseApp = Boolean(
           identity &&
           !ownPids.includes(identity.pid) &&

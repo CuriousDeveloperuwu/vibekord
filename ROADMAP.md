@@ -72,6 +72,9 @@ platform-specific support.
   track, sender, audio, negotiated quality or server protocol. Native picture-in-picture
   retains the original video. Verify actual GPU performance, frame pacing, color,
   zoom, multi-stream layouts and recovery on Windows and Linux before release.
+  RC7 native source geometry recovery coalesces updates, retries transient
+  failures until the stream ends, and periodically reasserts the latest size.
+  Verify 21:9 → 16:9 → 21:9 across lost acknowledgments and server recovery.
   See [local stream presentation](docs/stream-presentation.md) for the shader
   smoke, the Chromium CSS clipping regression test and remaining verification.
   RC6 build revision `2fad876e` passed the Chromium check for square cropping
@@ -89,6 +92,10 @@ platform-specific support.
   audio. Unverified native windows remain video-only. Missing audio no longer
   generates a warning on each start or switch; the capture dialog explains
   browser limits and actual audio errors remain in diagnostics.
+  Explicit Wayland portal cancellation is distinguished from capture failures;
+  Windows OBS live discovery separates lightweight enumeration from less
+  frequent thumbnail and supplementary League refreshes. Verify both on
+  target systems, including cancellation during a live switch.
   Linux legacy OBS streams with an explicitly routed audio lease cannot switch
   without restarting; the new automatic video-only route can switch. Chromium
   League video follow silences the old application audio rather than reusing it.

@@ -352,3 +352,106 @@ test('an older server rejecting the geometry extension does not interrupt WHIP',
   }
   assert.equal(deletions, 1);
 });
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const waitFor = async (condition: () => boolean) => {
+  for (let i = 0; !condition() && i < 300; i++) await sleep(10);
+  assert.ok(condition(), 'geometry did not converge');
+};
+const fastGeometry = { retryMs: 15, maxRetryMs: 40, refreshMs: 100 };
+
+test('geometry converges back to a previously acknowledged size after a lost response', async () => {
+  let applied = '';
+  let lastWideAck = 0;
+  let receivedNarrow = false;
+  const upstream = await listen((req, res) => {
+    req.resume();
+    if (req.url === '/whip/native') {
+      res
+        .writeHead(201, {
+          'Content-Type': 'application/sdp',
+          Location: resource
+        })
+        .end('v=0\r\n');
+    } else if (req.method === 'POST') {
+      applied = req.url!.split('/').at(-1)!;
+      if (applied === '1920x1080') {
+        receivedNarrow = true;
+        res.destroy(); // Server applied the change; the acknowledgment was lost.
+      } else {
+        lastWideAck++;
+        res.writeHead(204).end();
+      }
+    } else res.writeHead(204).end();
+  });
+  const relay = await createWhipRelay(
+    upstream.origin,
+    bearer,
+    undefined,
+    fastGeometry
+  );
+  try {
+    relay.setSourceGeometry(3440, 1440); // May precede WHIP negotiation.
+    await (await post(relay)).text();
+    await waitFor(() => lastWideAck > 0);
+    relay.setSourceGeometry(1920, 1080);
+    await waitFor(() => receivedNarrow);
+    relay.setSourceGeometry(3440, 1440);
+    await waitFor(() => applied === '3440x1440' && lastWideAck >= 2);
+    // An obsolete delayed server-side write is repaired without another resize.
+    applied = '1920x1080';
+    await waitFor(() => applied === '3440x1440');
+  } finally {
+    await relay.close();
+    await upstream.close();
+  }
+});
+
+test('geometry retries past four failures, coalesces changes and stops on close', async () => {
+  let attempts = 0;
+  let applied = '';
+  let fail = true;
+  const upstream = await listen((req, res) => {
+    req.resume();
+    if (req.url === '/whip/native') {
+      res
+        .writeHead(201, {
+          'Content-Type': 'application/sdp',
+          Location: resource
+        })
+        .end('v=0\r\n');
+    } else if (req.method === 'POST') {
+      attempts++;
+      if (fail) res.writeHead(503).end();
+      else {
+        applied = req.url!.split('/').at(-1)!;
+        res.writeHead(204).end();
+      }
+    } else res.writeHead(204).end();
+  });
+  const relay = await createWhipRelay(
+    upstream.origin,
+    bearer,
+    undefined,
+    fastGeometry
+  );
+  try {
+    await (await post(relay)).text();
+    relay.setSourceGeometry(3440, 1440);
+    await waitFor(() => attempts >= 6);
+    // Recover without a new geometry event.
+    fail = false;
+    await waitFor(() => applied === '3440x1440');
+    relay.setSourceGeometry(1920, 1080);
+    relay.setSourceGeometry(2560, 1440);
+    relay.setSourceGeometry(3840, 2160);
+    await waitFor(() => applied === '3840x2160');
+    await relay.close();
+    const count = attempts;
+    await sleep(200);
+    assert.equal(attempts, count);
+  } finally {
+    await relay.close();
+    await upstream.close();
+  }
+});

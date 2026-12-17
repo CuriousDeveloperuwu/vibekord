@@ -229,3 +229,30 @@ test('a late enumeration cannot replace a newer picker or re-open a cancelled on
   picker.answer(2, WINDOW.id);
   expect(await second).toBe(WINDOW.id);
 });
+
+test('unchanged refreshes reuse JPEGs and avoid sending the same list', async () => {
+  const { picker, sent } = createPicker(5);
+  let encodes = 0;
+  let refreshes = 0;
+  const source = {
+    ...WINDOW,
+    thumbnail: {
+      isEmpty: () => false,
+      toJPEG: () => {
+        encodes++;
+        return JPEG;
+      }
+    }
+  } as unknown as DesktopCapturerSource;
+  const picked = picker.pick([source], undefined, async () => {
+    refreshes++;
+    return [{ ...source }];
+  });
+  for (let i = 0; refreshes < 3 && i < 100; i++)
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  expect(refreshes).toBeGreaterThanOrEqual(3);
+  expect(encodes).toBe(1);
+  expect(sent.length).toBe(1);
+  picker.cancel();
+  expect(await picked).toBeNull();
+});

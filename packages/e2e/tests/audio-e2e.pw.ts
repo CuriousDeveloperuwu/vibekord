@@ -282,7 +282,28 @@ for (const ptt of [false, true]) {
             await receiver.keyboard.press('Escape');
             await receiver.keyboard.press('Escape');
           }
-          await sender.getByTitle('Stop screen share', { exact: true }).click();
+          const streamActions = sender.getByTitle('Stream actions', {
+            exact: true
+          });
+          const originalTracks = await sender.evaluateHandle<
+            { readyState: string }[]
+          >('globalThis.vibekordDisplayAudit.getTracks()');
+          try {
+            await streamActions.click();
+            await sender.getByRole('button', { name: 'Switch source' }).click();
+            await expect
+              .poll(() =>
+                originalTracks.evaluate((tracks) =>
+                  tracks.every((track) => track.readyState === 'ended')
+                )
+              )
+              .toBe(true);
+            await measure('screen-stereo-after-switch', stereo, 'stereo');
+          } finally {
+            await originalTracks.dispose();
+          }
+          await streamActions.click();
+          await sender.getByRole('button', { name: 'Stop stream' }).click();
           await expect
             .poll(
               () =>

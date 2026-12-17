@@ -119,7 +119,7 @@ async function runCase(row, manifest, engines, passwords) {
     await sender.page.evaluate(() => { globalThis.interop0074Capture.deny = false; });
     await openShare(sender.page);
     await wait(sender.page, () => globalThis.interop0074Capture.produced === 1);
-    await sender.page.getByTitle('Stop screen share', { exact: true }).waitFor({ timeout });
+    await sender.page.getByTitle('Stop screen share', { exact: true }).or(sender.page.getByTitle('Stream actions', { exact: true })).waitFor({ timeout });
     const watch = receiver.page.getByRole('button', { name: /Watch stream|Resume stream/ }).first();
     const needsWatch = await Promise.race([
       watch.waitFor({ timeout }).then(() => true),
@@ -135,7 +135,13 @@ async function runCase(row, manifest, engines, passwords) {
     assert(output.video.result === 'pass');
     done('video');
     stage('screen-stop');
-    await sender.page.getByTitle('Stop screen share', { exact: true }).click();
+    const streamActions = sender.page.getByTitle('Stream actions', { exact: true });
+    if (await streamActions.isVisible()) {
+      await streamActions.click();
+      await sender.page.getByRole('button', { name: 'Stop stream' }).click();
+    } else {
+      await sender.page.getByTitle('Stop screen share', { exact: true }).click();
+    }
     await sender.page.getByTitle('Start screen share', { exact: true }).waitFor({ timeout });
     await waitNoScreen(receiver.page);
     done('screen-stop');

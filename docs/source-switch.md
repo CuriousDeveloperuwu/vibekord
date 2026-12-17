@@ -69,11 +69,14 @@ selection deadline before the switch command reports failure.
    and source isolation. Try a legacy client/server and the upstream compatibility
    path. Inspect obs.log for protocol and native helper errors.
 
-## Checks performed with the patch
+## RC5 build verification
 
-The modified recovery suite (nine tests) passed using Node's TypeScript test
-runner with the Bun test import adapted. Linux portable managed-input and
-Windows target parser tests passed with g++ C++17 and warnings-as-errors.
-The Windows managed-input test is included but requires a Windows build.
-Full Bun checks, TSX typechecking/formatting and real Electron/OBS capture builds
-were not available in the patch workspace.
+Build revision `d7f0d2fa2da22cce12b033e72d429fda98ca20d4` passed formatting,
+types, lint, 2,970 workspace tests and all ten native Linux CTest cases. The
+Chromium Playwright audio suite passed both cases using synthetic input and the
+real SFU. The source-switch regression checks that old capture tracks end and
+stereo audio still reaches the existing receiver after the source changes.
+
+The X11 window property used in the original patch can be set by an
+application. This build enables automatic X11 audio only for confirmed
+monitors. X11 windows share video only.

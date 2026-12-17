@@ -14,6 +14,8 @@
     const stream = canvas.captureStream(15);
     globalThis.vibekordDisplayAudit = stream;
     const [video] = stream.getVideoTracks();
+    const getSettings = video.getSettings.bind(video);
+    video.getSettings = () => ({ ...getSettings(), displaySurface: 'monitor' });
     let context, oscillators = [];
     try {
       if (constraints?.audio) {
@@ -31,11 +33,13 @@
         await context.resume();
         stream.addTrack(destination.stream.getAudioTracks()[0]);
       }
+      // a source switch can add replacement tracks to the original stream
+      const captureTracks = stream.getTracks();
       const timer = setInterval(() => {
         if (video.readyState === 'ended') {
           clearInterval(timer);
           oscillators.forEach(oscillator => oscillator.stop());
-          stream.getTracks().forEach(track => track.stop());
+          captureTracks.forEach(track => track.stop());
           void context?.close();
         } else paint();
       }, 67);

@@ -88,6 +88,10 @@ platform-specific support.
   it does not exclude Vibekord. Test monitor/window/game switches, dismissal,
   audio isolation, League override, repeated switches and stop during selection
   on real Windows and Wayland hardware before release.
+  For build revision `d7f0d2fa`, the 2,970 workspace tests, ten Linux native
+  CTest cases and both Chromium audio E2E cases passed. The Chromium test
+  verified old track teardown and stereo playback at the same receiver
+  after switching the source. See [source switching](docs/source-switch.md).
 - Verify Chromium, managed OBS and external WHIP end to end. Cover source and
   audio consent, expired tokens, reconnect, failed starts, repeated stop and
   cleanup. Retain the Chromium path.

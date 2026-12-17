@@ -48,7 +48,7 @@ async function join(page, channel) {
 async function share(page) {
   await page.bringToFront();
   await page.getByTitle('Start screen share', { exact: true }).click();
-  await page.getByTitle('Stop screen share', { exact: true }).waitFor();
+  await page.getByTitle('Stop screen share', { exact: true }).or(page.getByTitle('Stream actions', { exact: true })).waitFor();
 }
 async function noScreen(page) {
   await wait(page, card => ![...document.querySelectorAll(`${card} audio, ${card} video`)].some(element =>
@@ -219,7 +219,13 @@ async function main() {
     }
     phase = 'cleanup-media';
     await sender.bringToFront();
-    await sender.getByTitle('Stop screen share', { exact: true }).click();
+    const streamActions = sender.getByTitle('Stream actions', { exact: true });
+    if (await streamActions.isVisible()) {
+      await streamActions.click();
+      await sender.getByRole('button', { name: 'Stop stream' }).click();
+    } else {
+      await sender.getByTitle('Stop screen share', { exact: true }).click();
+    }
     await noScreen(receiver);
     await audio(receiver, mono, 'mono');
     await sender.locator('button[aria-label="Disconnect"]').click();

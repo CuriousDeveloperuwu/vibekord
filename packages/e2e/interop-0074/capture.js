@@ -60,6 +60,8 @@
     draw();
     const stream = canvas.captureStream(15);
     const video = stream.getVideoTracks()[0];
+    const getSettings = video.getSettings.bind(video);
+    video.getSettings = () => ({ ...getSettings(), displaySurface: 'monitor' });
     let audio;
     try {
       if (constraints?.audio) {
@@ -67,10 +69,12 @@
         await resume(audio.context);
         stream.addTrack(audio.track);
       }
+      // a source switch can add replacement tracks to the original stream
+      const captureTracks = stream.getTracks();
       const timer = setInterval(() => {
         if (video.readyState === 'ended') {
           clearInterval(timer);
-          stream.getTracks().forEach(track => track.stop());
+          captureTracks.forEach(track => track.stop());
           audio?.close();
         } else draw();
       }, 67);

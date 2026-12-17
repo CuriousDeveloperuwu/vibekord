@@ -154,7 +154,8 @@ type TServerViewsOptions = {
   requestExternalLink: (server: TServer, url: string) => Promise<boolean>;
   pickSource: (
     sources: DesktopCapturerSource[],
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    refresh?: () => Promise<DesktopCapturerSource[]>
   ) => Promise<string | null>;
   pickAudio: (sources: TPickableSource[]) => Promise<string | null>;
   shouldCaptureAllAudioOutputs: () => boolean;
@@ -658,30 +659,44 @@ const createServerViews = (
       async (signal: AbortSignal) => {
         if (!manual) leagueFollow.prepare();
         const followRequest = manual ? undefined : leagueFollow.begin();
-        const [sources, nativeLeague] = await Promise.all([
-          desktopCapturer.getSources({
-            types: ['screen', 'window'],
-            thumbnailSize: THUMBNAIL_SIZE
-          }),
-          listNativeLeagueWindows()
-        ]);
+        const enumerate = async () => {
+          const [sources, nativeLeague] = await Promise.all([
+            desktopCapturer.getSources({
+              types: ['screen', 'window'],
+              thumbnailSize: THUMBNAIL_SIZE
+            }),
+            listNativeLeagueWindows()
+          ]);
+          const missing = findMissingLeagueWindows(sources, nativeLeague);
+          const offered = [
+            ...sources,
+            ...missing.map(({ sourceId, role }): DesktopCapturerSource => {
+              const image = nativeImage.createEmpty();
+              return {
+                id: sourceId,
+                name: i18n.t(`nativeWindows.league.${role}`),
+                thumbnail: image,
+                display_id: '',
+                appIcon: image
+              };
+            })
+          ];
+          return { offered, missing };
+        };
+        let latest = await enumerate();
         if (signal.aborted || !canStart()) return;
-        const missing = findMissingLeagueWindows(sources, nativeLeague);
-        const offered = [
-          ...sources,
-          ...missing.map(({ sourceId, role }): DesktopCapturerSource => {
-            const image = nativeImage.createEmpty();
-            return {
-              id: sourceId,
-              name: i18n.t(`nativeWindows.league.${role}`),
-              thumbnail: image,
-              display_id: '',
-              appIcon: image
-            };
-          })
-        ];
-        const selectedId = await pickSource(offered, signal);
+        const refresh = async () => {
+          if (signal.aborted || !canStart()) return [];
+          const next = await enumerate();
+          if (signal.aborted || !canStart()) return [];
+          latest = next;
+          return next.offered;
+        };
+        const selectedId = await pickSource(latest.offered, signal, refresh);
         if (signal.aborted || !canStart() || !selectedId) return;
+        // The selected ID and native League identity must come from the same
+        // latest offered list. Identity is still rechecked after consent.
+        const { offered, missing } = latest;
         const source = offered.find(({ id }) => id === selectedId);
         if (!source) return;
         const handle = getWindowsWindowHandle(source.id);

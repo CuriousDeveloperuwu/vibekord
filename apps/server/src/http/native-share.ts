@@ -5,7 +5,8 @@ import {
   claimNativeShare,
   deleteNativeShare,
   endSession,
-  startNativeShare
+  startNativeShare,
+  updateNativeShareGeometry
 } from '../helpers/native-share';
 import { NativeShareSdpError } from '../helpers/native-share-sdp';
 import { logger } from '../logger';
@@ -109,6 +110,38 @@ const nativeSharePost = async (
   }
 };
 
+const nativeShareGeometry = (
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  { pathname }: { pathname: string }
+) => {
+  if (!secureOrLocal(req))
+    return sendJsonError(res, 403, 'HTTPS is required outside localhost');
+  try {
+    if (
+      req.headers['transfer-encoding'] ||
+      (req.headers['content-length'] && req.headers['content-length'] !== '0')
+    ) {
+      res.setHeader('Connection', 'close');
+      throw new NativeShareError(
+        400,
+        'Geometry requests must not contain a body'
+      );
+    }
+    const match =
+      /^\/whip\/native\/([a-f0-9-]{36})\/geometry\/([1-9]\d{0,4})x([1-9]\d{0,4})$/.exec(
+        pathname
+      );
+    if (!match) throw new NativeShareError(404, 'OBS session not found');
+    const [, id, width, height] = match;
+    if (!id) throw new NativeShareError(404, 'OBS session not found');
+    updateNativeShareGeometry(bearer(req), id, Number(width), Number(height));
+    res.writeHead(204, { 'Cache-Control': 'no-store' }).end();
+  } catch (error) {
+    handleError(res, error);
+  }
+};
+
 const nativeShareDelete = (
   req: http.IncomingMessage,
   res: http.ServerResponse,
@@ -143,6 +176,7 @@ const nativeShareOptions = (
 export {
   NATIVE_SHARE_PATH,
   nativeShareDelete,
+  nativeShareGeometry,
   nativeShareOptions,
   nativeSharePost
 };

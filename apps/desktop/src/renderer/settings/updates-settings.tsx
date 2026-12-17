@@ -14,8 +14,9 @@ import {
   RefreshCw,
   type LucideIcon
 } from 'lucide-react';
-import { memo, useCallback, useEffect, useRef } from 'react';
+import { memo, useCallback, useEffect, useRef, type ChangeEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { receivesReleaseCandidates } from '../../shared/desktop-settings';
 import type { TDesktopSettings, TUpdateStatus } from '../../shared/types';
 import { UpdateAction } from './update-action';
 import { useUpdateState } from './use-update-state';
@@ -55,6 +56,15 @@ const UpdatesSettings = memo(({ settings }: TUpdatesSettingsProps) => {
   const handleAutoUpdateChange = useCallback((checked: boolean) => {
     window.desktop.updateSettings({ autoUpdate: checked });
   }, []);
+
+  const handleReleaseCandidatesChange = useCallback(
+    (event: ChangeEvent<HTMLInputElement>) => {
+      window.desktop.updateSettings({
+        receiveReleaseCandidates: event.currentTarget.checked
+      });
+    },
+    []
+  );
 
   if (!state) {
     return null;
@@ -102,6 +112,17 @@ const UpdatesSettings = memo(({ settings }: TUpdatesSettingsProps) => {
         action={<UpdateAction status={status} />}
         versions={versions}
       />
+      <label className="flex items-center gap-2 text-sm font-medium">
+        <input
+          type="checkbox"
+          checked={receivesReleaseCandidates(
+            currentVersion,
+            settings.receiveReleaseCandidates
+          )}
+          onChange={handleReleaseCandidatesChange}
+        />
+        {t('settings.receiveReleaseCandidates')}
+      </label>
       {!manual && (
         <Group
           label={t('settings.autoUpdate')}

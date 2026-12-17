@@ -10,6 +10,7 @@ export type TVoiceUserState = {
   sharingScreen: boolean;
   // Native screen share uses a separate encoded WHIP transport, not a local browser track.
   nativeScreenShare?: boolean;
+  nativeScreenContent?: { width: number; height: number } | null;
   serverMuted: boolean;
 };
 

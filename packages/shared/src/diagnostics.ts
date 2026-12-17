@@ -248,6 +248,7 @@ const events = {
     'media worker died',
     'native share attached',
     'native share closed',
+    'native share geometry',
     'producer closed',
     'producer created',
     'resource sample',

@@ -549,6 +549,8 @@ void runWhipSmoke(obs_encoder_t* encoder, obs_source_t* source, const char* toke
     bool audioSamplesLogged = false;
     auto reportAt = started + 5s;
     auto sampleAt = started + 1s;
+    uint32_t reportedWidth = 0, reportedHeight = 0;
+    auto geometryAt = started;
     const auto initialFrames = obs_output_get_total_frames(output.get());
     ProgressWatchdog progress(started, static_cast<uint64_t>(initialFrames), initialBytes);
 #ifdef _WIN32
@@ -630,6 +632,16 @@ void runWhipSmoke(obs_encoder_t* encoder, obs_source_t* source, const char* toke
             throw std::runtime_error("Capture source became inactive or lost dimensions");
         }
         const auto now = Clock::now();
+        if (managed && sourceActive && now >= geometryAt) {
+            geometryAt = now + 250ms;
+            const auto width = obs_source_get_width(source);
+            const auto height = obs_source_get_height(source);
+            if (width && height && (width != reportedWidth || height != reportedHeight)) {
+                reportedWidth = width;
+                reportedHeight = height;
+                std::cout << "source-size\t" << width << 'x' << height << '\n' << std::flush;
+            }
+        }
         if (now >= sampleAt) {
             const auto frames = obs_output_get_total_frames(output.get());
             const auto bytes = obs_output_get_total_bytes(output.get());

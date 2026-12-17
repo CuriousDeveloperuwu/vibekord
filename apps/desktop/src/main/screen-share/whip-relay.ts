@@ -167,6 +167,67 @@ const createWhipRelay = async (
   let port = 0;
   let operation: Promise<void> | undefined;
   let closePromise: Promise<void> | undefined;
+  let geometryInFlight = false;
+  let geometryUnsupported = false;
+  let pendingGeometry: { width: number; height: number } | undefined;
+  let previousGeometry = '';
+  let geometryRetries = 0;
+  let geometryTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const sendGeometry = async () => {
+    if (
+      closing ||
+      !resource ||
+      geometryUnsupported ||
+      geometryInFlight ||
+      !pendingGeometry
+    )
+      return;
+    const { width, height } = pendingGeometry;
+    pendingGeometry = undefined;
+    const size = `${width}x${height}`;
+    if (size === previousGeometry) return;
+    geometryInFlight = true;
+    try {
+      const url = new URL(resource.href);
+      url.pathname += `/geometry/${size}`;
+      const reply = await exchange(url, 'POST', serverToken);
+      if (reply.status === 204) {
+        previousGeometry = size;
+        geometryRetries = 0;
+      } else if ([400, 401, 403, 404, 405, 501].includes(reply.status)) {
+        geometryUnsupported = true;
+      } else if (!pendingGeometry && geometryRetries++ < 3) {
+        pendingGeometry = { width, height };
+      }
+    } catch {
+      if (!pendingGeometry && geometryRetries++ < 3)
+        pendingGeometry = { width, height };
+    } finally {
+      geometryInFlight = false;
+      if (!closing && pendingGeometry && !geometryUnsupported) {
+        geometryTimer = setTimeout(sendGeometry, 1000);
+        geometryTimer.unref();
+      }
+    }
+  };
+  const setSourceGeometry = (width: number, height: number) => {
+    if (
+      !Number.isSafeInteger(width) ||
+      !Number.isSafeInteger(height) ||
+      width < 1 ||
+      height < 1 ||
+      width > 32768 ||
+      height > 32768 ||
+      closing ||
+      geometryUnsupported
+    )
+      return;
+    pendingGeometry = { width, height };
+    geometryRetries = 0;
+    clearTimeout(geometryTimer);
+    sendGeometry().catch(() => undefined);
+  };
   const removeResource = async () => {
     if (!resource) return;
     const current = resource;
@@ -289,6 +350,8 @@ const createWhipRelay = async (
   const close = () => {
     if (closePromise) return closePromise;
     closing = true;
+    clearTimeout(geometryTimer);
+    pendingGeometry = undefined;
     closePromise = (async () => {
       const stopped = new Promise<void>((resolve) =>
         server.close(() => resolve())
@@ -306,7 +369,7 @@ const createWhipRelay = async (
   server.on('error', () => {
     void close().catch(() => undefined);
   });
-  return { port, token, close };
+  return { port, token, close, setSourceGeometry };
 };
 
 export { createWhipRelay, getResource, getWhipEndpoint };

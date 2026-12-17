@@ -3,11 +3,13 @@ import { IpcChannel } from '../../shared/constants';
 import type { TPickableSource } from '../../shared/types';
 
 const JPEG_QUALITY = 70;
+const REFRESH_MS = 1500;
 
 type TPendingPick = {
   requestId: number;
   sourceIds: Set<string>;
   resolve: (sourceId: string | null) => void;
+  refreshTimer?: ReturnType<typeof setTimeout>;
 };
 
 const toPickableSource = (source: DesktopCapturerSource): TPickableSource => {
@@ -27,7 +29,8 @@ const toPickableSource = (source: DesktopCapturerSource): TPickableSource => {
 
 const createSourcePicker = (
   shellContents: WebContents,
-  setOpen: (open: boolean) => void
+  setOpen: (open: boolean) => void,
+  refreshMs = REFRESH_MS
 ) => {
   let pending: TPendingPick | null = null;
   let nextRequestId = 0;
@@ -37,7 +40,8 @@ const createSourcePicker = (
       return;
     }
 
-    const { resolve } = pending;
+    const { resolve, refreshTimer } = pending;
+    clearTimeout(refreshTimer);
 
     pending = null;
     setOpen(false);
@@ -47,7 +51,8 @@ const createSourcePicker = (
   const pickSources = (
     sources: TPickableSource[],
     audio = false,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    refresh?: () => Promise<TPickableSource[]>
   ) =>
     new Promise<string | null>((resolve) => {
       if (signal?.aborted) {
@@ -73,16 +78,54 @@ const createSourcePicker = (
       };
       signal?.addEventListener('abort', abort, { once: true });
 
+      const publish = (next: TPickableSource[]) => {
+        shellContents.send(IpcChannel.SOURCE_PICK_REQUESTED, {
+          requestId,
+          sources: next,
+          ...(audio ? { audio: true } : {})
+        });
+      };
+      const refreshSources = async () => {
+        if (!refresh || pending?.requestId !== requestId || signal?.aborted)
+          return;
+        try {
+          const next = await refresh();
+          // Ignore refreshes completed after selection, cancellation or another picker.
+          if (pending?.requestId !== requestId || signal?.aborted) return;
+          pending.sourceIds = new Set(next.map(({ id }) => id));
+          publish(next);
+        } catch {
+          // A transient enumeration failure keeps the last approved list.
+        } finally {
+          if (pending?.requestId === requestId && !signal?.aborted) {
+            pending.refreshTimer = setTimeout(refreshSources, refreshMs);
+            pending.refreshTimer.unref();
+          }
+        }
+      };
       setOpen(true);
-      shellContents.send(IpcChannel.SOURCE_PICK_REQUESTED, {
-        requestId,
-        sources,
-        ...(audio ? { audio: true } : {})
-      });
+      publish(sources);
+      if (refresh && pending?.requestId === requestId) {
+        pending.refreshTimer = setTimeout(refreshSources, refreshMs);
+        pending.refreshTimer.unref();
+      }
     });
 
-  const pick = (sources: DesktopCapturerSource[], signal?: AbortSignal) =>
-    pickSources(sources.map(toPickableSource), false, signal);
+  const pick = (
+    sources: DesktopCapturerSource[],
+    signal?: AbortSignal,
+    refresh?: () => Promise<DesktopCapturerSource[]>
+  ) => {
+    const refreshPickable = refresh
+      ? async () => (await refresh()).map(toPickableSource)
+      : undefined;
+    return pickSources(
+      sources.map(toPickableSource),
+      false,
+      signal,
+      refreshPickable
+    );
+  };
 
   const pickAudio = (sources: TPickableSource[]) => pickSources(sources, true);
 

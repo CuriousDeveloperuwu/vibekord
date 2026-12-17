@@ -180,6 +180,7 @@
     "dynamicTrayIconDescription": "Show the logo of the server you are viewing on the tray and window icons instead of the Vibekord one.",
     "connectAllOnStartup": "Connect to all servers on startup",
     "connectAllOnStartupDescription": "Load every server in the background when the app opens, so you get unread counts and notifications from all of them. Uses more memory.",
+    "receiveReleaseCandidates": "Receive release candidates",
     "autoUpdate": "Install updates automatically",
     "autoUpdateDescription": "Download new versions of the app in the background and ask to restart once one is ready.",
     "performance": "Performance",

@@ -4,6 +4,7 @@ import {
   isNativeCaptureCodec,
   isNativeCaptureProfile,
   isNativeCaptureSettingsProfile,
+  NATIVE_CAPTURE_CANCELLED,
   NATIVE_CAPTURE_PROFILES,
   type TNativePreviewPacket
 } from '@sharkord/shared';
@@ -278,7 +279,7 @@ const startNativeCapture = async (
   if (!isNativeEncoderSelection(selection))
     throw new Error('Unsupported native hardware encoder');
   if (probing) throw new Error('Hardware encoder test is running');
-  if (signal?.aborted) throw new Error('Native OBS capture cancelled');
+  if (signal?.aborted) throw new Error(NATIVE_CAPTURE_CANCELLED);
   if (
     (!isNativeCaptureProfile(profile) &&
       !isNativeCaptureSettingsProfile(profile)) ||
@@ -363,8 +364,12 @@ const startNativeCapture = async (
   if (pickTarget) {
     try {
       selected = await pickTarget(reservation.cancellation.signal);
-      if (!selected || reservation.cancellation.signal.aborted)
-        throw new Error('Native OBS capture cancelled');
+      if (!selected || reservation.cancellation.signal.aborted) {
+        logger.info('Native capture source picker closed', {
+          phase: 'source picker dismissed'
+        });
+        throw new Error(NATIVE_CAPTURE_CANCELLED);
+      }
     } catch (error) {
       signal?.removeEventListener('abort', onAbort);
       releaseAudio();
@@ -408,13 +413,15 @@ const startNativeCapture = async (
       );
     if (reservation.cancellation.signal.aborted) {
       await relay?.close();
-      throw new Error('Native OBS capture cancelled');
+      throw new Error(NATIVE_CAPTURE_CANCELLED);
     }
   } catch {
     signal?.removeEventListener('abort', onAbort);
     releaseAudio();
     pending = undefined;
     finishPending();
+    if (reservation.cancellation.signal.aborted)
+      throw new Error(NATIVE_CAPTURE_CANCELLED);
     throw new Error('Could not prepare WHIP relay');
   }
   try {
@@ -500,6 +507,7 @@ const startNativeCapture = async (
     { elapsedMs: number; frames: number; bytes: number } | undefined;
   let protocolReady = false;
   let streaming = false;
+  let contentSize: { width: number; height: number } | undefined;
   let noHardwareEncoder = false;
   let audioReady = !shareAudio;
   let backend: TNativeEncoderBackend | undefined;
@@ -621,7 +629,14 @@ const startNativeCapture = async (
       }
       if (protocolReady) {
         const geometry = parseCaptureGeometry(line);
-        if (geometry) logger.info('native capture geometry', geometry);
+        if (geometry) {
+          logger.info('native capture geometry', geometry);
+          if (geometry.kind === 'source-size') {
+            contentSize = { width: geometry.width, height: geometry.height };
+            if (streaming && !current.stopping)
+              relay?.setSourceGeometry(contentSize.width, contentSize.height);
+          }
+        }
       }
       if (
         protocolReady &&
@@ -785,6 +800,8 @@ const startNativeCapture = async (
         current.backend = backend;
         streaming = true;
         current.streaming = true;
+        if (contentSize)
+          relay?.setSourceGeometry(contentSize.width, contentSize.height);
         clearTimeout(deadline);
         logger.info('native helper is streaming', {
           profile,
@@ -834,14 +851,19 @@ const startNativeCapture = async (
           phase: streaming ? 'streaming' : startPhase
         });
       }
-      if (!streaming)
-        reject(
-          new Error(
-            noHardwareEncoder && !wasStopping
-              ? 'VIBEKORD_NATIVE_NO_HARDWARE_ENCODER'
-              : 'Native OBS capture cancelled or failed to start'
-          )
-        );
+      if (!streaming) {
+        let reason = 'Native OBS capture failed to start';
+        if (noHardwareEncoder && !wasStopping)
+          reason = 'VIBEKORD_NATIVE_NO_HARDWARE_ENCODER';
+        // Never treat ambiguous portal failures, timeouts, or encoder errors
+        // as a user cancel. Only the explicit picker/abort protocol is silent.
+        if (
+          startPhase === 'source picker dismissed' ||
+          reservation.cancellation.signal.aborted
+        )
+          reason = NATIVE_CAPTURE_CANCELLED;
+        reject(new Error(reason));
+      }
     });
   });
 

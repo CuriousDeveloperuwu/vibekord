@@ -1,5 +1,6 @@
 import { app, Notification, shell } from 'electron';
 import { autoUpdater } from 'electron-updater';
+import { receivesReleaseCandidates } from '../../shared/desktop-settings';
 import type { TUpdateState } from '../../shared/types';
 import { showConfirmDialog } from '../dialogs/show-confirm-dialog';
 import { i18n } from '../i18n';
@@ -7,7 +8,8 @@ import { createLogger } from '../logs/logger';
 import {
   checkDesktopRelease,
   desktopReleaseUrl,
-  supportsDesktopRelease
+  supportsDesktopRelease,
+  type TDesktopRelease
 } from './desktop-release';
 
 const CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000; // 4 hours in milliseconds
@@ -30,12 +32,16 @@ const logger = createLogger('updater');
 const listeners = new Set<(state: TUpdateState) => void>();
 
 let promptedVersion: string | undefined;
+let availableRelease: TDesktopRelease | null = null;
 let notifiedVersion: string | undefined;
 // kept so it is not garbage collected before it is clicked
 let availableNotification: Notification | undefined;
 let openUpdates: () => void = () => {};
 let enabled = true;
 let lastCheckAt = 0;
+let started = false;
+let includeCandidates = receivesReleaseCandidates(currentVersion, undefined);
+let pendingCheck: AbortController | undefined;
 let state: TUpdateState = {
   currentVersion,
   status: canUpdate() ? 'idle' : 'unsupported',
@@ -62,26 +68,33 @@ const onUpdateStateChange = (listener: (state: TUpdateState) => void) => {
   };
 };
 
-const checkForUpdates = () => {
-  if (!canUpdate() || BUSY_STATUSES.has(state.status)) {
+const checkForUpdates = (channelChanged = false) => {
+  if (!canUpdate() || (!channelChanged && BUSY_STATUSES.has(state.status))) {
     return;
   }
 
   lastCheckAt = Date.now();
 
   if (updatesManually) {
+    pendingCheck?.abort();
+    const check = new AbortController();
+    pendingCheck = check;
+    availableRelease = null;
     setState({ status: 'checking', latestVersion: null });
-    checkDesktopRelease(currentVersion)
-      .then((version) => {
-        if (version === null) {
+    checkDesktopRelease(currentVersion, includeCandidates, check.signal)
+      .then((release) => {
+        if (check.signal.aborted) return;
+        availableRelease = release;
+        if (release === null) {
           setState({ status: 'up-to-date' });
           return;
         }
 
-        setState({ status: 'available', latestVersion: version });
-        notifyAvailable(version);
+        setState({ status: 'available', latestVersion: release.version });
+        notifyAvailable(release.version);
       })
       .catch((error) => {
+        if (check.signal.aborted) return;
         logger.error('update check failed', error);
         setState({ status: 'error' });
       });
@@ -110,8 +123,12 @@ const downloadUpdate = () => {
   }
 
   if (updatesManually) {
+    if (!availableRelease || availableRelease.version !== state.latestVersion)
+      return;
     shell
-      .openExternal(desktopReleaseUrl(state.latestVersion))
+      .openExternal(
+        desktopReleaseUrl(availableRelease.version, availableRelease.tag)
+      )
       .catch((error) => {
         logger.error('failed to open the release page', error);
       });
@@ -126,7 +143,7 @@ const downloadUpdate = () => {
 };
 
 const installUpdate = () => {
-  if (state.status !== 'ready') {
+  if (updatesManually || state.status !== 'ready') {
     return;
   }
 
@@ -199,10 +216,11 @@ const startAutoUpdater = ({ onOpenUpdates }: TStartAutoUpdaterOptions) => {
     return;
   }
 
+  started = true;
   openUpdates = onOpenUpdates;
   if (updatesManually) {
     checkForUpdates();
-    setInterval(checkForUpdates, CHECK_INTERVAL_MS);
+    setInterval(() => checkForUpdates(), CHECK_INTERVAL_MS);
     return;
   }
 
@@ -245,7 +263,18 @@ const startAutoUpdater = ({ onOpenUpdates }: TStartAutoUpdaterOptions) => {
 
   checkForUpdates();
 
-  setInterval(checkForUpdates, CHECK_INTERVAL_MS);
+  setInterval(() => checkForUpdates(), CHECK_INTERVAL_MS);
+};
+
+const setReceiveReleaseCandidates = (preference: boolean | undefined) => {
+  const next = receivesReleaseCandidates(currentVersion, preference);
+
+  if (next === includeCandidates) return;
+
+  includeCandidates = next;
+  if (started && updatesManually) {
+    checkForUpdates(true);
+  }
 };
 
 const setAutoUpdateEnabled = (value: boolean) => {
@@ -271,5 +300,6 @@ export {
   installUpdate,
   onUpdateStateChange,
   setAutoUpdateEnabled,
+  setReceiveReleaseCandidates,
   startAutoUpdater
 };

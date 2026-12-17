@@ -235,9 +235,21 @@ The new integration candidates are deferred. Server release binaries use
   corresponding source obligations before distribution. Verify build
   provenance, signing where applicable and separate authenticated update
   channels before enabling automatic updates.
-- Packaged desktop clients check the stable `desktop-v<version>` releases on GitHub
-  and offer the release page for manual installation. Verify notifications and
-  manual installation with a published stable release on each supported platform.
+- Packaged desktop clients check stable desktop releases. The local release
+  candidate checkbox defaults to enabled on RC installs and disabled on stable
+  installs. An explicit choice persists across updates and triggers a new check.
+  With candidates enabled the updater offers the highest newer compatible
+  installer by desktop version. Installation remains manual until a signed,
+  authenticated update pipeline is available. Verify notifications and manual
+  installation across channel changes on each supported platform. Automated
+  coverage verifies channel defaults and overrides, persistence, version order
+  and compatible installer selection. The RC7 patch with this change passed
+  3,000 workspace tests, workspace type and lint checks and the desktop build.
+- Verify native source-dimension updates on manual and League switches,
+  automatic removal of encoder padding, preservation of viewer crop preference,
+  live Windows source enumeration, and silent explicit picker cancellation.
+  A fixed OBS encoder canvas still costs pixels when source and output aspect
+  differ; source-shaped encoding without interrupting the share is future work.
 - Keep release notes and documentation aligned with the actual candidate and
   obtain explicit review of failed or missing critical checks before release.
 

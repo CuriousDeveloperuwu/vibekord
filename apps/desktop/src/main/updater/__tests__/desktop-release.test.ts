@@ -1,5 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { desktopReleaseUrl, selectDesktopRelease } from '../desktop-release';
+import { receivesReleaseCandidates } from '../../../shared/desktop-settings';
+import {
+  desktopReleaseUrl,
+  selectDesktopRelease,
+  selectDesktopReleaseInfo
+} from '../desktop-release';
 
 const release = (version: string, asset: string) => ({
   tag_name: `desktop-v${version}`,
@@ -16,10 +21,10 @@ describe('Vibekord desktop release selection', () => {
       release('0.1.10', 'Vibekord-0.1.10-linux-x86_64.AppImage')
     ];
 
-    expect(selectDesktopRelease(releases, '0.1.4', 'linux', 'x64')).toBe(
+    expect(selectDesktopRelease(releases, '0.1.4', 'linux', 'x64', false)).toBe(
       '0.1.10'
     );
-    expect(selectDesktopRelease(releases, '0.1.4', 'win32', 'x64')).toBe(
+    expect(selectDesktopRelease(releases, '0.1.4', 'win32', 'x64', false)).toBe(
       '0.2.0'
     );
   });
@@ -39,17 +44,142 @@ describe('Vibekord desktop release selection', () => {
     ];
 
     expect(
-      selectDesktopRelease(releases, '0.1.4', 'darwin', 'arm64')
+      selectDesktopRelease(releases, '0.1.4', 'darwin', 'arm64', false)
     ).toBeNull();
-    expect(selectDesktopRelease(releases, '0.1.4', 'darwin', 'x64')).toBe(
-      '0.6.0'
-    );
+    expect(
+      selectDesktopRelease(releases, '0.1.4', 'darwin', 'x64', false)
+    ).toBe('0.6.0');
   });
 
   test('rejects malformed responses and links to the fixed Vibekord repository', () => {
-    expect(() => selectDesktopRelease({}, '0.1.4', 'linux', 'x64')).toThrow();
+    expect(() =>
+      selectDesktopRelease({}, '0.1.4', 'linux', 'x64', false)
+    ).toThrow();
     expect(desktopReleaseUrl('0.1.5')).toBe(
       'https://github.com/CuriousDeveloperuwu/vibekord/releases/tag/desktop-v0.1.5'
     );
   });
+});
+
+test('RC desktop sees only newer uploaded matching desktop candidates or stable releases', () => {
+  const candidate = (tag: string, version: string, state = 'uploaded') => ({
+    tag_name: tag,
+    draft: false,
+    prerelease: true,
+    assets: [{ name: `Vibekord-${version}-linux-x86_64.AppImage`, state }]
+  });
+  const releases = [
+    candidate('v0.0.34-rc.6', '0.1.4-rc.6'),
+    candidate('v0.0.34-rc.7', '0.1.4-rc.7'),
+    candidate('v0.0.34-rc.10', '0.1.4-rc.10'),
+    candidate('v0.0.34-rc.11', '0.1.4-rc.11', 'new'),
+    candidate('v0.0.34-rc.12', '0.1.4-rc.15'),
+    { ...candidate('v0.0.34-rc.20', '0.1.4-rc.20'), draft: true }
+  ];
+  const selected = selectDesktopReleaseInfo(
+    releases,
+    '0.1.4-rc.6',
+    'linux',
+    'x64',
+    true
+  );
+  expect(selected).toEqual({ version: '0.1.4-rc.10', tag: 'v0.0.34-rc.10' });
+  expect(
+    selectDesktopRelease(releases, '0.1.4', 'linux', 'x64', true)
+  ).toBeNull();
+  expect(
+    selectDesktopRelease(releases, '0.1.4-rc.10', 'linux', 'x64', true)
+  ).toBeNull();
+  expect(
+    selectDesktopRelease(releases, '0.1.4-rc.6', 'win32', 'x64', true)
+  ).toBeNull();
+  expect(
+    selectDesktopRelease(
+      [...releases, release('0.1.4', 'Vibekord-0.1.4-linux-x86_64.AppImage')],
+      '0.1.4-rc.10',
+      'linux',
+      'x64',
+      true
+    )
+  ).toBe('0.1.4');
+  expect(desktopReleaseUrl('0.1.4-rc.10', 'v0.0.34-rc.10')).toBe(
+    'https://github.com/CuriousDeveloperuwu/vibekord/releases/tag/v0.0.34-rc.10'
+  );
+  expect(() =>
+    desktopReleaseUrl('0.1.4-rc.10', 'https://example.test/')
+  ).toThrow();
+});
+
+test('defaults to the installed channel and honors explicit choices on either build', () => {
+  expect(receivesReleaseCandidates('0.1.4', undefined)).toBe(false);
+  expect(receivesReleaseCandidates('0.1.4-rc.7', undefined)).toBe(true);
+  expect(receivesReleaseCandidates('0.1.4', true)).toBe(true);
+  expect(receivesReleaseCandidates('0.1.4-rc.7', false)).toBe(false);
+});
+
+test('switches channels independently of the installed version', () => {
+  const stable = release('0.1.9', 'Vibekord-0.1.9-linux-x86_64.AppImage');
+  const candidate = {
+    ...release('0.1.10-rc.10', 'Vibekord-0.1.10-rc.10-linux-x86_64.AppImage'),
+    tag_name: 'v0.0.35-rc.10',
+    prerelease: true
+  };
+  const releases = [candidate, stable];
+
+  for (const installed of ['0.1.8', '0.1.9-rc.7']) {
+    expect(
+      selectDesktopRelease(releases, installed, 'linux', 'x64', false)
+    ).toBe('0.1.9');
+    expect(
+      selectDesktopRelease(releases, installed, 'linux', 'x64', true)
+    ).toBe('0.1.10-rc.10');
+    expect(
+      selectDesktopRelease(releases, installed, 'linux', 'x64', false)
+    ).toBe('0.1.9');
+  }
+
+  expect(
+    selectDesktopRelease(releases, '0.1.10-rc.9', 'linux', 'x64', false)
+  ).toBeNull();
+  expect(
+    selectDesktopRelease(releases, '0.1.10', 'linux', 'x64', true)
+  ).toBeNull();
+});
+
+test('preserves release and installer validation with candidates enabled', () => {
+  const candidate = {
+    ...release('0.2.0-rc.7', 'Vibekord-0.2.0-rc.7-linux-x86_64.AppImage'),
+    tag_name: 'v0.0.35-rc.7',
+    prerelease: true
+  };
+  const releases = [
+    { ...candidate, prerelease: false },
+    { ...candidate, tag_name: 'v0.0.35-rc.07' },
+    {
+      ...candidate,
+      assets: [
+        {
+          name: 'Vibekord-0.2.0-rc.07-linux-x86_64.AppImage',
+          state: 'uploaded'
+        }
+      ]
+    },
+    {
+      ...candidate,
+      assets: [
+        { name: 'Vibekord-0.2.0-linux-x86_64.AppImage', state: 'uploaded' }
+      ]
+    },
+    {
+      ...candidate,
+      assets: [{ name: 'Vibekord-0.2.0-rc.7-win-x64.exe', state: 'uploaded' }]
+    }
+  ];
+
+  expect(
+    selectDesktopRelease(releases, '0.1.4', 'linux', 'x64', true)
+  ).toBeNull();
+  expect(
+    selectDesktopRelease([candidate], '0.1.4', 'linux', 'arm64', true)
+  ).toBeNull();
 });

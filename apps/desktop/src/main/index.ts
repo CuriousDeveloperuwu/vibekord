@@ -54,6 +54,7 @@ import {
   installUpdate,
   onUpdateStateChange,
   setAutoUpdateEnabled,
+  setReceiveReleaseCandidates,
   startAutoUpdater
 } from './updater/auto-updater';
 import { createServerViews } from './views/server-views';
@@ -203,6 +204,8 @@ const start = () => {
 
         setAutoUpdateEnabled(appliedAutoUpdate);
       }
+
+      setReceiveReleaseCandidates(state.settings.receiveReleaseCandidates);
 
       const menuKey = getAppMenuKey(state);
 

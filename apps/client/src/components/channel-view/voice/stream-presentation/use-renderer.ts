@@ -1,6 +1,6 @@
 import { recordBrowserDiagnostic } from '@/helpers/browser-diagnostics';
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
-import { getCrop, type TPresentationPreferences } from './model';
+import { getCrop, type TPresentationPreferences, type TSize } from './model';
 import { createPresentationRenderer } from './renderer';
 
 export const usePresentationRenderer = (
@@ -10,9 +10,10 @@ export const usePresentationRenderer = (
   enabled: boolean,
   prefs: TPresentationPreferences,
   zoom: number,
-  onFallback: (failed: boolean) => void
+  onFallback: (failed: boolean) => void,
+  contentSize?: TSize | null
 ) => {
-  const latest = useRef({ prefs, zoom });
+  const latest = useRef({ prefs, zoom, contentSize });
   const redraw = useRef<() => void>(undefined);
 
   useLayoutEffect(() => {
@@ -20,18 +21,22 @@ export const usePresentationRenderer = (
     if (
       previous.ratio !== prefs.ratio ||
       previous.contentRatio !== prefs.contentRatio ||
-      previous.mode !== prefs.mode
+      previous.mode !== prefs.mode ||
+      latest.current.contentSize?.width !== contentSize?.width ||
+      latest.current.contentSize?.height !== contentSize?.height
     ) {
       recordBrowserDiagnostic('info', 'stream presentation changed', {
         mode: prefs.mode,
         ratio: prefs.ratio,
         contentRatio: prefs.contentRatio,
-        sharpness: prefs.sharpness
+        sharpness: prefs.sharpness,
+        width: contentSize?.width,
+        height: contentSize?.height
       });
     }
-    latest.current = { prefs, zoom };
+    latest.current = { prefs, zoom, contentSize };
     redraw.current?.();
-  }, [prefs, zoom]);
+  }, [prefs, zoom, contentSize]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -113,10 +118,15 @@ export const usePresentationRenderer = (
         hide();
         return;
       }
-      const { prefs: current, zoom: magnification } = latest.current;
+      const {
+        prefs: current,
+        zoom: magnification,
+        contentSize
+      } = latest.current;
       const crop = getCrop(
         { width: video.videoWidth, height: video.videoHeight },
-        current
+        current,
+        contentSize
       );
       if (!crop) return;
       try {

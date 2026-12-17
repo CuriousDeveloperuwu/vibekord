@@ -195,6 +195,7 @@
     "dynamicTrayIconDescription": "Görüntülediğiniz sunucunun logosunu Vibekord logosu yerine tepsi ve pencere simgelerinde gösterin.",
     "connectAllOnStartup": "Başlangıçta tüm sunuculara bağlan",
     "connectAllOnStartupDescription": "Uygulama açıldığında her sunucuyu arka planda yükleyin; böylece hepsinden okunmamış sayılarını ve bildirimleri alırsınız. Daha fazla bellek kullanır.",
+    "receiveReleaseCandidates": "Sürüm adaylarını al",
     "autoUpdate": "Güncellemeleri otomatik kur",
     "autoUpdateDescription": "Uygulamanın yeni sürümlerini arka planda indirin ve biri hazır olduğunda yeniden başlatmayı isteyin.",
     "performance": "Performans",

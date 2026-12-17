@@ -100,7 +100,7 @@
   "screenShareTitle": "共享屏幕",
   "screenShareMessage": "接下来你将选择要共享的屏幕或窗口。",
   "shareSystemAudio": "共享系统音频",
-  "shareSystemAudioAllNote": "受支持的 Linux 桌面客户端会让你单独选择应用音频或系统音频。受支持的 Windows 11 客户端在共享窗口时只播放所选应用的声音，共享显示器时则播放排除 Vibekord 的系统声音。如果无法获取应用音频，窗口将静音共享。其他客户端可能会采集全部系统声音。",
+  "shareSystemAudioAllNote": "分享显示器时使用系统音频；分享窗口或游戏时仅使用对应应用的音频。无法验证音频范围时，仅分享画面。",
   "additionalScreenShareSettings": "其他屏幕共享设置",
   "windowsObsVideoOnly": "在 Windows 上，OBS 共享整个显示器，不包含音频。",
   "nativeScreenShareInvalidQuality": "请选择 OBS 支持的分辨率和帧率。",
@@ -154,5 +154,8 @@
   "serverWizardMediaProxyDisable": "嵌入的媒体直接从原网站加载，该网站可以看到每位查看者的 IP 地址。",
   "serverWizardDoneTitle": "{{serverName}} 已准备就绪！",
   "serverWizardDoneDesc": "欢迎使用 Vibekord。你的服务器已设置完成，邀请朋友一起享受吧！",
-  "serverWizardDoneButton": "开始吧"
+  "serverWizardDoneButton": "开始吧",
+  "automaticShareAudioNote": "分享显示器时使用系统音频；分享窗口或游戏时仅使用对应应用的音频。无法验证音频范围时，仅分享画面。",
+  "automaticShareAudioUpgrade": "请更新桌面应用以使用自动音频路由。",
+  "automaticShareAudioPortal": "Wayland 上的原生 OBS 暂时无法验证音频范围，仅分享画面。"
 }

@@ -1,0 +1,79 @@
+# In-session stream source switching and automatic audio
+
+Base: Vibekord dev RC5, commit `75cd0a61e7a97dc8abdd256ad5bc77fe8daeff1d`.
+
+## Behavior
+
+- Both active stream buttons display Switch source and Stop stream. A manual
+  Chromium replacement uses the existing video producer, capture stream
+  identity, negotiated quality and adaptive sender. The old track is stopped
+  only after replacement; cancellation retains the old video and audio.
+- Windows managed OBS stages WGC against the locally approved HWND, PID and
+  process creation time (or a real monitor). The scene, encoder, WHIP relay,
+  resource and preview output remain in the same helper. The old WGC/game
+  source remains until the replacement has dimensions; approved game capture
+  can then become active. A manual override revokes League follow.
+- Linux managed OBS can stage a fresh portal selection in a separate scene
+  without attaching that scene to the output until it is ready. This path is
+  video-only, experimental, and cannot use a previously saved portal token.
+- The version 5 desktop bridge advertises the feature to the matching client.
+  Version 1-4 callers do not receive the new methods. The main process requires
+  a current, active voice session and exact capture ownership. The helper
+  advertises source-switch readiness before main may send a bounded command.
+
+## Audio scope
+
+| Path | Monitor | Window/game |
+| --- | --- | --- |
+| Windows Chromium | System excluding Vibekord on supported Windows | Verified process tree on supported Windows |
+| Windows managed OBS | Existing default-output WASAPI system mix | Verified process tree on supported Windows |
+| Linux Chromium (X11) | Confirmed monitor, PipeWire with own audio excluded | Video only; the X11 window PID is client-controlled |
+| Linux Wayland Chromium and OBS | Video only when the portal does not expose a trusted source scope | Video only |
+| Browser without desktop bridge | Monitor audio if browser grants it | Video only when application scope cannot be verified |
+
+Share audio off never selects an audio route. Missing or unsupported application
+audio must never fall back to system audio. Native Windows maintains one Opus
+encoder when the switch is on, including a silent route for unavailable audio.
+The screen-to-window transition disconnects the old system route before
+committing the image. Chromium reuses its screen-audio producer when present.
+
+Known limitations: native Windows monitor capture still uses the default
+WASAPI output and can include Vibekord playback. Wayland's existing capture
+interfaces cannot safely associate audio with the portal's chosen source.
+Chromium League-follow video changes silence the old application audio rather
+than guessing the new process. Native Windows League-follow retains its existing
+verified process-audio retargeting. Older explicitly routed Linux OBS streams
+cannot switch without restarting. Windows and Wayland runtime behavior needs
+physical-system verification; a cancelled Wayland portal can take the bounded
+selection deadline before the switch command reports failure.
+
+## Local verification checklist
+
+1. Apply to the exact base, run workspace formatting, static types/lint, Bun tests,
+   all native CTest targets and package builds. The native helper must be rebuilt
+   together with the desktop and server client.
+2. On Windows, test OBS and Chromium with monitor -> window -> game -> monitor.
+   Observe a second client: no new stream entry or manual rejoin, unchanged
+   server quality, no old capture left running.
+3. Repeat with Share audio enabled and disabled. Play audio from the selected
+   app, an unrelated app, and Vibekord. With a window selected only the selected
+   process tree should be audible. With a monitor selected, check the documented
+   system mix. Try a silent or disappearing application.
+4. Cancel the picker and select a window that closes during staging. Verify the
+   old source survives. Switch repeatedly; stop or leave voice while a picker
+   is open. Verify the helper is not orphaned.
+5. Start League follow, manually choose another source, then launch/close a game.
+   Verify the manual source remains. Repeat without manual selection to check
+   the existing follow path and OBS application-audio retargeting.
+6. On X11 and Wayland verify the documented audio behavior, portal cancellation,
+   and source isolation. Try a legacy client/server and the upstream compatibility
+   path. Inspect obs.log for protocol and native helper errors.
+
+## Checks performed with the patch
+
+The modified recovery suite (nine tests) passed using Node's TypeScript test
+runner with the Bun test import adapted. Linux portable managed-input and
+Windows target parser tests passed with g++ C++17 and warnings-as-errors.
+The Windows managed-input test is included but requires a Windows build.
+Full Bun checks, TSX typechecking/formatting and real Electron/OBS capture builds
+were not available in the patch workspace.

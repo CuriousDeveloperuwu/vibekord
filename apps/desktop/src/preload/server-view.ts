@@ -3,6 +3,7 @@ import {
   LEGACY_DESKTOP_BRIDGE_VERSION,
   MEDIA_DESKTOP_BRIDGE_VERSION,
   PREVIEW_DESKTOP_BRIDGE_VERSION,
+  QUICK_DESKTOP_BRIDGE_VERSION,
   getDesktopMismatch,
   type TDesktopBridge,
   type TDesktopEntry,
@@ -202,7 +203,8 @@ const entry: TDesktopEntry = {
     const mismatch =
       clientVersion === LEGACY_DESKTOP_BRIDGE_VERSION ||
       clientVersion === MEDIA_DESKTOP_BRIDGE_VERSION ||
-      clientVersion === PREVIEW_DESKTOP_BRIDGE_VERSION
+      clientVersion === PREVIEW_DESKTOP_BRIDGE_VERSION ||
+      clientVersion === QUICK_DESKTOP_BRIDGE_VERSION
         ? undefined
         : getDesktopMismatch(DESKTOP_BRIDGE_VERSION, clientVersion);
 
@@ -215,7 +217,20 @@ const entry: TDesktopEntry = {
     mediaBridgeVersion = clientVersion;
     ipcRenderer.send(BridgeChannel.CLIENT_CONNECTED);
 
-    return bridge;
+    return clientVersion >= DESKTOP_BRIDGE_VERSION
+      ? {
+          ...bridge,
+          automaticShareAudio: true,
+          prepareSourceSwitch: () =>
+            ipcRenderer.invoke(BridgeChannel.PREPARE_SOURCE_SWITCH),
+          ...(['win32', 'linux'].includes(process.platform)
+            ? {
+                switchNativeCapture: () =>
+                  ipcRenderer.invoke(BridgeChannel.SWITCH_NATIVE_CAPTURE)
+              }
+            : {})
+        }
+      : bridge;
   }
 };
 

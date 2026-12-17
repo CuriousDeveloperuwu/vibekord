@@ -7,6 +7,7 @@ import {
   MEDIA_DESKTOP_BRIDGE_VERSION,
   nativeCaptureSettings,
   PREVIEW_DESKTOP_BRIDGE_VERSION,
+  QUICK_DESKTOP_BRIDGE_VERSION,
   QUICK_STREAM_ACTION,
   type TDesktopConnectionState,
   type TDesktopMismatch,
@@ -16,7 +17,6 @@ import {
 import {
   app,
   desktopCapturer,
-  dialog,
   nativeImage,
   screen,
   session,
@@ -59,11 +59,11 @@ import {
   LOCAL_CAPTURE,
   nativeCaptureDiagnosticsEnabled,
   startNativeCapture,
-  stopNativeCapture
+  stopNativeCapture,
+  switchNativeCapture
 } from '../screen-share/native-capture';
 import { createQuickStream } from '../screen-share/quick-stream';
 import {
-  listChromiumAudioProcesses,
   startSystemAudio,
   stopSystemAudio
 } from '../screen-share/system-audio';
@@ -173,7 +173,6 @@ const createServerViews = (
     requestMediaAccess,
     requestExternalLink,
     pickSource,
-    pickAudio,
     shouldCaptureAllAudioOutputs,
     getDefaultScreenShareEngine = () => undefined,
     getNativeEncoderBackend = () => 'auto',
@@ -275,10 +274,12 @@ const createServerViews = (
   const createView = (server: TServer) => {
     const leagueFollow = createLeagueCaptureFollow(win);
     let audioGeneration = 0;
+    let manualSwitchUntil = 0;
     let pendingAudio:
       { at: number; selection: TChromiumAudioSelection } | undefined;
     const clearSystemAudio = () => {
       audioGeneration += 1;
+      manualSwitchUntil = 0;
       pendingAudio = undefined;
       stopSystemAudio(server.id);
     };
@@ -320,7 +321,11 @@ const createServerViews = (
         callback({});
         return;
       }
-      const followRequest = leagueFollow.begin();
+      const manualSwitch = manualSwitchUntil > Date.now();
+      manualSwitchUntil = 0;
+      const followRequest = manualSwitch ? undefined : leagueFollow.begin();
+      const followValid = () =>
+        !followRequest || leagueFollow.isCurrent(followRequest.generation);
       let source: DesktopCapturerSource | undefined;
 
       try {
@@ -357,10 +362,10 @@ const createServerViews = (
         connectedClients.has(server.id) &&
         connectionStates.get(server.id) === 'connected'
       ) {
-        await leagueFollow.confirm(source, followRequest);
+        if (followRequest) await leagueFollow.confirm(source, followRequest);
       }
       if (
-        !leagueFollow.isCurrent(followRequest.generation) ||
+        !followValid() ||
         view.webContents.isDestroyed() ||
         generation !== audioGeneration ||
         !quickValid()
@@ -381,56 +386,25 @@ const createServerViews = (
         connectionStates.get(server.id) === 'connected' &&
         isSameOrigin(server.url, request.frame.url);
 
-      // The Wayland portal does not identify the audio process behind a window.
-      // Let the user authorize its exact audio scope in the trusted local shell.
       if (process.platform === 'linux' && request.audioRequested) {
-        if (!canPickAudio()) {
+        if (!canPickAudio() || !followValid()) {
           callback({});
           return;
         }
 
-        try {
-          const processes = listChromiumAudioProcesses();
-          const sources: TPickableSource[] = processes.map(
-            (process, index) => ({
-              id: `audio:${index}`,
-              name: `${process.name} (PID ${process.pid})`,
-              kind: 'audio',
-              thumbnail: ''
-            })
-          );
-          sources.push({
-            id: 'audio:system',
-            name: '',
-            kind: 'audio',
-            thumbnail: ''
-          });
-          const picked = await pickAudio(sources);
-
-          if (
-            !canPickAudio() ||
-            !leagueFollow.isCurrent(followRequest.generation)
-          ) {
-            callback({});
-            return;
-          }
-
-          const index = sources.findIndex(({ id }) => id === picked);
-          const selection =
-            picked === 'audio:system' ? 'system' : processes[index];
-          if (selection !== undefined) {
-            pendingAudio = { at: Date.now(), selection };
-          }
-        } catch (error) {
-          screenShareLogger.error('application audio selection failed', error);
-          if (
-            !canPickAudio() ||
-            !leagueFollow.isCurrent(followRequest.generation)
-          ) {
-            callback({});
-            return;
-          }
-          // Continue with video only. Never fall back to all audio.
+        // x11 window PID properties are client-controlled. Only route audio
+        // automatically when the picker confirms an identifiable X11 monitor.
+        const x11 =
+          process.env.XDG_SESSION_TYPE === 'x11' &&
+          !process.env.WAYLAND_DISPLAY;
+        const displayId = source.display_id;
+        const displays = screen.getAllDisplays();
+        if (
+          x11 &&
+          source.id.startsWith('screen:') &&
+          displays.some(({ id }) => String(id) === displayId)
+        ) {
+          pendingAudio = { at: Date.now(), selection: 'system' };
         }
       }
 
@@ -444,10 +418,7 @@ const createServerViews = (
           process.pid,
           ...app.getAppMetrics().map(({ pid }) => pid)
         ]);
-        if (
-          !canPickAudio() ||
-          !leagueFollow.isCurrent(followRequest.generation)
-        ) {
+        if (!canPickAudio() || !followValid()) {
           callback({});
           return;
         }
@@ -473,7 +444,8 @@ const createServerViews = (
       }
 
       // macOS 14.2+ uses system loopback; Linux uses the virtual microphone.
-      const canLoopback = process.platform === 'darwin';
+      const canLoopback =
+        process.platform === 'darwin' && source.id.startsWith('screen:');
 
       const isLoopback = request.audioRequested && canLoopback;
 
@@ -560,6 +532,7 @@ const createServerViews = (
           version !== LEGACY_DESKTOP_BRIDGE_VERSION &&
           version !== MEDIA_DESKTOP_BRIDGE_VERSION &&
           version !== PREVIEW_DESKTOP_BRIDGE_VERSION &&
+          version !== QUICK_DESKTOP_BRIDGE_VERSION &&
           version !== DESKTOP_BRIDGE_VERSION
         )
           return null;
@@ -645,10 +618,10 @@ const createServerViews = (
     const canStartObs = (frame: WebFrameMain | null) =>
       activeId === server.id && ownsObsSession(frame);
     const pickWindowsObsSource =
-      (canStart: () => boolean, askForAudio: boolean) =>
+      (canStart: () => boolean, audioRequested: boolean, manual = false) =>
       async (signal: AbortSignal) => {
-        leagueFollow.prepare();
-        const followRequest = leagueFollow.begin();
+        if (!manual) leagueFollow.prepare();
+        const followRequest = manual ? undefined : leagueFollow.begin();
         const [sources, nativeLeague] = await Promise.all([
           desktopCapturer.getSources({
             types: ['screen', 'window'],
@@ -692,38 +665,18 @@ const createServerViews = (
           !ownPids.includes(identity.pid) &&
           supportsWindowsProcessLoopback(release())
         );
-        let windowsAudio: 'off' | 'system' | 'application' = 'off';
-        if (askForAudio) {
-          const buttons = [
-            i18n.t('nativeWindows.systemAudio'),
-            i18n.t('sourcePicker.noAudio'),
-            i18n.t('cancel')
-          ];
-          if (canUseApp)
-            buttons.unshift(i18n.t('nativeWindows.applicationAudio'));
-          const { response } = await dialog.showMessageBox(win, {
-            type: 'question',
-            title: i18n.t('nativeWindows.audioTitle'),
-            message: i18n.t('nativeWindows.audioQuestion'),
-            detail: canUseApp
-              ? i18n.t('nativeWindows.audioDetail')
-              : i18n.t('nativeWindows.systemAudioDetail'),
-            buttons,
-            defaultId: canUseApp ? 2 : 1,
-            cancelId: buttons.length - 1,
-            noLink: true,
-            signal
-          });
-          if (response === buttons.length - 1 || signal.aborted || !canStart())
-            return;
-          if (canUseApp && response === 0) windowsAudio = 'application';
-          else if (response === (canUseApp ? 1 : 0)) windowsAudio = 'system';
+        let windowsAudio: 'off' | 'application' | 'system' = 'off';
+        if (audioRequested) {
+          if (handle && canUseApp) windowsAudio = 'application';
+          else if (!handle && source.id.startsWith('screen:'))
+            windowsAudio = 'system';
         }
         if (handle) {
           const initial = identity
             ? `window:${handle}:${identity.pid}:${identity.started}`
             : `window:${handle}`;
-          await leagueFollow.confirm(source, followRequest, signal);
+          if (followRequest)
+            await leagueFollow.confirm(source, followRequest, signal);
           if (signal.aborted || !canStart()) return;
           // Recheck identity after potentially long confirmation dialogs.
           if (identity) {
@@ -737,10 +690,11 @@ const createServerViews = (
             )
               throw new Error(i18n.t('nativeWindows.windowChanged'));
           }
-          const league = leagueFollow.getApprovedWindow(
-            followRequest.generation
-          );
+          const league = followRequest
+            ? leagueFollow.getApprovedWindow(followRequest.generation)
+            : undefined;
           if (
+            !manual &&
             nativeSelection &&
             (league?.root !== nativeSelection.root ||
               league.role !== nativeSelection.role)
@@ -753,7 +707,7 @@ const createServerViews = (
             gameCapture: shouldEnableWindowsGameCapture(
               identity,
               ownPids,
-              league?.role
+              league?.role ?? nativeSelection?.role
             )
           };
         }
@@ -829,6 +783,32 @@ const createServerViews = (
     );
 
     view.webContents.ipc.handle(
+      BridgeChannel.PREPARE_SOURCE_SWITCH,
+      (event) => {
+        if (!canStartObs(event.senderFrame)) return false;
+        manualSwitchUntil = Date.now() + 5000;
+        return true;
+      }
+    );
+    view.webContents.ipc.handle(
+      BridgeChannel.SWITCH_NATIVE_CAPTURE,
+      async (event) => {
+        const frame = event.senderFrame;
+        const canSwitch = () => canStartObs(frame);
+        if (!['win32', 'linux'].includes(process.platform) || !canSwitch())
+          return false;
+        const switched = await switchNativeCapture(
+          captureOwner,
+          canSwitch,
+          (audio, signal) =>
+            pickWindowsObsSource(canSwitch, audio, true)(signal)
+        );
+        if (switched) leagueFollow.cancel();
+        return switched;
+      }
+    );
+
+    view.webContents.ipc.handle(
       BridgeChannel.START_NATIVE_CAPTURE,
       async (
         event,
@@ -879,7 +859,10 @@ const createServerViews = (
               frame.send(BridgeChannel.NATIVE_PREVIEW_PACKET, packet);
             },
             process.platform === 'win32'
-              ? pickWindowsObsSource(canStart, true)
+              ? pickWindowsObsSource(
+                  canStart,
+                  audio === 'auto' || audio === 'system'
+                )
               : undefined
           );
           // Legacy bridge callers still receive void. Quick callers get an opaque local ID.
@@ -1250,6 +1233,8 @@ const createServerViews = (
         return false;
       }
 
+      // This is a new, picker-authorized route for the same owner.
+      stopSystemAudio(server.id);
       return startSystemAudio(
         server.id,
         shouldCaptureAllAudioOutputs(),

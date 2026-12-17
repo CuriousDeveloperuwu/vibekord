@@ -14,6 +14,11 @@ on:
           - major
         default: "none"
 
+      rc:
+        description: "Release candidate number (optional)"
+        type: string
+        default: ""
+
 permissions:
   contents: read
 
@@ -42,11 +47,16 @@ jobs:
         uses: ./.github/actions/build-sharkord
         with:
           bump: ${{ inputs.bump }}
+          rc: ${{ inputs.rc }}
 
       - name: Validate server candidate
+        env:
+          RC: ${{ inputs.rc }}
         run: |
+          jq --arg rc "$RC" 'if $rc == "" then . else .version += ("-rc." + $rc) end' \
+            package.json > "$RUNNER_TEMP/server-version.json"
           python packages/scripts/src/verify-release-candidate.py server \
-            --dist apps/server/build/out --version-file package.json \
+            --dist apps/server/build/out --version-file "$RUNNER_TEMP/server-version.json" \
             --revision "$GITHUB_SHA" --output apps/server/build/out/candidate-manifest.json
 
       # RC acceptance is separate: no release, tag, branch mutation or latest image.

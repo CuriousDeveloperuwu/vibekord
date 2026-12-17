@@ -100,7 +100,7 @@
   "screenShareTitle": "Share your screen",
   "screenShareMessage": "You will pick the screen or window to share next.",
   "shareSystemAudio": "Share audio",
-  "shareSystemAudioAllNote": "Supported Linux desktop clients ask you to select application or system audio separately. Supported Windows 11 clients share only the selected application for a window, or system audio without Vibekord for a monitor. If application audio is unavailable, the window is shared without sound. Other clients may capture all system audio.",
+  "shareSystemAudioAllNote": "A monitor shares system audio; a window or game shares only its application audio. If the audio scope cannot be verified, only video is shared.",
   "additionalScreenShareSettings": "Additional screen share settings",
   "windowsObsVideoOnly": "OBS shares an entire display without audio on Windows.",
   "nativeScreenShareInvalidQuality": "Choose a supported resolution and frame rate for OBS.",
@@ -154,5 +154,8 @@
   "serverWizardMediaProxyDisable": "Embedded media loads straight from the original site, which can see the IP address of everyone who views it.",
   "serverWizardDoneTitle": "{{serverName}} is ready!",
   "serverWizardDoneDesc": "Welcome to Vibekord. Your server is set up, invite your friends and enjoy!",
-  "serverWizardDoneButton": "Let's go"
+  "serverWizardDoneButton": "Let's go",
+  "automaticShareAudioNote": "A monitor shares system audio; a window or game shares only its application audio. If the audio scope cannot be verified, only video is shared.",
+  "automaticShareAudioUpgrade": "Update the desktop app to use automatic audio routing.",
+  "automaticShareAudioPortal": "Native OBS on Wayland cannot yet verify the audio scope. Only video is shared."
 }

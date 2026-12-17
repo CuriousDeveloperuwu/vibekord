@@ -61,6 +61,7 @@ type TUseVoiceControlsParams = {
     options?: TScreenShareOptions
   ) => Promise<MediaStreamTrack>;
   stopScreenShareStream: () => void;
+  switchScreenShareStream: (sessionValid: () => boolean) => Promise<boolean>;
   getScreenShareIdentity: () => MediaStream | undefined;
   getVoiceSessionIdentity: () => object | undefined;
 };
@@ -71,6 +72,7 @@ const useVoiceControls = ({
   startWebcamStream,
   stopWebcamStream,
   startScreenShareStream,
+  switchScreenShareStream,
   stopScreenShareStream,
   getScreenShareIdentity,
   getVoiceSessionIdentity
@@ -732,6 +734,43 @@ const useVoiceControls = ({
       channelCan
     ]
   );
+  const switchScreenShare = useCallback(async () => {
+    if (
+      isTogglingScreenShare.current ||
+      !can(Permission.SHARE_SCREEN) ||
+      !channelCan(ChannelPermission.SHARE_SCREEN)
+    )
+      return;
+    const guard = createQuickSessionGuard(
+      () => currentVoiceChannelIdSelector(store.getState()),
+      getVoiceSessionIdentity
+    );
+    const voice = ownVoiceStateSelector(store.getState());
+    if (
+      !guard.channelId ||
+      !guard.session ||
+      !guard.isCurrent() ||
+      !voice.sharingScreen
+    )
+      return;
+    const desktop = getDesktopApi();
+    if (voice.nativeScreenShare && !desktop?.switchNativeCapture) return;
+    isTogglingScreenShare.current = true;
+    try {
+      const changed = voice.nativeScreenShare
+        ? await desktop!.switchNativeCapture!()
+        : await switchScreenShareStream(guard.isCurrent);
+      if (changed && guard.isCurrent()) quickOwner.current = undefined;
+    } catch (error) {
+      if (
+        guard.isCurrent() &&
+        !(error instanceof DOMException && error.name === 'NotAllowedError')
+      )
+        toast.error(t('failedSwitchScreenShare'));
+    } finally {
+      isTogglingScreenShare.current = false;
+    }
+  }, [can, channelCan, getVoiceSessionIdentity, switchScreenShareStream, t]);
   const toggleScreenShare = useCallback(
     () => runScreenShareToggle(false),
     [runScreenShareToggle]
@@ -746,6 +785,7 @@ const useVoiceControls = ({
     toggleSound,
     toggleWebcam,
     toggleScreenShare,
+    switchScreenShare,
     toggleQuickStream
   };
 };

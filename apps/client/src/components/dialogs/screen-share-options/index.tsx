@@ -18,15 +18,12 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   AutoFocus,
-  Button,
   Label,
   Switch
 } from '@sharkord/ui';
 import { memo, useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { toast } from 'sonner';
 import type { TDialogBaseProps } from '../types';
-import { AllAudioNote } from './all-audio-note';
 import {
   loadScreenSharePreferences,
   saveScreenSharePreferences,
@@ -54,10 +51,8 @@ const ScreenShareOptionsDialog = memo(
     onCancel
   }: TScreenShareOptionsDialogProps) => {
     const { t } = useTranslation(['dialogs', 'settings']);
-    const isWindows = navigator.platform.startsWith('Win');
     const desktop = getDesktopApi();
-    const windowsObsSystemAudio =
-      isWindows && desktop?.windowsObsSystemAudio === true;
+    const isWindows = navigator.platform.startsWith('Win');
     const [values, setValues] = useState(settings);
     const [preferences] = useState(loadScreenSharePreferences);
     const [engine, setEngine] = useState<'obs' | 'chromium'>(() =>
@@ -66,10 +61,6 @@ const ScreenShareOptionsDialog = memo(
         nativeAvailable
       )
     );
-    // Native audio selection remains explicit for each session.
-    const [audio, setAudio] = useState('off');
-    const [audioApplications, setAudioApplications] = useState<string[]>([]);
-    const [loadingAudio, setLoadingAudio] = useState(false);
     const server = usePublicServerSettings();
     const serverCap = server?.webRtcMaxBitrate;
     const bounds = streamBitrateBounds(serverCap, engine === 'obs');
@@ -83,24 +74,7 @@ const ScreenShareOptionsDialog = memo(
     });
     const canConfirm =
       bounds.supported &&
-      (engine !== 'obs' ||
-        (nativeAvailable && nativeSettings !== null && !loadingAudio));
-    const refreshAudioApplications = async () => {
-      const desktop = getDesktopApi();
-      if (!desktop?.listNativeAudioApplications) return;
-      setLoadingAudio(true);
-      try {
-        const apps = await desktop.listNativeAudioApplications();
-        setAudioApplications(apps);
-        if (audio.startsWith('app:') && !apps.includes(audio.slice(4)))
-          setAudio('off');
-      } catch {
-        toast.error('Could not list PipeWire audio applications');
-      } finally {
-        setLoadingAudio(false);
-      }
-    };
-
+      (engine !== 'obs' || (nativeAvailable && nativeSettings !== null));
     const handleChange = useCallback(
       <K extends keyof TDeviceSettings>(key: K, value: TDeviceSettings[K]) => {
         setValues((previous) => ({ ...previous, [key]: value }));
@@ -113,13 +87,30 @@ const ScreenShareOptionsDialog = memo(
       [handleChange]
     );
 
+    let audioNote:
+      | 'automaticShareAudioNote'
+      | 'automaticShareAudioUpgrade'
+      | 'automaticShareAudioPortal' = 'automaticShareAudioNote';
+    if (engine === 'obs' && !desktop?.automaticShareAudio)
+      audioNote = 'automaticShareAudioUpgrade';
+    else if (engine === 'obs' && !isWindows)
+      audioNote = 'automaticShareAudioPortal';
+
     const handleConfirm = () => {
       if (!canConfirm) return;
       // Keep user defaults, including values above a particular server's cap.
       // The selected bitrate is clamped only in the actual capture path.
       const choice: TScreenShareChoice =
         engine === 'obs' && nativeSettings
-          ? { engine, settings: values, ...nativeSettings, audio }
+          ? {
+              engine,
+              settings: values,
+              ...nativeSettings,
+              audio:
+                values.shareSystemAudio && desktop?.automaticShareAudio
+                  ? 'auto'
+                  : 'off'
+            }
           : { engine: 'chromium', settings: values };
       if (rememberEngine) saveScreenSharePreferences(choice, nativeAvailable);
       onConfirm(choice);
@@ -152,65 +143,23 @@ const ScreenShareOptionsDialog = memo(
               </select>
             </div>
           )}
-          {engine === 'obs' && !canConfirm && !loadingAudio && (
+          {engine === 'obs' && !canConfirm && (
             <p role="alert" className="text-sm text-destructive">
               {!bounds.supported
                 ? 'Server bitrate limit is too low for OBS.'
                 : t('nativeScreenShareInvalidQuality')}
             </p>
           )}
-          {engine === 'obs' && isWindows && !windowsObsSystemAudio && (
-            <p className="text-sm text-muted-foreground">
-              {t('windowsObsVideoOnly')}
-            </p>
-          )}
-          {engine === 'obs' && !isWindows && (
-            <div className="space-y-3">
-              <Label htmlFor="native-audio">Audio</Label>
-              <div className="flex gap-2">
-                <select
-                  id="native-audio"
-                  className="min-w-0 flex-1 rounded border bg-background p-2 text-sm"
-                  value={audio}
-                  disabled={loadingAudio}
-                  onChange={(event) => setAudio(event.currentTarget.value)}
-                >
-                  <option value="off">No audio</option>
-                  <option value="system">
-                    System audio (exclude Vibekord)
-                  </option>
-                  {audioApplications.map((binary) => (
-                    <option key={binary} value={`app:${binary}`}>
-                      {binary}
-                    </option>
-                  ))}
-                </select>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={loadingAudio}
-                  onClick={() => void refreshAudioApplications()}
-                >
-                  {loadingAudio ? 'Loading…' : 'Find apps'}
-                </Button>
-              </div>
-            </div>
-          )}
-          {engine === 'chromium' && (
-            <>
-              <div className="flex items-center gap-2">
-                <Switch
-                  id="share-system-audio"
-                  checked={values.shareSystemAudio}
-                  onCheckedChange={handleShareSystemAudioChange}
-                />
-                <Label htmlFor="share-system-audio">
-                  {t('shareSystemAudio')}
-                </Label>
-              </div>
-              {values.shareSystemAudio && <AllAudioNote />}
-            </>
+          <div className="flex items-center gap-2">
+            <Switch
+              id="share-system-audio"
+              checked={values.shareSystemAudio}
+              onCheckedChange={handleShareSystemAudioChange}
+            />
+            <Label htmlFor="share-system-audio">{t('shareSystemAudio')}</Label>
+          </div>
+          {values.shareSystemAudio && (
+            <p className="text-sm text-muted-foreground">{t(audioNote)}</p>
           )}
           {engine === 'obs' && (
             <details className="rounded-md border">

@@ -504,7 +504,7 @@ int main(int argc, char** argv)
          command != "--whip-smoke" && command != "--whip-managed" && !localCapture && !hardwareProbe)) {
         const bool help = argc == 2 && std::string_view(argv[1]) == "--help";
         auto& stream = help ? std::cout : std::cerr;
-        stream << "Usage: vibekord-capture --probe | --hardware-probe profile codec bitrate-kbps | --capture-smoke | --encode-smoke | --encode-smoke-av1 | --whip-smoke | --whip-managed [profile codec [bitrate-kbps [off|venmic|wasapi|wasapi-app [relay-port [auto|nvenc|qsv|vaapi|amf [windows-target]]]]]] | --local-capture profile codec bitrate-kbps [backend [windows-target]] | --help\n";
+        stream << "Usage: vibekord-capture --probe | --hardware-probe profile codec bitrate-kbps | --capture-smoke | --encode-smoke | --encode-smoke-av1 | --whip-smoke | --whip-managed [profile codec [bitrate-kbps [off|venmic|wasapi|wasapi-app|wasapi-silent [relay-port [auto|nvenc|qsv|vaapi|amf [windows-target]]]]]] | --local-capture profile codec bitrate-kbps [backend [windows-target]] | --help\n";
         return help ? EXIT_SUCCESS : EXIT_FAILURE;
     }
     base_set_log_handler(obsLog, nullptr);
@@ -519,7 +519,8 @@ int main(int argc, char** argv)
 #endif
 #ifdef _WIN32
         managedApplicationAudio = audioMode == "wasapi-app";
-        if (audioMode != "off" && audioMode != audioSource && !managedApplicationAudio) {
+        managedSilentAudio = audioMode == "wasapi-silent";
+        if (audioMode != "off" && audioMode != audioSource && !managedApplicationAudio && !managedSilentAudio) {
 #else
         if (audioMode != "off" && audioMode != audioSource) {
 #endif

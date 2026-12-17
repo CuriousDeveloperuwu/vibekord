@@ -100,7 +100,7 @@
   "screenShareTitle": "Compartir pantalla",
   "screenShareMessage": "A continuación elegirás la pantalla o ventana que quieres compartir.",
   "shareSystemAudio": "Compartir el audio del sistema",
-  "shareSystemAudioAllNote": "La aplicación de escritorio compatible para Linux permite elegir por separado el audio de una aplicación o del sistema. Los clientes compatibles en Windows 11 solo comparten el audio de la aplicación seleccionada al compartir una ventana, o el audio del sistema sin Vibekord al compartir un monitor. Si el audio de la aplicación no está disponible, la ventana se comparte sin sonido. Otros clientes pueden capturar todo el audio del sistema.",
+  "shareSystemAudioAllNote": "Un monitor comparte el audio del sistema; una ventana o juego, solo el audio de su aplicación. Si no se puede verificar el alcance, solo se comparte vídeo.",
   "additionalScreenShareSettings": "Ajustes adicionales para compartir pantalla",
   "windowsObsVideoOnly": "En Windows, OBS comparte una pantalla completa sin audio.",
   "nativeScreenShareInvalidQuality": "Elige una resolución y una frecuencia de fotogramas compatibles con OBS.",
@@ -154,5 +154,8 @@
   "serverWizardMediaProxyDisable": "El contenido incrustado se carga directamente desde el sitio original, que puede ver la dirección IP de todos los que lo vean.",
   "serverWizardDoneTitle": "¡{{serverName}} está listo!",
   "serverWizardDoneDesc": "Bienvenido a Vibekord. Tu servidor está configurado, ¡invita a tus amigos y disfruta!",
-  "serverWizardDoneButton": "¡Vamos!"
+  "serverWizardDoneButton": "¡Vamos!",
+  "automaticShareAudioNote": "Un monitor comparte el audio del sistema; una ventana o juego, solo el audio de su aplicación. Si no se puede verificar el alcance, solo se comparte vídeo.",
+  "automaticShareAudioUpgrade": "Actualiza la aplicación de escritorio para usar el enrutamiento automático de audio.",
+  "automaticShareAudioPortal": "OBS nativo en Wayland aún no puede verificar el alcance del audio. Solo se comparte vídeo."
 }

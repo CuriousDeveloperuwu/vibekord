@@ -205,5 +205,10 @@
   "streamPresentationOriginal": "Originale",
   "streamPresentationHorizontal": "Posizione orizzontale",
   "streamPresentationVertical": "Posizione verticale",
-  "streamPresentationReset": "Ripristina"
+  "streamPresentationReset": "Ripristina",
+  "screenShareActions": "Azioni condivisione",
+  "switchScreenShareSource": "Cambia sorgente",
+  "stopScreenShare": "Interrompi condivisione",
+  "failedSwitchScreenShare": "Impossibile cambiare la sorgente della condivisione.",
+  "captureAudioUnavailable": "Audio della sorgente non disponibile. Viene condiviso solo il video."
 }

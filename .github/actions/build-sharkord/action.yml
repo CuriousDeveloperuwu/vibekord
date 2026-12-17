@@ -11,6 +11,10 @@ inputs:
     required: false
     default: none
 
+  rc:
+    description: Optional release candidate number
+    default: ""
+
 runs:
   using: composite
   steps:
@@ -33,7 +37,10 @@ runs:
       shell: bash
       env:
         BUMP: ${{ inputs.bump }}
+        RC: ${{ inputs.rc }}
       run: |
         case "$BUMP" in none|patch|minor|major) ;; *) exit 1 ;; esac
         cd apps/server
-        bun run build --bump "$BUMP"
+        args=(--bump "$BUMP")
+        if [[ -n "$RC" ]]; then args+=(--rc "$RC"); fi
+        bun run build "${args[@]}"

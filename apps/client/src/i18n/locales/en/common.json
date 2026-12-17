@@ -205,5 +205,10 @@
   "streamPresentationOriginal": "Original",
   "streamPresentationHorizontal": "Horizontal position",
   "streamPresentationVertical": "Vertical position",
-  "streamPresentationReset": "Reset"
+  "streamPresentationReset": "Reset",
+  "screenShareActions": "Stream actions",
+  "switchScreenShareSource": "Switch source",
+  "stopScreenShare": "Stop stream",
+  "failedSwitchScreenShare": "Could not switch the stream source.",
+  "captureAudioUnavailable": "Audio for this source is unavailable. Sharing video only."
 }

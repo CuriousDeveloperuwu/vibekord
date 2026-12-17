@@ -207,5 +207,10 @@
   "streamPresentationOriginal": "Původní",
   "streamPresentationHorizontal": "Vodorovná poloha",
   "streamPresentationVertical": "Svislá poloha",
-  "streamPresentationReset": "Obnovit"
+  "streamPresentationReset": "Obnovit",
+  "screenShareActions": "Možnosti sdílení",
+  "switchScreenShareSource": "Změnit zdroj",
+  "stopScreenShare": "Ukončit sdílení",
+  "failedSwitchScreenShare": "Zdroj sdílení se nepodařilo změnit.",
+  "captureAudioUnavailable": "Zvuk vybraného zdroje není dostupný. Sdílí se pouze obraz."
 }

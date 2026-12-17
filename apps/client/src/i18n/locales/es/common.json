@@ -205,5 +205,10 @@
   "streamPresentationOriginal": "Original",
   "streamPresentationHorizontal": "Posición horizontal",
   "streamPresentationVertical": "Posición vertical",
-  "streamPresentationReset": "Restablecer"
+  "streamPresentationReset": "Restablecer",
+  "screenShareActions": "Acciones de transmisión",
+  "switchScreenShareSource": "Cambiar fuente",
+  "stopScreenShare": "Detener transmisión",
+  "failedSwitchScreenShare": "No se pudo cambiar la fuente de transmisión.",
+  "captureAudioUnavailable": "El audio de esta fuente no está disponible. Solo se comparte vídeo."
 }

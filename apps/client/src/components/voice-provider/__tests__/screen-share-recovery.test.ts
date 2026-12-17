@@ -222,3 +222,41 @@ test('no recapture without opt-in or with a failed identity check', async () =>
     ordinary.stop();
     unknown.stop();
   }));
+
+test('manual source selection can suspend and resume League polling without ending the active track', async () =>
+  fakeTime(async (advance, flush) => {
+    let calls = 0;
+    let selected = 'client';
+    const state = setup(async () => {
+      calls++;
+      return source(selected, ['client', 'game']);
+    });
+    await flush();
+    const resume = await state.stop.suspend();
+    const before = calls;
+    selected = 'game';
+    await advance(3000);
+    assert.equal(calls, before);
+    assert.equal(state.track.readyState, 'live');
+    assert.equal(state.replacements.length, 0);
+    resume();
+    await advance(1500);
+    assert.equal(state.replacements.length, 1);
+    state.stop();
+  }));
+
+test('manual suspension waits for an in-flight League lookup and prevents its replacement', async () =>
+  fakeTime(async (_advance, flush) => {
+    let finish!: (target: TLeagueCaptureTarget) => void;
+    const pending = new Promise<TLeagueCaptureTarget>((resolve) => {
+      finish = resolve;
+    });
+    const state = setup(() => pending);
+    const suspension = state.stop.suspend();
+    finish(source('game', ['client', 'game']));
+    await suspension;
+    await flush();
+    assert.equal(state.replacements.length, 0);
+    assert.equal(state.track.readyState, 'live');
+    state.stop();
+  }));

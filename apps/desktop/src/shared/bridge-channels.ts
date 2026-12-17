@@ -23,6 +23,8 @@ enum BridgeChannel {
   LOCAL_SCREEN_PACKET = 'native-capture:local-screen-packet',
   LOCAL_SCREEN_ENDED = 'native-capture:local-screen-ended',
   NATIVE_CAPTURE_AVAILABLE = 'native-capture:available',
+  PREPARE_SOURCE_SWITCH = 'screen-share:prepare-switch',
+  SWITCH_NATIVE_CAPTURE = 'native-capture:switch',
   START_NATIVE_CAPTURE = 'native-capture:start',
   STOP_NATIVE_CAPTURE = 'native-capture:stop',
   LIST_NATIVE_AUDIO = 'native-capture:list-audio',

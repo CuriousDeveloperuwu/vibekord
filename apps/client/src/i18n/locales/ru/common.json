@@ -207,5 +207,10 @@
   "streamPresentationOriginal": "Исходное",
   "streamPresentationHorizontal": "Горизонтальное положение",
   "streamPresentationVertical": "Вертикальное положение",
-  "streamPresentationReset": "Сбросить"
+  "streamPresentationReset": "Сбросить",
+  "screenShareActions": "Действия трансляции",
+  "switchScreenShareSource": "Сменить источник",
+  "stopScreenShare": "Остановить трансляцию",
+  "failedSwitchScreenShare": "Не удалось сменить источник трансляции.",
+  "captureAudioUnavailable": "Звук этого источника недоступен. Передаётся только видео."
 }

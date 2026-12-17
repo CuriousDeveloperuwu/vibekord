@@ -100,7 +100,7 @@
   "screenShareTitle": "Partager votre écran",
   "screenShareMessage": "Vous choisirez ensuite l'écran ou la fenêtre à partager.",
   "shareSystemAudio": "Partager le son du système",
-  "shareSystemAudioAllNote": "Sur Linux, les clients de bureau compatibles permettent de choisir séparément le son d’une application ou du système. Sous Windows 11, les clients compatibles partagent uniquement le son de l’application choisie pour une fenêtre, ou le son du système sans Vibekord pour un écran. Si le son de l’application est indisponible, la fenêtre est partagée sans son. Les autres clients peuvent capturer tout le son du système.",
+  "shareSystemAudioAllNote": "Un écran partage le son du système ; une fenêtre ou un jeu partage uniquement le son de son application. Si la portée audio ne peut pas être vérifiée, seule la vidéo est partagée.",
   "additionalScreenShareSettings": "Paramètres supplémentaires du partage d'écran",
   "windowsObsVideoOnly": "Sous Windows, OBS partage un écran entier sans audio.",
   "nativeScreenShareInvalidQuality": "Choisissez une résolution et une fréquence d’images compatibles avec OBS.",
@@ -154,5 +154,8 @@
   "serverWizardMediaProxyDisable": "Les médias intégrés se chargent directement depuis le site d'origine, qui peut voir l'adresse IP de toute personne qui les affiche.",
   "serverWizardDoneTitle": "{{serverName}} est prêt !",
   "serverWizardDoneDesc": "Bienvenue sur Vibekord. Votre serveur est configuré, invitez vos amis et profitez-en !",
-  "serverWizardDoneButton": "C'est parti"
+  "serverWizardDoneButton": "C'est parti",
+  "automaticShareAudioNote": "Un écran partage le son du système ; une fenêtre ou un jeu partage uniquement le son de son application. Si la portée audio ne peut pas être vérifiée, seule la vidéo est partagée.",
+  "automaticShareAudioUpgrade": "Mettez à jour l’application de bureau pour utiliser le routage audio automatique.",
+  "automaticShareAudioPortal": "OBS natif sous Wayland ne peut pas encore vérifier la portée audio. Seule la vidéo est partagée."
 }

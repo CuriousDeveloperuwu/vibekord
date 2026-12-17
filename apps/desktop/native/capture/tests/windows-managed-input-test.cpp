@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "managed-input.h"
+#include "managed-switch-command.h"
 #include <fcntl.h>
 #include <string_view>
 
@@ -19,9 +20,18 @@ int main()
     managedWindowFollow = true;
     if (!managedInputStopped(fd)) return 5;
     char data[7];
-    if (_read(fd, data, sizeof(data)) != sizeof(data) || managedInputStopped(fd)) return 6;
+    if (_read(fd, data, sizeof(data)) != sizeof(data) || !managedInputStopped(fd)) return 6;
+    // A validated switch command is accepted only after negotiation.
+    managedInputInvalid = false;
+    managedSwitchCommands = true;
+    if (!send("switch\t7\twindow:123:456:789") || managedInputStopped(fd) || managedCommand) return 7;
+    if (!send("\tapplication\t1\n") || managedInputStopped(fd) || !managedCommand) return 8;
+    const auto request = managed_switch::parse(*managedCommand);
+    if (!request || request->id != "7" || !request->game || request->audio != "application") return 9;
+    if (managed_switch::parse("switch\t7\twindow:123:456:789\tsystem\t1")) return 10;
+    managedCommand.reset();
     CloseHandle(writePipe);
-    if (!managedInputStopped(fd)) return 8;
+    if (!managedInputStopped(fd)) return 11;
     _close(fd);
     return 0;
 }

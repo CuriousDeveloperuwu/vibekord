@@ -73,6 +73,21 @@ platform-specific support.
   zoom, multi-stream layouts and recovery on Windows and Linux before release.
   See [local stream presentation](docs/stream-presentation.md) for the shader
   smoke, local limits and remaining verification.
+- Active sharing controls offer source switching separately from stopping.
+  Chromium keeps its video producer and session quality; managed OBS stages a
+  replacement WGC or Wayland portal source without another encoder or WHIP
+  session. A successful manual change revokes League follow. The share-audio
+  switch requests automatic scope: monitor system audio, verified window
+  process audio, or video only if the scope is not available. Windows process
+  loopback requires a supported OS. Linux Chromium can share monitor audio
+  on X11, while X11 windows and Wayland portal sources share video only.
+  Linux legacy OBS streams with an explicitly routed audio lease cannot switch
+  without restarting; the new automatic video-only route can switch. Chromium
+  League video follow silences the old application audio rather than reusing it.
+  Windows native system audio uses the existing WASAPI default output route;
+  it does not exclude Vibekord. Test monitor/window/game switches, dismissal,
+  audio isolation, League override, repeated switches and stop during selection
+  on real Windows and Wayland hardware before release.
 - Verify Chromium, managed OBS and external WHIP end to end. Cover source and
   audio consent, expired tokens, reconnect, failed starts, repeated stop and
   cleanup. Retain the Chromium path.

@@ -87,6 +87,11 @@ type TCapture = {
   child: ChildProcess;
   closed: Promise<void>;
   stopping: boolean;
+  streaming?: boolean;
+  sourceSwitchable?: boolean;
+  audioRequested?: boolean;
+  switching?: AbortController;
+  switchReply?: { id: string; resolve: (success: boolean) => void };
   backend?: TNativeEncoderBackend;
   stopTimer?: ReturnType<typeof setTimeout>;
 };
@@ -218,6 +223,8 @@ const stopNativeCapture = async (owner: number, expectedId?: string) => {
 
   if (!current.stopping) {
     current.stopping = true;
+    current.switching?.abort();
+    current.switchReply?.resolve(false);
     current.stopTimer = setTimeout(() => {
       logger.warn('native helper stop timed out; terminating');
       current.child.kill('SIGKILL');
@@ -290,6 +297,7 @@ const startNativeCapture = async (
     typeof audio !== 'string' ||
     (audio !== 'off' &&
       audio !== 'system' &&
+      audio !== 'auto' &&
       (!audio.startsWith('app:') || audio.length > 260))
   ) {
     throw new Error('Unsupported native audio selection');
@@ -309,10 +317,11 @@ const startNativeCapture = async (
   }
 
   const windows = process.platform === 'win32';
-  if (windows && audio !== 'off' && audio !== 'system') {
+  if (windows && audio !== 'off' && audio !== 'system' && audio !== 'auto') {
     throw new Error('Windows OBS audio must be approved in the local picker');
   }
-  const linuxAudio = !windows && audio !== 'off';
+  // Portal audio scope is not exposed to the native helper. Auto must fail closed.
+  const linuxAudio = !windows && audio !== 'off' && audio !== 'auto';
   const audioOwner = `native:${owner}`;
   if (linuxAudio && !startNativeAudio(audioOwner, audio)) {
     throw new Error('Selected PipeWire audio is unavailable or already in use');
@@ -364,12 +373,16 @@ const startNativeCapture = async (
   const target = selected?.gameCapture ? `game:${followTarget}` : followTarget;
   const windowsAudio = selected?.windowsAudio ?? 'off';
   const shareAudio =
-    !localCapture && (windows ? windowsAudio !== 'off' : linuxAudio);
+    !localCapture &&
+    (windows ? audio === 'auto' || windowsAudio !== 'off' : linuxAudio);
   let audioArgument = 'off';
   if (shareAudio) {
     audioArgument = 'venmic';
-    if (windows)
-      audioArgument = windowsAudio === 'application' ? 'wasapi-app' : 'wasapi';
+    if (windows) {
+      audioArgument = 'wasapi-silent';
+      if (windowsAudio === 'application') audioArgument = 'wasapi-app';
+      if (windowsAudio === 'system') audioArgument = 'wasapi';
+    }
   }
   let relay: Awaited<ReturnType<typeof createWhipRelay>> | undefined;
   let child: ReturnType<typeof spawn>;
@@ -445,7 +458,8 @@ const startNativeCapture = async (
     owner,
     child,
     closed,
-    stopping: false
+    stopping: false,
+    audioRequested: shareAudio
   };
   started.capture = current;
   capture = current;
@@ -607,6 +621,22 @@ const startNativeCapture = async (
       ) {
         noHardwareEncoder = true;
       }
+      if (
+        protocolReady &&
+        !streaming &&
+        line === 'managed\tsource-switch-ready'
+      )
+        current.sourceSwitchable = !localCapture;
+      const switched = /^managed\tsource-switch\t(\d{1,10})\t(ok|failed)$/.exec(
+        line
+      );
+      if (
+        protocolReady &&
+        streaming &&
+        switched &&
+        current.switchReply?.id === switched[1]
+      )
+        current.switchReply.resolve(switched[2] === 'ok');
       if (line === 'managed\taudio-enabled' && protocolReady) audioReady = true;
       if (protocolReady && line === 'managed\taudio-samples')
         logger.info('Native OBS received audio samples');
@@ -735,6 +765,7 @@ const startNativeCapture = async (
         }
         current.backend = backend;
         streaming = true;
+        current.streaming = true;
         clearTimeout(deadline);
         logger.info('native helper is streaming', {
           profile,
@@ -757,6 +788,8 @@ const startNativeCapture = async (
     child.once('close', async (code, signal) => {
       const wasStopping = current.stopping;
       current.stopping = true;
+      current.switching?.abort();
+      current.switchReply?.resolve(false);
       clearTimeout(deadline);
       clearTimeout(current.stopTimer);
       lines.close();
@@ -793,7 +826,7 @@ const startNativeCapture = async (
     });
   });
 
-  // Only the relay token is sent through stdin; the server bearer stays in main.
+  // Only the relay token and validated local source-switch commands use stdin; the server bearer stays in main.
   // Keep the pipe open until explicit stop or parent death.
   try {
     if (relay) stdin.write(`${relay.token}\n`);
@@ -806,6 +839,99 @@ const startNativeCapture = async (
   }
 };
 
+// Source selection and command authorization stay in the trusted main process.
+let switchSequence = 0;
+const switchNativeCapture = async (
+  owner: number,
+  canSwitch: () => boolean,
+  pick: (
+    audioRequested: boolean,
+    signal: AbortSignal
+  ) => Promise<TNativeCaptureTarget | undefined>
+) => {
+  const current = capture;
+  if (
+    !current ||
+    current.owner !== owner ||
+    current.stopping ||
+    !current.streaming ||
+    !current.sourceSwitchable ||
+    current.switching ||
+    !canSwitch()
+  )
+    return false;
+  const controller = new AbortController();
+  current.switching = controller;
+  try {
+    const windows = process.platform === 'win32';
+    const target: TNativeCaptureTarget | undefined = windows
+      ? await pick(!!current.audioRequested, controller.signal)
+      : { source: 'portal', windowsAudio: 'off' };
+    if (
+      !target ||
+      target.leagueRoot ||
+      controller.signal.aborted ||
+      capture !== current ||
+      current.stopping ||
+      !canSwitch()
+    )
+      return false;
+    // Manual windows must have an exact process creation identity. No title matching.
+    if (
+      windows &&
+      !/^(?:window:[1-9]\d*:[1-9]\d*:[1-9]\d*|screen:-?\d+:-?\d+)$/.test(
+        target.source
+      )
+    )
+      return false;
+    const mode =
+      windows && current.audioRequested
+        ? (target.windowsAudio ?? 'off')
+        : 'off';
+    if (
+      (mode === 'system' && !target.source.startsWith('screen:')) ||
+      (mode === 'application' && !target.source.startsWith('window:'))
+    )
+      return false;
+    const id = String(++switchSequence % 1_000_000_000);
+    const changed = await new Promise<boolean>((resolve) => {
+      const finish = (success: boolean) => {
+        clearTimeout(timeout);
+        current.switchReply = undefined;
+        const owned = capture === current && !current.stopping;
+        const authorized = owned && canSwitch();
+        if (success && owned && !authorized)
+          void stopNativeCapture(owner, current.id);
+        resolve(success && authorized);
+      };
+      // The helper has a bounded staging deadline (WGC or portal). No uncertain timeout
+      // may leave a subsequently committed unowned capture running.
+      const timeout = setTimeout(
+        () => {
+          finish(false);
+          void stopNativeCapture(owner, current.id);
+        },
+        windows ? 20_000 : 75_000
+      );
+      current.switchReply = { id, resolve: finish };
+      current.child.stdin!.write(
+        `switch\t${id}\t${target.source}\t${mode}\t${target.gameCapture ? 1 : 0}\n`,
+        (error) => {
+          if (error && current.switchReply?.id === id) {
+            finish(false);
+            void stopNativeCapture(owner, current.id);
+          }
+        }
+      );
+    });
+    if (!changed && capture === current && !current.stopping && canSwitch())
+      throw new Error('The selected source could not be opened');
+    return changed;
+  } finally {
+    if (current.switching === controller) current.switching = undefined;
+  }
+};
+
 export {
   cancelNativeEncoderBenchmark,
   canUseNativeCapture,
@@ -814,5 +940,6 @@ export {
   LOCAL_CAPTURE,
   nativeCaptureDiagnosticsEnabled,
   startNativeCapture,
-  stopNativeCapture
+  stopNativeCapture,
+  switchNativeCapture
 };

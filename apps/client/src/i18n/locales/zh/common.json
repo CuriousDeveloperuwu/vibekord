@@ -205,5 +205,10 @@
   "streamPresentationOriginal": "原始比例",
   "streamPresentationHorizontal": "水平位置",
   "streamPresentationVertical": "垂直位置",
-  "streamPresentationReset": "重置"
+  "streamPresentationReset": "重置",
+  "screenShareActions": "直播操作",
+  "switchScreenShareSource": "切换来源",
+  "stopScreenShare": "结束直播",
+  "failedSwitchScreenShare": "无法切换直播来源。",
+  "captureAudioUnavailable": "此来源的音频不可用，仅分享画面。"
 }

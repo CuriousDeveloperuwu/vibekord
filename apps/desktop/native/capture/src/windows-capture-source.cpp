@@ -240,7 +240,6 @@ struct Capture {
     }
 
     void tickLeague() {
-        const auto target = desired();
         const auto now = Clock::now();
         WinrtCapture* retiredActive = nullptr;
         WinrtCapture* retiredPending = nullptr;
@@ -248,46 +247,49 @@ struct Capture {
         obs_enter_graphics();
         {
             const std::lock_guard lock(access);
-            if (onAir && !onAir->valid()) {
-                retiredActive = std::exchange(handle, nullptr);
-                onAir.reset();
-            }
-            const bool hookReady = gameReadyFor(target);
-            if (pendingCapture && (!target || !opening || !opening->valid() ||
-                    opening->key != target->key || now >= pendingDeadline || hookReady)) {
-                retiredPending = std::exchange(pendingCapture, nullptr);
-                opening.reset();
-            }
-            if (hookReady) {
-                if (handle) retiredActive = std::exchange(handle, nullptr);
-                if (!onAir || onAir->key != target->key) {
-                    onAir = target;
-                    follow->committed(onAir->key);
-                    switched = true;
+            if (follow) {
+                const auto target = desired();
+                if (onAir && !onAir->valid()) {
+                    retiredActive = std::exchange(handle, nullptr);
+                    onAir.reset();
                 }
-            } else {
-                const bool needsReplacement = target && target->valid() &&
-                    (!onAir || onAir->key != target->key || !current() ||
-                        !width(handle) || !height(handle));
-                if (needsReplacement && !pendingCapture && !retiredPending && now >= nextOpen) {
-                    nextOpen = now + std::chrono::seconds(1);
-                    pendingCapture = initWindow(TRUE, target->hwnd(), FALSE, FALSE);
-                    if (pendingCapture) {
-                        opening = target;
-                        pendingDeadline = now + std::chrono::seconds(8);
+                const bool hookReady = gameReadyFor(target);
+                if (pendingCapture && (!target || !opening || !opening->valid() ||
+                        opening->key != target->key || now >= pendingDeadline || hookReady)) {
+                    retiredPending = std::exchange(pendingCapture, nullptr);
+                    opening.reset();
+                }
+                if (hookReady) {
+                    if (handle) retiredActive = std::exchange(handle, nullptr);
+                    if (!onAir || onAir->key != target->key) {
+                        onAir = target;
+                        follow->committed(onAir->key);
+                        switched = true;
+                    }
+                } else {
+                    const bool needsReplacement = target && target->valid() &&
+                        (!onAir || onAir->key != target->key || !current() ||
+                            !width(handle) || !height(handle));
+                    if (needsReplacement && !pendingCapture && !retiredPending && now >= nextOpen) {
+                        nextOpen = now + std::chrono::seconds(1);
+                        pendingCapture = initWindow(TRUE, target->hwnd(), FALSE, FALSE);
+                        if (pendingCapture) {
+                            opening = target;
+                            pendingDeadline = now + std::chrono::seconds(8);
+                        }
+                    }
+                    if (pendingCapture && opening && opening->valid() && active(pendingCapture) &&
+                            width(pendingCapture) && height(pendingCapture)) {
+                        if (handle) retiredActive = handle;
+                        handle = std::exchange(pendingCapture, nullptr);
+                        switched = !onAir || onAir->key != opening->key;
+                        onAir = std::move(opening);
+                        opening.reset();
+                        follow->committed(onAir->key);
                     }
                 }
-                if (pendingCapture && opening && opening->valid() && active(pendingCapture) &&
-                        width(pendingCapture) && height(pendingCapture)) {
-                    if (handle) retiredActive = handle;
-                    handle = std::exchange(pendingCapture, nullptr);
-                    switched = !onAir || onAir->key != opening->key;
-                    onAir = std::move(opening);
-                    opening.reset();
-                    follow->committed(onAir->key);
-                }
+                publishAudio();
             }
-            publishAudio();
         }
         obs_leave_graphics();
         if (retiredPending) freeCapture(retiredPending);
@@ -375,6 +377,87 @@ std::shared_ptr<league_follow::Process> windowsCaptureAudioProcess() {
 void pumpWindowsGameCapture() {
     if (auto capture = liveCapture.lock()) capture->pumpGame();
 }
+bool switchWindowsCapture(std::string_view target, bool enableGame, bool applicationAudio,
+    const std::function<bool()>& cancelled, const std::function<void()>& pump,
+    const std::function<void()>& beforeCommit) {
+    auto capture = liveCapture.lock();
+    if (!capture) return false;
+    HWND window = nullptr;
+    HMONITOR monitor = nullptr;
+    std::optional<Candidate> candidate;
+    if (target.substr(0, 7) == "window:") {
+        const auto parsed = windows_target::parse(target, false, true);
+        if (!parsed) return false;
+        window = reinterpret_cast<HWND>(parsed->hwnd);
+        DWORD pid = 0;
+        bool complete = true;
+        if (!GetWindowThreadProcessId(window, &pid) || pid != parsed->pid) return false;
+        auto process = league_follow::openIdentity(pid, complete);
+        if (!process || process->started != parsed->started) return false;
+        candidate = league_follow::makeCandidate(window, process);
+        if (!candidate->valid()) return false;
+    } else if (target.substr(0, 7) == "screen:" && !enableGame && !applicationAudio) {
+        target.remove_prefix(7);
+        const auto separator = target.find(':');
+        POINT center{};
+        if (separator == std::string_view::npos ||
+            !windows_target::number(target.substr(0, separator), center.x) ||
+            !windows_target::number(target.substr(separator + 1), center.y)) return false;
+        monitor = MonitorFromPoint(center, MONITOR_DEFAULTTONULL);
+        if (!monitor) return false;
+    } else return false;
+
+    obs_enter_graphics();
+    auto* opened = window ? capture->initWindow(TRUE, window, FALSE, FALSE)
+                          : capture->initMonitor(TRUE, monitor, FALSE);
+    obs_leave_graphics();
+    if (!opened) return false;
+    std::unique_ptr<WinrtCapture, Capture::Free> next(opened, capture->freeCapture);
+    const auto deadline = Clock::now() + std::chrono::seconds(8);
+    while (Clock::now() < deadline && !cancelled()) {
+        pump();
+        if (candidate && !candidate->valid()) return false;
+        obs_enter_graphics();
+        const bool ready = capture->active(next.get()) && capture->width(next.get()) && capture->height(next.get());
+        obs_leave_graphics();
+        if (!ready) continue;
+        if (cancelled()) return false;
+        // Never let the old system/application audio play over the new image.
+        beforeCommit();
+        if (cancelled() || (candidate && !candidate->valid())) return false;
+        std::unique_ptr<GameHook> oldGame;
+        std::unique_ptr<league_follow::Watcher> oldFollow;
+        WinrtCapture* oldHandle = nullptr;
+        WinrtCapture* oldPending = nullptr;
+        obs_enter_graphics();
+        {
+            const std::lock_guard lock(capture->access);
+            oldHandle = std::exchange(capture->handle, next.release());
+            oldPending = std::exchange(capture->pendingCapture, nullptr);
+            oldGame = std::move(capture->game);
+            oldFollow = std::move(capture->follow);
+            capture->fixed = std::move(candidate);
+            capture->onAir.reset();
+            capture->opening.reset();
+            capture->window = window;
+            capture->monitor = monitor;
+            capture->attemptedGame.reset();
+            capture->nextOpen = {};
+            capture->nextGameCheck = {};
+            capture->fixedDeadline = Clock::now() + std::chrono::seconds(8);
+            managedWindowFollow = false;
+            managedGameCapture = enableGame;
+            managedApplicationAudio = applicationAudio;
+            std::atomic_store(&audioProcess, std::shared_ptr<league_follow::Process>{});
+            capture->publishAudio();
+        }
+        obs_leave_graphics();
+        if (oldHandle) capture->freeCapture(oldHandle);
+        if (oldPending) capture->freeCapture(oldPending);
+        return true;
+    }
+    return false;
+}
 void registerWindowsCaptureSource() {
     obs_source_info info{};
     info.id = windowsCaptureSourceId;
@@ -385,7 +468,12 @@ void registerWindowsCaptureSource() {
     info.destroy = [](void* data) { delete static_cast<OwnedCapture*>(data); };
     info.video_tick = [](void* data, float) {
         auto& capture = self(data);
-        if (capture.follow) capture.tickLeague();
+        bool follows;
+        {
+            const std::lock_guard lock(capture.access);
+            follows = bool(capture.follow);
+        }
+        if (follows) capture.tickLeague();
         else capture.tickFixed();
     };
     info.video_render = [](void* data, gs_effect_t*) {

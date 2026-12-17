@@ -100,7 +100,7 @@
   "screenShareTitle": "Condividi lo schermo",
   "screenShareMessage": "Subito dopo sceglierai lo schermo o la finestra da condividere.",
   "shareSystemAudio": "Condividi l'audio di sistema",
-  "shareSystemAudioAllNote": "I client desktop compatibili per Linux consentono di scegliere a parte l’audio dell’applicazione o del sistema. Su Windows 11, i client compatibili condividono solo l’audio dell’applicazione scelta per una finestra oppure l’audio di sistema senza Vibekord per un monitor. Se l’audio dell’applicazione non è disponibile, la finestra viene condivisa senza audio. Gli altri client possono acquisire tutto l’audio di sistema.",
+  "shareSystemAudioAllNote": "Un monitor condivide l’audio di sistema; una finestra o un gioco solo l’audio della relativa applicazione. Se non è possibile verificare l’ambito audio, viene condiviso solo il video.",
   "additionalScreenShareSettings": "Impostazioni aggiuntive di condivisione schermo",
   "windowsObsVideoOnly": "Su Windows, OBS condivide uno schermo intero senza audio.",
   "nativeScreenShareInvalidQuality": "Scegli una risoluzione e una frequenza dei fotogrammi supportate da OBS.",
@@ -154,5 +154,8 @@
   "serverWizardMediaProxyDisable": "I contenuti incorporati vengono caricati direttamente dal sito originale, che può vedere l'indirizzo IP di chiunque li visualizzi.",
   "serverWizardDoneTitle": "{{serverName}} è pronto!",
   "serverWizardDoneDesc": "Benvenuto su Vibekord. Il tuo server è configurato, invita i tuoi amici e divertiti!",
-  "serverWizardDoneButton": "Andiamo"
+  "serverWizardDoneButton": "Andiamo",
+  "automaticShareAudioNote": "Un monitor condivide l’audio di sistema; una finestra o un gioco solo l’audio della relativa applicazione. Se non è possibile verificare l’ambito audio, viene condiviso solo il video.",
+  "automaticShareAudioUpgrade": "Aggiorna l’app desktop per usare l’instradamento audio automatico.",
+  "automaticShareAudioPortal": "OBS nativo su Wayland non può ancora verificare l’ambito audio. Viene condiviso solo il video."
 }

@@ -19,18 +19,20 @@ import {
 import { memo, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ExternalAudioStreams } from '../channel-view/voice/external-audio-streams';
+import { ScreenShareActionMenu } from '../channel-view/voice/screen-share-action-menu';
 import { VoiceAudioStreams } from '../channel-view/voice/voice-audio-streams';
 import { PluginSlotRenderer } from '../plugin-slot-renderer';
 import { StatsPopover } from './stats-popover';
 
 const VoiceControl = memo(() => {
-  const { t } = useTranslation('sidebar');
+  const { t } = useTranslation(['sidebar', 'common']);
   const voiceChannelId = useCurrentVoiceChannelId();
   const channelCan = useChannelCan(voiceChannelId);
   const {
     ownVoiceState,
     toggleWebcam,
     toggleScreenShare,
+    switchScreenShare,
     connectionStatus,
     isScreenShareSupported
   } = useVoice();
@@ -128,31 +130,36 @@ const VoiceControl = memo(() => {
               )}
             </Button>
 
-            {isScreenShareSupported && (
-              <Button
-                variant="ghost"
-                size="icon"
-                className={cn(
-                  'h-8 w-8 rounded-md transition-all duration-200 pointer-coarse:size-10',
-                  ownVoiceState.sharingScreen
-                    ? 'bg-blue-500/15 hover:bg-blue-500/25 text-blue-400 hover:text-blue-300'
-                    : 'bg-secondary hover:bg-secondary/80 text-muted-foreground hover:text-foreground'
-                )}
-                onClick={toggleScreenShare}
-                title={
-                  ownVoiceState.sharingScreen
-                    ? t('stopScreenShare')
-                    : t('startScreenShare')
-                }
-                disabled={!channelCan(ChannelPermission.SHARE_SCREEN)}
-              >
-                {ownVoiceState.sharingScreen ? (
-                  <Monitor className="h-4 w-4" />
-                ) : (
+            {isScreenShareSupported &&
+              (ownVoiceState.sharingScreen ? (
+                <ScreenShareActionMenu
+                  native={!!ownVoiceState.nativeScreenShare}
+                  canSwitch={channelCan(ChannelPermission.SHARE_SCREEN)}
+                  switchSource={switchScreenShare}
+                  stop={toggleScreenShare}
+                >
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8 rounded-md transition-all duration-200 pointer-coarse:size-10 bg-blue-500/15 hover:bg-blue-500/25 text-blue-400 hover:text-blue-300"
+                    title={t('common:screenShareActions')}
+                    aria-label={t('common:screenShareActions')}
+                  >
+                    <Monitor className="h-4 w-4" />
+                  </Button>
+                </ScreenShareActionMenu>
+              ) : (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-8 w-8 rounded-md transition-all duration-200 pointer-coarse:size-10 bg-secondary hover:bg-secondary/80 text-muted-foreground hover:text-foreground"
+                  onClick={toggleScreenShare}
+                  title={t('startScreenShare')}
+                  disabled={!channelCan(ChannelPermission.SHARE_SCREEN)}
+                >
                   <MonitorOff className="h-4 w-4" />
-                )}
-              </Button>
-            )}
+                </Button>
+              ))}
           </div>
         </div>
       </div>

@@ -30,6 +30,8 @@ export const maintainScreenShare = (options: TRecoveryOptions) => {
   let suppressedVideo:
     { track: MediaStreamTrack; enabled: boolean } | undefined;
   let followAvailable = !!options.getTarget;
+  let suspended = false;
+  let polling: Promise<void> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let pollTimer: ReturnType<typeof setTimeout> | undefined;
   const audioStates = new Map<MediaStreamTrack, boolean>();
@@ -108,11 +110,11 @@ export const maintainScreenShare = (options: TRecoveryOptions) => {
     restoreAudio();
   };
   const poll = async () => {
-    if (stopped || !followAvailable || !options.getTarget) return;
+    if (stopped || suspended || !followAvailable || !options.getTarget) return;
     let next: MediaStreamTrack | undefined;
     try {
       const target = await options.getTarget(sourceId);
-      if (stopped || !followAvailable) return;
+      if (stopped || suspended || !followAvailable) return;
       if (
         !target ||
         (captureId !== undefined && target.captureId !== captureId)
@@ -154,11 +156,18 @@ export const maintainScreenShare = (options: TRecoveryOptions) => {
         if (lostAt !== undefined) markRecovered();
       } else {
         next = await options.capture(target.sourceId);
-        if (stopped || !followAvailable || next.readyState !== 'live') return;
+        if (
+          stopped ||
+          suspended ||
+          !followAvailable ||
+          next.readyState !== 'live'
+        )
+          return;
         // Revalidate after opening the window, before any frames are sent.
         const confirmed = await options.getTarget(sourceId);
         if (
           stopped ||
+          suspended ||
           !followAvailable ||
           !confirmed?.verified ||
           confirmed.captureId !== captureId ||
@@ -198,14 +207,31 @@ export const maintainScreenShare = (options: TRecoveryOptions) => {
       if (!stopped && followAvailable) options.onError(error);
     } finally {
       next?.stop();
-      if (!stopped && followAvailable) {
-        pollTimer = setTimeout(poll, POLL_MS);
+      if (!stopped && !suspended && followAvailable) {
+        pollTimer = setTimeout(runPoll, POLL_MS);
       }
     }
   };
 
+  const runPoll = () => {
+    polling = poll().finally(() => {
+      polling = undefined;
+    });
+  };
+  // Serialize a manual replacement with any already-running automatic replaceTrack.
+  // Source-loss deadlines continue while the picker or replacement is pending.
+  const suspend = async () => {
+    suspended = true;
+    clearTimeout(pollTimer);
+    await polling;
+    return () => {
+      if (stopped) return;
+      suspended = false;
+      if (followAvailable) pollTimer = setTimeout(runPoll, POLL_MS);
+    };
+  };
   track.addEventListener('ended', onEnded);
   if (track.readyState === 'ended') markLost();
-  if (options.getTarget) void poll();
-  return Object.assign(stop, { disableFollow });
+  if (options.getTarget) runPoll();
+  return Object.assign(stop, { disableFollow, suspend });
 };

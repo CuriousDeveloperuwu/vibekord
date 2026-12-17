@@ -205,5 +205,10 @@
   "streamPresentationOriginal": "Orijinal",
   "streamPresentationHorizontal": "Yatay konum",
   "streamPresentationVertical": "Dikey konum",
-  "streamPresentationReset": "Sıfırla"
+  "streamPresentationReset": "Sıfırla",
+  "screenShareActions": "Yayın işlemleri",
+  "switchScreenShareSource": "Kaynağı değiştir",
+  "stopScreenShare": "Yayını durdur",
+  "failedSwitchScreenShare": "Yayın kaynağı değiştirilemedi.",
+  "captureAudioUnavailable": "Bu kaynağın sesi kullanılamıyor. Yalnızca video paylaşılıyor."
 }

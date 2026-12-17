@@ -100,7 +100,7 @@
   "screenShareTitle": "Compartilhar a tela",
   "screenShareMessage": "Em seguida você vai escolher a tela ou janela para compartilhar.",
   "shareSystemAudio": "Compartilhar o áudio do sistema",
-  "shareSystemAudioAllNote": "Os clientes de desktop compatíveis no Linux permitem escolher separadamente o áudio do aplicativo ou do sistema. No Windows 11, os clientes compatíveis compartilham só o áudio do aplicativo selecionado para uma janela, ou o áudio do sistema sem o Vibekord para um monitor. Se o áudio do aplicativo não estiver disponível, a janela será compartilhada sem som. Outros clientes podem capturar todo o áudio do sistema.",
+  "shareSystemAudioAllNote": "Um monitor compartilha o áudio do sistema; uma janela ou jogo compartilha apenas o áudio do aplicativo correspondente. Se o escopo do áudio não puder ser verificado, somente o vídeo será compartilhado.",
   "additionalScreenShareSettings": "Configurações adicionais de compartilhamento de tela",
   "windowsObsVideoOnly": "No Windows, o OBS compartilha uma tela inteira sem áudio.",
   "nativeScreenShareInvalidQuality": "Escolha uma resolução e uma taxa de quadros compatíveis com o OBS.",
@@ -154,5 +154,8 @@
   "serverWizardMediaProxyDisable": "A mídia incorporada carrega direto do site original, que pode ver o endereço IP de todos que a visualizam.",
   "serverWizardDoneTitle": "{{serverName}} está pronto!",
   "serverWizardDoneDesc": "Bem-vindo ao Vibekord. Seu servidor está configurado, convide seus amigos e aproveite!",
-  "serverWizardDoneButton": "Vamos lá"
+  "serverWizardDoneButton": "Vamos lá",
+  "automaticShareAudioNote": "Um monitor compartilha o áudio do sistema; uma janela ou jogo compartilha apenas o áudio do aplicativo correspondente. Se o escopo do áudio não puder ser verificado, somente o vídeo será compartilhado.",
+  "automaticShareAudioUpgrade": "Atualize o aplicativo de desktop para usar o roteamento automático de áudio.",
+  "automaticShareAudioPortal": "O OBS nativo no Wayland ainda não consegue verificar o escopo do áudio. Somente o vídeo será compartilhado."
 }

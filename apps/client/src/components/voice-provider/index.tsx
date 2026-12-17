@@ -33,7 +33,6 @@ import {
   type TStreamQualityLayer,
   type TVoiceUserState
 } from '@sharkord/shared';
-import { t } from 'i18next';
 import type { Device } from 'mediasoup-client';
 import type {
   ProducerOptions,
@@ -49,6 +48,7 @@ import {
   useRef,
   useState
 } from 'react';
+import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { useDevices } from '../devices-provider/hooks/use-devices';
 import { startAdaptiveScreenShare } from './adaptive-screen-share';
@@ -194,6 +194,7 @@ const VoiceProviderContext = createContext<TVoiceProvider>({
   toggleSound: () => Promise.resolve(),
   toggleWebcam: () => Promise.resolve(),
   toggleScreenShare: () => Promise.resolve(),
+  switchScreenShare: () => Promise.resolve(),
   ownVoiceState: {
     micMuted: false,
     soundMuted: false,
@@ -215,6 +216,7 @@ type TVoiceProviderProps = {
 };
 
 const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
+  const { t } = useTranslation('common');
   const [loading, setLoading] = useState(false);
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>(
     ConnectionStatus.DISCONNECTED
@@ -702,6 +704,14 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
   ]);
 
   const screenShareCaptureRef = useRef<MediaStream | undefined>(undefined);
+  const screenShareSwitchRef = useRef<
+    ((sessionValid: () => boolean) => Promise<boolean>) | undefined
+  >(undefined);
+  const switchScreenShareStream = useCallback(
+    async (sessionValid: () => boolean) =>
+      (await screenShareSwitchRef.current?.(sessionValid)) ?? false,
+    []
+  );
   const screenShareRecoveryRef = useRef<
     ReturnType<typeof maintainScreenShare> | undefined
   >(undefined);
@@ -722,6 +732,7 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
     const recovery = screenShareRecoveryRef.current;
     const capture = screenShareCaptureRef.current;
     screenShareRecoveryRef.current = undefined;
+    screenShareSwitchRef.current = undefined;
     screenShareCaptureRef.current = undefined;
     try {
       recovery?.();
@@ -834,7 +845,9 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
         // Never log a local capture ticket or window identity.
         voiceLogger.info('screen: starting', { quick: !!quickTarget });
         const screenSettings = options?.settings ?? devices;
-        const wantsSystemAudio = !quickTarget && (options?.systemAudio ?? true);
+        const wantsSystemAudio =
+          !quickTarget &&
+          (options?.systemAudio ?? screenSettings.shareSystemAudio);
         const desktopApi = getDesktopApi();
         let canFollowLeague = quickTarget?.followLeague ?? false;
         if (!quickTarget) {
@@ -957,6 +970,20 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
           throw new Error('Voice session changed while selecting capture');
         }
         screenShareCaptureRef.current = stream;
+        const filterUnverifiedBrowserAudio = (capture: MediaStream) => {
+          if (
+            !wantsSystemAudio ||
+            (!desktopApi &&
+              capture.getVideoTracks()[0]?.getSettings().displaySurface !==
+                'monitor')
+          ) {
+            for (const track of capture.getAudioTracks()) {
+              capture.removeTrack(track);
+              track.stop();
+            }
+          }
+        };
+        filterUnverifiedBrowserAudio(stream);
 
         if (wantsSystemAudio && stream.getAudioTracks().length === 0) {
           const systemAudioTrack = await getDesktopSystemAudioTrack();
@@ -977,6 +1004,8 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
 
         const videoTrack = stream.getVideoTracks()[0];
         const audioTrack = stream.getAudioTracks()[0];
+        if (wantsSystemAudio && !audioTrack)
+          toast.warning(t('captureAudioUnavailable'));
 
         if (videoTrack) {
           const capture = await limitScreenCapture(videoTrack, captureLimits);
@@ -1043,6 +1072,7 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
           const screenShareProducerOptions: ProducerOptions<TVideoProducerAppData> =
             {
               track: videoTrack,
+              stopTracks: false,
               codec: preferredCodec,
               encodings: [
                 {
@@ -1149,12 +1179,39 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
             }
           });
 
-          if (audioTrack) {
+          const attachAudioTrack = async (
+            audioTrack: MediaStreamTrack,
+            valid = sessionValid
+          ) => {
             voiceLogger.info('screen audio: audio track obtained', {
               trackId: audioTrack.id,
               settings: audioTrack.getSettings()
             });
 
+            const existing = localScreenShareAudioProducer.current;
+            if (existing && !existing.closed) {
+              await existing.replaceTrack({ track: audioTrack });
+              if (
+                screenShareCaptureRef.current !== stream ||
+                existing.closed ||
+                producerTransport.current !== transport ||
+                !valid()
+              )
+                throw new Error('Screen share cancelled');
+              setLocalScreenShareAudio(new MediaStream([audioTrack]));
+              audioTrack.onended = () => {
+                if (
+                  localScreenShareAudioProducer.current !== existing ||
+                  existing.track !== audioTrack
+                )
+                  return;
+                setLocalScreenShareAudio(undefined);
+                void existing
+                  .replaceTrack({ track: null })
+                  .catch(() => undefined);
+              };
+              return;
+            }
             const createdAudioProducer = await transport.produce({
               track: audioTrack,
               codecOptions: {
@@ -1170,7 +1227,7 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
               transport.closed ||
               producerTransport.current !== transport ||
               screenShareCaptureRef.current !== stream ||
-              !sessionValid()
+              !valid()
             ) {
               createdAudioProducer.close();
               throw new Error('Screen share cancelled');
@@ -1210,14 +1267,18 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
             audioTrack.onended = () => {
               if (
                 producerTransport.current !== transport ||
-                localScreenShareAudioProducer.current !== createdAudioProducer
+                localScreenShareAudioProducer.current !==
+                  createdAudioProducer ||
+                createdAudioProducer.track !== audioTrack
               )
                 return;
-              localScreenShareAudioProducer.current?.close();
-              localScreenShareAudioProducer.current = undefined;
               setLocalScreenShareAudio(undefined);
+              void createdAudioProducer
+                .replaceTrack({ track: null })
+                .catch(() => undefined);
             };
-          }
+          };
+          if (audioTrack) await attachAudioTrack(audioTrack);
 
           const producer = localScreenShareProducer.current;
           if (
@@ -1227,58 +1288,218 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
           ) {
             throw new Error('Screen share cancelled');
           }
-          screenShareRecoveryRef.current = maintainScreenShare({
-            track: videoTrack,
-            audioTracks: stream.getAudioTracks(),
-            getTarget: canFollowLeague
-              ? desktopApi?.getLeagueCaptureTarget
-              : undefined,
-            onFollowChanged: (active) => {
-              if (screenShareCaptureRef.current === stream) {
-                setLeagueFollowActive(active);
-              }
-            },
-            capture: (id) => captureLeagueWindow(id, screenSettings),
-            replace: async (track) => {
-              if (screenShareCaptureRef.current !== stream || producer.closed) {
-                throw new Error('Screen share cancelled');
-              }
-              await producer.replaceTrack({ track });
-            },
-            onTrackChanged: (previous, next) => {
-              stream.removeTrack(previous);
-              stream.addTrack(next);
-              setLocalScreenShare(new MediaStream(stream.getTracks()));
-              voiceLogger.info('screen: League source changed', {
-                trackId: next.id,
-                settings: next.getSettings()
+          const bindRecovery = (track: MediaStreamTrack, follow: boolean) =>
+            maintainScreenShare({
+              track,
+              audioTracks: stream.getAudioTracks(),
+              getTarget: follow
+                ? desktopApi?.getLeagueCaptureTarget
+                : undefined,
+              onFollowChanged: (active) => {
+                if (screenShareCaptureRef.current === stream) {
+                  setLeagueFollowActive(active);
+                }
+              },
+              capture: (id) => captureLeagueWindow(id, screenSettings),
+              replace: async (track) => {
+                if (
+                  screenShareCaptureRef.current !== stream ||
+                  producer.closed
+                ) {
+                  throw new Error('Screen share cancelled');
+                }
+                const oldAudio = stream.getAudioTracks();
+                const enabled = oldAudio.map((audio) => audio.enabled);
+                oldAudio.forEach((audio) => {
+                  audio.enabled = false;
+                });
+                try {
+                  await producer.replaceTrack({ track });
+                } catch (error) {
+                  oldAudio.forEach((audio, index) => {
+                    audio.enabled = enabled[index]!;
+                  });
+                  throw error;
+                }
+                // Chromium cannot retarget an acquired application loopback without
+                // a new authorized picker. Never leave lobby/system audio on a new game.
+                for (const audio of oldAudio) {
+                  stream.removeTrack(audio);
+                  audio.stop();
+                }
+                if (oldAudio.length) {
+                  setLocalScreenShareAudio(undefined);
+                  stopDesktopSystemAudio();
+                }
+              },
+              onTrackChanged: (previous, next) => {
+                stream.removeTrack(previous);
+                stream.addTrack(next);
+                setLocalScreenShare(new MediaStream(stream.getTracks()));
+                voiceLogger.info('screen: League source changed', {
+                  trackId: next.id,
+                  settings: next.getSettings()
+                });
+              },
+              onExpired: async () => {
+                if (
+                  screenShareCaptureRef.current !== stream ||
+                  localScreenShareProducer.current !== producer
+                )
+                  return;
+                voiceLogger.info('screen: source recovery expired');
+                stopScreenShareStream();
+                updateOwnVoiceState({ sharingScreen: false });
+                playSound(SoundType.OWN_USER_STOPPED_SCREENSHARE);
+                try {
+                  const trpc = getTRPCClient();
+                  await trpc.voice.updateState.mutate({ sharingScreen: false });
+                } catch (error) {
+                  voiceLogger.error(
+                    'screen: updating state after source loss failed',
+                    error
+                  );
+                }
+              },
+              onError: (error) =>
+                voiceLogger.warn('screen: League source recovery failed', {
+                  error: String(error)
+                })
+            });
+          screenShareRecoveryRef.current = bindRecovery(
+            videoTrack,
+            canFollowLeague
+          );
+
+          screenShareSwitchRef.current = async (voiceSessionValid) => {
+            const isCurrent = () =>
+              voiceSessionValid() &&
+              screenShareCaptureRef.current === stream &&
+              producerTransport.current === transport &&
+              localScreenShareProducer.current === producer &&
+              !producer.closed;
+            if (!isCurrent()) return false;
+            if (
+              desktopApi?.prepareSourceSwitch &&
+              !(await desktopApi.prepareSourceSwitch())
+            )
+              return false;
+            if (!isCurrent()) return false;
+            let candidate: MediaStream | undefined;
+            let resume: (() => void) | undefined;
+            let committed = false;
+            let oldAudio: MediaStreamTrack[] = [];
+            let oldAudioEnabled: boolean[] = [];
+            try {
+              candidate = await navigator.mediaDevices.getDisplayMedia(
+                displayMediaConstraints
+              );
+              filterUnverifiedBrowserAudio(candidate);
+              const nextTrack = candidate.getVideoTracks()[0];
+              if (!nextTrack || !isCurrent()) return false;
+              await limitScreenCapture(nextTrack, captureLimits);
+              nextTrack.contentHint = screenSettings.screenContentHint;
+              if (!isCurrent() || nextTrack.readyState !== 'live') return false;
+              resume = await screenShareRecoveryRef.current?.suspend();
+              if (!isCurrent() || nextTrack.readyState !== 'live') return false;
+              const oldVideo = stream.getVideoTracks()[0];
+              if (!oldVideo) return false;
+              oldAudio = stream.getAudioTracks();
+              oldAudioEnabled = oldAudio.map((audio) => audio.enabled);
+              // Do not transmit old audio across the video replacement.
+              oldAudio.forEach((audio) => {
+                audio.enabled = false;
               });
-            },
-            onExpired: async () => {
+              await producer.replaceTrack({ track: nextTrack });
+              if (!isCurrent()) return false;
               if (
-                screenShareCaptureRef.current !== stream ||
-                localScreenShareProducer.current !== producer
-              )
-                return;
-              voiceLogger.info('screen: source recovery expired');
-              stopScreenShareStream();
-              updateOwnVoiceState({ sharingScreen: false });
-              playSound(SoundType.OWN_USER_STOPPED_SCREENSHARE);
-              try {
-                const trpc = getTRPCClient();
-                await trpc.voice.updateState.mutate({ sharingScreen: false });
-              } catch (error) {
-                voiceLogger.error(
-                  'screen: updating state after source loss failed',
-                  error
-                );
+                (nextTrack.readyState as string) !== 'live' &&
+                oldVideo.readyState === 'live'
+              ) {
+                await producer.replaceTrack({ track: oldVideo });
+                return false;
               }
-            },
-            onError: (error) =>
-              voiceLogger.warn('screen: League source recovery failed', {
-                error: String(error)
-              })
-          });
+              // The producer and MediaStream identity stay unchanged for viewers
+              // and the adaptive quality controller. Only the tracks change.
+              committed = true;
+              screenShareRecoveryRef.current?.();
+              disableLeagueFollow();
+              stream.removeTrack(oldVideo);
+              oldVideo.stop();
+              stream.addTrack(nextTrack);
+              candidate.removeTrack(nextTrack);
+              for (const audio of oldAudio) {
+                audio.onended = null;
+                stream.removeTrack(audio);
+                audio.stop();
+              }
+              setLocalScreenShareAudio(undefined);
+              setLocalScreenShare(new MediaStream(stream.getTracks()));
+              // Rebind loss handling now, before asynchronous audio acquisition.
+              screenShareRecoveryRef.current = bindRecovery(nextTrack, false);
+              let nextAudio = candidate
+                .getAudioTracks()
+                .find((track) => track.readyState === 'live');
+              try {
+                if (!nextAudio && wantsSystemAudio && isCurrent())
+                  nextAudio = await getDesktopSystemAudioTrack();
+                else stopDesktopSystemAudio();
+                if (nextAudio && isCurrent()) {
+                  stream.addTrack(nextAudio);
+                  await attachAudioTrack(nextAudio, isCurrent);
+                  candidate.removeTrack(nextAudio);
+                } else {
+                  nextAudio?.stop();
+                  const audioProducer = localScreenShareAudioProducer.current;
+                  if (audioProducer && !audioProducer.closed && isCurrent())
+                    await audioProducer.replaceTrack({ track: null });
+                  if (isCurrent()) {
+                    stopDesktopSystemAudio();
+                    if (wantsSystemAudio)
+                      toast.warning(t('captureAudioUnavailable'));
+                  }
+                }
+              } catch (error) {
+                if (nextAudio) {
+                  stream.removeTrack(nextAudio);
+                  nextAudio.stop();
+                }
+                if (isCurrent()) {
+                  setLocalScreenShareAudio(undefined);
+                  stopDesktopSystemAudio();
+                  if (wantsSystemAudio)
+                    toast.warning(t('captureAudioUnavailable'));
+                  voiceLogger.warn('screen: switched without audio', {
+                    error: String(error)
+                  });
+                }
+              }
+              if (isCurrent()) {
+                // Capture audio tracks for the new source-loss watcher.
+                screenShareRecoveryRef.current?.();
+                screenShareRecoveryRef.current = bindRecovery(nextTrack, false);
+                setLocalScreenShare(new MediaStream(stream.getTracks()));
+              }
+              return true;
+            } catch (error) {
+              if (
+                error instanceof DOMException &&
+                error.name === 'NotAllowedError'
+              )
+                return false;
+              throw error;
+            } finally {
+              if (!committed) {
+                if (isCurrent())
+                  oldAudio.forEach((audio, index) => {
+                    if (audio.readyState === 'live')
+                      audio.enabled = oldAudioEnabled[index]!;
+                  });
+                resume?.();
+              }
+              candidate?.getTracks().forEach((track) => track.stop());
+            }
+          };
 
           return videoTrack;
         } else {
@@ -1312,6 +1533,8 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
     },
     [
       cancelScreenShareRecovery,
+      disableLeagueFollow,
+      t,
       stopScreenShareStream,
       setLocalScreenShare,
       setLocalScreenShareAudio,
@@ -1449,6 +1672,7 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
     toggleSound,
     toggleWebcam,
     toggleScreenShare,
+    switchScreenShare,
     toggleQuickStream
   } = useVoiceControls({
     startMicStream,
@@ -1456,6 +1680,7 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
     startWebcamStream,
     stopWebcamStream,
     startScreenShareStream,
+    switchScreenShareStream,
     stopScreenShareStream,
     getScreenShareIdentity,
     getVoiceSessionIdentity
@@ -1631,6 +1856,7 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
       toggleSound,
       toggleWebcam,
       toggleScreenShare,
+      switchScreenShare,
       ownVoiceState,
 
       localAudioStream,
@@ -1663,6 +1889,7 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
       toggleSound,
       toggleWebcam,
       toggleScreenShare,
+      switchScreenShare,
       ownVoiceState,
 
       localAudioStream,

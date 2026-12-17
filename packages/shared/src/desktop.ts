@@ -96,6 +96,9 @@ export type TQuickStreamTarget =
 export type TDesktopBridge = {
   captureDiagnostics?: boolean;
   windowsObsSystemAudio?: boolean;
+  automaticShareAudio?: boolean;
+  prepareSourceSwitch?: () => Promise<boolean>;
+  switchNativeCapture?: () => Promise<boolean>;
   getDefaultScreenShareEngine?: () => Promise<'obs' | 'chromium' | undefined>;
   prepareQuickStream?: (
     profile: TQuickStreamProfile,
@@ -192,7 +195,8 @@ export type TDesktopBridge = {
 export const LEGACY_DESKTOP_BRIDGE_VERSION = 1;
 export const MEDIA_DESKTOP_BRIDGE_VERSION = 2;
 export const PREVIEW_DESKTOP_BRIDGE_VERSION = 3;
-export const DESKTOP_BRIDGE_VERSION = 4;
+export const QUICK_DESKTOP_BRIDGE_VERSION = 4;
+export const DESKTOP_BRIDGE_VERSION = 5;
 
 // this should NEVER change, it is how every client and desktop app of any version find
 export type TDesktopEntry = {

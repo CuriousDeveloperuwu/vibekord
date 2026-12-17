@@ -27,6 +27,7 @@ import { memo, useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ControlToggleButton } from './control-toggle-button';
 import { ReactionsButton } from './reactions-button';
+import { ScreenShareActionMenu } from './screen-share-action-menu';
 import { VoiceOptionsController } from './voice-options-controller';
 
 type TControlsBarProps = {
@@ -45,11 +46,13 @@ const ControlsBar = memo((props: TControlsBarProps) => {
   } = props;
   const { t } = useTranslation('common');
   const [voiceOptionsOpen, setVoiceOptionsOpen] = useState(false);
+  const [shareOptionsOpen, setShareOptionsOpen] = useState(false);
   const {
     toggleMic,
     toggleSound,
     toggleWebcam,
     toggleScreenShare,
+    switchScreenShare,
     isScreenShareSupported
   } = useVoice();
   const ownVoiceState = useOwnVoiceState();
@@ -82,7 +85,9 @@ const ControlsBar = memo((props: TControlsBarProps) => {
       className={cn(
         'flex justify-center items-center pointer-events-none gap-2 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]',
         barClass,
-        voiceOptionsOpen && 'visible opacity-100 translate-y-0'
+        (voiceOptionsOpen ||
+          (ownVoiceState.sharingScreen && shareOptionsOpen)) &&
+          'visible opacity-100 translate-y-0'
       )}
     >
       <div
@@ -130,18 +135,36 @@ const ControlsBar = memo((props: TControlsBarProps) => {
           disabled={!permissions.canWebcam}
         />
 
-        {isScreenShareSupported && (
-          <ControlToggleButton
-            enabled={ownVoiceState.sharingScreen}
-            enabledLabel="Stop Sharing"
-            disabledLabel="Share Screen"
-            enabledIcon={ScreenShareOff}
-            disabledIcon={Monitor}
-            enabledClassName="bg-blue-500/20 text-blue-500 hover:bg-blue-500/30 hover:text-blue-500"
-            onClick={toggleScreenShare}
-            disabled={!permissions.canShareScreen}
-          />
-        )}
+        {isScreenShareSupported &&
+          (ownVoiceState.sharingScreen ? (
+            <ScreenShareActionMenu
+              canSwitch={permissions.canShareScreen}
+              native={!!ownVoiceState.nativeScreenShare}
+              switchSource={switchScreenShare}
+              stop={toggleScreenShare}
+              onOpenChange={setShareOptionsOpen}
+            >
+              <Button
+                variant="ghost"
+                size="icon"
+                className="rounded size-8 bg-blue-500/20 text-blue-500 hover:bg-blue-500/30 hover:text-blue-500"
+                aria-label={t('screenShareActions')}
+              >
+                <ScreenShareOff className="size-4" />
+              </Button>
+            </ScreenShareActionMenu>
+          ) : (
+            <ControlToggleButton
+              enabled={false}
+              enabledLabel={t('stopScreenShare')}
+              disabledLabel="Share Screen"
+              enabledIcon={ScreenShareOff}
+              disabledIcon={Monitor}
+              enabledClassName="bg-blue-500/20 text-blue-500 hover:bg-blue-500/30 hover:text-blue-500"
+              onClick={toggleScreenShare}
+              disabled={!permissions.canShareScreen}
+            />
+          ))}
 
         <div className="h-8 border-r-2 border-border" />
 

@@ -3,6 +3,8 @@
 #include "hardware-encoders.h"
 #include "luma-range-sample.h"
 #include "managed-input.h"
+#include "managed-switch-command.h"
+#include <functional>
 #include "progress-watchdog.h"
 #include "preview-packets.h"
 
@@ -284,15 +286,8 @@ public:
     {
 #ifdef _WIN32
         (void)managed;
-        std::unique_ptr<obs_data_t, decltype(&obs_data_release)> settings(obs_data_create(), obs_data_release);
-        if (!settings) throw std::runtime_error("Cannot allocate Windows audio settings");
-        if (managedApplicationAudio) {
-            registerWindowsProcessAudioSource();
-            source_.reset(obs_source_create_private(windowsProcessAudioSourceId, "Vibekord application audio", settings.get()));
-        } else {
-            obs_data_set_string(settings.get(), "device_id", "default");
-            source_.reset(obs_source_create_private("wasapi_output_capture", "Vibekord system audio", settings.get()));
-        }
+        registerWindowsProcessAudioSource();
+
 #else
         constexpr std::string_view device = "vencord-screen-share";
         bool found = false;
@@ -319,35 +314,68 @@ public:
         obs_data_set_string(settings.get(), "device_id", device.data());
         source_.reset(obs_source_create_private("pulse_input_capture", "Vibekord share audio", settings.get()));
 #endif
+#ifndef _WIN32
         if (!source_) throw std::runtime_error("Cannot create native audio source");
         obs_source_set_audio_mixers(source_.get(), 1);
+#endif
         std::unique_ptr<obs_data_t, decltype(&obs_data_release)> encoderSettings(obs_data_create(), obs_data_release);
         if (!encoderSettings) throw std::runtime_error("Cannot allocate Opus settings");
         obs_data_set_int(encoderSettings.get(), "bitrate", 128);
         encoder_.reset(obs_audio_encoder_create("ffmpeg_opus", "Vibekord Opus", encoderSettings.get(), 0, nullptr));
         if (!encoder_) throw std::runtime_error("Cannot create Opus encoder");
         obs_encoder_set_audio(encoder_.get(), obs_get_audio());
+#ifdef _WIN32
+        routeWindowsAudio(managedSilentAudio ? "off" : managedApplicationAudio ? "application" : "system");
+#else
         obs_source_add_audio_capture_callback(source_.get(), onAudio, this);
         obs_set_output_source(1, source_.get());
-#ifdef _WIN32
-        if (managedApplicationAudio) {
-            try { processAudio_ = std::make_unique<WindowsProcessAudio>(source_.get()); }
-            catch (...) {
-                obs_source_remove_audio_capture_callback(source_.get(), onAudio, this);
-                obs_set_output_source(1, nullptr);
-                throw;
-            }
-        }
 #endif
     }
     ~NativeAudio()
     {
 #ifdef _WIN32
-        processAudio_.reset(); // Join before releasing the OBS source or callback.
-#endif
+        clearWindowsAudio();
+#else
         obs_source_remove_audio_capture_callback(source_.get(), onAudio, this);
         obs_set_output_source(1, nullptr);
+#endif
     }
+#ifdef _WIN32
+    void clearWindowsAudio() {
+        obs_set_output_source(1, nullptr);
+        processAudio_.reset();
+        if (source_) {
+            obs_source_remove_audio_capture_callback(source_.get(), onAudio, this);
+            source_.reset();
+        }
+    }
+    std::string_view windowsAudioMode() const { return windowsMode_; }
+    void routeWindowsAudio(std::string_view mode) {
+        clearWindowsAudio();
+        windowsMode_ = "off";
+        if (mode == "application") windowsMode_ = "application";
+        if (mode == "system") windowsMode_ = "system";
+        if (mode == "off") return;
+        try {
+            std::unique_ptr<obs_data_t, decltype(&obs_data_release)> settings(obs_data_create(), obs_data_release);
+            if (!settings) return;
+            if (mode == "application") {
+                source_.reset(obs_source_create_private(windowsProcessAudioSourceId, "Vibekord application audio", settings.get()));
+            } else if (mode == "system") {
+                obs_data_set_string(settings.get(), "device_id", "default");
+                source_.reset(obs_source_create_private("wasapi_output_capture", "Vibekord system audio", settings.get()));
+            }
+            if (!source_) return;
+            obs_source_set_audio_mixers(source_.get(), 1);
+            obs_source_add_audio_capture_callback(source_.get(), onAudio, this);
+            if (mode == "application") processAudio_ = std::make_unique<WindowsProcessAudio>(source_.get());
+            obs_set_output_source(1, source_.get());
+        } catch (...) {
+            clearWindowsAudio();
+            std::cout << "managed\tapp-audio-unavailable\n" << std::flush;
+        }
+    }
+#endif
     void waitForSamples(bool managed)
     {
 #ifdef _WIN32
@@ -359,8 +387,10 @@ public:
                 checkStop(managed);
                 pumpPortal();
             }
-            if (!processAudio_->ready())
-                throw std::runtime_error("Application audio unavailable; no system audio fallback");
+            if (!processAudio_->ready()) {
+                clearWindowsAudio();
+                std::cout << "managed\tapp-audio-unavailable\n" << std::flush;
+            }
         }
         checkStop(managed);
 #else
@@ -385,13 +415,65 @@ private:
     std::atomic<bool> hasSamples_{false};
 #ifdef _WIN32
     std::unique_ptr<WindowsProcessAudio> processAudio_;
+    std::string_view windowsMode_ = "off";
 #endif
     std::unique_ptr<obs_source_t, decltype(&obs_source_release)> source_{nullptr, obs_source_release};
     std::unique_ptr<obs_encoder_t, decltype(&obs_encoder_release)> encoder_{nullptr, obs_encoder_release};
 };
 
-void runWhipSmoke(obs_encoder_t* encoder, obs_source_t* source, const char* token, bool managed, bool withAudio, const char* endpoint)
+#ifndef _WIN32
+struct PortalStage {
+    std::unique_ptr<obs_source_t, decltype(&obs_source_release)> source{nullptr, obs_source_release};
+    std::unique_ptr<obs_scene_t, decltype(&removeScene)> scene{nullptr, removeScene};
+    std::unique_ptr<obs_sceneitem_t, decltype(&obs_sceneitem_remove)> item{nullptr, obs_sceneitem_remove};
+    bool showing = false;
+    bool output = false;
+    ~PortalStage() {
+        if (output) obs_set_output_source(0, nullptr);
+        if (showing) obs_source_dec_showing(source.get());
+    }
+    bool open() {
+        std::unique_ptr<obs_data_t, decltype(&obs_data_release)> settings(obs_data_create(), obs_data_release);
+        if (!settings) return false;
+        obs_data_set_bool(settings.get(), "ShowCursor", true);
+        source.reset(obs_source_create_private(captureType(), "Vibekord selected portal source", settings.get()));
+        if (!source) return false;
+        obs_source_inc_showing(source.get());
+        showing = true;
+        static unsigned sceneSequence = 0;
+        const auto name = "Vibekord portal replacement " + std::to_string(++sceneSequence);
+        scene.reset(obs_scene_create(name.c_str()));
+        if (!scene) return false;
+        item.reset(obs_scene_add(scene.get(), source.get()));
+        if (!item) return false;
+        obs_video_info video{};
+        if (!obs_get_video_info(&video)) return false;
+        vec2 bounds{};
+        vec2_set(&bounds, static_cast<float>(video.base_width), static_cast<float>(video.base_height));
+        obs_sceneitem_set_bounds_type(item.get(), OBS_BOUNDS_SCALE_INNER);
+        obs_sceneitem_set_bounds_alignment(item.get(), OBS_ALIGN_CENTER);
+        obs_sceneitem_set_alignment(item.get(), OBS_ALIGN_TOP | OBS_ALIGN_LEFT);
+        obs_sceneitem_set_bounds(item.get(), &bounds);
+        return true;
+    }
+    bool ready() const {
+        return obs_source_get_width(source.get()) && obs_source_get_height(source.get());
+    }
+    void commit() {
+        obs_set_output_source(0, obs_scene_get_source(scene.get()));
+        output = true;
+        obs_source_dec_showing(source.get());
+        showing = false;
+    }
+};
+#endif
+
+void runWhipSmoke(obs_encoder_t* encoder, obs_source_t* source, const char* token, bool managed, bool withAudio, const char* endpoint,
+    const std::function<void()>& retireInitialSource)
 {
+#ifdef _WIN32
+    (void)retireInitialSource;
+#endif
     std::unique_ptr<NativeAudio> audio;
     if (withAudio) {
         audio = std::make_unique<NativeAudio>(managed);
@@ -443,6 +525,14 @@ void runWhipSmoke(obs_encoder_t* encoder, obs_source_t* source, const char* toke
     if (signals.stopped.load() || !obs_output_get_total_bytes(output.get())) {
         throw std::runtime_error("WHIP delivered no media bytes; see libobs/server log");
     }
+    if (managed) {
+#ifdef _WIN32
+        managedSwitchCommands = std::string_view(obs_source_get_id(source)) == windowsCaptureSourceId;
+#else
+        managedSwitchCommands = !withAudio;
+#endif
+        if (managedSwitchCommands) std::cout << "managed\tsource-switch-ready\n" << std::flush;
+    }
     std::cout << (managed ? "managed\tstreaming\n" :
                             "whip\tvideo sending; watch from another Vibekord client for 30 seconds\n")
               << std::flush;
@@ -463,9 +553,51 @@ void runWhipSmoke(obs_encoder_t* encoder, obs_source_t* source, const char* toke
     ProgressWatchdog progress(started, static_cast<uint64_t>(initialFrames), initialBytes);
 #ifdef _WIN32
     auto sourceLostAt = Clock::time_point{};
+#else
+    std::unique_ptr<PortalStage> activePortal;
 #endif
     while ((managed || Clock::now() - started < 30s) && !stopRequested(managed)) {
         pumpPortal();
+        if (managedCommand) {
+            const auto line = std::exchange(managedCommand, std::nullopt).value();
+            const auto request = managed_switch::parse(line);
+            if (!request || (!audio && request->audio != "off")) throw ManagedCancelled{};
+            bool switched = false;
+#ifdef _WIN32
+            bool muted = false;
+            const auto previousMode = audio ? audio->windowsAudioMode() : std::string_view("off");
+            switched = switchWindowsCapture(request->target, request->game, request->audio == "application",
+                [&]() { return stopRequested(managed) || signals.stopped.load(); },
+                [&]() { pumpPortal(); if (previewOutput) preview->write(std::cout); },
+                [&]() {
+                    if (audio) { audio->clearWindowsAudio(); muted = true; }
+                });
+            if (audio && (switched || muted))
+                audio->routeWindowsAudio(switched ? request->audio : previousMode);
+#else
+            if (request->target != "portal" || audio) throw ManagedCancelled{};
+            auto candidate = std::make_unique<PortalStage>();
+            const auto deadline = Clock::now() + 60s;
+            if (candidate->open()) {
+                while (!stopRequested(managed) && !signals.stopped.load() && Clock::now() < deadline) {
+                    pumpPortal();
+                    if (previewOutput) preview->write(std::cout);
+                    if (candidate->ready() && !stopRequested(managed) && !signals.stopped.load()) {
+                        candidate->commit();
+                        source = candidate->source.get();
+                        if (activePortal) activePortal->output = false;
+                        else retireInitialSource();
+                        activePortal = std::move(candidate);
+                        switched = true;
+                        break;
+                    }
+                }
+            }
+#endif
+            const std::string reply = "managed\tsource-switch\t" + std::string(request->id) +
+                (switched ? "\tok\n" : "\tfailed\n");
+            std::cout << reply << std::flush;
+        }
         if (previewOutput) preview->write(std::cout);
         if (managed && audio && !audioSamplesLogged && audio->hasSamples()) {
             audioSamplesLogged = true;
@@ -700,7 +832,8 @@ void runLocalCapture(obs_encoder_t* encoder, obs_source_t* source)
 }
 
 void runManagedEncoder(std::string_view codec, obs_source_t* source, const char* token,
-                       uint32_t bitrate, bool audio, const char* endpoint, std::string_view backend)
+                       uint32_t bitrate, bool audio, const char* endpoint, std::string_view backend,
+                       const std::function<void()>& retireInitialSource)
 {
     registerPacketSink();
     for (const auto& candidate : hardwareEncoders(codec)) {
@@ -721,7 +854,7 @@ void runManagedEncoder(std::string_view codec, obs_source_t* source, const char*
         }
         std::cout << "managed\tencoder\t" << backendName(candidate.backend) << '\n' << std::flush;
         // Once negotiation begins, never retry a consumed WHIP token.
-        if (token) runWhipSmoke(encoder.get(), source, token, true, audio, endpoint);
+        if (token) runWhipSmoke(encoder.get(), source, token, true, audio, endpoint, retireInitialSource);
         else runLocalCapture(encoder.get(), source);
         return;
     }
@@ -730,13 +863,14 @@ void runManagedEncoder(std::string_view codec, obs_source_t* source, const char*
     throw std::runtime_error("No working hardware encoder for the requested codec/profile");
 }
 
-void runEncodedSmoke(const char* encoderId, obs_source_t* source, const char* whipToken, bool managed, uint32_t bitrate, bool audio, const char* endpoint)
+void runEncodedSmoke(const char* encoderId, obs_source_t* source, const char* whipToken, bool managed, uint32_t bitrate, bool audio, const char* endpoint,
+    const std::function<void()>& retireInitialSource)
 {
     const char* codec = obs_get_encoder_codec(encoderId);
     auto encoder = createHardwareEncoder({encoderId, EncoderBackend::Nvenc}, bitrate);
 
     if (whipToken) {
-        runWhipSmoke(encoder.get(), source, whipToken, managed, audio, endpoint);
+        runWhipSmoke(encoder.get(), source, whipToken, managed, audio, endpoint, retireInitialSource);
         return;
     }
 
@@ -872,12 +1006,17 @@ void runCapture(const char* encoderId, const char* whipToken, bool managed, uint
                                 "capture\tmove something in the selected source for 10 seconds\n"))
               << std::flush;
 
+    const auto retireInitialSource = [&]() {
+        item.reset();
+        scene.reset();
+        source.reset();
+    };
     if (managed && encoderId) {
-        runManagedEncoder(encoderId, source.get(), whipToken, bitrate, audio, endpoint, backend);
+        runManagedEncoder(encoderId, source.get(), whipToken, bitrate, audio, endpoint, backend, retireInitialSource);
         return;
     }
     if (encoderId) {
-        runEncodedSmoke(encoderId, source.get(), whipToken, managed, bitrate, audio, endpoint);
+        runEncodedSmoke(encoderId, source.get(), whipToken, managed, bitrate, audio, endpoint, retireInitialSource);
         return;
     }
 

@@ -74,6 +74,9 @@ platform-specific support.
   zoom, multi-stream layouts and recovery on Windows and Linux before release.
   See [local stream presentation](docs/stream-presentation.md) for the shader
   smoke, the Chromium CSS clipping regression test and remaining verification.
+  RC6 build revision `2fad876e` passed the Chromium check for square cropping
+  with uniform video scaling, plus stereo tab audio before and after a source
+  switch. The Linux native build passed all ten CTest cases.
 - Active sharing controls offer source switching separately from stopping.
   Chromium keeps its video producer and session quality; managed OBS stages a
   replacement WGC or Wayland portal source without another encoder or WHIP

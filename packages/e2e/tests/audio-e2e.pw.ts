@@ -252,9 +252,11 @@ for (const ptt of [false, true]) {
           );
           const shareVideo = shareCard.locator('video');
           await shareCard.hover();
-          await shareCard.getByTitle('Stream appearance').click();
+          const appearance = shareCard.getByTitle('Stream appearance');
+          await appearance.click();
+          await expect(appearance).toHaveAttribute('aria-expanded', 'true');
           await receiver
-            .getByLabel('Crop to', { exact: true })
+            .getByRole('combobox', { name: /^Crop to/ })
             .selectOption('1:1');
           // the decoded synthetic display is 16:9; a square crop must clip the
           // sides, not squeeze the video down to the square viewport.

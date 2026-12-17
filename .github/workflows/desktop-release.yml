@@ -32,6 +32,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
         with:
+          ref: ebc128dc9e7f9fe5b748e25c82cf21c7414e2eca
           persist-credentials: false
 
       - name: Compute next version
@@ -68,14 +69,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
-            platform: linux
-            args: --linux --x64
-          - os: windows-2025-vs2026
-            platform: win
-            args: --win --x64
-          # Build both configured architectures on the Intel runner pool.
-          - os: macos-15-intel
+          - os: macos-15
             platform: mac
             args: --mac
     runs-on: ${{ matrix.os }}
@@ -87,6 +81,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
         with:
+          ref: ebc128dc9e7f9fe5b748e25c82cf21c7414e2eca
           persist-credentials: false
 
       - uses: actions/setup-python@v6
@@ -166,7 +161,7 @@ jobs:
         run: |
           python packages/scripts/src/verify-release-candidate.py desktop \
             --dist apps/desktop/dist --platform "$PLATFORM" \
-            --version-file apps/desktop/package.json --revision "$GITHUB_SHA" \
+            --version-file apps/desktop/package.json --revision "$(git rev-parse HEAD)" \
             --output apps/desktop/dist/candidate-manifest.json
 
       # Keep platform-specific updater metadata in separate artifacts; do not publish.

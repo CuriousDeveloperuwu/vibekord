@@ -1,3 +1,4 @@
+import { recordBrowserDiagnostic } from '../browser-diagnostics';
 import type { TEchoCancellationState } from './speech-cleanup';
 
 export type TMicrophoneDspScope = 'voice' | 'test';
@@ -25,7 +26,7 @@ export type TMicrophoneDspStatus = {
 };
 
 const idle: TMicrophoneDspStatus = { phase: 'idle' };
-const createStatusStore = () => {
+const createStatusStore = (scope: TMicrophoneDspScope) => {
   let status = idle;
   let generation = 0;
   const listeners = new Set<() => void>();
@@ -45,6 +46,27 @@ const createStatusStore = () => {
       status.processingLoad === next.processingLoad
     )
       return;
+    if (
+      scope === 'voice' &&
+      (status.phase !== next.phase ||
+        status.engine !== next.engine ||
+        status.requestedEngine !== next.requestedEngine ||
+        status.fallbackReason !== next.fallbackReason ||
+        status.sampleRate !== next.sampleRate)
+    ) {
+      let level: 'info' | 'warn' | 'error' = 'info';
+      if (next.fallbackReason) level = 'warn';
+      if (next.phase === 'failed') level = 'error';
+      recordBrowserDiagnostic(level, 'microphone DSP state', {
+        phase: next.phase,
+        engine: next.engine,
+        requestedEngine: next.requestedEngine,
+        sampleRate: next.sampleRate,
+        inputSampleRate: next.inputSampleRate,
+        echoCancellationRequested: next.echoCancellationRequested,
+        fallbackReason: next.fallbackReason
+      });
+    }
     status = next;
     listeners.forEach((listener) => listener());
   };
@@ -79,7 +101,7 @@ const createStatusStore = () => {
   };
 };
 
-export const voiceMicDspStatus = createStatusStore();
-export const testMicDspStatus = createStatusStore();
+export const voiceMicDspStatus = createStatusStore('voice');
+export const testMicDspStatus = createStatusStore('test');
 export const microphoneDspStore = (scope: TMicrophoneDspScope) =>
   scope === 'voice' ? voiceMicDspStatus : testMicDspStatus;

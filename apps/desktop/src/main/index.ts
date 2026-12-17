@@ -23,7 +23,12 @@ import { registerProtocol } from './deep-links/register-protocol';
 import { setActiveHotkeyServer } from './hotkeys/global-hotkeys';
 import { initI18n } from './i18n';
 import { registerIpc } from './ipc/register-ipc';
-import { getLogsFolder, initLogger } from './logs/logger';
+import { exportDiagnostics } from './logs/export-diagnostics';
+import {
+  getLogsFolder,
+  initLogger,
+  setDiagnosticLogLevel
+} from './logs/logger';
 import { openLogsFolder } from './logs/open-logs-folder';
 import { buildAppMenu, getAppMenuKey } from './menu/app-menu';
 import { createSourcePicker } from './screen-share/source-picker';
@@ -173,6 +178,7 @@ const start = () => {
     getStorePath(),
     views,
     (state) => {
+      setDiagnosticLogLevel(state.settings.diagnosticLogLevel ?? 'info');
       shellView.webContents.send(IpcChannel.STATE_CHANGED, state);
 
       tray?.setUnread(state.unread);
@@ -230,6 +236,7 @@ const start = () => {
     openAppFolder,
     getLogsFolder,
     openLogsFolder,
+    exportDiagnostics: () => exportDiagnostics(win),
     updater: {
       getState: getUpdateState,
       check: checkForUpdates,

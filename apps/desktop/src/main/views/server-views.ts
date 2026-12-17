@@ -1,11 +1,14 @@
 import {
+  createDiagnosticEvent,
   DESKTOP_BRIDGE_VERSION,
   DESKTOP_CONNECTION_STATES,
   DESKTOP_MISMATCHES,
+  diagnosticPrefix,
   LEGACY_DESKTOP_BRIDGE_VERSION,
   legacyDesktopMediaPreferences,
   MEDIA_DESKTOP_BRIDGE_VERSION,
   nativeCaptureSettings,
+  parseBrowserDiagnostic,
   PREVIEW_DESKTOP_BRIDGE_VERSION,
   QUICK_DESKTOP_BRIDGE_VERSION,
   QUICK_STREAM_ACTION,
@@ -43,6 +46,8 @@ import {
   setServerHotkeys
 } from '../hotkeys/global-hotkeys';
 import { i18n } from '../i18n';
+import { createDiagnosticRateLimit } from '../logs/diagnostic-journal';
+import { recordDesktopDiagnostic, recordDiagnostic } from '../logs/diagnostics';
 import { createLogger, createObsLogger } from '../logs/logger';
 import { attachContextMenu } from '../menu/context-menu';
 import { notificationSchema } from '../notifications/notification-schema';
@@ -343,10 +348,17 @@ const createServerViews = (
         }
       } catch (error) {
         screenShareLogger.error('listing the sources failed', error);
+        recordDesktopDiagnostic('warn', 'capture picker failed', {
+          view: captureOwner,
+          errorName: error instanceof Error ? error.name : undefined
+        });
       }
 
       if (!source || generation !== audioGeneration || !quickValid()) {
         screenShareLogger.info('no source was picked', { serverId: server.id });
+        recordDesktopDiagnostic('info', 'capture dismissed', {
+          view: captureOwner
+        });
         callback({});
 
         return;
@@ -432,6 +444,20 @@ const createServerViews = (
             : 'none'
         });
 
+        let audioMode = 'off';
+        if (audio) {
+          audioMode = source.id.startsWith('screen:')
+            ? 'system'
+            : 'application';
+        }
+        recordDesktopDiagnostic('info', 'capture selected', {
+          view: captureOwner,
+          sourceKind: source.id.startsWith('screen:') ? 'screen' : 'window',
+          requestedAudio: request.audioRequested,
+          audioAvailable: !!audio,
+          audioMode
+        });
+
         // Electron 44.10.2 forwards an arbitrary audio device ID to Chromium
         // (electron_browser_context.cc). Its public types only expose loopback
         // literals, so keep the undocumented escape hatch isolated here.
@@ -454,6 +480,16 @@ const createServerViews = (
         kind: source.id.startsWith('screen:') ? 'screen' : 'window',
         audioRequested: request.audioRequested,
         audio: isLoopback ? 'loopback' : 'none'
+      });
+
+      let audioMode = 'off';
+      if (isLoopback) audioMode = 'loopback';
+      else if (pendingAudio) audioMode = 'venmic';
+      recordDesktopDiagnostic('info', 'capture selected', {
+        view: captureOwner,
+        sourceKind: source.id.startsWith('screen:') ? 'screen' : 'window',
+        requestedAudio: request.audioRequested,
+        audioMode
       });
 
       // electron rejects an audio key that is present but undefined
@@ -1018,6 +1054,7 @@ const createServerViews = (
       }
 
       serversLogger.info('page loaded', { serverId: server.id });
+      recordDesktopDiagnostic('info', 'page loaded', { view: captureOwner });
 
       pageStates.set(server.id, 'loaded');
 
@@ -1037,6 +1074,10 @@ const createServerViews = (
           description
         });
 
+        recordDesktopDiagnostic('warn', 'page failed to load', {
+          view: captureOwner,
+          errorCode
+        });
         pageStates.set(server.id, 'error');
 
         changed();
@@ -1052,6 +1093,11 @@ const createServerViews = (
           exitCode
         });
 
+        recordDesktopDiagnostic('error', 'page process gone', {
+          view: captureOwner,
+          reason,
+          exitCode
+        });
         pageStates.set(server.id, 'error');
         unread.delete(server.id);
         vibekordServers.delete(server.id);
@@ -1065,17 +1111,57 @@ const createServerViews = (
 
     view.webContents.on('unresponsive', () => {
       serversLogger.warn('page is unresponsive', { serverId: server.id });
+      recordDesktopDiagnostic('warn', 'page is unresponsive', {
+        view: captureOwner
+      });
     });
 
     view.webContents.on('responsive', () => {
       serversLogger.info('page is responsive again', { serverId: server.id });
+      recordDesktopDiagnostic('info', 'page is responsive again', {
+        view: captureOwner
+      });
     });
 
-    view.webContents.on('console-message', ({ level, message }) => {
+    const allowPageDiagnostic = createDiagnosticRateLimit(100, 10000);
+    view.webContents.on('preload-error', () => {
+      recordDesktopDiagnostic('error', 'preload failed', {
+        view: captureOwner
+      });
+    });
+    view.webContents.on('console-message', ({ level, message, frame }) => {
+      // the remote page has no export or filesystem privilege. accept only the
+      // current approved main frame, a bounded message and fixed schema.
+      if (
+        !frame ||
+        view.webContents.isDestroyed() ||
+        frame !== view.webContents.mainFrame ||
+        !isSameOrigin(server.url, frame.url) ||
+        !allowPageDiagnostic()
+      )
+        return;
+      if (message.startsWith(diagnosticPrefix)) {
+        const event = parseBrowserDiagnostic(message);
+        if (event)
+          recordDiagnostic({
+            ...event,
+            at: Date.now(),
+            data: { ...event.data, view: captureOwner }
+          });
+        return;
+      }
+      // arbitrary renderer console strings may contain tokens or private text.
+      // keep detailed messages in DevTools, not persisted in a bug report.
       if (level === 'error') {
-        pageLogger.error(server.id, message);
+        pageLogger.error('page console error');
+        recordDesktopDiagnostic('error', 'page console error', {
+          view: captureOwner
+        });
       } else if (level === 'warning') {
-        pageLogger.warn(server.id, message);
+        pageLogger.warn('page console warning');
+        recordDesktopDiagnostic('warn', 'page console warning', {
+          view: captureOwner
+        });
       } else if (
         nativeCaptureDiagnosticsEnabled &&
         level === 'info' &&
@@ -1089,8 +1175,15 @@ const createServerViews = (
         }
         try {
           const result = receiverDiagnostics.safeParse(JSON.parse(payload));
-          if (result.success)
-            captureDiagnosticsLogger.info('Screen receiver stats', result.data);
+          if (result.success) {
+            const event = createDiagnosticEvent(
+              'obs',
+              'info',
+              'Screen receiver stats',
+              result.data
+            );
+            captureDiagnosticsLogger.info('Screen receiver stats', event?.data);
+          }
         } catch {
           // ignore messages outside the diagnostic protocol
         }
@@ -1233,6 +1326,10 @@ const createServerViews = (
         return false;
       }
 
+      recordDesktopDiagnostic('info', 'audio route authorized', {
+        view: captureOwner,
+        audioMode: 'venmic'
+      });
       // This is a new, picker-authorized route for the same owner.
       stopSystemAudio(server.id);
       return startSystemAudio(

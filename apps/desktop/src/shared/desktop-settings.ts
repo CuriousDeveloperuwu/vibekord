@@ -1,4 +1,5 @@
 import {
+  diagnosticLevels,
   parseGlobalMediaPreferences,
   type TGlobalMediaPreferences
 } from '@sharkord/shared';
@@ -20,6 +21,7 @@ const desktopSettingsSchema = z.strictObject({
   screenShareEngine: z.enum(['chromium', 'obs']).optional(),
   nativeEncoderBackend: z.enum(NATIVE_ENCODER_SELECTIONS).optional(),
   spellcheck: z.boolean(),
+  diagnosticLogLevel: z.enum(diagnosticLevels).optional(),
   globalMedia: z
     .custom<TGlobalMediaPreferences>(
       (value) => parseGlobalMediaPreferences(value) !== null

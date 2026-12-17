@@ -21,6 +21,7 @@ import type {
 import { config, SERVER_INTERNAL_ANNOUNCED_IP } from '../config';
 import { publishVoicePresence } from '../db/publishers';
 import { addInternalIceCandidates } from '../helpers/add-internal-ice-candidates';
+import { recordServerDiagnostic } from '../helpers/diagnostics';
 import { logger } from '../logger';
 import { eventBus } from '../plugins/event-bus';
 import {
@@ -583,7 +584,9 @@ class VoiceRuntime {
     this.router = router;
   };
 
-  public createTransport = async () => {
+  public createTransport = async (
+    role: 'producer' | 'consumer' | 'native' = 'native'
+  ) => {
     const router = this.getRouter();
 
     const { maxBitrate, maxOutgoingBitrate } = config.webRtc;
@@ -619,11 +622,30 @@ class VoiceRuntime {
       dtlsParameters: transport.dtlsParameters
     };
 
+    const diagnostic = { transportId: transport.id, role };
+    recordServerDiagnostic('info', 'transport created', diagnostic);
+    transport.on('dtlsstatechange', (state) => {
+      recordServerDiagnostic(
+        state === 'failed' ? 'warn' : 'info',
+        'transport dtls state',
+        { ...diagnostic, state }
+      );
+    });
+    transport.on('icestatechange', (state) => {
+      recordServerDiagnostic(
+        state === 'disconnected' ? 'warn' : 'info',
+        'transport ice state',
+        { ...diagnostic, state }
+      );
+    });
+    transport.observer.on('close', () =>
+      recordServerDiagnostic('info', 'transport closed', diagnostic)
+    );
     return { transport, params };
   };
 
   public createConsumerTransport = async (userId: number) => {
-    const { transport, params } = await this.createTransport();
+    const { transport, params } = await this.createTransport('consumer');
 
     this.consumerTransports[userId]?.close();
     this.consumerTransports[userId] = transport;
@@ -689,7 +711,7 @@ class VoiceRuntime {
   };
 
   public createProducerTransport = async (userId: number) => {
-    const { params, transport } = await this.createTransport();
+    const { params, transport } = await this.createTransport('producer');
 
     this.producerTransports[userId]?.close();
     this.producerTransports[userId] = transport;
@@ -773,6 +795,12 @@ class VoiceRuntime {
     }
 
     this.setProducerQualityLayers(userId, type, validatedQualityLayers);
+    const diagnostic = {
+      producerId: producer.id,
+      kind: type,
+      codec: producer.rtpParameters?.codecs?.[0]?.mimeType
+    };
+    recordServerDiagnostic('info', 'producer created', diagnostic);
 
     eventBus.emit('voice:producer_added', {
       channelId: this.id,
@@ -782,6 +810,7 @@ class VoiceRuntime {
     });
 
     producer.observer.on('close', () => {
+      recordServerDiagnostic('info', 'producer closed', diagnostic);
       eventBus.emit('voice:producer_removed', {
         channelId: this.id,
         userId,
@@ -860,8 +889,17 @@ class VoiceRuntime {
 
     this.consumers[userId][streamKey]?.close();
     this.consumers[userId][streamKey] = consumer;
+    const diagnostic = {
+      consumerId: consumer.id,
+      producerId: consumer.producerId,
+      kind,
+      codec: consumer.rtpParameters?.codecs?.[0]?.mimeType,
+      paused: consumer.paused
+    };
+    recordServerDiagnostic('info', 'consumer created', diagnostic);
 
     consumer.observer.on('close', () => {
+      recordServerDiagnostic('info', 'consumer closed', diagnostic);
       if (this.consumers[userId]?.[streamKey] !== consumer) return;
 
       delete this.consumers[userId]?.[streamKey];

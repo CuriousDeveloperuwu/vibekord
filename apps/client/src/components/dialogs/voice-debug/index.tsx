@@ -1,4 +1,8 @@
 import {
+  clearBrowserDiagnosticReport,
+  getBrowserDiagnosticReport
+} from '@/helpers/browser-diagnostics';
+import {
   clearVoiceDebugEvents,
   collectVoiceDebugSnapshot,
   getVoiceDebugEvents,
@@ -17,6 +21,7 @@ import {
   TabsTrigger
 } from '@sharkord/ui';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import type { TDialogBaseProps } from '../types';
 import { computeRates, formatTime } from './helpers';
@@ -32,6 +37,7 @@ import {
 const REFRESH_MS = 1000;
 
 const VoiceDebugDialog = memo(({ isOpen, close }: TDialogBaseProps) => {
+  const { t } = useTranslation('common');
   const [snapshot, setSnapshot] = useState<TVoiceDebugSnapshot | undefined>(
     undefined
   );
@@ -84,12 +90,13 @@ const VoiceDebugDialog = memo(({ isOpen, close }: TDialogBaseProps) => {
 
   const handleCopy = useCallback(async () => {
     try {
-      await navigator.clipboard.writeText(json);
-      toast.success('Voice debug report copied');
-    } catch (error) {
-      toast.error(`Could not copy the report: ${String(error)}`);
+      const report = getBrowserDiagnosticReport();
+      await navigator.clipboard.writeText(JSON.stringify(report, null, 2));
+      toast.success(t('diagnosticReportCopied'));
+    } catch {
+      toast.error(t('diagnosticReportCopyFailed'));
     }
-  }, [json]);
+  }, [t]);
 
   const handleTogglePause = useCallback(() => {
     setPaused((current) => !current);
@@ -97,6 +104,7 @@ const VoiceDebugDialog = memo(({ isOpen, close }: TDialogBaseProps) => {
 
   const handleClearEvents = useCallback(() => {
     clearVoiceDebugEvents();
+    clearBrowserDiagnosticReport();
     setEvents([]);
   }, []);
 
@@ -118,7 +126,7 @@ const VoiceDebugDialog = memo(({ isOpen, close }: TDialogBaseProps) => {
                 Clear events
               </Button>
               <Button size="sm" onClick={handleCopy}>
-                Copy report
+                {t('diagnosticCopyReport')}
               </Button>
             </span>
           </DialogTitle>

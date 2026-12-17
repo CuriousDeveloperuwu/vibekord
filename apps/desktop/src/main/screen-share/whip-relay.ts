@@ -152,7 +152,8 @@ const createWhipRelay = async (
   onResponse?: (
     method: 'POST' | 'DELETE',
     status: number,
-    elapsedMs: number
+    elapsedMs: number,
+    whipId?: string
   ) => void
 ) => {
   const endpoint = getWhipEndpoint(serverUrl);
@@ -171,7 +172,12 @@ const createWhipRelay = async (
     const current = resource;
     const started = Date.now();
     const reply = await exchange(current, 'DELETE', serverToken);
-    onResponse?.('DELETE', reply.status, Date.now() - started);
+    onResponse?.(
+      'DELETE',
+      reply.status,
+      Date.now() - started,
+      current.pathname.slice(WHIP_PATH.length + 1)
+    );
     if (![200, 204, 404].includes(reply.status))
       throw new Error('WHIP DELETE rejected');
     resource = undefined;
@@ -214,8 +220,17 @@ const createWhipRelay = async (
               serverToken,
               body,
               (status, location) => {
-                onResponse?.('POST', status, Date.now() - started);
-                if (status === 201) resource = getResource(endpoint, location);
+                try {
+                  if (status === 201)
+                    resource = getResource(endpoint, location);
+                } finally {
+                  onResponse?.(
+                    'POST',
+                    status,
+                    Date.now() - started,
+                    resource?.pathname.slice(WHIP_PATH.length + 1)
+                  );
+                }
               }
             );
             if (reply.status !== 201 || !resource)

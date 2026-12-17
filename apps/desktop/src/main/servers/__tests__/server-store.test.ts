@@ -38,6 +38,28 @@ describe('server store', () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
+  test('persists the diagnostic level and ignores invalid values', () => {
+    const store = readStore(filePath);
+    writeStore(filePath, {
+      ...store,
+      settings: {
+        ...store.settings,
+        diagnosticLogLevel: 'warn',
+        autoStart: true
+      }
+    });
+    expect(readStore(filePath).settings.diagnosticLogLevel).toBe('warn');
+    expect(readStore(filePath).settings.autoStart).toBe(true);
+    writeFileSync(
+      filePath,
+      JSON.stringify({
+        settings: { diagnosticLogLevel: 'invalid', autoStart: true }
+      })
+    );
+    expect(readStore(filePath).settings.diagnosticLogLevel).toBeUndefined();
+    expect(readStore(filePath).settings.autoStart).toBe(true);
+  });
+
   test('persists a local encoder selection without resetting other settings', () => {
     const store = readStore(filePath);
     writeStore(filePath, {

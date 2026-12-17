@@ -8,6 +8,7 @@ import {
   setDisconnectInfo
 } from '@/features/server/actions';
 import { SoundType } from '@/features/server/types';
+import { recordBrowserDiagnostic } from '@/helpers/browser-diagnostics';
 import { suppressOidcAutoRedirect } from '@/helpers/oidc';
 import { playSound } from '@/helpers/sounds';
 import {
@@ -49,9 +50,11 @@ const initializeTRPC = (host: string) => {
     url: `${protocol}://${host}`,
     onOpen: () => {
       pushVoiceDebugEvent('ws', 'websocket open', { host });
+      recordBrowserDiagnostic('info', 'websocket open');
     },
     onError: (event) => {
       pushVoiceDebugEvent('error', 'websocket error', { type: event?.type });
+      recordBrowserDiagnostic('error', 'websocket error');
     },
     // @ts-expect-error - the onclose type is not correct in trpc
     onClose: (cause?: CloseEvent) => {
@@ -70,6 +73,16 @@ const initializeTRPC = (host: string) => {
         isCleaningUp
       });
 
+      recordBrowserDiagnostic(
+        info.wasClean ? 'info' : 'warn',
+        'websocket closed',
+        {
+          code: info.code,
+          wasClean: info.wasClean,
+          isNavigatingAway,
+          isCleaningUp
+        }
+      );
       if (isNavigatingAway || isCleaningUp) return;
 
       if (isTerminalClose(info.code)) {

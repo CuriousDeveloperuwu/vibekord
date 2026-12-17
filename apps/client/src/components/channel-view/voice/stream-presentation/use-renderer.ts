@@ -1,3 +1,4 @@
+import { recordBrowserDiagnostic } from '@/helpers/browser-diagnostics';
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { getCrop, type TPresentationPreferences } from './model';
 import { createPresentationRenderer } from './renderer';
@@ -15,6 +16,19 @@ export const usePresentationRenderer = (
   const redraw = useRef<() => void>(undefined);
 
   useLayoutEffect(() => {
+    const previous = latest.current.prefs;
+    if (
+      previous.ratio !== prefs.ratio ||
+      previous.contentRatio !== prefs.contentRatio ||
+      previous.mode !== prefs.mode
+    ) {
+      recordBrowserDiagnostic('info', 'stream presentation changed', {
+        mode: prefs.mode,
+        ratio: prefs.ratio,
+        contentRatio: prefs.contentRatio,
+        sharpness: prefs.sharpness
+      });
+    }
     latest.current = { prefs, zoom };
     redraw.current?.();
   }, [prefs, zoom]);
@@ -63,7 +77,10 @@ export const usePresentationRenderer = (
     const release = () => {
       cancel();
       hide();
-      renderer?.dispose();
+      if (renderer) {
+        recordBrowserDiagnostic('debug', 'stream enhancement stopped');
+        renderer.dispose();
+      }
       renderer = undefined;
       lastTime = -1;
     };
@@ -71,6 +88,15 @@ export const usePresentationRenderer = (
     const fail = (error?: unknown) => {
       if (disposed || failed) return;
       failed = true;
+      recordBrowserDiagnostic('warn', 'stream enhancement fallback', {
+        mode: latest.current.prefs.mode,
+        ratio: latest.current.prefs.ratio,
+        contentRatio: latest.current.prefs.contentRatio,
+        sharpness: latest.current.prefs.sharpness,
+        width: video.videoWidth,
+        height: video.videoHeight,
+        errorName: error instanceof Error ? error.name : undefined
+      });
       release();
       onFallback(true);
       if (error) console.warn('Local stream enhancement unavailable', error);
@@ -94,7 +120,17 @@ export const usePresentationRenderer = (
       );
       if (!crop) return;
       try {
-        renderer ??= createPresentationRenderer(canvas);
+        if (!renderer) {
+          renderer = createPresentationRenderer(canvas);
+          recordBrowserDiagnostic('info', 'stream enhancement started', {
+            mode: current.mode,
+            ratio: current.ratio,
+            contentRatio: current.contentRatio,
+            sharpness: current.sharpness,
+            width: video.videoWidth,
+            height: video.videoHeight
+          });
+        }
         renderer.render(
           video,
           crop,

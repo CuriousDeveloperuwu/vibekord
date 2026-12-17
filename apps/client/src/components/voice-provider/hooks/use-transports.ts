@@ -26,6 +26,7 @@ import {
   savePausedStreamToStorage
 } from '../helpers';
 import { logScreenReceiverStats } from './screen-receiver-diagnostics';
+import { monitorVideoDiagnostics } from './video-diagnostics';
 
 type TUseTransportParams = {
   addRemoteUserStream: (
@@ -129,6 +130,7 @@ const useTransports = ({
 
       producerTransport.current.on('connectionstatechange', (state) => {
         voiceLogger.info('producer transport: connection state changed', {
+          transportId: params.id,
           state
         });
 
@@ -139,13 +141,16 @@ const useTransports = ({
           );
           producerTransport.current?.close();
         } else if (state === 'closed') {
-          voiceLogger.info('producer transport: closed');
+          voiceLogger.info('producer transport: closed', {
+            transportId: params.id
+          });
           producerTransport.current = undefined;
         }
       });
 
       producerTransport.current.on('icecandidateerror', (error) => {
         voiceLogger.warn('producer transport: ice candidate error', {
+          transportId: params.id,
           address: error.address,
           port: error.port,
           errorCode: error.errorCode,
@@ -178,6 +183,7 @@ const useTransports = ({
             });
 
             voiceLogger.info('producer transport: track produced', {
+              transportId: params.id,
               kind,
               producerId
             });
@@ -248,6 +254,7 @@ const useTransports = ({
 
       consumerTransport.current.on('connectionstatechange', (state) => {
         voiceLogger.info('consumer transport: connection state changed', {
+          transportId: params.id,
           state
         });
 
@@ -267,13 +274,16 @@ const useTransports = ({
           consumerTransport.current?.close();
           consumerTransport.current = undefined;
         } else if (state === 'closed') {
-          voiceLogger.info('consumer transport: closed');
+          voiceLogger.info('consumer transport: closed', {
+            transportId: params.id
+          });
           consumerTransport.current = undefined;
         }
       });
 
       consumerTransport.current.on('icecandidateerror', (error) => {
         voiceLogger.warn('consumer transport: ice candidate error', {
+          transportId: params.id,
           address: error.address,
           port: error.port,
           errorCode: error.errorCode,
@@ -375,7 +385,8 @@ const useTransports = ({
           delete consumers.current[remoteId][consumerKind];
         }
 
-        const newConsumer = await consumerTransport.current.consume({
+        const transport = consumerTransport.current;
+        const newConsumer = await transport.consume({
           id: consumerId,
           producerId: producerId,
           kind: getMediasoupKind(consumerKind),
@@ -383,11 +394,16 @@ const useTransports = ({
         });
 
         const desktop = getDesktopApi();
+        if (kind === StreamKind.SCREEN || kind === StreamKind.EXTERNAL_VIDEO) {
+          monitorVideoDiagnostics(newConsumer, 'receiver');
+        }
         if (kind === StreamKind.SCREEN && desktop?.captureDiagnostics) {
           logScreenReceiverStats(newConsumer, remoteId);
         }
 
         voiceLogger.info('consumer: created', {
+          transportId: transport.id,
+          producerId,
           remoteId,
           kind,
           consumerId: newConsumer.id,

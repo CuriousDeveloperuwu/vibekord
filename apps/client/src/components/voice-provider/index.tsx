@@ -8,6 +8,7 @@ import { releaseCaptureResources } from '@/helpers/media-capture-resources';
 import { playSound } from '@/helpers/sounds';
 import { useNativePreview } from './hooks/use-native-preview';
 
+import { recordBrowserDiagnostic } from '@/helpers/browser-diagnostics';
 import { voiceLogger } from '@/helpers/browser-logger';
 import { getDesktopApi } from '@/helpers/desktop-api';
 import {
@@ -88,6 +89,7 @@ import {
 import { useVoiceEvents } from './hooks/use-voice-events';
 import { useVoiceHotkeys } from './hooks/use-voice-hotkeys';
 import { useVoiceSessionRecovery } from './hooks/use-voice-session-recovery';
+import { monitorVideoDiagnostics } from './hooks/video-diagnostics';
 import { limitScreenCapture } from './screen-capture-limits';
 import { preferScreenShareFrameRate } from './screen-share-degradation';
 import { maintainScreenShare } from './screen-share-recovery';
@@ -1000,6 +1002,12 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
 
         const videoTrack = stream.getVideoTracks()[0];
         const audioTrack = stream.getAudioTracks()[0];
+        const trackSettings = videoTrack?.getSettings();
+        recordBrowserDiagnostic('info', 'screen: capture audio scope', {
+          requestedAudio: wantsSystemAudio,
+          audioAvailable: !!audioTrack,
+          settings: trackSettings
+        });
 
         if (videoTrack) {
           const capture = await limitScreenCapture(videoTrack, captureLimits);
@@ -1096,6 +1104,7 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
             throw new Error('Screen share cancelled');
           }
           localScreenShareProducer.current = createdVideoProducer;
+          monitorVideoDiagnostics(createdVideoProducer, 'sender');
 
           voiceLogger.info('screen: producer created', {
             producerId: localScreenShareProducer.current?.id
@@ -1379,6 +1388,10 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
             )
               return false;
             if (!isCurrent()) return false;
+            const switchStarted = Date.now();
+            recordBrowserDiagnostic('info', 'screen: switch requested', {
+              producerId: producer.id
+            });
             let candidate: MediaStream | undefined;
             let resume: (() => void) | undefined;
             let committed = false;
@@ -1389,6 +1402,12 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
                 displayMediaConstraints
               );
               filterDisplayAudio(candidate, wantsSystemAudio, !!desktopApi);
+              recordBrowserDiagnostic('info', 'screen: capture audio scope', {
+                producerId: producer.id,
+                requestedAudio: wantsSystemAudio,
+                audioAvailable: candidate.getAudioTracks().length > 0,
+                settings: candidate.getVideoTracks()[0]?.getSettings()
+              });
               const nextTrack = candidate.getVideoTracks()[0];
               if (!nextTrack || !isCurrent()) return false;
               await limitScreenCapture(nextTrack, captureLimits);
@@ -1481,6 +1500,10 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
                 error.name === 'NotAllowedError'
               )
                 return false;
+              recordBrowserDiagnostic('error', 'screen: switch failed', {
+                producerId: producer.id,
+                errorName: error instanceof Error ? error.name : undefined
+              });
               throw error;
             } finally {
               if (!committed) {
@@ -1492,6 +1515,11 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
                 resume?.();
               }
               candidate?.getTracks().forEach((track) => track.stop());
+              recordBrowserDiagnostic('info', 'screen: switch finished', {
+                producerId: producer.id,
+                committed,
+                elapsedMs: Date.now() - switchStarted
+              });
             }
           };
 

@@ -1,6 +1,7 @@
 import { getErrorMessage } from '@sharkord/shared';
 import mediasoup from 'mediasoup';
 import { config, SERVER_PUBLIC_IP, SERVER_PUBLIC_IPV6 } from '../config.js';
+import { recordServerDiagnostic } from '../helpers/diagnostics.js';
 import { getPrivateIp } from '../helpers/network.js';
 import { MEDIASOUP_BINARY_PATH } from '../helpers/paths.js';
 import { logger } from '../logger.js';
@@ -42,6 +43,7 @@ const loadMediasoup = async () => {
   }
 
   mediaSoupWorker.on('died', (error) => {
+    recordServerDiagnostic('error', 'media worker died');
     logger.error('Mediasoup worker died: %s', getErrorMessage(error));
 
     setTimeout(() => process.exit(0), 2000);

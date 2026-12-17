@@ -13,6 +13,7 @@ import chalk from 'chalk';
 import { config, SERVER_PRIVATE_IP } from './config';
 import { loadCrons } from './crons';
 import { loadDb } from './db';
+import { startServerResourceDiagnostics } from './helpers/diagnostics';
 import { getHost } from './helpers/get-host';
 import { loadRateLimits } from './helpers/rate-limits';
 import './helpers/updater';
@@ -30,6 +31,7 @@ await createServers();
 await loadMediasoup();
 await initVoiceRuntimes();
 await loadCrons();
+startServerResourceDiagnostics();
 
 const host = getHost(
   config.server.host,

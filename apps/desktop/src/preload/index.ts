@@ -64,6 +64,7 @@ const api: TDesktopApi = {
   openAppFolder: () => invoke(IpcChannel.OPEN_APP_FOLDER),
   getLogsFolder: () => invoke(IpcChannel.GET_LOGS_FOLDER),
   openLogsFolder: () => invoke(IpcChannel.OPEN_LOGS_FOLDER),
+  exportDiagnostics: () => invoke(IpcChannel.EXPORT_DIAGNOSTICS),
   onSourcePickRequest: (listener) => {
     const handler = (_event: IpcRendererEvent, request: TSourcePickRequest) => {
       listener(request);

@@ -1,5 +1,6 @@
+import { diagnosticLevels, isDiagnosticLevel } from '@sharkord/shared';
 import { Button, Group, SettingsSection, Switch } from '@sharkord/ui';
-import { memo, useCallback } from 'react';
+import { memo, useCallback, useState, type ChangeEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type {
   TAllowedLinkScheme,
@@ -19,6 +20,30 @@ type TGeneralSettingsProps = {
 const GeneralSettings = memo(
   ({ settings, servers, allowedLinkSchemes }: TGeneralSettingsProps) => {
     const { t } = useTranslation();
+    const [exporting, setExporting] = useState(false);
+    const [exportResult, setExportResult] = useState<
+      'saved' | 'failed' | undefined
+    >();
+    const handleDiagnosticLevel = useCallback(
+      (event: ChangeEvent<HTMLSelectElement>) => {
+        const level = event.currentTarget.value;
+        if (isDiagnosticLevel(level))
+          window.desktop.updateSettings({ diagnosticLogLevel: level });
+      },
+      []
+    );
+    const handleExportDiagnostics = useCallback(async () => {
+      setExportResult(undefined);
+      setExporting(true);
+      try {
+        const result = await window.desktop.exportDiagnostics();
+        if (result !== 'cancelled') setExportResult(result);
+      } catch {
+        setExportResult('failed');
+      } finally {
+        setExporting(false);
+      }
+    }, []);
 
     const handleConnectAllChange = useCallback((checked: boolean) => {
       window.desktop.updateSettings({ connectAllOnStartup: checked });
@@ -220,6 +245,45 @@ const GeneralSettings = memo(
           getFolder={handleGetAppFolder}
           onOpen={handleOpenAppFolder}
         />
+        <SettingsSection title={t('settings.diagnostics')}>
+          <Group
+            label={t('settings.diagnosticLogLevel')}
+            description={t('settings.diagnosticLogLevelDescription')}
+          >
+            <select
+              aria-label={t('settings.diagnosticLogLevel')}
+              className="bg-background text-foreground rounded border px-3 py-2"
+              value={settings.diagnosticLogLevel ?? 'info'}
+              onChange={handleDiagnosticLevel}
+            >
+              {diagnosticLevels.map((level) => (
+                <option key={level} value={level}>
+                  {level.toUpperCase()}
+                </option>
+              ))}
+            </select>
+          </Group>
+          <Group
+            label={t('settings.diagnosticExport')}
+            description={t('settings.diagnosticExportDescription')}
+          >
+            <Button
+              variant="outline"
+              className="w-fit"
+              disabled={exporting}
+              onClick={handleExportDiagnostics}
+            >
+              {t('settings.diagnosticExport')}
+            </Button>
+          </Group>
+          {!!exportResult && (
+            <p role="status" className="text-sm text-muted-foreground">
+              {exportResult === 'saved'
+                ? t('settings.diagnosticExportSaved')
+                : t('settings.diagnosticExportFailed')}
+            </p>
+          )}
+        </SettingsSection>
         <FolderSettings
           title={t('settings.logsFolder')}
           description={t('settings.logsFolderDescription')}

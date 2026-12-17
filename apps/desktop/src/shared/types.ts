@@ -104,6 +104,7 @@ type TDesktopApi = {
   openAppFolder: () => Promise<void>;
   getLogsFolder: () => Promise<string>;
   openLogsFolder: () => Promise<void>;
+  exportDiagnostics: () => Promise<'saved' | 'cancelled' | 'failed'>;
   onSourcePickRequest: (
     listener: (request: TSourcePickRequest) => void
   ) => () => void;

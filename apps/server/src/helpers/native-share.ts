@@ -12,6 +12,7 @@ import { getUserIdsWithPermission } from '../db/queries/roles';
 import { logger } from '../logger';
 import type { VoiceRuntime } from '../runtimes/voice';
 import { pubsub } from '../utils/pubsub';
+import { recordServerDiagnostic } from './diagnostics';
 import { buildNativeAnswer, parseNativeOffer } from './native-share-sdp';
 
 const TOKEN_LIFETIME_MS = 5 * 60_000;
@@ -60,6 +61,10 @@ const publishState = (s: TSession) => {
 
 const endSession = (s: TSession) => {
   if (s.phase === 'closed') return;
+  recordServerDiagnostic('info', 'native share closed', {
+    whipId: s.id,
+    transportId: s.transport?.id
+  });
   logger.info(
     '[OBS WHIP] Ending session: user=%d channel=%d phase=%s ice=%s dtls=%s transportClosed=%s sameMember=%s',
     s.userId,
@@ -197,6 +202,10 @@ const startNativeShare = async (s: TSession, sdp: string) => {
     if (!s.runtime.attachNativeShareTransport(s.userId, transport)) {
       throw new NativeShareError(409, 'Another screen share is already active');
     }
+    recordServerDiagnostic('info', 'native share attached', {
+      whipId: s.id,
+      transportId: transport.id
+    });
     transport.observer.once('close', () => queueMicrotask(() => endSession(s)));
     transport.on('dtlsstatechange', (state) => {
       logger.info('[OBS WHIP] DTLS user=%d state=%s', s.userId, state);
@@ -429,6 +438,7 @@ const deleteNativeShare = (token: string | undefined, id: string) => {
     throw new NativeShareError(404, 'OBS session not found');
   endSession(s);
   logger.info('[OBS WHIP] DELETE completed user=%d', s.userId);
+  recordServerDiagnostic('info', 'whip delete', { whipId: id, status: 200 });
 };
 
 export {

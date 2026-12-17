@@ -178,6 +178,9 @@ See the [streaming benchmark procedure](docs/streaming-audit-0059.md),
 
 ## Product and engineering priorities
 
+- RC6 adds locally exportable desktop diagnostic reports, a sanitized browser
+  report and structured server events for media troubleshooting. Packaged
+  export and cross-log correlation on target systems remain to be verified.
 - Repository cleanup based on `bf1a4004` removed six obsolete workspace
   lockfiles and unused internal helpers. The root lockfile pins all workspaces,
   and the client reuses the UI package's class-name helper. Knip now includes
@@ -225,6 +228,9 @@ The new integration candidates are deferred. Server release binaries use
   and physical capture on supported desktops. Cover Linux AppImage on X11
   and Wayland, Windows installers and macOS packaging, including installation
   and rollback on copied data.
+- Verify local [diagnostic reports](docs/diagnostic-reports.md), including
+  privacy filtering, bounded rotation, ZIP export and cross-log media references
+  on packaged desktop, standalone browser and server.
 - Review security boundaries, license notices, redistributed components and
   corresponding source obligations before distribution. Verify build
   provenance, signing where applicable and separate authenticated update

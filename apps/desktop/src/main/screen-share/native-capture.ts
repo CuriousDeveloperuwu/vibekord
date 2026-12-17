@@ -1,4 +1,5 @@
 import {
+  diagnosticRef,
   isNativeCaptureBitrate,
   isNativeCaptureCodec,
   isNativeCaptureProfile,
@@ -83,6 +84,7 @@ const canUseNativeCapture = (url: string) => {
 
 type TCapture = {
   id: string;
+  diagnosticId: string;
   owner: number;
   child: ChildProcess;
   closed: Promise<void>;
@@ -221,7 +223,9 @@ const stopNativeCapture = async (owner: number, expectedId?: string) => {
   if (!current || !matchesNativeCapture(current, owner, expectedId))
     return false;
 
+  const logger = createObsLogger('native-capture', current.diagnosticId);
   if (!current.stopping) {
+    logger.info('Native capture stop requested');
     current.stopping = true;
     current.switching?.abort();
     current.switchReply?.resolve(false);
@@ -268,6 +272,8 @@ const startNativeCapture = async (
   ) => Promise<TNativeCaptureTarget | undefined>,
   onClosed?: (captureId: string) => void
 ) => {
+  const diagnosticId = randomUUID();
+  const logger = createObsLogger('native-capture', diagnosticId);
   const localCapture = token === LOCAL_CAPTURE;
   if (!isNativeEncoderSelection(selection))
     throw new Error('Unsupported native hardware encoder');
@@ -391,11 +397,12 @@ const startNativeCapture = async (
       relay = await createWhipRelay(
         serverUrl,
         token,
-        (method, status, elapsedMs) => {
+        (method, status, elapsedMs, whipId) => {
           logger.info('Native WHIP upstream response', {
             method,
             status,
-            elapsedMs
+            elapsedMs,
+            whipRef: diagnosticRef(whipId)
           });
         }
       );
@@ -455,6 +462,7 @@ const startNativeCapture = async (
   });
   const current: TCapture = {
     id: randomUUID(),
+    diagnosticId,
     owner,
     child,
     closed,
@@ -503,6 +511,7 @@ const startNativeCapture = async (
     bitrate: selectedBitrate,
     backend: selection,
     audio: shareAudio,
+    audioMode: audioArgument,
     sourceKind: selected?.source.startsWith('window:')
       ? 'window'
       : target
@@ -604,6 +613,7 @@ const startNativeCapture = async (
           const [, name, status, code] = module;
           logger.info('OBS module check', {
             name,
+            module: name,
             status,
             code: code === undefined ? undefined : Number(code)
           });
@@ -633,7 +643,7 @@ const startNativeCapture = async (
         );
       if (protocolReady && streaming && current.switchReply && switchStage)
         logger.info('Native capture source switch stage', {
-          id: current.switchReply.id,
+          switchId: Number(current.switchReply.id),
           stage: switchStage[1]
         });
       const switched = /^managed\tsource-switch\t(\d{1,10})\t(ok|failed)$/.exec(
@@ -871,6 +881,7 @@ const switchNativeCapture = async (
     return false;
   const controller = new AbortController();
   current.switching = controller;
+  const logger = createObsLogger('native-capture', current.diagnosticId);
   try {
     const windows = process.platform === 'win32';
     const target: TNativeCaptureTarget | undefined = windows
@@ -908,7 +919,7 @@ const switchNativeCapture = async (
     if (windows)
       sourceKind = target.source.startsWith('window:') ? 'window' : 'screen';
     logger.info('Native capture source switch requested', {
-      id,
+      switchId: Number(id),
       sourceKind,
       audioMode: mode,
       gameCapture: !!target.gameCapture
@@ -927,7 +938,9 @@ const switchNativeCapture = async (
       // may leave a subsequently committed unowned capture running.
       const timeout = setTimeout(
         () => {
-          logger.warn('Native capture source switch timed out', { id });
+          logger.warn('Native capture source switch timed out', {
+            switchId: Number(id)
+          });
           finish(false);
           void stopNativeCapture(owner, current.id);
         },
@@ -938,7 +951,9 @@ const switchNativeCapture = async (
         `switch\t${id}\t${target.source}\t${mode}\t${target.gameCapture ? 1 : 0}\n`,
         (error) => {
           if (error && current.switchReply?.id === id) {
-            logger.warn('Native capture source switch command failed', { id });
+            logger.warn('Native capture source switch command failed', {
+              switchId: Number(id)
+            });
             finish(false);
             void stopNativeCapture(owner, current.id);
           }
@@ -946,7 +961,7 @@ const switchNativeCapture = async (
       );
     });
     logger.info('Native capture source switch finished', {
-      id,
+      switchId: Number(id),
       changed,
       elapsedMs: Date.now() - started
     });

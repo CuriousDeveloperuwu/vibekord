@@ -10,6 +10,10 @@ import {
   registerCheckForUpdates
 } from './check-for-updates';
 import { downloadUpdateCall, registerDownloadUpdate } from './download-update';
+import {
+  exportDiagnosticsCall,
+  registerExportDiagnostics
+} from './export-diagnostics';
 import { getAppFolderCall, registerGetAppFolder } from './get-app-folder';
 import { getLogsFolderCall, registerGetLogsFolder } from './get-logs-folder';
 import {
@@ -77,6 +81,7 @@ const IPC_ROUTES = [
   [openAppFolderCall, registerOpenAppFolder],
   [getLogsFolderCall, registerGetLogsFolder],
   [openLogsFolderCall, registerOpenLogsFolder],
+  [exportDiagnosticsCall, registerExportDiagnostics],
   [answerSourcePickCall, registerAnswerSourcePick]
 ] as const;
 

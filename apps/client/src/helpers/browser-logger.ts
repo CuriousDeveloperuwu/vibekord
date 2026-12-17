@@ -1,4 +1,5 @@
 import { getErrorMessage } from '@sharkord/shared';
+import { recordBrowserDiagnostic } from './browser-diagnostics';
 import { isDebug } from './is-debug';
 import { pushVoiceDebugEvent } from './voice-debug';
 
@@ -30,11 +31,18 @@ const createLogger = (
   return {
     info: (message, data) => {
       sink('voice', message, data);
+      if (label === 'VOICE')
+        recordBrowserDiagnostic(
+          message.startsWith('stats:') ? 'debug' : 'info',
+          message,
+          data
+        );
 
       console.log(tag, getStyle(color), message, data);
     },
     warn: (message, data) => {
       sink('warn', message, data);
+      if (label === 'VOICE') recordBrowserDiagnostic('warn', message, data);
 
       console.warn(tag, getStyle('orange'), message, data);
     },
@@ -46,6 +54,12 @@ const createLogger = (
       };
 
       sink('error', message, payload);
+      if (label === 'VOICE')
+        recordBrowserDiagnostic('error', message, {
+          ...data,
+          code: payload.code,
+          errorName: error instanceof Error ? error.name : undefined
+        });
 
       console.error(tag, getStyle('red'), message, payload);
     }

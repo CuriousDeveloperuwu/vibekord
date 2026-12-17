@@ -1,4 +1,5 @@
 import type http from 'http';
+import { recordServerDiagnostic } from '../helpers/diagnostics';
 import {
   NativeShareError,
   claimNativeShare,
@@ -60,6 +61,11 @@ const nativeSharePost = async (
     };
     res.once('close', onClose);
     res.once('finish', () => {
+      recordServerDiagnostic(
+        res.statusCode >= 400 ? 'warn' : 'info',
+        'whip response',
+        { method: 'POST', status: res.statusCode, whipId: claimed.id }
+      );
       logger.info(
         '[OBS WHIP] HTTP response finished status=%d',
         res.statusCode

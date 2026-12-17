@@ -1,5 +1,6 @@
 import { WebContentsView } from 'electron';
 import path from 'path';
+import { recordDesktopDiagnostic } from '../logs/diagnostics';
 import { createLogger } from '../logs/logger';
 import { getShellUrl } from '../startup/shell-protocol';
 
@@ -15,6 +16,15 @@ const createShellView = () => {
     }
   });
 
+  view.webContents.on('render-process-gone', (_event, { reason, exitCode }) => {
+    recordDesktopDiagnostic('error', 'shell process gone', {
+      reason,
+      exitCode
+    });
+  });
+  view.webContents.on('preload-error', () => {
+    recordDesktopDiagnostic('error', 'preload failed');
+  });
   view.setBackgroundColor('#00000000'); // see through wherever the shell has nothing to draw, so a menu can float over a server
 
   const devUrl = process.env.ELECTRON_RENDERER_URL;

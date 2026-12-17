@@ -1,4 +1,5 @@
 export * from './desktop';
+export * from './diagnostics';
 export * from './events';
 export * from './extensions';
 export * from './global-media-preferences';

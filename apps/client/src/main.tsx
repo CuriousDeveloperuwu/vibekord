@@ -20,12 +20,14 @@ import { ServerScreensProvider } from './components/server-screens/index.tsx';
 import { ThemeProvider } from './components/theme-provider/index.tsx';
 import { exposePluginStore } from './features/server/plugins/plugin-store.ts';
 import { store } from './features/store.ts';
+import { initializeBrowserDiagnostics } from './helpers/browser-diagnostics';
 import { exposeLibs, exposeReact } from './helpers/exposes.ts';
 import { isDebug } from './helpers/is-debug.ts';
 import { reloadOnStaleChunk } from './helpers/reload-on-stale-chunk.ts';
 import { LocalStorageKey } from './helpers/storage.ts';
 import './index.css';
 
+initializeBrowserDiagnostics();
 reloadOnStaleChunk();
 exposeReact();
 exposeLibs();

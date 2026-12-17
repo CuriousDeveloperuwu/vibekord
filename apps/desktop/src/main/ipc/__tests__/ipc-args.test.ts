@@ -3,6 +3,7 @@ import { addServerCall } from '../add-server';
 import { answerSourcePickCall } from '../answer-source-pick';
 import { checkForUpdatesCall } from '../check-for-updates';
 import { downloadUpdateCall } from '../download-update';
+import { exportDiagnosticsCall } from '../export-diagnostics';
 import { getAppFolderCall } from '../get-app-folder';
 import { getLogsFolderCall } from '../get-logs-folder';
 import { getNativeEncoderReportCall } from '../get-native-encoder-report';
@@ -42,7 +43,8 @@ describe('ipc request arguments', () => {
     ['get app folder', getAppFolderCall],
     ['open app folder', openAppFolderCall],
     ['get logs folder', getLogsFolderCall],
-    ['open logs folder', openLogsFolderCall]
+    ['open logs folder', openLogsFolderCall],
+    ['export diagnostics', exportDiagnosticsCall]
   ])('%s takes no arguments', (_name, call) => {
     expect(call.args.safeParse([]).success).toBe(true);
     expect(call.args.safeParse(['extra']).success).toBe(false);
@@ -89,6 +91,13 @@ describe('ipc request arguments', () => {
 
   test('update settings takes known settings only', () => {
     const { args } = updateSettingsCall;
+
+    expect(args.safeParse([{ diagnosticLogLevel: 'debug' }]).success).toBe(
+      true
+    );
+    expect(args.safeParse([{ diagnosticLogLevel: 'trace' }]).success).toBe(
+      false
+    );
 
     expect(args.safeParse([{ connectAllOnStartup: true }]).success).toBe(true);
     expect(args.safeParse([{ throttleHiddenServers: false }]).success).toBe(

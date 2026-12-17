@@ -12,6 +12,7 @@ type TIpcContext = {
   openAppFolder: () => Promise<void>;
   getLogsFolder: () => string;
   openLogsFolder: () => Promise<void>;
+  exportDiagnostics: () => Promise<'saved' | 'cancelled' | 'failed'>;
   updater: {
     getState: () => TUpdateState;
     check: () => void;

@@ -28,6 +28,7 @@ enum IpcChannel {
   OPEN_APP_FOLDER = 'app-folder:open',
   GET_LOGS_FOLDER = 'logs-folder:get',
   OPEN_LOGS_FOLDER = 'logs-folder:open',
+  EXPORT_DIAGNOSTICS = 'diagnostics:export',
   SOURCE_PICK_REQUESTED = 'screen-share:pick-requested',
   ANSWER_SOURCE_PICK = 'screen-share:answer-pick'
 }

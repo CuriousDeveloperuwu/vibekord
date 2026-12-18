@@ -25,6 +25,7 @@ import {
   getStoredStreamQuality,
   savePausedStreamToStorage
 } from '../helpers';
+import { createScreenPauseChoices } from '../screen-pause-policy';
 import { logScreenReceiverStats } from './screen-receiver-diagnostics';
 import { monitorVideoDiagnostics } from './video-diagnostics';
 
@@ -92,6 +93,13 @@ const useTransports = ({
   }>({});
   const consumerCodecs = useRef<Map<string, string>>(new Map());
   const consumeOperationsInProgress = useRef<Set<string>>(new Set());
+  const screenPauseChoices = useRef(createScreenPauseChoices());
+  const setScreenPauseChoice = useCallback(
+    (remoteId: number, paused: boolean) => {
+      screenPauseChoices.current.set(remoteId, paused);
+    },
+    []
+  );
 
   const createProducerTransport = useCallback(async (device: Device) => {
     voiceLogger.info('producer transport: creating');
@@ -330,15 +338,23 @@ const useTransports = ({
         const pauseNewStreamsByDefault = pauseNewStreamsByDefaultSelector(
           store.getState()
         );
-        // A new screen share is opt-in, even if this user was watched before.
+        // A genuinely new screen uses the viewer's current default; replacing
+        // a still-live consumer must not undo their manual pause/play choice.
+        let paused: boolean;
         if (kind === StreamKind.SCREEN) {
-          savePausedStreamToStorage(remoteId, kind, true);
+          const previous = consumers.current[remoteId]?.[StreamKind.SCREEN];
+          paused = screenPauseChoices.current.begin(
+            remoteId,
+            pauseNewStreamsByDefault,
+            !!previous && !previous.closed
+          );
+          savePausedStreamToStorage(remoteId, kind, paused);
+        } else {
+          // A screen's audio is never resumed before its video is usable.
+          paused =
+            kind === StreamKind.SCREEN_AUDIO ||
+            getInitialStreamPaused(remoteId, kind, pauseNewStreamsByDefault);
         }
-
-        let paused =
-          kind === StreamKind.SCREEN ||
-          kind === StreamKind.SCREEN_AUDIO ||
-          getInitialStreamPaused(remoteId, kind, pauseNewStreamsByDefault);
 
         const {
           producerId,
@@ -449,21 +465,6 @@ const useTransports = ({
 
         consumers.current[remoteId][consumerKind] = newConsumer;
 
-        // Audio can arrive after the viewer has explicitly opened the video.
-        // Always create it paused, then follow that screen's current choice.
-        if (
-          kind === StreamKind.SCREEN_AUDIO &&
-          consumers.current[remoteId]?.[StreamKind.SCREEN] &&
-          !getInitialStreamPaused(remoteId, kind, true)
-        ) {
-          await trpc.voice.setConsumerPaused.mutate({
-            remoteId,
-            kind,
-            paused: false
-          });
-          paused = false;
-        }
-
         setRemoteConsumerType(remoteId, kind, consumerType);
         setRemoteStreamQualityLayers(remoteId, kind, qualityLayers);
         setRemoteStreamPaused(remoteId, kind, paused);
@@ -505,6 +506,54 @@ const useTransports = ({
           addExternalStreamTrack(remoteId, stream, kind);
         } else {
           addRemoteUserStream(remoteId, stream, kind);
+        }
+
+        // Either arrival order must work. Audio starts paused, and only
+        // follows the current video choice once both consumers exist.
+        if (kind === StreamKind.SCREEN || kind === StreamKind.SCREEN_AUDIO) {
+          const video = consumers.current[remoteId]?.[StreamKind.SCREEN];
+          const audio = consumers.current[remoteId]?.[StreamKind.SCREEN_AUDIO];
+          if (video && !video.closed && audio && !audio.closed) {
+            const desired = () =>
+              screenPauseChoices.current.audioPaused(remoteId, !video.closed);
+            try {
+              let appliedPaused: boolean | undefined;
+              if (kind === StreamKind.SCREEN_AUDIO) appliedPaused = true;
+              let audioPaused = desired();
+              // Reconcile a manual pause/play made while the resume RPC was
+              // in flight. Do not apply a stale result to a replacement.
+              do {
+                if (audioPaused === appliedPaused) break;
+                await trpc.voice.setConsumerPaused.mutate({
+                  remoteId,
+                  kind: StreamKind.SCREEN_AUDIO,
+                  paused: audioPaused
+                });
+                if (
+                  consumers.current[remoteId]?.[StreamKind.SCREEN_AUDIO] !==
+                    audio ||
+                  consumers.current[remoteId]?.[StreamKind.SCREEN] !== video
+                )
+                  break;
+                if (audioPaused === desired()) {
+                  setRemoteStreamPaused(
+                    remoteId,
+                    StreamKind.SCREEN_AUDIO,
+                    audioPaused
+                  );
+                  break;
+                }
+                appliedPaused = audioPaused;
+                audioPaused = desired();
+              } while (!audio.closed && !video.closed);
+            } catch {
+              // Audio reconciliation must not discard an otherwise valid video.
+              voiceLogger.warn(
+                'consumer: screen audio pause synchronization failed',
+                { remoteId }
+              );
+            }
+          }
         }
       } catch (error) {
         voiceLogger.error('consumer: consume failed', error, {
@@ -631,6 +680,7 @@ const useTransports = ({
     clearRemoteConsumerMetadata();
 
     consumeOperationsInProgress.current.clear();
+    screenPauseChoices.current.clear();
 
     if (producerTransport.current && !producerTransport.current.closed) {
       producerTransport.current.close();
@@ -656,6 +706,7 @@ const useTransports = ({
     consume,
     consumeExistingProducers,
     cleanupTransports,
+    setScreenPauseChoice,
     getConsumerCodec
   };
 };

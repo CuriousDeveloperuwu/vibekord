@@ -13,6 +13,7 @@
 #include "capture-profile.h"
 #include "hardware-encoders.h"
 #include "managed-input.h"
+#include "warm-start-command.h"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -30,6 +31,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -345,11 +347,44 @@ bool hasCaptureType(bool wayland)
     return false;
 }
 
+std::string loopbackEndpoint(unsigned port)
+{
+    return "http://127.0.0.1:" + std::to_string(port) + "/whip/native";
+}
+
+void configureCapture(std::string_view audioMode, std::string_view& target)
+{
+#ifdef _WIN32
+    managedApplicationAudio = audioMode == "wasapi-app";
+    managedSilentAudio = audioMode == "wasapi-silent";
+    if (audioMode != "off" && audioMode != "wasapi" && !managedApplicationAudio && !managedSilentAudio)
+        throw std::runtime_error("Unsupported audio mode");
+    if (target.substr(0, 5) == "game:") {
+        managedGameCapture = true;
+        target.remove_prefix(5);
+    }
+    if (target.substr(0, 14) == "follow:window:") {
+        managedWindowFollow = true;
+        target.remove_prefix(7);
+    }
+    if ((managedGameCapture || managedApplicationAudio) && target.substr(0, 7) != "window:")
+        throw std::runtime_error("Game capture and application audio require an approved window");
+#else
+    if (audioMode != "off" && audioMode != "venmic")
+        throw std::runtime_error("Unsupported audio mode");
+    if (!target.empty()) throw std::runtime_error("Explicit capture selection is only supported on Windows");
+#endif
+}
+
 void run(std::string_view command, const char* whipToken,
          const CaptureProfile& profile, std::string_view codec, bool audio,
          const char* endpoint, std::string_view backend, std::string_view target)
 {
-    const bool managedCapture = command == "--whip-managed" || command == "--local-capture";
+    const bool warmCapture = command == "--warm-managed";
+    const bool managedCapture = warmCapture || command == "--whip-managed" || command == "--local-capture";
+    std::optional<warm_start::Start> warmRequest;
+    std::string warmEndpoint;
+    auto bitrate = profile.bitrate;
 #ifdef _WIN32
     // Windows SDK and deployed libobs must come from the same OBS build.
     if (obs_get_version() != LIBOBS_API_VER) throw std::runtime_error("Windows OBS SDK/runtime version mismatch");
@@ -366,17 +401,17 @@ void run(std::string_view command, const char* whipToken,
             const auto coreDataPath = pathUtf8(runtime / "share/obs/libobs/");
             obs_add_data_path(coreDataPath.c_str());
         }
-        if (managedCapture) {
+        if (managedCapture && !warmCapture) {
             std::cout << "managed\tinitializing-graphics\n" << std::flush;
         }
         try {
             initMedia(profile, runtime);
         } catch (const std::exception&) {
-            if (managedCapture)
+            if (managedCapture && !warmCapture)
                 std::cout << "managed\tfailure\tgraphics-initialization-failed\t0\n" << std::flush;
             throw;
         }
-        if (managedCapture) {
+        if (managedCapture && !warmCapture) {
             std::cout << "managed\tloading-capture-modules\n" << std::flush;
         }
         std::cout << "libobs\t" << obs_get_version_string() << '\n';
@@ -411,18 +446,50 @@ void run(std::string_view command, const char* whipToken,
                 if (!loadModule(paths, "obs-nvenc")) throw std::runtime_error("NVENC module unavailable");
                 encoder = nvencEncoder(command == "--encode-smoke-av1" ? "av1" : codec);
             }
-            if (whipToken && !loadModule(paths, "obs-webrtc")) {
-                throw std::runtime_error("OBS WHIP module unavailable");
-            }
+            const bool whipModule = (warmCapture || whipToken) && loadModule(paths, "obs-webrtc");
+            if (whipToken && !whipModule) throw std::runtime_error("OBS WHIP module unavailable");
 #ifdef _WIN32
             constexpr auto audioModule = "win-wasapi";
 #else
             constexpr auto audioModule = "linux-pulseaudio";
 #endif
-            if (audio && (!ffmpeg || !loadModule(paths, audioModule))) {
-                throw std::runtime_error("Native audio modules unavailable");
-            }
+            const bool audioLoaded = (warmCapture || audio) && ffmpeg && loadModule(paths, audioModule);
+            if (audio && !audioLoaded) throw std::runtime_error("Native audio modules unavailable");
             obs_post_load_modules();
+            if (warmCapture) {
+                // Loaded modules and a blank canvas are ready. No source,
+                // audio route, encoder, token or network output exists yet.
+                std::cout << "warm\tready\n" << std::flush;
+                std::string line;
+                for (;;) {
+                    const int c = std::cin.get();
+                    if (c == EOF) return; // supervisor closed the idle lease
+                    if (c == '\n') break;
+                    if (line.size() >= warm_start::maxCommandBytes)
+                        throw std::runtime_error("Warm start command too large");
+                    line.push_back(static_cast<char>(c));
+                }
+                warmRequest = warm_start::parse(line);
+                const auto& request = *warmRequest;
+                target = request.target;
+                configureCapture(request.audio, target);
+                audio = request.audio != "off";
+                if (audio && !audioLoaded) throw std::runtime_error("Native audio modules unavailable");
+                if (!request.local && !whipModule) throw std::runtime_error("OBS WHIP module unavailable");
+                command = request.local ? "--local-capture" : "--whip-managed";
+                codec = request.codec;
+                encoder = request.codec.c_str();
+                backend = request.backend;
+                bitrate = request.bitrate;
+                whipToken = request.local ? nullptr : request.token.c_str();
+                warmEndpoint = loopbackEndpoint(request.port);
+                endpoint = warmEndpoint.c_str();
+                std::cout << "managed\t1\nmanaged\twarm-start\n" << std::flush;
+                if (managedInputStopped(managedStdin)) {
+                    std::cout << "managed\tcancelled\n";
+                    return;
+                }
+            }
             if (managedCapture) {
                 bool registered = false;
                 for (const auto& candidate : hardwareEncoders(codec)) {
@@ -439,7 +506,7 @@ void run(std::string_view command, const char* whipToken,
                     throw std::runtime_error("No hardware encoder registered for the requested codec");
                 }
             }
-            runCaptureSmoke(encoder, whipToken, managedCapture, profile.bitrate, audio, endpoint, backend, target);
+            runCaptureSmoke(encoder, whipToken, managedCapture, bitrate, audio, endpoint, backend, target);
         } else {
 #ifndef _WIN32
             const bool x11 = loadModule(paths, "linux-capture");
@@ -495,47 +562,28 @@ int main(int argc, char** argv)
 #endif
     const bool hardwareProbe = command == "--hardware-probe" || command == "--preview-probe";
     const bool localCapture = command == "--local-capture";
+    const bool warmCapture = command == "--warm-managed";
     const bool profiled = (command == "--whip-managed" && argc >= 4 && argc <= 9) ||
         (localCapture && argc >= 5 && argc <= 7) ||
         (hardwareProbe && argc == 5);
-    if ((argc != 2 && !profiled) || ((hardwareProbe || localCapture) && !profiled) ||
+    if ((argc != 2 && !profiled && !(warmCapture && argc == 3)) ||
+        (warmCapture && argc != 3) || ((hardwareProbe || localCapture) && !profiled) ||
         (command != "--probe" && command != "--capture-smoke" &&
          command != "--encode-smoke" && command != "--encode-smoke-av1" &&
-         command != "--whip-smoke" && command != "--whip-managed" && !localCapture && !hardwareProbe)) {
+         command != "--whip-smoke" && command != "--whip-managed" && !localCapture && !hardwareProbe && !warmCapture)) {
         const bool help = argc == 2 && std::string_view(argv[1]) == "--help";
         auto& stream = help ? std::cout : std::cerr;
-        stream << "Usage: vibekord-capture --probe | --hardware-probe profile codec bitrate-kbps | --capture-smoke | --encode-smoke | --encode-smoke-av1 | --whip-smoke | --whip-managed [profile codec [bitrate-kbps [off|venmic|wasapi|wasapi-app|wasapi-silent [relay-port [auto|nvenc|qsv|vaapi|amf [windows-target]]]]]] | --local-capture profile codec bitrate-kbps [backend [windows-target]] | --help\n";
+        stream << "Usage: vibekord-capture --probe | --hardware-probe profile codec bitrate-kbps | --capture-smoke | --encode-smoke | --encode-smoke-av1 | --whip-smoke | --whip-managed [profile codec [bitrate-kbps [off|venmic|wasapi|wasapi-app|wasapi-silent [relay-port [auto|nvenc|qsv|vaapi|amf [windows-target]]]]]] | --local-capture profile codec bitrate-kbps [backend [windows-target]] | --warm-managed profile | --help\n";
         return help ? EXIT_SUCCESS : EXIT_FAILURE;
     }
     base_set_log_handler(obsLog, nullptr);
     try {
-        auto profile = getCaptureProfile(profiled ? argv[2] : "720p60");
+        auto profile = getCaptureProfile((profiled || warmCapture) ? argv[2] : "720p60");
         if (argc >= 5) profile.bitrate = parseCaptureBitrate(argv[4]);
         const std::string_view audioMode = !localCapture && argc >= 6 ? argv[5] : "off";
-#ifdef _WIN32
-        constexpr std::string_view audioSource = "wasapi";
-#else
-        constexpr std::string_view audioSource = "venmic";
-#endif
-#ifdef _WIN32
-        managedApplicationAudio = audioMode == "wasapi-app";
-        managedSilentAudio = audioMode == "wasapi-silent";
-        if (audioMode != "off" && audioMode != audioSource && !managedApplicationAudio && !managedSilentAudio) {
-#else
-        if (audioMode != "off" && audioMode != audioSource) {
-#endif
-            throw std::runtime_error("Unsupported audio mode");
-        }
         std::string endpoint = "http://127.0.0.1:4991/whip/native";
-        if (!localCapture && argc >= 7) {
-            const std::string_view text = argv[6];
-            unsigned port = 0;
-            const auto result = std::from_chars(text.data(), text.data() + text.size(), port);
-            if (result.ec != std::errc{} || result.ptr != text.data() + text.size() || port == 0 || port > 65535) {
-                throw std::runtime_error("Invalid local relay port");
-            }
-            endpoint = "http://127.0.0.1:" + std::to_string(port) + "/whip/native";
-        }
+        if (!localCapture && argc >= 7)
+            endpoint = loopbackEndpoint(warm_start::relayPort(argv[6]));
         const std::string_view codec = profiled ? argv[3] : "h264";
         if (profiled) (void)hardwareEncoders(codec);
         std::string_view backend = "auto";
@@ -545,23 +593,12 @@ int main(int argc, char** argv)
         std::string_view target;
         if (localCapture && argc == 7) target = argv[6];
         if (!localCapture && argc == 9) target = argv[8];
+        if (!warmCapture) configureCapture(audioMode, target);
 #ifdef _WIN32
-        if (target.substr(0, 5) == "game:") {
-            managedGameCapture = true;
-            target.remove_prefix(5);
-        }
-        if (target.substr(0, 14) == "follow:window:") {
-            managedWindowFollow = true;
-            target.remove_prefix(7);
-        }
-        if ((managedGameCapture || managedApplicationAudio) && target.substr(0, 7) != "window:")
-            throw std::runtime_error("Game capture and application audio require an approved window");
-        if (!target.empty()) SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-#else
-        if (!target.empty()) throw std::runtime_error("Explicit capture selection is only supported on Windows");
+        if (warmCapture || !target.empty()) SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 #endif
         std::string token;
-        const bool managed = localCapture || command == "--whip-managed";
+        const bool managed = warmCapture || localCapture || command == "--whip-managed";
         if (managed) {
             if (!isManagedPipe(managedStdin)) {
                 throw std::runtime_error("Managed capture requires a supervisor stdin pipe");
@@ -587,7 +624,8 @@ int main(int argc, char** argv)
             }
             if (std::cin.get() != '\n') throw std::runtime_error("Expected newline after WHIP token");
         }
-        if (managed) {
+        if (warmCapture) std::cout << "warm\tboot\n" << std::flush;
+        if (managed && !warmCapture) {
             std::cout << "managed\t1\n" << std::flush;
             if (managedInputStopped(managedStdin)) {
                 std::cout << "managed\tcancelled\n";

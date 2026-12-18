@@ -497,6 +497,7 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
     consume,
     consumeExistingProducers,
     cleanupTransports,
+    setScreenPauseChoice,
     getConsumerCodec
   } = useTransports({
     addExternalStreamTrack,
@@ -514,6 +515,7 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
   const setStreamPaused = useCallback(
     async (remoteId: number, kind: TPausableStreamKind, paused: boolean) => {
       savePausedStreamToStorage(remoteId, kind, paused);
+      if (kind === StreamKind.SCREEN) setScreenPauseChoice(remoteId, paused);
 
       const kinds: TPausableStreamKind[] = [kind];
 
@@ -555,7 +557,7 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
         });
       }
     },
-    [consumers, setRemoteStreamPaused, isStreamHidden]
+    [consumers, setRemoteStreamPaused, isStreamHidden, setScreenPauseChoice]
   );
 
   const setStreamVisible = useCallback(

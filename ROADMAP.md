@@ -12,7 +12,7 @@ and a maintainable self-hosted chat platform. The active branch is
 | Automated checks | The parity run passed 2,934 Bun tests and 58 headless Chromium E2E tests, with two configured skips. The separate plugin suite passed all 17 tests. |
 | Linux packaging | The Linux x64 AppImage was built, extracted and verified. Installed runtime, portal and hardware coverage still need target-system checks. |
 | Open regressions | Firefox cases fail at received mono audio, including a Sharkord-only reference case. A consumer-close warning can appear at the end of a stream even when teardown completes. |
-| Release readiness | [RC6](https://github.com/CuriousDeveloperuwu/vibekord/releases/tag/v0.0.34-rc.6) is the current experimental candidate. Platform runtime, full interoperability, stability, security and distribution reviews remain open. |
+| Release readiness | [RC7](https://github.com/CuriousDeveloperuwu/vibekord/releases/tag/v0.0.34-rc.7) is the current experimental candidate. Platform runtime, full interoperability, stability, security and distribution reviews remain open. |
 
 See the [upstream comparison](docs/upstream-parity-0.1.4.md) and
 [regression and candidate review](docs/regression-release-0088-0089.md).
@@ -107,6 +107,20 @@ platform-specific support.
   CTest cases and both Chromium audio E2E cases passed. The Chromium test
   verified old track teardown and stereo playback at the same receiver
   after switching the source. See [source switching](docs/source-switch.md).
+- Native start optimization: one successful hardware encoder initialization
+  before WHIP, then first-video verification on the real output. A one-shot
+  warm worker may prepare the OBS modules and blank graphics canvas for the
+  preferred profile; no capture source, audio, encoder or token is opened
+  while idle. Expiry, profile mismatch and unsupported helpers use the cold
+  path. Measure selection-to-streaming and receiver first-frame latency on
+  Windows and Wayland, including audio, failed hardware and rapid start/stop.
+- The existing local **Pause All New Streams by Default** preference applies to
+  new screen shares as well. If unset it defaults to on; saved choices still
+  win. Screen audio follows the video's choice in either arrival order.
+  Manual pause/play survives replacement of a live consumer and setting changes
+  do not resume active streams. The policy tests cover both defaults, audio-first
+  arrival and consumer replacement. Verify autoplay, late audio and visibility
+  in packaged desktop sessions.
 - Verify Chromium, managed OBS and external WHIP end to end. Cover source and
   audio consent, expired tokens, reconnect, failed starts, repeated stop and
   cleanup. Retain the Chromium path.

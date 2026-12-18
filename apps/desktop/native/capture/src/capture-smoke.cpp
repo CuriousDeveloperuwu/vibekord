@@ -518,13 +518,13 @@ void runWhipSmoke(obs_encoder_t* encoder, obs_source_t* source, const char* toke
     }
     checkStop(managed);
     const auto firstPacketDeadline = Clock::now() + 15s;
-    while (!obs_output_get_total_bytes(output.get()) && !signals.stopped.load() &&
-           Clock::now() < firstPacketDeadline) {
+    while ((!obs_output_get_total_bytes(output.get()) || obs_output_get_total_frames(output.get()) <= 0) &&
+           !signals.stopped.load() && Clock::now() < firstPacketDeadline) {
         checkStop(managed);
         pumpPortal();
     }
-    if (signals.stopped.load() || !obs_output_get_total_bytes(output.get())) {
-        throw std::runtime_error("WHIP delivered no media bytes; see libobs/server log");
+    if (signals.stopped.load() || !obs_output_get_total_bytes(output.get()) || obs_output_get_total_frames(output.get()) <= 0) {
+        throw std::runtime_error("WHIP delivered no video; see libobs/server log");
     }
     if (managed) {
 #ifdef _WIN32
@@ -863,11 +863,20 @@ void runManagedEncoder(std::string_view codec, obs_source_t* source, const char*
         if (!registered || codec != registered || !(obs_get_encoder_caps(candidate.id) & OBS_ENCODER_CAP_PASS_TEXTURE)) continue;
         VideoEncoder encoder(nullptr, obs_encoder_release);
         try {
-            probeHardwareEncoder(candidate, bitrate);
-            // Probe teardown must finish before another instance opens the GPU.
-            obs_wait_for_destroy_queue();
             encoder = createHardwareEncoder(candidate, bitrate);
+            // Initialize the actual encoder once without starting a dummy
+            // stream. OBS 33 reuses an initialized encoder when the real
+            // output starts (including video/audio pairing and first IDR).
+            // Starting a local sink first would make WHIP wait for the next
+            // keyframe, adding up to a GOP of latency.
+            std::unique_ptr<obs_output_t, decltype(&releaseOutput)> probe(
+                obs_output_create("vibekord_packet_smoke", "Vibekord encoder initialization", nullptr, nullptr), releaseOutput);
+            if (!probe) throw std::runtime_error("Cannot allocate encoder initialization output");
+            obs_output_set_video_encoder(probe.get(), encoder.get());
+            if (!obs_output_initialize_encoders(probe.get(), 0))
+                throw std::runtime_error("Hardware encoder initialization failed");
         } catch (const std::exception&) {
+            encoder.reset();
             obs_wait_for_destroy_queue();
             std::cout << "encoder-probe-failed\t" << candidate.id << '\n' << std::flush;
             continue;

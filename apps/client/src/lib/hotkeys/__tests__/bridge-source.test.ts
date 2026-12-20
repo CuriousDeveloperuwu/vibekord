@@ -62,6 +62,8 @@ const connectSource = () => {
   return { source, events, unsubscribe };
 };
 
+let restoreTimeout: () => void;
+
 beforeEach(() => {
   restoreStorage = installFakeLocalStorage();
   FakeWebSocket.instances = [];
@@ -73,13 +75,15 @@ beforeEach(() => {
     value: FakeWebSocket
   });
 
-  spyOn(globalThis, 'setTimeout').mockImplementation(((
+  const timeoutSpy = spyOn(globalThis, 'setTimeout').mockImplementation(((
     callback: () => void
   ) => {
     timers.push(callback);
 
     return 0;
   }) as unknown as typeof setTimeout);
+
+  restoreTimeout = () => timeoutSpy.mockRestore();
 
   setLocalStorageItem(LocalStorageKey.HOTKEY_BRIDGE_TOKEN, 'secret');
 
@@ -89,6 +93,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  restoreTimeout();
   restoreStorage();
 
   delete (globalThis as { window?: unknown }).window;

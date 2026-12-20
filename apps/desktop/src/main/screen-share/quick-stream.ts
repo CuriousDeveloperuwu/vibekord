@@ -6,18 +6,17 @@ import {
   type BrowserWindow,
   type DesktopCapturerSource
 } from 'electron';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createQuickNativeStart } from './quick-native-start';
 import {
   canClaimQuickPicker,
   createQuickPressGate,
-  gameProfileKey,
-  isSteamGame,
+  findFocusedSource,
   isWindowSource,
   parseQuickStreamProfile,
-  readProfileMap,
+  quickShortcutFingerprint,
   sameGameWindow,
   shouldUseQuickPortal,
   type TGameWindowIdentity,
@@ -29,53 +28,55 @@ import {
   supportsQuickStream
 } from './quick-stream-platform';
 
-const profileFile = () =>
-  path.join(app.getPath('userData'), 'quick-stream-profiles-v1.json');
-const loadProfiles = () => {
+// The server page can register shortcuts, but may not grant itself silent
+// desktop sharing. Approve the exact shortcut set locally, once per origin.
+const digest = (value: string) =>
+  createHash('sha256').update(value).digest('hex');
+const approvalFile = (origin: string) =>
+  path.join(
+    app.getPath('userData'),
+    `quick-stream-shortcut-${digest(origin)}.txt`
+  );
+const hasApproval = (origin: string, fingerprint: string) => {
   try {
-    const file = profileFile();
-    if (statSync(file).size > 65536)
-      return new Map<string, TQuickStreamProfile>();
-    return readProfileMap(readFileSync(file, 'utf8'));
+    const file = approvalFile(origin);
+    return (
+      statSync(file).size === 64 && readFileSync(file, 'utf8') === fingerprint
+    );
   } catch {
-    return new Map<string, TQuickStreamProfile>();
+    return false;
   }
 };
-const saveProfile = (key: string, value: TQuickStreamProfile | undefined) => {
-  const profiles = loadProfiles();
-  profiles.delete(key);
-  if (value) profiles.set(key, value);
-  while (profiles.size > 100) profiles.delete(profiles.keys().next().value!);
-  const file = profileFile();
+const saveApproval = (origin: string, fingerprint: string) => {
+  const file = approvalFile(origin);
   const temporary = `${file}.tmp`;
-  writeFileSync(
-    temporary,
-    JSON.stringify(Object.fromEntries(profiles), null, 2),
-    { mode: 0o600 }
-  );
+  writeFileSync(temporary, fingerprint, { mode: 0o600 });
   renameSync(temporary, file);
 };
 
-const windows = async (thumbnails = false) =>
-  (
-    await desktopCapturer.getSources({
-      types: ['window'],
-      thumbnailSize: thumbnails
-        ? { width: 320, height: 180 }
-        : { width: 0, height: 0 },
-      fetchWindowIcons: false
-    })
-  ).filter(({ id }) => isWindowSource(id));
+const windows = async () => {
+  const sources = await desktopCapturer.getSources({
+    types: ['window'],
+    thumbnailSize: { width: 0, height: 0 },
+    fetchWindowIcons: false
+  });
+  return sources.filter(({ id }) => isWindowSource(id));
+};
 
 export const createQuickStream = (
   win: BrowserWindow,
-  pickSource: (sources: DesktopCapturerSource[]) => Promise<string | null>,
+  origin: string,
   allowed: () => boolean,
   ensureMedia: () => Promise<boolean>,
-  followLeague: (source: DesktopCapturerSource) => Promise<boolean>
+  followLeague: (source: DesktopCapturerSource) => Promise<boolean>,
+  applicationAudio: () => boolean,
+  authorizeApplicationAudio: (identity: TGameWindowIdentity) => void,
+  revokeApplicationAudio: () => void
 ) => {
   const quietPress = createQuickPressGate();
   let armedUntil = 0;
+  let armedFocus: ReturnType<typeof readFocusedGameWindow> | undefined;
+  let approvalPending = false;
   let generation = 0;
   let preparing = false;
   let lease:
@@ -85,6 +86,7 @@ export const createQuickStream = (
         until: number;
         claimed: boolean;
         mode: 'window';
+        applicationAudio: boolean;
       }
     | TQuickPickerGrant
     | undefined;
@@ -94,16 +96,16 @@ export const createQuickStream = (
   const cancel = () => {
     generation++;
     armedUntil = 0;
+    armedFocus = undefined;
     lease = undefined;
     displayGrant = undefined;
     displayInFlight = false;
     nativeStart.cancel();
+    revokeApplicationAudio();
   };
   const issuePicker = (profile: TQuickStreamProfile): TQuickStreamTarget => {
     const ticket = randomUUID();
     lease = { mode: 'picker', ticket, until: Date.now() + 120000 };
-    win.show();
-    win.focus();
     return { mode: 'picker', profile, ticket };
   };
   const claimPicker = (ticket: unknown, display = false) => {
@@ -130,11 +132,14 @@ export const createQuickStream = (
     const timely = Date.now() <= grant.until;
     return () => timely && generation === grant.epoch && allowed();
   };
-  const arm = () => {
+  const arm = (combos: readonly string[], bindingCurrent: () => boolean) => {
     const quiet = quietPress(Date.now());
     if (
       !quiet ||
       preparing ||
+      approvalPending ||
+      !combos.length ||
+      !bindingCurrent() ||
       displayInFlight ||
       nativeStart.busy() ||
       !allowed()
@@ -144,6 +149,39 @@ export const createQuickStream = (
     displayGrant = undefined;
     if (lease && lease.until >= Date.now()) return false;
     lease = undefined;
+    const fingerprint = quickShortcutFingerprint(combos);
+    if (!hasApproval(origin, fingerprint)) {
+      approvalPending = true;
+      const epoch = generation;
+      dialog
+        .showMessageBox(win, {
+          type: 'question',
+          title: 'Quick Stream',
+          message: 'Allow Quick Stream for this server?',
+          detail: `${origin}\n\n${combos.join(', ')}\n\nThis shortcut shares your focused window using your saved streaming settings and audio preference. Press it again after allowing to start sharing.`,
+          buttons: ['Allow shortcut', 'Cancel'],
+          defaultId: 1,
+          cancelId: 1,
+          noLink: true
+        })
+        .then(({ response }) => {
+          if (
+            response === 0 &&
+            generation === epoch &&
+            allowed() &&
+            bindingCurrent()
+          )
+            saveApproval(origin, fingerprint);
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          approvalPending = false;
+        });
+      return false;
+    }
+    // Begin the OS lookup before notifying the page. Never focus the shell or
+    // use a different window when the original cannot be verified.
+    armedFocus = supportsQuickStream() ? readFocusedGameWindow() : undefined;
     armedUntil = Date.now() + 5000;
     return true;
   };
@@ -160,7 +198,9 @@ export const createQuickStream = (
       armedUntil < Date.now()
     )
       return null;
+    const focused = armedFocus;
     armedUntil = 0;
+    armedFocus = undefined;
     preparing = true;
     const epoch = ++generation;
     const current = () =>
@@ -173,153 +213,48 @@ export const createQuickStream = (
           allowPicker
         )
       ) {
-        const { response } = await dialog.showMessageBox(win, {
-          type: 'question',
-          title: 'Quick Stream',
-          message: 'Choose a game to share',
-          detail:
-            'Wayland requires you to select the source in the capture portal. Choose audio separately; no saved audio permission is reused.',
-          buttons: ['Choose source and audio', 'Cancel'],
-          defaultId: 1,
-          cancelId: 1,
-          noLink: true
-        });
-        return response === 0 && current() ? issuePicker(defaults) : null;
+        return current() ? issuePicker(defaults) : null;
       }
-      if (!supportsQuickStream()) {
-        await dialog.showMessageBox(win, {
-          type: 'info',
-          message: 'Quick Stream requires Windows or an X11 session.',
-          detail:
-            'Use the normal screen-share picker on Wayland or other platforms.'
-        });
-        return null;
-      }
-      let identity = await readFocusedGameWindow();
-      if (!current()) return null;
-      const profiles = loadProfiles();
-      const focusedKey = identity && gameProfileKey(identity, process.platform);
-      let source: DesktopCapturerSource | undefined;
+      if (!focused || !supportsQuickStream()) return null;
+      const identity = await focused;
+      if (!identity || !current()) return null;
+      const metrics = app.getAppMetrics();
+      const ownPids = [process.pid, ...metrics.map(({ pid }) => pid)];
+      if (ownPids.includes(identity.pid)) return null;
+      const candidates = await windows();
+      const source = findFocusedSource(identity, candidates, ownPids);
+      if (!source || !current()) return null;
       if (
-        identity &&
-        (isSteamGame(identity) || (focusedKey && profiles.has(focusedKey)))
-      ) {
-        source = (await windows()).find(({ id }) => id === identity?.sourceId);
-      }
-      if (!current()) return null;
-      if (!source) {
-        // Focus is unknown/unregistered: never choose a window by title or
-        // auto-select the sole available window. The trusted shell must pick it.
-        const candidates = await windows(true);
-        if (!current() || !candidates.length) return null;
-        win.show();
-        win.focus();
-        const chosen = await pickSource(candidates);
-        source = candidates.find(({ id }) => id === chosen);
-        if (!source || !current()) return null;
-        identity = await readGameWindow(source.id);
-      }
-      if (
-        !identity ||
-        !current() ||
-        !sameGameWindow(identity, await readGameWindow(source.id))
+        !sameGameWindow(identity, await readFocusedGameWindow()) ||
+        !current()
       )
         return null;
-      if (!current()) return null;
-      const key = gameProfileKey(identity, process.platform);
-      const saved = key ? profiles.get(key) : undefined;
-      const buttons = ['Share with current settings'];
-      const actions = ['current'];
-      if (saved) {
-        buttons.push('Share with saved profile');
-        actions.push('saved');
-      }
-      if (key) {
-        buttons.push('Save current settings and share');
-        actions.push('save');
-      }
-      if (saved) {
-        buttons.push('Forget profile and share');
-        actions.push('forget');
-      }
-      buttons.push('Cancel');
-      const { response } = await dialog.showMessageBox(win, {
-        type: 'question',
-        title: 'Quick Stream',
-        message: `Share ${source.name.slice(0, 150)}?`,
-        detail:
-          'Direct capture shares only this window. Saved profiles stay on this computer.',
-        buttons,
-        defaultId: saved ? 1 : 0,
-        cancelId: buttons.length - 1,
-        noLink: true
-      });
-      const action = actions[response];
-      if (
-        !action ||
-        !current() ||
-        !sameGameWindow(identity, await readGameWindow(source.id))
-      )
-        return null;
-      const profile = action === 'saved' && saved ? saved : defaults;
-      let picker = false;
-      if (allowPicker === true) {
-        const { response: choice } = await dialog.showMessageBox(win, {
-          type: 'question',
-          title: 'Quick Stream',
-          message: 'Choose capture mode',
-          detail:
-            'Direct capture shares this window without audio. Capture options let you explicitly select a source again and approve audio.',
-          buttons: [
-            'Direct window (video only)',
-            'Choose source and audio',
-            'Cancel'
-          ],
-          defaultId: 0,
-          cancelId: 2,
-          noLink: true
-        });
-        if (choice !== 0 && choice !== 1) return null;
-        picker = choice === 1;
-      }
+      if (!(await ensureMedia()) || !current()) return null;
+      const follow = await followLeague(source);
       if (
         !current() ||
         !sameGameWindow(identity, await readGameWindow(source.id)) ||
         !current()
       )
         return null;
-      let follow = false;
-      if (!picker) {
-        if (!(await ensureMedia()) || !current()) return null;
-        follow = await followLeague(source);
-        if (
-          !current() ||
-          !sameGameWindow(identity, await readGameWindow(source.id)) ||
-          !current()
-        )
-          return null;
-      }
-      if (key && (action === 'save' || action === 'forget')) {
-        try {
-          saveProfile(key, action === 'save' ? defaults : undefined);
-        } catch {
-          await dialog.showMessageBox(win, {
-            type: 'warning',
-            message: 'Could not save the game profile.'
-          });
-          return null;
-        }
-      }
-      if (picker) return issuePicker(profile);
+      const shareApplicationAudio = applicationAudio();
       const ticket = randomUUID();
       lease = {
         mode: 'window',
         ticket,
         identity,
         until: Date.now() + 15000,
-        claimed: false
+        claimed: false,
+        applicationAudio: shareApplicationAudio
       };
-      return { sourceId: source.id, profile, ticket, followLeague: follow };
+      return {
+        sourceId: source.id,
+        profile: defaults,
+        ticket,
+        followLeague: follow,
+        applicationAudio: shareApplicationAudio,
+        nativeCapture: process.platform === 'win32'
+      };
     } catch {
       return null;
     } finally {
@@ -346,17 +281,54 @@ export const createQuickStream = (
       active.identity,
       await readGameWindow(active.identity.sourceId)
     );
-    return (
+    const verified =
       valid &&
       epoch === generation &&
       allowed() &&
       active.until >= Date.now() &&
-      (phase === 'after' ? lease === undefined : lease === active)
-    );
+      (phase === 'after' ? lease === undefined : lease === active);
+    if (verified && phase === 'after' && active.applicationAudio) {
+      try {
+        authorizeApplicationAudio(active.identity);
+      } catch {
+        // Missing application audio does not invalidate a verified video source.
+      }
+    }
+    return verified;
   };
   const claimNative = (ticket: unknown) => {
-    if (nativeStart.busy() || !claimPicker(ticket)) return undefined;
-    return nativeStart.begin();
+    if (nativeStart.busy()) return undefined;
+    const active = lease;
+    if (
+      !active ||
+      active.ticket !== ticket ||
+      active.until < Date.now() ||
+      !allowed()
+    )
+      return undefined;
+    const identity = active.mode === 'window' ? active.identity : undefined;
+    if (active.mode === 'window') {
+      if (active.claimed || process.platform !== 'win32') return undefined;
+      lease = undefined;
+    } else if (!claimPicker(ticket)) return undefined;
+    const attempt = nativeStart.begin();
+    if (!attempt) return undefined;
+    const epoch = generation;
+    const current = () =>
+      generation === epoch && !attempt.signal.aborted && allowed();
+    return {
+      ...attempt,
+      identity,
+      verifyWindow: async () => {
+        if (!identity || !current() || active.until < Date.now()) return false;
+        const actual = await readGameWindow(identity.sourceId);
+        return (
+          sameGameWindow(identity, actual) &&
+          current() &&
+          active.until >= Date.now()
+        );
+      }
+    };
   };
   return { arm, prepare, verify, claimNative, beginDisplay, cancel };
 };

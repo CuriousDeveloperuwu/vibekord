@@ -29,7 +29,7 @@
   "rate": "Hız",
   "packets": "Paket",
   "rtt": "RTT",
-  "packetsLost": "Kayıp",
+  "packetsLostInterval": "Son güncellemeden beri kayıp",
   "screenShare": "Ekran Paylaşımı",
   "codec": "Codec",
   "encoder": "Kodlayıcı",

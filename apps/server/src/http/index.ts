@@ -28,6 +28,7 @@ import { mediaProxyRouteHandler } from './media-proxy';
 import {
   NATIVE_SHARE_PATH,
   nativeShareDelete,
+  nativeShareFeedback,
   nativeShareOptions,
   nativeSharePost
 } from './native-share';
@@ -94,6 +95,7 @@ const routeHandlers: Partial<
       '/oidc/callback': oidcCallbackRouteHandler
     },
     prefix: {
+      [NATIVE_SHARE_PATH]: nativeShareFeedback,
       '/public': publicRouteHandler,
       '/plugin-components': pluginsComponentsRouteHandler,
       '/plugin-bundle': pluginBundleRouteHandler

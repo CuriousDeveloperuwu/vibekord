@@ -7,6 +7,7 @@ import { store } from '@/features/store';
 import { releaseCaptureResources } from '@/helpers/media-capture-resources';
 import { playSound } from '@/helpers/sounds';
 import { useNativePreview } from './hooks/use-native-preview';
+import { createPacketHealth } from './packet-health';
 
 import { recordBrowserDiagnostic } from '@/helpers/browser-diagnostics';
 import { voiceLogger } from '@/helpers/browser-logger';
@@ -496,6 +497,7 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
     createConsumerTransport,
     consume,
     consumeExistingProducers,
+    reconcileSending,
     cleanupTransports,
     getConsumerCodec
   } = useTransports({
@@ -602,7 +604,7 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
     resetStats,
     setScreenShareProducer
   } = useTransportStats();
-  const { startMicStream, cleanupMicProcessingResources } =
+  const { startMicStream, cleanupMicProcessingResources, setPushToTalkHeld } =
     useMicrophoneCapture({
       devices,
       pushToTalk,
@@ -613,7 +615,11 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
     });
 
   const startWebcamStream = useCallback(async () => {
+    let pendingStream: MediaStream | undefined;
     try {
+      const transport = producerTransport.current;
+      if (!transport || transport.closed)
+        throw new Error('Voice transport unavailable');
       voiceLogger.info('webcam: starting');
 
       const hasSpecificWebcam =
@@ -634,13 +640,17 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
 
       const stream =
         await navigator.mediaDevices.getUserMedia(webcamConstraints);
+      pendingStream = stream;
 
       voiceLogger.info('webcam: stream obtained', {
         trackId: stream.getVideoTracks()[0]?.id,
         label: stream.getVideoTracks()[0]?.label
       });
 
-      setLocalVideoStream(stream);
+      if (producerTransport.current !== transport || transport.closed) {
+        stream.getTracks().forEach((track) => track.stop());
+        throw new Error('Voice transport replaced');
+      }
 
       const videoTrack = stream.getVideoTracks()[0];
 
@@ -657,22 +667,48 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
             kind: StreamKind.VIDEO
           }
         };
-        localVideoProducer.current = await producerTransport.current?.produce(
+        const createdWebcamProducer = await transport.produce(
           webcamProducerOptions
         );
+        if (producerTransport.current !== transport || transport.closed) {
+          createdWebcamProducer.close();
+          stream.getTracks().forEach((track) => track.stop());
+          throw new Error('Voice transport replaced');
+        }
+        localVideoProducer.current = createdWebcamProducer;
+        setLocalVideoStream(stream);
+        pendingStream = undefined;
+        createdWebcamProducer.on('transportclose', () => {
+          if (localVideoProducer.current !== createdWebcamProducer) return;
+          localVideoProducer.current = undefined;
+          stream.getTracks().forEach((track) => track.stop());
+          setLocalVideoStream(undefined);
+          updateOwnVoiceState({ webcamEnabled: false });
+          void getTRPCClient()
+            .voice.updateState.mutate({ webcamEnabled: false })
+            .catch(() => undefined);
+        });
 
         voiceLogger.info('webcam: producer created', {
           producerId: localVideoProducer.current?.id
         });
 
-        localVideoProducer.current?.observer.on('close', async () => {
+        const webcamProducer = localVideoProducer.current;
+        webcamProducer?.observer.on('close', async () => {
+          if (
+            !webcamProducer ||
+            producerTransport.current !== transport ||
+            localVideoProducer.current !== webcamProducer
+          )
+            return;
           voiceLogger.info('webcam: producer closed');
 
           const trpc = getTRPCClient();
 
           try {
             await trpc.voice.closeProducer.mutate({
-              kind: StreamKind.VIDEO
+              kind: StreamKind.VIDEO,
+              producerId: webcamProducer.id
             });
           } catch (error) {
             voiceLogger.error(
@@ -683,6 +719,7 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
         });
 
         videoTrack.onended = () => {
+          if (localVideoProducer.current !== createdWebcamProducer) return;
           voiceLogger.warn('webcam: track ended, cleaning up');
 
           localVideoStream?.getVideoTracks().forEach((track) => {
@@ -696,6 +733,7 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
         throw new Error('Failed to obtain video track from webcam');
       }
     } catch (error) {
+      pendingStream?.getTracks().forEach((track) => track.stop());
       voiceLogger.error('webcam: start failed', error);
       throw error;
     }
@@ -852,7 +890,7 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
         voiceLogger.info('screen: starting', { quick: !!quickTarget });
         const screenSettings = options?.settings ?? devices;
         const wantsSystemAudio =
-          !quickTarget &&
+          (!quickTarget || quickTarget.applicationAudio === true) &&
           (options?.systemAudio ?? screenSettings.shareSystemAudio);
         const desktopApi = getDesktopApi();
         let canFollowLeague = quickTarget?.followLeague ?? false;
@@ -1104,6 +1142,15 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
             throw new Error('Screen share cancelled');
           }
           localScreenShareProducer.current = createdVideoProducer;
+          createdVideoProducer.on('transportclose', () => {
+            if (localScreenShareProducer.current !== createdVideoProducer)
+              return;
+            stopScreenShareStream();
+            updateOwnVoiceState({ sharingScreen: false });
+            void getTRPCClient()
+              .voice.updateState.mutate({ sharingScreen: false })
+              .catch(() => undefined);
+          });
           monitorVideoDiagnostics(createdVideoProducer, 'sender');
 
           voiceLogger.info('screen: producer created', {
@@ -1172,7 +1219,8 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
             try {
               const trpc = getTRPCClient();
               await trpc.voice.closeProducer.mutate({
-                kind: StreamKind.SCREEN
+                kind: StreamKind.SCREEN,
+                producerId: createdVideoProducer.id
               });
             } catch (error) {
               voiceLogger.error(
@@ -1256,7 +1304,8 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
                 try {
                   const trpc = getTRPCClient();
                   await trpc.voice.closeProducer.mutate({
-                    kind: StreamKind.SCREEN_AUDIO
+                    kind: StreamKind.SCREEN_AUDIO,
+                    producerId: createdAudioProducer.id
                   });
                 } catch (error) {
                   voiceLogger.error(
@@ -1649,7 +1698,20 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
 
         // start the microphone before consuming so firefox has an active
         // getUserMedia capture when the recv transport gathers candidates
-        await startMicStream();
+        const joiningTransport = producerTransport.current;
+        const microphoneStarted = await startMicStream();
+        if (
+          producerTransport.current !== joiningTransport ||
+          joiningTransport?.closed
+        )
+          return;
+        if (!microphoneStarted) {
+          updateOwnVoiceState({ micMuted: true });
+          void getTRPCClient()
+            .voice.updateState.mutate({ micMuted: true })
+            .catch(() => undefined);
+          toast.error(t('failedUpdateMicrophoneState'));
+        }
 
         deviceRtpCapabilities.current = recvRtpCapabilities;
 
@@ -1670,6 +1732,7 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
       }
     },
     [
+      t,
       cleanup,
       createProducerTransport,
       createConsumerTransport,
@@ -1708,7 +1771,12 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
     getVoiceSessionIdentity
   });
 
-  useVoiceHotkeys({ toggleMic, toggleSound, toggleQuickStream });
+  useVoiceHotkeys({
+    toggleMic,
+    toggleSound,
+    toggleQuickStream,
+    setPushToTalkHeld
+  });
   useVoiceSessionRecovery({ init, cleanup });
 
   const setMicMutedForBridge = useCallback(
@@ -1751,6 +1819,103 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
       connectionStatus === ConnectionStatus.CONNECTING ||
       connectionStatus === ConnectionStatus.CONNECTED
   });
+
+  // independent of the stats popover, including while watching native OBS.
+  useEffect(() => {
+    if (connectionStatus !== ConnectionStatus.CONNECTED) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout>;
+    let send = producerTransport.current;
+    let recv = consumerTransport.current;
+    let tx = createPacketHealth('send');
+    let rx = createPacketHealth('recv');
+    const sample = async () => {
+      if (cancelled) return;
+      if (send !== producerTransport.current) {
+        send = producerTransport.current;
+        tx = createPacketHealth('send');
+      }
+      if (recv !== consumerTransport.current) {
+        recv = consumerTransport.current;
+        rx = createPacketHealth('recv');
+      }
+      await Promise.all(
+        (
+          [
+            ['send', send, tx],
+            ['recv', recv, rx]
+          ] as const
+        ).map(async ([direction, transport, monitor]) => {
+          if (!transport || transport.closed) return;
+          try {
+            const report = await transport.getStats();
+            if (
+              cancelled ||
+              transport.closed ||
+              transport !==
+                (direction === 'send'
+                  ? producerTransport.current
+                  : consumerTransport.current)
+            )
+              return;
+            for (const { degraded, data } of monitor.observe(
+              report.values(),
+              performance.now()
+            )) {
+              if (degraded) voiceLogger.warn('voice packet health', data);
+              else voiceLogger.info('voice packet health', data);
+            }
+          } catch {
+            /* transient stats failure, retry next interval */
+          }
+        })
+      );
+      if (!cancelled) timer = setTimeout(sample, 2500);
+    };
+    sample().catch(() => undefined);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [
+    connectionStatus,
+    currentVoiceChannelId,
+    producerTransport,
+    consumerTransport
+  ]);
+
+  useEffect(() => {
+    if (connectionStatus !== ConnectionStatus.CONNECTED) return;
+    let cancelled = false;
+    let pending = false;
+    const reconcile = async () => {
+      if (pending) return;
+      pending = true;
+      const previous = producerTransport.current;
+      try {
+        await reconcileSending();
+        if (!cancelled && previous !== producerTransport.current) {
+          startMonitoring(producerTransport.current, consumerTransport.current);
+        }
+      } catch {
+        voiceLogger.warn('producer transport: reconciliation unavailable');
+      } finally {
+        pending = false;
+      }
+    };
+    const timer = setInterval(reconcile, 5000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [
+    connectionStatus,
+    currentVoiceChannelId,
+    producerTransport,
+    consumerTransport,
+    reconcileSending,
+    startMonitoring
+  ]);
 
   const previousConnectionStatus = useRef(connectionStatus);
 

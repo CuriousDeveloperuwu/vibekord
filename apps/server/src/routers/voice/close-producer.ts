@@ -16,7 +16,8 @@ const closeProducerRoute = protectedProcedure
   })
   .input(
     z.object({
-      kind: z.enum(StreamKind)
+      kind: z.enum(StreamKind),
+      producerId: z.string().min(1).max(128).optional()
     })
   )
   .mutation(async ({ ctx, input }) => {
@@ -40,7 +41,7 @@ const closeProducerRoute = protectedProcedure
 
     const producer = runtime.getProducer(input.kind, ctx.user.id);
 
-    if (!producer) {
+    if (!producer || (input.producerId && input.producerId !== producer.id)) {
       logger.debug(
         'Ignoring closeProducer for %s/%s: producer already missing',
         ctx.user.name,

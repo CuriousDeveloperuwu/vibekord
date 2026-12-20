@@ -29,7 +29,7 @@
   "rate": "Rychlost",
   "packets": "Pakety",
   "rtt": "RTT",
-  "packetsLost": "Ztraceno",
+  "packetsLostInterval": "Ztraceno od poslední aktualizace",
   "screenShare": "Sdílení obrazovky",
   "codec": "Kodek",
   "encoder": "Kodér",

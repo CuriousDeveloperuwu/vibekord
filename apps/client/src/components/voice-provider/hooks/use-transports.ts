@@ -3,6 +3,7 @@ import { store } from '@/features/store';
 import { voiceLogger } from '@/helpers/browser-logger';
 import { getDesktopApi } from '@/helpers/desktop-api';
 import { getTRPCClient } from '@/lib/trpc';
+import { supportsVibekord } from '@/lib/vibekord-connection';
 import type { TRemoteUserStreamKinds } from '@/types';
 import {
   type ConsumerType,
@@ -25,6 +26,7 @@ import {
   getStoredStreamQuality,
   savePausedStreamToStorage
 } from '../helpers';
+import { createSendIceRecovery } from '../send-ice-recovery';
 import { logScreenReceiverStats } from './screen-receiver-diagnostics';
 import { monitorVideoDiagnostics } from './video-diagnostics';
 
@@ -93,7 +95,13 @@ const useTransports = ({
   const consumerCodecs = useRef<Map<string, string>>(new Map());
   const consumeOperationsInProgress = useRef<Set<string>>(new Set());
 
+  const sessionGeneration = useRef(0);
+  const sendDevice = useRef<Device | undefined>(undefined);
+  const lastSendRebuild = useRef(-Infinity);
+
   const createProducerTransport = useCallback(async (device: Device) => {
+    const generation = sessionGeneration.current;
+    sendDevice.current = device;
     voiceLogger.info('producer transport: creating');
 
     const trpc = getTRPCClient();
@@ -106,40 +114,69 @@ const useTransports = ({
         iceCandidates: params.iceCandidates.length
       });
 
-      producerTransport.current = device.createSendTransport(params);
+      if (generation !== sessionGeneration.current)
+        throw new Error('Voice session replaced');
+      const transport = device.createSendTransport(params);
+      producerTransport.current = transport;
+      const isCurrent = () =>
+        generation === sessionGeneration.current &&
+        producerTransport.current === transport &&
+        !transport.closed;
+      const recovery = supportsVibekord('voice-ice-restart-v1')
+        ? createSendIceRecovery({
+            current: isCurrent,
+            restart: async () => {
+              const iceParameters = await trpc.voice.restartProducerIce.mutate({
+                transportId: transport.id
+              });
+              if (isCurrent()) await transport.restartIce({ iceParameters });
+            },
+            close: () => {
+              transport.close();
+              if (producerTransport.current === transport)
+                producerTransport.current = undefined;
+            },
+            log: (attempt) =>
+              voiceLogger.warn('producer transport: ice recovery', { attempt })
+          })
+        : undefined;
+      transport.observer.once('close', () => recovery?.dispose());
 
-      producerTransport.current.on(
-        'connect',
-        async ({ dtlsParameters }, callback, errback) => {
-          voiceLogger.info('producer transport: dtls connect requested', {
-            role: dtlsParameters.role
+      transport.on('connect', async ({ dtlsParameters }, callback, errback) => {
+        voiceLogger.info('producer transport: dtls connect requested', {
+          role: dtlsParameters.role
+        });
+
+        try {
+          if (!isCurrent()) throw new Error('Voice transport replaced');
+          await trpc.voice.connectProducerTransport.mutate({
+            transportId: transport.id,
+            dtlsParameters
           });
 
-          try {
-            await trpc.voice.connectProducerTransport.mutate({
-              dtlsParameters
-            });
-
-            callback();
-          } catch (error) {
-            errback(error as Error);
-            voiceLogger.error('producer transport: dtls connect failed', error);
-          }
+          callback();
+        } catch (error) {
+          errback(error as Error);
+          voiceLogger.error('producer transport: dtls connect failed', error);
         }
-      );
+      });
 
-      producerTransport.current.on('connectionstatechange', (state) => {
+      transport.on('connectionstatechange', (state) => {
         voiceLogger.info('producer transport: connection state changed', {
           transportId: params.id,
           state
         });
 
-        if (state === 'failed') {
+        if (producerTransport.current !== transport) return;
+        recovery?.update(state);
+        if (state === 'failed' && !recovery) {
           voiceLogger.error(
             'producer transport: ice failed, closing',
             new Error(`connection state ${state}`)
           );
-          producerTransport.current?.close();
+          transport.close();
+          if (producerTransport.current === transport)
+            producerTransport.current = undefined;
         } else if (state === 'closed') {
           voiceLogger.info('producer transport: closed', {
             transportId: params.id
@@ -148,7 +185,7 @@ const useTransports = ({
         }
       });
 
-      producerTransport.current.on('icecandidateerror', (error) => {
+      transport.on('icecandidateerror', (error) => {
         voiceLogger.warn('producer transport: ice candidate error', {
           transportId: params.id,
           address: error.address,
@@ -158,7 +195,7 @@ const useTransports = ({
         });
       });
 
-      producerTransport.current.on(
+      transport.on(
         'produce',
         async ({ rtpParameters, appData }, callback, errback) => {
           voiceLogger.info('producer transport: producing track', {
@@ -172,11 +209,14 @@ const useTransports = ({
             qualityLayers?: TStreamQualityLayer[];
           };
 
-          if (!producerTransport.current) return;
+          if (!isCurrent()) {
+            errback(new Error('Voice transport replaced'));
+            return;
+          }
 
           try {
             const producerId = await trpc.voice.produce.mutate({
-              transportId: producerTransport.current.id,
+              transportId: transport.id,
               kind,
               rtpParameters,
               qualityLayers
@@ -188,6 +228,7 @@ const useTransports = ({
               producerId
             });
 
+            if (!isCurrent()) throw new Error('Voice transport replaced');
             callback({ id: producerId });
           } catch (error) {
             if (error instanceof TRPCClientError) {
@@ -214,6 +255,7 @@ const useTransports = ({
       );
     } catch (error) {
       voiceLogger.error('producer transport: create failed', error);
+      throw error;
     }
   }, []);
 
@@ -614,7 +656,25 @@ const useTransports = ({
     []
   );
 
+  const reconcileSending = useCallback(async () => {
+    const device = sendDevice.current;
+    if (
+      !device ||
+      !supportsVibekord('voice-ice-restart-v1') ||
+      (producerTransport.current && !producerTransport.current.closed) ||
+      performance.now() - lastSendRebuild.current < 15000
+    )
+      return;
+    lastSendRebuild.current = performance.now();
+    // Creates a fresh, empty send transport only. Do not silently resume
+    // stopped camera/screen capture or unmute after exhausted recovery.
+    await createProducerTransport(device);
+  }, [createProducerTransport]);
+
   const cleanupTransports = useCallback(() => {
+    sessionGeneration.current++;
+    sendDevice.current = undefined;
+    lastSendRebuild.current = -Infinity;
     voiceLogger.info('session: cleaning up transports');
 
     Object.values(consumers.current).forEach((userConsumers) => {
@@ -655,6 +715,7 @@ const useTransports = ({
     createConsumerTransport,
     consume,
     consumeExistingProducers,
+    reconcileSending,
     cleanupTransports,
     getConsumerCodec
   };

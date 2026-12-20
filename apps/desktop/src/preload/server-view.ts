@@ -221,6 +221,7 @@ const entry: TDesktopEntry = {
       ? {
           ...bridge,
           automaticShareAudio: true,
+          quickStreamDirect: true,
           prepareSourceSwitch: () =>
             ipcRenderer.invoke(BridgeChannel.PREPARE_SOURCE_SWITCH),
           ...(['win32', 'linux'].includes(process.platform)

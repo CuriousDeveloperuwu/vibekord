@@ -30,6 +30,11 @@ int main()
     if (!request || request->id != "7" || !request->game || request->audio != "application") return 9;
     if (managed_switch::parse("switch\t7\twindow:123:456:789\tsystem\t1")) return 10;
     managedCommand.reset();
+    managedSwitchCommands = false;
+    managedBitrateCommands = true;
+    if (!send("bitrate\t2000\n") || managedInputStopped(fd) ||
+        managedCommand != "bitrate\t2000") return 12;
+    managedCommand.reset();
     CloseHandle(writePipe);
     if (!managedInputStopped(fd)) return 11;
     _close(fd);

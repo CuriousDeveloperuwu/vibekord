@@ -23,6 +23,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <charconv>
 #include <csignal>
 #include <cstdint>
 #include <iostream>
@@ -531,6 +532,8 @@ void runWhipSmoke(obs_encoder_t* encoder, obs_source_t* source, const char* toke
 #else
         managedSwitchCommands = !withAudio;
 #endif
+        managedBitrateCommands = (obs_encoder_get_caps(encoder) & OBS_ENCODER_CAP_DYN_BITRATE) != 0;
+        if (managedBitrateCommands) std::cout << "managed\tbitrate-ready\n" << std::flush;
         if (managedSwitchCommands) std::cout << "managed\tsource-switch-ready\n" << std::flush;
     }
     std::cout << (managed ? "managed\tstreaming\n" :
@@ -560,43 +563,59 @@ void runWhipSmoke(obs_encoder_t* encoder, obs_source_t* source, const char* toke
         pumpPortal();
         if (managedCommand) {
             const auto line = std::exchange(managedCommand, std::nullopt).value();
-            const auto request = managed_switch::parse(line);
-            if (!request || (!audio && request->audio != "off")) throw ManagedCancelled{};
-            bool switched = false;
+            constexpr std::string_view bitratePrefix = "bitrate\t";
+            if (managedBitrateCommands && line.compare(0, bitratePrefix.size(), bitratePrefix) == 0) {
+                const auto value = std::string_view(line).substr(bitratePrefix.size());
+                unsigned bitrate = 0;
+                const auto result = std::from_chars(value.data(), value.data() + value.size(), bitrate);
+                if (result.ec != std::errc{} || result.ptr != value.data() + value.size() ||
+                    bitrate < 500 || bitrate > 65535) throw ManagedCancelled{};
+                std::unique_ptr<obs_data_t, decltype(&obs_data_release)> settings(
+                    obs_encoder_get_settings(encoder), obs_data_release);
+                obs_data_set_int(settings.get(), "bitrate", bitrate);
+                obs_data_set_int(settings.get(), "max_bitrate", bitrate);
+                obs_encoder_update(encoder, settings.get());
+                std::cout << "managed\tbitrate-updated\n" << std::flush;
+            } else {
+                if (!managedSwitchCommands) throw ManagedCancelled{};
+                const auto request = managed_switch::parse(line);
+                if (!request || (!audio && request->audio != "off")) throw ManagedCancelled{};
+                bool switched = false;
 #ifdef _WIN32
-            bool muted = false;
-            const auto previousMode = audio ? audio->windowsAudioMode() : std::string_view("off");
-            switched = switchWindowsCapture(request->target, request->game, request->audio == "application",
-                [&]() { return stopRequested(managed) || signals.stopped.load(); },
-                [&]() { pumpPortal(); if (previewOutput) preview->write(std::cout); },
-                [&]() {
-                    if (audio) { audio->clearWindowsAudio(); muted = true; }
-                });
-            if (audio && (switched || muted))
-                audio->routeWindowsAudio(switched ? request->audio : previousMode);
+                bool muted = false;
+                const auto previousMode = audio ? audio->windowsAudioMode() : std::string_view("off");
+                switched = switchWindowsCapture(request->target, request->game, request->audio == "application",
+                    [&]() { return stopRequested(managed) || signals.stopped.load(); },
+                    [&]() { pumpPortal(); if (previewOutput) preview->write(std::cout); },
+                    [&]() {
+                        if (audio) { audio->clearWindowsAudio(); muted = true; }
+                    });
+                if (audio && (switched || muted))
+                    audio->routeWindowsAudio(switched ? request->audio : previousMode);
 #else
-            if (request->target != "portal" || audio) throw ManagedCancelled{};
-            auto candidate = std::make_unique<PortalStage>();
-            const auto deadline = Clock::now() + 60s;
-            if (candidate->open()) {
-                while (!stopRequested(managed) && !signals.stopped.load() && Clock::now() < deadline) {
-                    pumpPortal();
-                    if (previewOutput) preview->write(std::cout);
-                    if (candidate->ready() && !stopRequested(managed) && !signals.stopped.load()) {
-                        candidate->commit();
-                        source = candidate->source.get();
-                        if (activePortal) activePortal->output = false;
-                        else retireInitialSource();
-                        activePortal = std::move(candidate);
-                        switched = true;
-                        break;
+                if (request->target != "portal" || audio) throw ManagedCancelled{};
+                auto candidate = std::make_unique<PortalStage>();
+                const auto deadline = Clock::now() + 60s;
+                if (candidate->open()) {
+                    while (!stopRequested(managed) && !signals.stopped.load() && Clock::now() < deadline) {
+                        pumpPortal();
+                        if (previewOutput) preview->write(std::cout);
+                        if (candidate->ready() && !stopRequested(managed) && !signals.stopped.load()) {
+                            candidate->commit();
+                            source = candidate->source.get();
+                            if (activePortal) activePortal->output = false;
+                            else retireInitialSource();
+                            activePortal = std::move(candidate);
+                            switched = true;
+                            break;
+                        }
                     }
                 }
-            }
 #endif
-            const std::string reply = "managed\tsource-switch\t" + std::string(request->id) +
-                (switched ? "\tok\n" : "\tfailed\n");
-            std::cout << reply << std::flush;
+                const std::string reply = "managed\tsource-switch\t" + std::string(request->id) +
+                    (switched ? "\tok\n" : "\tfailed\n");
+                std::cout << reply << std::flush;
+            }
         }
         if (previewOutput) preview->write(std::cout);
         if (managed && audio && !audioSamplesLogged && audio->hasSamples()) {

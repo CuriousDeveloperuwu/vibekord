@@ -40,6 +40,7 @@ import type {
   TServer,
   TServerStatus
 } from '../../shared/types';
+import { comboToAccelerator } from '../hotkeys/combo-to-accelerator';
 import {
   clearServerHotkeys,
   getHotkeyCapabilities,
@@ -57,7 +58,10 @@ import {
   createLeagueCaptureFollow,
   listNativeLeagueWindows
 } from '../screen-share/league-capture-follow';
-import { findMissingLeagueWindows } from '../screen-share/league-window';
+import {
+  findMissingLeagueWindows,
+  matchNativeLeagueWindows
+} from '../screen-share/league-window';
 import {
   canUseNativeCapture,
   listNativeAudioApplications,
@@ -69,6 +73,12 @@ import {
 } from '../screen-share/native-capture';
 import { createQuickStream } from '../screen-share/quick-stream';
 import {
+  sameGameWindow,
+  type TGameWindowIdentity
+} from '../screen-share/quick-stream-model';
+import { readGameWindow } from '../screen-share/quick-stream-platform';
+import {
+  listChromiumAudioProcesses,
   startSystemAudio,
   stopSystemAudio
 } from '../screen-share/system-audio';
@@ -279,9 +289,15 @@ const createServerViews = (
   const createView = (server: TServer) => {
     const leagueFollow = createLeagueCaptureFollow(win);
     let audioGeneration = 0;
+    let quickAudioGeneration = 0;
     let manualSwitchUntil = 0;
     let pendingAudio:
-      { at: number; selection: TChromiumAudioSelection } | undefined;
+      | {
+          at: number;
+          selection: TChromiumAudioSelection;
+          quickWindow?: TGameWindowIdentity;
+        }
+      | undefined;
     const clearSystemAudio = () => {
       audioGeneration += 1;
       manualSwitchUntil = 0;
@@ -529,13 +545,42 @@ const createServerViews = (
       connectionStates.get(server.id) === 'connected';
     const quickStream = createQuickStream(
       win,
-      pickSource,
+      new URL(server.url).origin,
       quickAllowed,
       () => requestMediaAccess(server),
       async (source) => {
         if (!quickAllowed() || !leagueFollow.prepare()) return false;
         await leagueFollow.confirm(source, leagueFollow.begin());
         return quickAllowed();
+      },
+      () =>
+        process.platform === 'linux' &&
+        getGlobalMediaPreferences(server.id)?.devices.shareSystemAudio === true,
+      (identity) => {
+        quickAudioGeneration++;
+        pendingAudio = undefined;
+        if (
+          !quickAllowed() ||
+          process.platform !== 'linux' ||
+          getGlobalMediaPreferences(server.id)?.devices.shareSystemAudio !==
+            true
+        )
+          return;
+        // Only a unique PipeWire application owned by the verified X11 PID.
+        // Never guess a child process or widen to system audio.
+        const matches = listChromiumAudioProcesses().filter(
+          ({ pid }) => pid === String(identity.pid)
+        );
+        if (matches.length === 1)
+          pendingAudio = {
+            at: Date.now(),
+            selection: matches[0]!,
+            quickWindow: identity
+          };
+      },
+      () => {
+        quickAudioGeneration++;
+        if (pendingAudio?.quickWindow) pendingAudio = undefined;
       }
     );
     quickCancels.set(server.id, quickStream.cancel);
@@ -866,9 +911,55 @@ const createServerViews = (
           quickTicket === undefined
             ? undefined
             : quickStream.claimNative(quickTicket);
+        const quickWindow = attempt?.identity;
+        const requestedAudio =
+          quickTicket !== undefined &&
+          getGlobalMediaPreferences(server.id)?.devices.shareSystemAudio ===
+            false
+            ? 'off'
+            : audio;
         if (quickTicket !== undefined && !attempt)
           throw new Error('Quick Stream authorization expired');
         try {
+          let pickTarget: Parameters<typeof startNativeCapture>[10];
+          if (quickWindow) {
+            pickTarget = async (signal: AbortSignal) => {
+              if (
+                !attempt ||
+                signal.aborted ||
+                !canStart() ||
+                !(await attempt.verifyWindow()) ||
+                signal.aborted ||
+                !canStart()
+              )
+                return;
+              const handle = getWindowsWindowHandle(quickWindow.sourceId);
+              if (!handle) return;
+              const metrics = app.getAppMetrics();
+              const ownPids = [process.pid, ...metrics.map(({ pid }) => pid)];
+              if (ownPids.includes(quickWindow.pid)) return;
+              const league = matchNativeLeagueWindows([
+                { id: handle, executable: quickWindow.executable }
+              ])[0];
+              const shareAudio =
+                requestedAudio === 'auto' &&
+                supportsWindowsProcessLoopback(release()) &&
+                getGlobalMediaPreferences(server.id)?.devices
+                  .shareSystemAudio === true;
+              return {
+                source: `window:${handle}:${quickWindow.pid}:${quickWindow.started}`,
+                windowsAudio: shareAudio ? 'application' : 'off',
+                leagueRoot: league?.root,
+                // Use the verified HWND (WGC), not title matching, for Quick Stream.
+                gameCapture: false
+              };
+            };
+          } else if (process.platform === 'win32') {
+            pickTarget = pickWindowsObsSource(
+              canStart,
+              requestedAudio === 'auto' || requestedAudio === 'system'
+            );
+          }
           const captureId = await startNativeCapture(
             captureOwner,
             server.url,
@@ -876,7 +967,7 @@ const createServerViews = (
             profile,
             codec,
             bitrate,
-            audio,
+            requestedAudio,
             attempt?.signal,
             getNativeEncoderBackend(),
             (packet) => {
@@ -894,12 +985,7 @@ const createServerViews = (
                 return;
               frame.send(BridgeChannel.NATIVE_PREVIEW_PACKET, packet);
             },
-            process.platform === 'win32'
-              ? pickWindowsObsSource(
-                  canStart,
-                  audio === 'auto' || audio === 'system'
-                )
-              : undefined
+            pickTarget
           );
           // Legacy bridge callers still receive void. Quick callers get an opaque local ID.
           if (attempt) {
@@ -1195,6 +1281,7 @@ const createServerViews = (
       clearServerHotkeys(server.id);
     });
 
+    let quickBindingSignature = '';
     view.webContents.ipc.handle(BridgeChannel.SET_HOTKEYS, (event, payload) => {
       const parsed = hotkeyBindingsSchema.safeParse(payload);
 
@@ -1210,6 +1297,18 @@ const createServerViews = (
         ({ actionId }) => actionId !== QUICK_STREAM_ACTION || mainFrame
       );
 
+      const quickCombos: string[] = [];
+      for (const binding of bindings) {
+        if (binding.actionId !== QUICK_STREAM_ACTION) continue;
+        const result = comboToAccelerator(binding.combo);
+        if ('accelerator' in result && result.accelerator)
+          quickCombos.push(result.accelerator);
+      }
+      const signature = JSON.stringify([...new Set(quickCombos)].sort());
+      if (signature !== quickBindingSignature) {
+        quickBindingSignature = signature;
+        quickStream.cancel();
+      }
       return setServerHotkeys(
         server.id,
         bindings,
@@ -1217,7 +1316,10 @@ const createServerViews = (
           if (
             actionId === QUICK_STREAM_ACTION &&
             phase === 'down' &&
-            !quickStream.arm()
+            !quickStream.arm(
+              quickCombos,
+              () => signature === quickBindingSignature
+            )
           )
             return;
           view.webContents.send(BridgeChannel.HOTKEY_PRESSED, actionId, phase);
@@ -1242,7 +1344,10 @@ const createServerViews = (
       BridgeChannel.PREPARE_QUICK_STREAM,
       (event, profile: unknown, allowPicker: unknown) =>
         quickFrameAllowed(event.senderFrame)
-          ? quickStream.prepare(profile, allowPicker)
+          ? quickStream.prepare(
+              getGlobalMediaPreferences(server.id)?.devices ?? profile,
+              allowPicker
+            )
           : null
     );
     view.webContents.ipc.handle(
@@ -1307,37 +1412,58 @@ const createServerViews = (
     view.webContents.on('destroyed', leagueFollow.cancel);
     view.webContents.on('render-process-gone', leagueFollow.cancel);
 
-    view.webContents.ipc.handle(BridgeChannel.START_SYSTEM_AUDIO, (event) => {
-      if (
-        !event.senderFrame ||
-        event.senderFrame !== view.webContents.mainFrame ||
-        !isSameOrigin(server.url, event.senderFrame.url) ||
-        activeId !== server.id ||
-        !voiceServerIds.has(server.id) ||
-        !connectedClients.has(server.id) ||
-        connectionStates.get(server.id) !== 'connected'
-      ) {
-        return false;
-      }
+    view.webContents.ipc.handle(
+      BridgeChannel.START_SYSTEM_AUDIO,
+      async (event) => {
+        if (
+          !event.senderFrame ||
+          event.senderFrame !== view.webContents.mainFrame ||
+          !isSameOrigin(server.url, event.senderFrame.url) ||
+          activeId !== server.id ||
+          !voiceServerIds.has(server.id) ||
+          !connectedClients.has(server.id) ||
+          connectionStates.get(server.id) !== 'connected'
+        ) {
+          return false;
+        }
 
-      const authorized = pendingAudio;
-      pendingAudio = undefined;
-      if (!authorized || Date.now() - authorized.at > SYSTEM_AUDIO_WINDOW_MS) {
-        return false;
-      }
+        const authorized = pendingAudio;
+        pendingAudio = undefined;
+        if (
+          !authorized ||
+          Date.now() - authorized.at > SYSTEM_AUDIO_WINDOW_MS
+        ) {
+          return false;
+        }
 
-      recordDesktopDiagnostic('info', 'audio route authorized', {
-        view: captureOwner,
-        audioMode: 'venmic'
-      });
-      // This is a new, picker-authorized route for the same owner.
-      stopSystemAudio(server.id);
-      return startSystemAudio(
-        server.id,
-        shouldCaptureAllAudioOutputs(),
-        authorized.selection
-      );
-    });
+        if (authorized.quickWindow) {
+          const generation = audioGeneration;
+          const quickGeneration = quickAudioGeneration;
+          const actual = await readGameWindow(authorized.quickWindow.sourceId);
+          if (
+            !sameGameWindow(authorized.quickWindow, actual) ||
+            generation !== audioGeneration ||
+            quickGeneration !== quickAudioGeneration ||
+            !quickFrameAllowed(event.senderFrame) ||
+            getGlobalMediaPreferences(server.id)?.devices.shareSystemAudio !==
+              true
+          )
+            return false;
+        }
+
+        recordDesktopDiagnostic('info', 'audio route authorized', {
+          view: captureOwner,
+          audioMode: 'venmic'
+        });
+        // This is a new, picker-authorized route for the same owner.
+        stopSystemAudio(server.id);
+        return startSystemAudio(
+          server.id,
+          shouldCaptureAllAudioOutputs(),
+          authorized.selection
+        );
+      }
+    );
 
     view.webContents.ipc.on(BridgeChannel.SET_VOICE_ACTIVE, (_event, value) => {
       if (typeof value !== 'boolean') {

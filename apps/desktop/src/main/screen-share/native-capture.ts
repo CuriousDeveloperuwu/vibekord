@@ -28,6 +28,11 @@ import {
 } from '../../shared/native-encoder';
 import { createObsLogger } from '../logs/logger';
 import { parseCaptureGeometry } from './capture-geometry';
+import {
+  createNativeBitratePolicy,
+  nativeBitrateCeiling,
+  parseNativeFeedback
+} from './native-bitrate-policy';
 import { matchesNativeCapture } from './quick-stream-model';
 import {
   listNativeAudioApplications,
@@ -93,6 +98,7 @@ type TCapture = {
   sourceSwitchable?: boolean;
   audioRequested?: boolean;
   switching?: AbortController;
+  bitratePending?: Promise<void>;
   switchReply?: { id: string; resolve: (success: boolean) => void };
   backend?: TNativeEncoderBackend;
   stopTimer?: ReturnType<typeof setTimeout>;
@@ -390,6 +396,9 @@ const startNativeCapture = async (
       if (windowsAudio === 'system') audioArgument = 'wasapi';
     }
   }
+  const startingBitrate = localCapture
+    ? selectedBitrate
+    : nativeBitrateCeiling(selectedBitrate);
   let relay: Awaited<ReturnType<typeof createWhipRelay>> | undefined;
   let child: ReturnType<typeof spawn>;
   try {
@@ -424,7 +433,7 @@ const startNativeCapture = async (
         localCapture ? '--local-capture' : '--whip-managed',
         profile,
         codec,
-        String(selectedBitrate),
+        String(startingBitrate),
         ...(relay ? [audioArgument, String(relay.port)] : []),
         ...(target || selection !== 'auto' ? [selection] : []),
         ...(target ? [target] : [])
@@ -505,10 +514,45 @@ const startNativeCapture = async (
   let backend: TNativeEncoderBackend | undefined;
   let shutdown = false;
   let success = false;
+  let bitrateControl = false;
+  let feedbackTimer: ReturnType<typeof setTimeout> | undefined;
+  let bitrateTimeout: ReturnType<typeof setTimeout> | undefined;
+  let finishBitrate: (() => void) | undefined;
+  const bitratePolicy = createNativeBitratePolicy(selectedBitrate);
+  const pollFeedback = async () => {
+    try {
+      if (!current.switching && !current.bitratePending) {
+        const sample = await relay?.getFeedback();
+        if (current.stopping || capture !== current || current.switching)
+          return;
+        const feedback = parseNativeFeedback(sample);
+        const bitrate = bitratePolicy.observe(feedback);
+        if (bitrate !== undefined) {
+          logger.info('Native upload budget changed', {
+            bitrateKbps: bitrate,
+            reason: bitratePolicy.reason,
+            nackRatio: feedback?.nackRatio,
+            probeMs: feedback?.probeMs
+          });
+          current.bitratePending = new Promise((resolve) => {
+            finishBitrate = resolve;
+          });
+          bitrateTimeout = setTimeout(() => {
+            bitrateControl = false;
+            logger.warn('Native bitrate acknowledgement timed out');
+          }, 3000);
+          stdin.write(`bitrate\t${bitrate}\n`);
+        }
+      }
+    } finally {
+      if (!current.stopping && bitrateControl)
+        feedbackTimer = setTimeout(pollFeedback, 1000);
+    }
+  };
   logger.info('Native capture helper launched', {
     profile,
     codec,
-    bitrate: selectedBitrate,
+    bitrate: startingBitrate,
     backend: selection,
     audio: shareAudio,
     audioMode: audioArgument,
@@ -528,6 +572,13 @@ const startNativeCapture = async (
     deadline.unref();
 
     lines.on('line', (line) => {
+      if (line === 'managed\tbitrate-ready') bitrateControl = true;
+      if (line === 'managed\tbitrate-updated' && finishBitrate) {
+        clearTimeout(bitrateTimeout);
+        finishBitrate();
+        finishBitrate = undefined;
+        current.bitratePending = undefined;
+      }
       if (line.startsWith('managed\tpreview\t')) {
         const maxEncodedLength = Math.ceil((2 * 1024 * 1024) / 3) * 4;
         if (
@@ -785,6 +836,8 @@ const startNativeCapture = async (
         current.backend = backend;
         streaming = true;
         current.streaming = true;
+        if (bitrateControl && relay)
+          feedbackTimer = setTimeout(pollFeedback, 1000);
         clearTimeout(deadline);
         logger.info('native helper is streaming', {
           profile,
@@ -808,6 +861,9 @@ const startNativeCapture = async (
       const wasStopping = current.stopping;
       current.stopping = true;
       current.switching?.abort();
+      clearTimeout(feedbackTimer);
+      clearTimeout(bitrateTimeout);
+      finishBitrate?.();
       current.switchReply?.resolve(false);
       clearTimeout(deadline);
       clearTimeout(current.stopTimer);
@@ -876,6 +932,7 @@ const switchNativeCapture = async (
     !current.streaming ||
     !current.sourceSwitchable ||
     current.switching ||
+    current.bitratePending ||
     !canSwitch()
   )
     return false;

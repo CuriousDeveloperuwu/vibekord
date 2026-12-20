@@ -29,7 +29,7 @@
   "rate": "Velocita",
   "packets": "Pacchetti",
   "rtt": "RTT",
-  "packetsLost": "Persi",
+  "packetsLostInterval": "Persi dall’ultimo aggiornamento",
   "screenShare": "Condivisione schermo",
   "codec": "Codec",
   "encoder": "Encoder",

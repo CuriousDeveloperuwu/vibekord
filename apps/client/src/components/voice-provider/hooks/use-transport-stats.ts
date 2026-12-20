@@ -6,6 +6,7 @@ import {
 } from '@/helpers/stream-diagnostics';
 import type { AppData, Producer, Transport } from 'mediasoup-client/types';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createReceiveLossCounter, selectedCandidate } from '../packet-health';
 import { createStatsPollGate } from './stats-poll-gate';
 
 export type TransportStats = {
@@ -81,6 +82,7 @@ const useTransportStats = () => {
     currentBitrateReceived: 0
   });
 
+  const receiveLossRef = useRef(createReceiveLossCounter());
   const pollGateRef = useRef(createStatsPollGate());
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
   const intervalMsRef = useRef(1000);
@@ -115,8 +117,15 @@ const useTransportStats = () => {
       let bytesSent = 0;
       let packetsReceived = 0;
       let packetsSent = 0;
-      let packetsLost = 0;
-      let rtt = 0;
+      const timestamp = Date.now();
+      const packetsLost = isProducer
+        ? 0
+        : receiveLossRef.current(statsReport.values(), timestamp);
+      const pair = selectedCandidate([...statsReport.values()]);
+      const rtt =
+        typeof pair?.currentRoundTripTime === 'number'
+          ? pair.currentRoundTripTime * 1000
+          : 0;
       let jitter = 0;
 
       for (const stat of statsReport.values()) {
@@ -126,13 +135,7 @@ const useTransportStats = () => {
         } else if (stat.type === 'inbound-rtp' && !isProducer) {
           bytesReceived += stat.bytesReceived || 0;
           packetsReceived += stat.packetsReceived || 0;
-          packetsLost += stat.packetsLost || 0;
-          jitter += stat.jitter || 0;
-        } else if (
-          stat.type === 'candidate-pair' &&
-          stat.state === 'succeeded'
-        ) {
-          rtt = (stat.currentRoundTripTime || 0) * 1000;
+          jitter = Math.max(jitter, stat.jitter || 0);
         }
       }
 
@@ -144,7 +147,7 @@ const useTransportStats = () => {
         packetsLost,
         rtt,
         jitter,
-        timestamp: Date.now()
+        timestamp
       };
     },
     []
@@ -308,7 +311,8 @@ const useTransportStats = () => {
           producerStats = parseTransportStats(producerStatsReport, true);
         } catch {
           if (!poll.isCurrent()) return;
-          producerTransportRef.current = null;
+          if (producerTransportRef.current?.closed)
+            producerTransportRef.current = null;
         }
       }
 
@@ -321,7 +325,8 @@ const useTransportStats = () => {
           consumerStats = parseTransportStats(consumerStatsReport, false);
         } catch {
           if (!poll.isCurrent()) return;
-          consumerTransportRef.current = null;
+          if (consumerTransportRef.current?.closed)
+            consumerTransportRef.current = null;
         }
       }
 
@@ -449,12 +454,15 @@ const useTransportStats = () => {
 
       const bytesReceivedDelta =
         consumerStats && previousConsumer
-          ? consumerStats.bytesReceived - previousConsumer.bytesReceived
+          ? Math.max(
+              0,
+              consumerStats.bytesReceived - previousConsumer.bytesReceived
+            )
           : 0;
 
       const bytesSentDelta =
         producerStats && previousProducer
-          ? producerStats.bytesSent - previousProducer.bytesSent
+          ? Math.max(0, producerStats.bytesSent - previousProducer.bytesSent)
           : 0;
 
       let currentBitrateSent = 0;
@@ -541,6 +549,12 @@ const useTransportStats = () => {
       intervalMs: number = 1000
     ) => {
       pollGateRef.current.invalidate();
+      if (producerTransportRef.current !== (producerTransport || null))
+        previousStatsRef.current.producer = null;
+      if (consumerTransportRef.current !== (consumerTransport || null)) {
+        previousStatsRef.current.consumer = null;
+        receiveLossRef.current = createReceiveLossCounter();
+      }
       producerTransportRef.current = producerTransport || null;
       consumerTransportRef.current = consumerTransport || null;
       intervalMsRef.current = intervalMs;
@@ -611,6 +625,7 @@ const useTransportStats = () => {
     };
 
     previousScreenShareStatsRef.current = null;
+    receiveLossRef.current = createReceiveLossCounter();
 
     voiceLogger.info('stats: reset');
   }, []);

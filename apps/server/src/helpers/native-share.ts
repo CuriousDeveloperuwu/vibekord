@@ -40,6 +40,12 @@ type TSession = {
   expiresAt: number;
   timer?: ReturnType<typeof setTimeout>;
   transport?: WebRtcTransport;
+  feedback?: {
+    at: number;
+    packets: number;
+    nackRatio: number;
+    ingressKbps: number;
+  };
   published: Map<StreamKind, Producer>;
 };
 
@@ -216,6 +222,12 @@ const startNativeShare = async (s: TSession, sdp: string) => {
         let sampling = false;
         let samples = 0;
         let keyframesSeen = 0;
+        let previousIngress:
+          { id: string; packets: number; nackPackets: number } | undefined;
+        let lastIngressLog = 0;
+        let lastAudioLog = 0;
+        let previousAudio:
+          { id: string; packets: number; lost: number } | undefined;
         const requests = new Map<string, number>();
         const video = s.published.get(StreamKind.SCREEN);
         const onTrace = (trace: { type: string }) => {
@@ -227,16 +239,113 @@ const startNativeShare = async (s: TSession, sdp: string) => {
         });
         const timer = setInterval(async () => {
           if (sampling || transport.closed) return;
-          if (++samples >= 40) stopDiagnostics();
+          samples++;
+          if (!verbose && samples === 121) stopKeyframeTrace();
           sampling = true;
           try {
             const producer = s.published.get(StreamKind.SCREEN);
             if (!producer || producer.closed) return;
             const producerStats = await producer.getStats();
-            const transportStats = verbose
-              ? await transport.getStats()
-              : undefined;
+            const transportStats =
+              verbose && samples % 3 === 0
+                ? await transport.getStats()
+                : undefined;
             if (transport.closed || producer.closed) return;
+            const inbound = producerStats.find(
+              (stat) => stat.type === 'inbound-rtp'
+            );
+            if (inbound) {
+              const { packetCount: packets, nackPacketCount: nackPackets } =
+                inbound;
+              if (
+                previousIngress?.id === producer.id &&
+                packets >= previousIngress.packets &&
+                nackPackets >= previousIngress.nackPackets
+              ) {
+                const delta = packets - previousIngress.packets;
+                s.feedback = {
+                  at: Date.now(),
+                  packets: delta,
+                  nackRatio: Math.min(
+                    1,
+                    (nackPackets - previousIngress.nackPackets) /
+                      Math.max(delta, 1)
+                  ),
+                  ingressKbps: Math.round(inbound.bitrate / 1000)
+                };
+              } else {
+                s.feedback = undefined;
+              }
+              previousIngress = { id: producer.id, packets, nackPackets };
+            }
+            if (
+              s.feedback &&
+              Date.now() - lastIngressLog >=
+                (s.feedback.nackRatio >= 0.01 ? 5000 : 15000)
+            ) {
+              lastIngressLog = Date.now();
+              recordServerDiagnostic(
+                s.feedback.nackRatio >= 0.01 ? 'warn' : 'info',
+                'native packet health',
+                {
+                  media: 'video',
+                  direction: 'recv',
+                  packetsReceived: s.feedback.packets,
+                  nackRatio: s.feedback.nackRatio,
+                  bitrateKbps: s.feedback.ingressKbps
+                }
+              );
+            }
+            // Ingress health is sampled every second. Viewer diagnostics and
+            // keyframe checks stay at the original 3-second cadence.
+            if (samples % 3 !== 0) return;
+            const audio = s.published.get(StreamKind.SCREEN_AUDIO);
+            if (audio && !audio.closed) {
+              try {
+                const audioStats = await audio.getStats();
+                const stat = audioStats.find(
+                  (stat) => stat.type === 'inbound-rtp'
+                );
+                if (stat && !audio.closed && !transport.closed) {
+                  const packets = stat.packetCount;
+                  const lost = stat.packetsLost;
+                  if (
+                    previousAudio?.id === audio.id &&
+                    packets >= previousAudio.packets &&
+                    lost >= previousAudio.lost
+                  ) {
+                    const received = packets - previousAudio.packets;
+                    const missing = lost - previousAudio.lost;
+                    const ratio =
+                      received + missing > 0
+                        ? missing / (received + missing)
+                        : 0;
+                    if (
+                      Date.now() - lastAudioLog >=
+                      (ratio >= 0.02 ? 5000 : 15000)
+                    ) {
+                      lastAudioLog = Date.now();
+                      recordServerDiagnostic(
+                        ratio >= 0.02 ? 'warn' : 'info',
+                        'native packet health',
+                        {
+                          media: 'audio',
+                          direction: 'recv',
+                          packetsReceived: received,
+                          packetsLost: missing,
+                          lossRatio: ratio,
+                          bitrateKbps: Math.round(stat.bitrate / 1000)
+                        }
+                      );
+                    }
+                  }
+                  previousAudio = { id: audio.id, packets, lost };
+                }
+              } catch {
+                /* audio/source may disappear while sampling */
+              }
+            } else previousAudio = undefined;
+            if (!verbose && samples > 120) return;
             if (verbose) {
               logger.info(
                 '[OBS RTP] ingress user=%d %s',
@@ -320,7 +429,7 @@ const startNativeShare = async (s: TSession, sdp: string) => {
                 );
               }
             }
-            if (!verbose && (samples === 1 || samples % 5 === 0)) {
+            if (!verbose && (samples === 3 || samples % 15 === 0)) {
               const inbound = producerStats.find(
                 (stat) => stat.type === 'inbound-rtp'
               );
@@ -339,17 +448,18 @@ const startNativeShare = async (s: TSession, sdp: string) => {
           } finally {
             sampling = false;
           }
-        }, 3000);
+        }, 1000);
         timer.unref();
-        const stopDiagnostics = () => {
-          clearInterval(timer);
-          transport.observer.off('close', stopDiagnostics);
+        const stopKeyframeTrace = () => {
           video?.off('trace', onTrace);
           if (video && !video.closed) {
             void video.enableTraceEvent([]).catch(() => undefined);
           }
         };
-        transport.observer.once('close', stopDiagnostics);
+        transport.observer.once('close', () => {
+          clearInterval(timer);
+          if (verbose || samples < 121) stopKeyframeTrace();
+        });
       }
       if (state === 'failed' || state === 'closed') endSession(s);
     });
@@ -441,10 +551,27 @@ const deleteNativeShare = (token: string | undefined, id: string) => {
   recordServerDiagnostic('info', 'whip delete', { whipId: id, status: 200 });
 };
 
+const getNativeShareFeedback = (token: string | undefined, id: string) => {
+  const session = findByToken(token);
+  if (
+    !session ||
+    session.id !== id ||
+    session.phase !== 'active' ||
+    !stillCurrent(session) ||
+    !session.transport ||
+    session.transport.closed
+  )
+    throw new NativeShareError(404, 'OBS session not found');
+  const feedback = session.feedback;
+  if (!feedback || Date.now() - feedback.at > 5000) return null;
+  return { v: 1, ...feedback };
+};
+
 export {
   claimNativeShare,
   deleteNativeShare,
   endSession,
+  getNativeShareFeedback,
   issueNativeShare,
   NativeShareError,
   startNativeShare,

@@ -5,6 +5,7 @@ import {
   claimNativeShare,
   deleteNativeShare,
   endSession,
+  getNativeShareFeedback,
   startNativeShare
 } from '../helpers/native-share';
 import { NativeShareSdpError } from '../helpers/native-share-sdp';
@@ -128,6 +129,28 @@ const nativeShareDelete = (
   }
 };
 
+const nativeShareFeedback = (
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  { pathname }: { pathname: string }
+) => {
+  if (!secureOrLocal(req))
+    return sendJsonError(res, 403, 'HTTPS is required outside localhost');
+  try {
+    const resource = pathname.slice(NATIVE_SHARE_PATH.length);
+    const match = /^\/([a-f0-9-]{36})\/feedback$/.exec(resource);
+    if (!match?.[1]) throw new NativeShareError(404, 'OBS session not found');
+    const feedback = getNativeShareFeedback(bearer(req), match[1]);
+    res.writeHead(feedback ? 200 : 204, {
+      'Content-Type': 'application/json',
+      'Cache-Control': 'no-store'
+    });
+    res.end(feedback ? JSON.stringify(feedback) : undefined);
+  } catch (error) {
+    handleError(res, error);
+  }
+};
+
 const nativeShareOptions = (
   _req: http.IncomingMessage,
   res: http.ServerResponse
@@ -143,6 +166,7 @@ const nativeShareOptions = (
 export {
   NATIVE_SHARE_PATH,
   nativeShareDelete,
+  nativeShareFeedback,
   nativeShareOptions,
   nativeSharePost
 };

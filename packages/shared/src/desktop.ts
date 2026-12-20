@@ -83,6 +83,8 @@ export type TQuickStreamWindowTarget = {
   profile: TQuickStreamProfile;
   ticket: string;
   followLeague: boolean;
+  applicationAudio?: boolean;
+  nativeCapture?: boolean;
 };
 
 export type TQuickStreamTarget =
@@ -97,6 +99,7 @@ export type TDesktopBridge = {
   captureDiagnostics?: boolean;
   windowsObsSystemAudio?: boolean;
   automaticShareAudio?: boolean;
+  quickStreamDirect?: boolean;
   prepareSourceSwitch?: () => Promise<boolean>;
   switchNativeCapture?: () => Promise<boolean>;
   getDefaultScreenShareEngine?: () => Promise<'obs' | 'chromium' | undefined>;

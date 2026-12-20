@@ -22,6 +22,7 @@ import { config, SERVER_INTERNAL_ANNOUNCED_IP } from '../config';
 import { publishVoicePresence } from '../db/publishers';
 import { addInternalIceCandidates } from '../helpers/add-internal-ice-candidates';
 import { recordServerDiagnostic } from '../helpers/diagnostics';
+import { monitorMediaTransport } from '../helpers/media-transport-diagnostics';
 import { logger } from '../logger';
 import { eventBus } from '../plugins/event-bus';
 import {
@@ -600,8 +601,8 @@ class VoiceRuntime {
       // This is a starting estimate, not a maximum. Keep congestion control.
       initialAvailableOutgoingBitrate:
         maxOutgoingBitrate > 0
-          ? Math.min(10_000_000, maxOutgoingBitrate)
-          : 10_000_000
+          ? Math.min(2_000_000, maxOutgoingBitrate)
+          : 2_000_000
     });
 
     if (maxBitrate > 0) {
@@ -622,6 +623,7 @@ class VoiceRuntime {
       dtlsParameters: transport.dtlsParameters
     };
 
+    monitorMediaTransport(transport);
     const diagnostic = { transportId: transport.id, role };
     recordServerDiagnostic('info', 'transport created', diagnostic);
     transport.on('dtlsstatechange', (state) => {
@@ -818,6 +820,7 @@ class VoiceRuntime {
         producerId: producer.id
       });
 
+      if (this.getProducer(type, userId) !== producer) return;
       if (type === StreamKind.VIDEO) {
         delete this.videoProducers[userId];
       } else if (type === StreamKind.AUDIO) {

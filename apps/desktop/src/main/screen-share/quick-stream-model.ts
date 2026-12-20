@@ -66,6 +66,28 @@ export const isWindowSource = (id: string) =>
   /^window:[1-9]\d{0,15}:0$/.test(id) &&
   Number.isSafeInteger(Number(id.split(':')[1]));
 
+export const quickShortcutFingerprint = (combos: readonly string[]) =>
+  createHash('sha256')
+    .update(JSON.stringify([...new Set(combos)].sort()))
+    .digest('hex');
+
+// The identity comes from the OS, not the server. Missing or ambiguous
+// enumeration must never fall back to another window or a monitor.
+export const findFocusedSource = <T extends { id: string }>(
+  identity: TGameWindowIdentity | undefined,
+  sources: readonly T[],
+  ownPids: readonly number[]
+): T | undefined => {
+  if (
+    !identity ||
+    ownPids.includes(identity.pid) ||
+    !isWindowSource(identity.sourceId)
+  )
+    return;
+  const matches = sources.filter(({ id }) => id === identity.sourceId);
+  if (matches.length === 1) return matches[0];
+};
+
 export const gameProfileKey = (
   identity: TGameWindowIdentity,
   platform: NodeJS.Platform

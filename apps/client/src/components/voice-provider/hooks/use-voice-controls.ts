@@ -1,9 +1,18 @@
 import { useDevices } from '@/components/devices-provider/hooks/use-devices';
+import {
+  loadScreenSharePreferences,
+  selectScreenShareEngine
+} from '@/components/dialogs/screen-share-options/preferences';
+import type { TScreenShareChoice } from '@/components/dialogs/screen-share-options/types';
 import { usePushToTalkActive } from '@/features/app/hooks';
 import { requestScreenShareOptions } from '@/features/dialogs/actions';
 import { useCurrentVoiceChannelId } from '@/features/server/channels/hooks';
 import { currentVoiceChannelIdSelector } from '@/features/server/channels/selectors';
-import { useCan, useChannelCan } from '@/features/server/hooks';
+import {
+  useCan,
+  useChannelCan,
+  usePublicServerSettings
+} from '@/features/server/hooks';
 import { SoundType } from '@/features/server/types';
 import { updateOwnVoiceState } from '@/features/server/voice/actions';
 import { useOwnVoiceState } from '@/features/server/voice/hooks';
@@ -19,7 +28,11 @@ import type { TDeviceSettings } from '@/types';
 import {
   ChannelPermission,
   Permission,
+  clampStreamBitrate,
   getTrpcError,
+  isNativeScreenCodec,
+  nativeCaptureSettings,
+  streamBitrateBounds,
   type TQuickStreamWindowTarget
 } from '@sharkord/shared';
 import { useCallback, useRef } from 'react';
@@ -51,7 +64,7 @@ type TVoiceStateUpdate = {
 };
 
 type TUseVoiceControlsParams = {
-  startMicStream: () => Promise<void>;
+  startMicStream: () => Promise<boolean>;
   localAudioStream: MediaStream | undefined;
 
   startWebcamStream: () => Promise<void>;
@@ -78,6 +91,8 @@ const useVoiceControls = ({
   getVoiceSessionIdentity
 }: TUseVoiceControlsParams) => {
   const { t } = useTranslation('common');
+  const server = usePublicServerSettings();
+  const serverCap = server?.webRtcMaxBitrate;
   const ownVoiceState = useOwnVoiceState();
   const currentVoiceChannelId = useCurrentVoiceChannelId();
   const isPushToTalk = usePushToTalkActive();
@@ -105,6 +120,10 @@ const useVoiceControls = ({
 
   const toggleMic = useCallback(async () => {
     if (isTogglingMic.current) return;
+    const guard = createQuickSessionGuard(
+      () => currentVoiceChannelIdSelector(store.getState()),
+      getVoiceSessionIdentity
+    );
     const nextMicMuted = !ownVoiceState.micMuted;
 
     if (ownVoiceState.soundMuted && !nextMicMuted) {
@@ -149,13 +168,18 @@ const useVoiceControls = ({
         micMuted: nextMicMuted
       });
 
-      if (!localAudioStream && !nextMicMuted) {
-        await startMicStream();
-      }
+      if (!guard.isCurrent()) return;
+      if (!localAudioStream && !nextMicMuted && !(await startMicStream()))
+        throw new Error('Microphone unavailable');
     } catch (error) {
+      if (!guard.isCurrent()) return;
       pendingMicRestoreStateRef.current = previousPendingMicRestoreState;
 
-      updateOwnVoiceState({ micMuted: !nextMicMuted });
+      // A failed unmute must remain muted locally and on the server.
+      updateOwnVoiceState({ micMuted: true });
+      void trpc.voice.updateState
+        .mutate({ micMuted: true })
+        .catch(() => undefined);
       voiceLogger.error('mic: toggle failed, rolled back', error, {
         micMuted: nextMicMuted
       });
@@ -171,13 +195,18 @@ const useVoiceControls = ({
     startMicStream,
     currentVoiceChannelId,
     localAudioStream,
-    isPushToTalk
+    isPushToTalk,
+    getVoiceSessionIdentity
   ]);
 
   const toggleSound = useCallback(async () => {
     if (isTogglingSound.current) return;
     isTogglingSound.current = true;
 
+    const guard = createQuickSessionGuard(
+      () => currentVoiceChannelIdSelector(store.getState()),
+      getVoiceSessionIdentity
+    );
     const nextSoundMuted = !ownVoiceState.soundMuted;
     const trpc = getTRPCClient();
 
@@ -234,12 +263,20 @@ const useVoiceControls = ({
     try {
       await trpc.voice.updateState.mutate(nextVoiceState);
 
-      if (!localAudioStream && nextVoiceState.micMuted === false) {
-        await startMicStream();
-      }
+      if (!guard.isCurrent()) return;
+      if (
+        !localAudioStream &&
+        nextVoiceState.micMuted === false &&
+        !(await startMicStream())
+      )
+        throw new Error('Microphone unavailable');
     } catch (error) {
+      if (!guard.isCurrent()) return;
       pendingMicRestoreStateRef.current = previousPendingMicRestoreState;
       updateOwnVoiceState(rollbackVoiceState);
+      void trpc.voice.updateState
+        .mutate(rollbackVoiceState)
+        .catch(() => undefined);
       voiceLogger.error('sound: toggle failed, rolled back', error, {
         soundMuted: nextSoundMuted
       });
@@ -254,7 +291,8 @@ const useVoiceControls = ({
     ownVoiceState.serverMuted,
     currentVoiceChannelId,
     localAudioStream,
-    startMicStream
+    startMicStream,
+    getVoiceSessionIdentity
   ]);
 
   const toggleWebcam = useCallback(async () => {
@@ -434,8 +472,12 @@ const useVoiceControls = ({
             },
             true
           );
+          if (!target) {
+            if (desktop?.quickStreamDirect && sameVoiceSession())
+              toast.error(t('common:failedUpdateScreenShareState'));
+            return;
+          }
           if (
-            !target ||
             !sameVoiceSession() ||
             !channelAtStart ||
             !sessionAtStart ||
@@ -453,27 +495,69 @@ const useVoiceControls = ({
             screenBitrate: target.profile.screenBitrate,
             screenContentHint: target.profile
               .screenContentHint as TDeviceSettings['screenContentHint'],
-            shareSystemAudio: false
+            shareSystemAudio:
+              desktop?.quickStreamDirect === true && devices.shareSystemAudio
           };
-          if (target.mode === 'picker') {
+          if (target.mode === 'picker' || desktop?.quickStreamDirect) {
             const sameSession = () =>
               sameVoiceSession() &&
               !ownVoiceStateSelector(store.getState()).sharingScreen &&
               !ownVoiceStateSelector(store.getState()).nativeScreenShare &&
               !getScreenShareIdentity();
             const nativeAvailable =
+              (target.mode === 'picker' || target.nativeCapture === true) &&
               supportsVibekord('native-whip-v1') &&
               !!desktop?.startQuickNativeCapture &&
               !!desktop.stopQuickNativeCapture &&
               (await desktop.nativeCaptureAvailable?.().catch(() => false)) ===
                 true;
             if (!sameSession()) return;
-            const chosen = await requestScreenShareOptions({
-              settings,
-              nativeAvailable,
-              rememberEngine: false,
-              isCurrent: sameSession
-            });
+            let chosen: TScreenShareChoice | null;
+            if (desktop?.quickStreamDirect) {
+              const preferences = loadScreenSharePreferences();
+              const defaultEngine = nativeAvailable
+                ? await desktop
+                    .getDefaultScreenShareEngine?.()
+                    .catch(() => undefined)
+                : undefined;
+              if (!sameSession()) return;
+              const engine = selectScreenShareEngine(
+                { ...preferences, engine: defaultEngine ?? preferences.engine },
+                nativeAvailable
+              );
+              if (engine === 'obs') {
+                const bounds = streamBitrateBounds(serverCap, true);
+                const nativeSettings = nativeCaptureSettings({
+                  ...settings,
+                  screenCodec: isNativeScreenCodec(settings.screenCodec)
+                    ? settings.screenCodec
+                    : 'auto',
+                  screenBitrate: clampStreamBitrate(
+                    settings.screenBitrate,
+                    serverCap,
+                    true
+                  )
+                });
+                if (!bounds.supported || !nativeSettings)
+                  throw new Error(t('common:failedUpdateScreenShareState'));
+                chosen = {
+                  engine,
+                  settings,
+                  ...nativeSettings,
+                  audio:
+                    settings.shareSystemAudio && desktop.automaticShareAudio
+                      ? 'auto'
+                      : 'off'
+                };
+              } else chosen = { engine, settings };
+            } else {
+              chosen = await requestScreenShareOptions({
+                settings,
+                nativeAvailable,
+                rememberEngine: false,
+                isCurrent: sameSession
+              });
+            }
             if (!chosen || !sameSession()) return;
             if (chosen.engine === 'obs') {
               if (
@@ -522,11 +606,21 @@ const useVoiceControls = ({
             if (!sameSession()) return;
             // Claim the ticket immediately before getDisplayMedia, not before
             // the provider's asynchronous League preparation.
-            screenShareOptions = {
-              settings: chosen.settings,
-              systemAudio: chosen.settings.shareSystemAudio,
-              quickPickerTicket: target.ticket
-            };
+            if (target.mode === 'picker') {
+              screenShareOptions = {
+                settings: chosen.settings,
+                systemAudio: chosen.settings.shareSystemAudio,
+                quickPickerTicket: target.ticket
+              };
+            } else {
+              screenShareOptions = {
+                settings: chosen.settings,
+                systemAudio:
+                  target.applicationAudio === true &&
+                  chosen.settings.shareSystemAudio,
+                quickTarget: target
+              };
+            }
           } else {
             screenShareOptions = {
               settings,
@@ -723,6 +817,7 @@ const useVoiceControls = ({
     },
     [
       t,
+      serverCap,
       ownVoiceState,
       devices,
       saveDevices,

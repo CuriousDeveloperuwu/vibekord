@@ -9,11 +9,12 @@
 // the supervisor sends a token before startup, then at most one bounded
 // command at a time after the streaming capability marker. EOF always stops.
 inline bool managedSwitchCommands = false;
+inline bool managedBitrateCommands = false;
 inline bool managedInputInvalid = false;
 inline std::string managedCommandBuffer;
 inline std::optional<std::string> managedCommand;
 inline bool appendManagedCommand(const char* bytes, std::size_t count) {
-    if (!managedSwitchCommands || managedCommand ||
+    if ((!managedSwitchCommands && !managedBitrateCommands) || managedCommand ||
         managedCommandBuffer.size() + count > 256) return managedInputInvalid = true;
     managedCommandBuffer.append(bytes, count);
     const auto end = managedCommandBuffer.find('\n');
@@ -49,7 +50,7 @@ inline bool managedInputStopped(int fd)
     DWORD available = 0;
     if (!PeekNamedPipe(reinterpret_cast<HANDLE>(handle), nullptr, 0, nullptr, &available, nullptr)) return true;
     if (!available) return false;
-    if (!managedSwitchCommands || managedCommand || available > 256) return managedInputInvalid = true;
+    if ((!managedSwitchCommands && !managedBitrateCommands) || managedCommand || available > 256) return managedInputInvalid = true;
     char chunk[256];
     const int count = _read(fd, chunk, static_cast<unsigned>(available));
     if (count <= 0) return true;
@@ -81,7 +82,7 @@ inline bool managedInputStopped(int fd)
     if (result == 0) return false;
     if (input.revents & (POLLHUP | POLLERR | POLLNVAL)) return true;
     if (!(input.revents & POLLIN)) return false;
-    if (!managedSwitchCommands || managedCommand) return managedInputInvalid = true;
+    if ((!managedSwitchCommands && !managedBitrateCommands) || managedCommand) return managedInputInvalid = true;
     char chunk[256];
     const auto count = read(fd, chunk, sizeof chunk);
     if (count <= 0) return count == 0 || errno != EINTR;

@@ -41,7 +41,7 @@ if ([VibeGameWindow]::GetWindowThreadProcessId($h, [ref]$owner) -eq 0 -or $owner
 $p = Get-Process -Id $owner -ErrorAction Stop
 if (-not $p.Path -or $p.ProcessName -in @('ApplicationFrameHost', 'svchost', 'dwm')) { exit 1 }
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-@{ hwnd = $h.ToInt64().ToString(); pid = $owner; started = $p.StartTime.ToUniversalTime().Ticks.ToString(); exe = $p.Path } | ConvertTo-Json -Compress
+@{ hwnd = $h.ToInt64().ToString(); pid = $owner; started = $p.StartTime.ToUniversalTime().ToFileTimeUtc().ToString(); exe = $p.Path } | ConvertTo-Json -Compress
 `;
 const windowsOwner = async (
   hwnd: string

@@ -44,6 +44,12 @@ int main()
         managed_switch::parse("switch\t12\tscreen:0:0\tapplication\t0") ||
         managed_switch::parse("switch\t12\tportal\tsystem\t0")) return 15;
     managedCommand.reset();
+    managedSwitchCommands = false;
+    managedBitrateCommands = true;
+    const std::string_view rate = "bitrate\t2000\n";
+    if (write(fds[1], rate.data(), rate.size()) != static_cast<ssize_t>(rate.size()) ||
+        managedInputStopped(fds[0]) || managedCommand != "bitrate\t2000") return 17;
+    managedCommand.reset();
     if (close(fds[1]) != 0 || !managedInputStopped(fds[0])) return 16;
     close(fds[0]);
     std::cout << "managed-input ok\n";

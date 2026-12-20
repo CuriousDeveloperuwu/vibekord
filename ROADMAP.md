@@ -61,9 +61,12 @@ in server streaming settings. The local codec benchmark also runs in desktop
 streaming settings without a server. Chromium uses saved quality settings
 when starting a share. OBS also offers a per-session quality disclosure with
 Auto, H.264 and AV1. Independent bitrate caps, diagnostics, multi-stream layouts
-and separate stream volume are available. Quick Stream includes a hotkey, local game matching,
-per-game quality profiles and League client/game capture follow with
-platform-specific support.
+and separate stream volume are available. Quick Stream uses the saved streaming
+defaults and captures the verified focused window on Windows/X11 after one-time
+local shortcut authorization. It retains League client/game capture follow.
+Wayland requires the compositor capture portal; Chromium's additional consent
+and unverified audio routes remain restricted. Old local per-game profiles are
+retained on disk but no longer override the defaults on a Quick Stream press.
 
 - Remote screen and external video cards offer local per-stream framing and
   optional WebGL2 NIS, FSR 1 EASU/RCAS or CAS enhancement. Cropping is also
@@ -165,9 +168,14 @@ platform-specific support.
 - Validate hardware profiles and encoder fallback, HDR-to-SDR conversion,
   Windows region capture, Wayland portal selection and application audio.
 - Exercise Quick Stream with real games on Windows and Linux X11/Wayland.
-  Verify ambiguous detection, profiles and consent, lobby/game transitions,
-  manual override, reconnect and exact ownership of the stream being stopped.
-  Keep game detection and profiles on the device.
+  Verify foreground capture without options or source menus, saved quality and
+  engine, one-time shortcut approval and rebinding, unknown/closed windows,
+  lobby/game transitions, manual override, reconnect and exact ownership of the
+  stream being stopped. Native Windows Quick Stream uses HWND/PID/FILETIME WGC
+  and application loopback when supported; X11 Chromium audio is restricted to
+  one matching PipeWire process. Windows Chromium direct capture is video-only.
+  Wayland retains portal and audio consent when required. Real platform and
+  mixed-version tests remain pending.
 - Isolate Firefox mono/stereo behavior from the synthetic capture fixture,
   receiver playback and codec negotiation. Verify through the real SFU on
   both server products.
@@ -175,6 +183,55 @@ platform-specific support.
 See the [streaming benchmark procedure](docs/streaming-audit-0059.md),
 [Firefox audio audit](docs/opus-firefox-0066.md) and
 [resource and performance measurements](docs/performance-0083.md).
+
+## RC8 stream stability review
+
+The RC8 Quick Stream and voice/network changes were ported onto the RC6
+development baseline. Quick Stream can start managed OBS directly on Windows,
+uses Chromium for verified X11 windows, and retains Wayland portal consent.
+The existing Sharkord bridge versions and unnegotiated media routes remain
+available.
+
+| Path | Check and evidence to collect on a live incident |
+| --- | --- |
+| Capture, encode and microphone | Chromium adapts its single video encoding under sustained encoder CPU pressure. Managed OBS reports capture lag and progress, and microphone processing now uses one gate in its existing DSP chain. Compare captured or encoded FPS, encode time and lagged frames with RTP loss before attributing frozen video to the network. |
+| Sender upload and shared router queue | Chromium keeps WebRTC congestion control. Managed OBS starts at the configured bitrate, subject to the 65,535 kbps hardware safety limit. With live encoder updates it backs off on SFU ingress NACKs or sustained feedback delay and recovers up to the configured bitrate. OBS, mic and other traffic still share the connection. Standalone OBS owns its encoder settings. Feedback request duration also includes server handling and can differ from WebRTC RTT. |
+| SFU forwarding | The initial outgoing estimate is 2 Mbps or the lower configured ceiling. Fan-out, retransmissions and keyframes can still raise outbound traffic. The worker reports sustained core pressure separately from whole-system CPU. Server warnings record new RTP loss, discards or NACKs on the affected transport. On Linux, warnings also record drops on the SFU UDP socket and sustained growth of its kernel send queue. Socket samples cover the server interface and do not measure queues at the sender, viewer or router. |
+| Viewer download, decode and display | The sidebar uses per-RTP-stream loss over the last sampling interval and shows the selected ICE pair RTT on each leg. Packet health logs add jitter, audio concealment and retransmissions. When transport statistics are healthy, compare receiver decode/drop/freeze counters and local presentation cost. |
+| Connection recovery | Optional send ICE restart is negotiated per socket and scoped to the current user's transport. Exhausting retries creates an empty send transport without resuming capture. A receive ICE failure can still require a voice reconnect if signaling remains connected. |
+
+Verification on `e5363816` plus the applied RC8 working-tree changes:
+
+- 3,002 workspace tests passed with `bun run test --timeout 15000`.
+  The final focused run passed 71 voice and native-share tests, including
+  transport replacement during ICE restart and expired WHIP feedback.
+- Workspace formatting, types and lint passed. The web and desktop bundles
+  built, and the Linux native helper passed all 10 CTest cases.
+- Both opt-in Chromium SFU tests passed, including screen audio across a
+  source change and push-to-talk at the receiver. The four mixed Chromium
+  cases against the Sharkord reference `052f8362` and the patched Vibekord
+  server passed voice, stereo screen audio, video and teardown. The known
+  consumer visibility warning still appeared when ending some shares.
+- The bundled preload accepted bridge versions 1 to 5 and rejected a version
+  mismatch in a stubbed IPC smoke test. Packaged Electron, physical encoders
+  and Windows command handling require platform runs.
+
+The follow-up for configured OBS startup bitrate and server drop warnings passed
+3,004 workspace tests, formatting, types, lint and both opt-in Chromium SFU
+tests. The Linux UDP parser test covers queue sizes, drop counts and port
+filtering. An isolated loopback socket with a small receive buffer reported 125
+kernel drops under a bounded burst. Sustained transmit queue growth under a
+real uplink bottleneck remains a field check.
+
+For a field reproduction, correlate sender and viewer diagnostic exports with
+the server logs over the same time range. A rising ingress NACK ratio points to
+the sender-to-SFU leg. A spike on one viewer with stable ingress calls for
+checking the SFU-to-viewer leg and that viewer's decode/render load. Compare
+wired/Wi-Fi, concurrent upload, OS/interface drops, SFU egress and single-core
+usage before changing transport limits. The reported 60k cumulative packets
+and 200 ms RTT do not identify the affected leg or the interval loss rate.
+A shaped link test and a sustained real OBS/Chromium run on target hardware
+remain release checks.
 
 ## Product and engineering priorities
 

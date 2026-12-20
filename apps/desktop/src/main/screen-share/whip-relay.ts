@@ -1,10 +1,11 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import {
+  Agent as HttpAgent,
   createServer,
   request as httpRequest,
   type IncomingMessage
 } from 'node:http';
-import { request as httpsRequest } from 'node:https';
+import { Agent as HttpsAgent, request as httpsRequest } from 'node:https';
 import type { AddressInfo } from 'node:net';
 
 const WHIP_PATH = '/whip/native';
@@ -79,10 +80,12 @@ const readBody = async (
 // arbitrary request headers or renderer-supplied destination are forwarded.
 const exchange = (
   url: URL,
-  method: 'POST' | 'DELETE',
+  method: 'POST' | 'DELETE' | 'GET',
   token: string,
   body?: Buffer,
-  onHeaders?: (status: number, location: unknown) => void
+  onHeaders?: (status: number, location: unknown) => void,
+  agent: HttpAgent | HttpsAgent | false = false,
+  timeoutMs = REQUEST_TIMEOUT_MS
 ) =>
   new Promise<{
     status: number;
@@ -94,7 +97,7 @@ const exchange = (
       url,
       {
         method,
-        agent: false,
+        agent,
         rejectUnauthorized: true,
         headers: {
           Authorization: `Bearer ${token}`,
@@ -116,7 +119,7 @@ const exchange = (
           reject(error);
           return;
         }
-        void readBody(response).then(
+        void readBody(response, timeoutMs).then(
           (bytes) =>
             resolve({
               status: response.statusCode ?? 0,
@@ -133,7 +136,7 @@ const exchange = (
     );
     const timer = setTimeout(
       () => request.destroy(new Error('WHIP request timed out')),
-      REQUEST_TIMEOUT_MS
+      timeoutMs
     );
     request.once('close', () => clearTimeout(timer));
     request.once('error', reject);
@@ -286,9 +289,49 @@ const createWhipRelay = async (
       resolve();
     });
   });
+  // reuse only the private, same-origin feedback connection.
+  const feedbackAgent =
+    endpoint.protocol === 'https:'
+      ? new HttpsAgent({ keepAlive: true, maxSockets: 1, maxFreeSockets: 1 })
+      : new HttpAgent({ keepAlive: true, maxSockets: 1, maxFreeSockets: 1 });
+  let feedbackUnsupported = false;
+  const getFeedback = async (): Promise<unknown> => {
+    if (closing || !resource || feedbackUnsupported) return;
+    const url = new URL(resource.href);
+    url.pathname += '/feedback';
+    try {
+      const started = performance.now();
+      const reply = await exchange(
+        url,
+        'GET',
+        serverToken,
+        undefined,
+        undefined,
+        feedbackAgent,
+        2500
+      );
+      const probeMs = Math.round(performance.now() - started);
+      if ([401, 403, 404, 405, 501].includes(reply.status))
+        feedbackUnsupported = true;
+      if (
+        closing ||
+        reply.status !== 200 ||
+        reply.body.length > 1024 ||
+        typeof reply.contentType !== 'string' ||
+        !reply.contentType.startsWith('application/json')
+      )
+        return;
+      const data: unknown = JSON.parse(reply.body.toString('utf8'));
+      if (!data || typeof data !== 'object' || Array.isArray(data)) return;
+      return { ...data, probeMs };
+    } catch {
+      // unavailable feedback must not stop an otherwise working stream
+    }
+  };
   const close = () => {
     if (closePromise) return closePromise;
     closing = true;
+    feedbackAgent.destroy();
     closePromise = (async () => {
       const stopped = new Promise<void>((resolve) =>
         server.close(() => resolve())
@@ -306,7 +349,7 @@ const createWhipRelay = async (
   server.on('error', () => {
     void close().catch(() => undefined);
   });
-  return { port, token, close };
+  return { port, token, close, getFeedback };
 };
 
 export { createWhipRelay, getResource, getWhipEndpoint };

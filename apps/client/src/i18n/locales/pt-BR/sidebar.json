@@ -29,7 +29,7 @@
   "rate": "Taxa",
   "packets": "Pacotes",
   "rtt": "RTT",
-  "packetsLost": "Perdidos",
+  "packetsLostInterval": "Perdidos desde a última atualização",
   "screenShare": "Compartilhamento de Tela",
   "codec": "Codec",
   "encoder": "Codificador",

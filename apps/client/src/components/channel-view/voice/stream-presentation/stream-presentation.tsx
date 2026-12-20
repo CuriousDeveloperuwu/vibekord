@@ -1,5 +1,6 @@
 import {
   memo,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -9,6 +10,7 @@ import {
 import {
   getCrop,
   getCropLayout,
+  isTargetCropActive,
   type TPresentationPreferences,
   type TSize
 } from './model';
@@ -17,6 +19,8 @@ import { usePresentationRenderer } from './use-renderer';
 type TStreamPresentationProps = {
   videoRef: RefObject<HTMLVideoElement | null>;
   prefs: TPresentationPreferences;
+  contentSize?: TSize | null;
+  onCropActive?: (active: boolean) => void;
   processingEnabled: boolean;
   onFallback: (failed: boolean) => void;
   zoom: number;
@@ -28,6 +32,8 @@ export const StreamPresentation = memo(
   ({
     videoRef,
     prefs,
+    contentSize,
+    onCropActive,
     processingEnabled,
     onFallback,
     zoom,
@@ -42,6 +48,7 @@ export const StreamPresentation = memo(
     const useCanvas = processingEnabled && prefs.mode !== 'off';
     const needsFraming =
       useCanvas ||
+      !!contentSize ||
       prefs.ratio !== 'original' ||
       prefs.contentRatio !== 'original';
 
@@ -79,7 +86,11 @@ export const StreamPresentation = memo(
       };
     }, [needsFraming, videoRef]);
 
-    const crop = getCrop(source, prefs);
+    const crop = getCrop(source, prefs, contentSize);
+    const cropActive = isTargetCropActive(source, prefs, contentSize);
+    useEffect(() => {
+      onCropActive?.(cropActive);
+    }, [cropActive, onCropActive]);
     const frameStyle: CSSProperties = { width: '100%', height: '100%' };
     const videoStyle: CSSProperties = {};
     if (crop && needsFraming && bounds.width > 0 && bounds.height > 0) {
@@ -99,7 +110,8 @@ export const StreamPresentation = memo(
       useCanvas,
       prefs,
       zoom,
-      onFallback
+      onFallback,
+      contentSize
     );
 
     return (

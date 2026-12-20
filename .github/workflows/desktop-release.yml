@@ -75,7 +75,7 @@ jobs:
             platform: win
             args: --win --x64
           # Build both configured architectures on the Intel runner pool.
-          - os: macos-15-intel
+          - os: macos-26-intel
             platform: mac
             args: --mac
     runs-on: ${{ matrix.os }}

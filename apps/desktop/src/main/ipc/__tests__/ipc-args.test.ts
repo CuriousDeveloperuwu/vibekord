@@ -107,6 +107,14 @@ describe('ipc request arguments', () => {
       args.safeParse([{ autoStart: true, startToTray: true }]).success
     ).toBe(true);
     expect(args.safeParse([{ autoUpdate: false }]).success).toBe(true);
+    for (const receiveReleaseCandidates of [true, false]) {
+      const result = args.safeParse([{ receiveReleaseCandidates }]);
+
+      expect(result.data).toEqual([{ receiveReleaseCandidates }]);
+    }
+    expect(args.safeParse([{ receiveReleaseCandidates: 'true' }]).success).toBe(
+      false
+    );
     for (const nativeEncoderBackend of [
       'auto',
       'nvenc',

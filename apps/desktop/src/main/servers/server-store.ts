@@ -61,6 +61,7 @@ const parseSettings = (value: unknown): TDesktopSettings => {
     | 'nativeEncoderBackend'
     | 'screenShareEngine'
     | 'diagnosticLogLevel'
+    | 'receiveReleaseCandidates'
   >;
   for (const key of Object.keys(DEFAULT_SETTINGS) as TBooleanKey[]) {
     const stored = candidate[key];
@@ -68,6 +69,10 @@ const parseSettings = (value: unknown): TDesktopSettings => {
     if (typeof stored === 'boolean') {
       settings[key] = stored;
     }
+  }
+
+  if (typeof candidate.receiveReleaseCandidates === 'boolean') {
+    settings.receiveReleaseCandidates = candidate.receiveReleaseCandidates;
   }
 
   if (

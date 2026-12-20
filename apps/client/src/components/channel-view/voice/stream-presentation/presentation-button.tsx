@@ -27,6 +27,8 @@ type TPresentationButtonProps = {
   prefs: TPresentationPreferences;
   update: (patch: Partial<TPresentationPreferences>) => void;
   fallback: boolean;
+  cropActive: boolean;
+  sourceGeometryKnown?: boolean;
   size: TIconButtonSize;
   className?: string;
 };
@@ -34,13 +36,21 @@ type TPresentationButtonProps = {
 const stop = (event: SyntheticEvent) => event.stopPropagation();
 
 export const PresentationButton = memo(
-  ({ prefs, update, fallback, size, className }: TPresentationButtonProps) => {
+  ({
+    prefs,
+    update,
+    fallback,
+    cropActive,
+    sourceGeometryKnown = false,
+    size,
+    className
+  }: TPresentationButtonProps) => {
     const { t } = useTranslation('common');
     const fullscreenContainer = useFullscreenPortalContainer();
     const active =
       prefs.mode !== 'off' ||
-      prefs.ratio !== 'original' ||
-      prefs.contentRatio !== 'original';
+      cropActive ||
+      (!sourceGeometryKnown && prefs.contentRatio !== 'original');
     const labels = {
       off: t('streamPresentationOff'),
       nis: 'NVIDIA NIS',
@@ -142,24 +152,33 @@ export const PresentationButton = memo(
               {t('streamPresentationFallback')}
             </p>
           )}
+          {!sourceGeometryKnown && (
+            <label className="flex flex-col gap-1 text-sm">
+              {t('streamPresentationContentRatio')}
+              <select
+                className="bg-background text-foreground rounded border p-1.5"
+                value={prefs.contentRatio}
+                onChange={handleContentRatio}
+              >
+                {cropRatios.map((ratio) => (
+                  <option key={ratio} value={ratio}>
+                    {ratio === 'original'
+                      ? t('streamPresentationOriginal')
+                      : ratio}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <label className="flex flex-col gap-1 text-sm">
-            {t('streamPresentationContentRatio')}
-            <select
-              className="bg-background text-foreground rounded border p-1.5"
-              value={prefs.contentRatio}
-              onChange={handleContentRatio}
-            >
-              {cropRatios.map((ratio) => (
-                <option key={ratio} value={ratio}>
-                  {ratio === 'original'
-                    ? t('streamPresentationOriginal')
-                    : ratio}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            {t('streamPresentationCrop')}
+            <span className="flex items-center justify-between">
+              {t('streamPresentationCrop')}
+              {!cropActive && prefs.ratio !== 'original' && (
+                <span className="text-muted-foreground text-xs">
+                  {t('streamPresentationOriginal')}
+                </span>
+              )}
+            </span>
             <select
               className="bg-background text-foreground rounded border p-1.5"
               value={prefs.ratio}
@@ -174,7 +193,7 @@ export const PresentationButton = memo(
               ))}
             </select>
           </label>
-          {prefs.ratio !== 'original' && (
+          {cropActive && (
             <>
               <div className="space-y-1">
                 <div className="flex justify-between text-sm">

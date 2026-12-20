@@ -255,6 +255,7 @@ const events = {
     'native packet health',
     'native share attached',
     'native share closed',
+    'native share geometry',
     'producer closed',
     'producer created',
     'resource sample',

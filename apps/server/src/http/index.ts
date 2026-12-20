@@ -29,6 +29,7 @@ import {
   NATIVE_SHARE_PATH,
   nativeShareDelete,
   nativeShareFeedback,
+  nativeShareGeometry,
   nativeShareOptions,
   nativeSharePost
 } from './native-share';
@@ -110,7 +111,7 @@ const routeHandlers: Partial<
       '/oidc/backchannel-logout': oidcBackchannelLogoutRouteHandler,
       [NATIVE_SHARE_PATH]: nativeSharePost
     },
-    prefix: {}
+    prefix: { [NATIVE_SHARE_PATH]: nativeShareGeometry }
   },
   DELETE: {
     exact: {},

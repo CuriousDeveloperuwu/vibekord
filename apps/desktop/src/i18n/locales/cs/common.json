@@ -180,6 +180,7 @@
     "dynamicTrayIconDescription": "Zobrazí logo serveru, který si prohlížíte, na ikoně v oznamovací oblasti a na ikoně okna místo ikony Vibekordu.",
     "connectAllOnStartup": "Připojit ke všem serverům při spuštění",
     "connectAllOnStartupDescription": "Při otevření aplikace načte všechny servery na pozadí, takže dostáváte počty nepřečtených zpráv a oznámení ze všech. Využívá více paměti.",
+    "receiveReleaseCandidates": "Dostávat kandidáty na vydání",
     "autoUpdate": "Instalovat aktualizace automaticky",
     "autoUpdateDescription": "Stahovat nové verze aplikace na pozadí a nabídnout restart, jakmile bude některá připravena.",
     "performance": "Výkon",

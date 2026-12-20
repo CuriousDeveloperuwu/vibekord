@@ -12,7 +12,7 @@ and a maintainable self-hosted chat platform. The active branch is
 | Automated checks | The parity run passed 2,934 Bun tests and 58 headless Chromium E2E tests, with two configured skips. The separate plugin suite passed all 17 tests. |
 | Linux packaging | The Linux x64 AppImage was built, extracted and verified. Installed runtime, portal and hardware coverage still need target-system checks. |
 | Open regressions | Firefox cases fail at received mono audio, including a Sharkord-only reference case. A consumer-close warning can appear at the end of a stream even when teardown completes. |
-| Release readiness | [RC6](https://github.com/CuriousDeveloperuwu/vibekord/releases/tag/v0.0.34-rc.6) is the current experimental candidate. Platform runtime, full interoperability, stability, security and distribution reviews remain open. |
+| Release readiness | [RC7](https://github.com/CuriousDeveloperuwu/vibekord/releases/tag/v0.0.34-rc.7) is the current experimental candidate. Platform runtime, full interoperability, stability, security and distribution reviews remain open. |
 
 See the [upstream comparison](docs/upstream-parity-0.1.4.md) and
 [regression and candidate review](docs/regression-release-0088-0089.md).
@@ -75,6 +75,9 @@ retained on disk but no longer override the defaults on a Quick Stream press.
   track, sender, audio, negotiated quality or server protocol. Native picture-in-picture
   retains the original video. Verify actual GPU performance, frame pacing, color,
   zoom, multi-stream layouts and recovery on Windows and Linux before release.
+  RC7 native source geometry recovery coalesces updates, retries transient
+  failures until the stream ends, and periodically reasserts the latest size.
+  Verify 21:9 → 16:9 → 21:9 across lost acknowledgments and server recovery.
   See [local stream presentation](docs/stream-presentation.md) for the shader
   smoke, the Chromium CSS clipping regression test and remaining verification.
   RC6 build revision `2fad876e` passed the Chromium check for square cropping
@@ -92,6 +95,10 @@ retained on disk but no longer override the defaults on a Quick Stream press.
   audio. Unverified native windows remain video-only. Missing audio no longer
   generates a warning on each start or switch; the capture dialog explains
   browser limits and actual audio errors remain in diagnostics.
+  Explicit Wayland portal cancellation is distinguished from capture failures;
+  Windows OBS live discovery separates lightweight enumeration from less
+  frequent thumbnail and supplementary League refreshes. Verify both on
+  target systems, including cancellation during a live switch.
   Linux legacy OBS streams with an explicitly routed audio lease cannot switch
   without restarting; the new automatic video-only route can switch. Chromium
   League video follow silences the old application audio rather than reusing it.
@@ -103,6 +110,20 @@ retained on disk but no longer override the defaults on a Quick Stream press.
   CTest cases and both Chromium audio E2E cases passed. The Chromium test
   verified old track teardown and stereo playback at the same receiver
   after switching the source. See [source switching](docs/source-switch.md).
+- Native start optimization: one successful hardware encoder initialization
+  before WHIP, then first-video verification on the real output. A one-shot
+  warm worker may prepare the OBS modules and blank graphics canvas for the
+  preferred profile; no capture source, audio, encoder or token is opened
+  while idle. Expiry, profile mismatch and unsupported helpers use the cold
+  path. Measure selection-to-streaming and receiver first-frame latency on
+  Windows and Wayland, including audio, failed hardware and rapid start/stop.
+- The existing local **Pause All New Streams by Default** preference applies to
+  new screen shares as well. If unset it defaults to on; saved choices still
+  win. Screen audio follows the video's choice in either arrival order.
+  Manual pause/play survives replacement of a live consumer and setting changes
+  do not resume active streams. The policy tests cover both defaults, audio-first
+  arrival and consumer replacement. Verify autoplay, late audio and visibility
+  in packaged desktop sessions.
 - Verify Chromium, managed OBS and external WHIP end to end. Cover source and
   audio consent, expired tokens, reconnect, failed starts, repeated stop and
   cleanup. Retain the Chromium path.
@@ -292,9 +313,21 @@ The new integration candidates are deferred. Server release binaries use
   corresponding source obligations before distribution. Verify build
   provenance, signing where applicable and separate authenticated update
   channels before enabling automatic updates.
-- Packaged desktop clients check the stable `desktop-v<version>` releases on GitHub
-  and offer the release page for manual installation. Verify notifications and
-  manual installation with a published stable release on each supported platform.
+- Packaged desktop clients check stable desktop releases. The local release
+  candidate checkbox defaults to enabled on RC installs and disabled on stable
+  installs. An explicit choice persists across updates and triggers a new check.
+  With candidates enabled the updater offers the highest newer compatible
+  installer by desktop version. Installation remains manual until a signed,
+  authenticated update pipeline is available. Verify notifications and manual
+  installation across channel changes on each supported platform. Automated
+  coverage verifies channel defaults and overrides, persistence, version order
+  and compatible installer selection. The RC7 patch with this change passed
+  3,000 workspace tests, workspace type and lint checks and the desktop build.
+- Verify native source-dimension updates on manual and League switches,
+  automatic removal of encoder padding, preservation of viewer crop preference,
+  live Windows source enumeration, and silent explicit picker cancellation.
+  A fixed OBS encoder canvas still costs pixels when source and output aspect
+  differ; source-shaped encoding without interrupting the share is future work.
 - Keep release notes and documentation aligned with the actual candidate and
   obtain explicit review of failed or missing critical checks before release.
 

@@ -77,6 +77,7 @@ import {
   type TGameWindowIdentity
 } from '../screen-share/quick-stream-model';
 import { readGameWindow } from '../screen-share/quick-stream-platform';
+import { createSourcePickerRefresh } from '../screen-share/source-picker-refresh';
 import {
   listChromiumAudioProcesses,
   startSystemAudio,
@@ -164,7 +165,8 @@ type TServerViewsOptions = {
   requestExternalLink: (server: TServer, url: string) => Promise<boolean>;
   pickSource: (
     sources: DesktopCapturerSource[],
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    refresh?: () => Promise<DesktopCapturerSource[]>
   ) => Promise<string | null>;
   pickAudio: (sources: TPickableSource[]) => Promise<string | null>;
   shouldCaptureAllAudioOutputs: () => boolean;
@@ -703,30 +705,49 @@ const createServerViews = (
       async (signal: AbortSignal) => {
         if (!manual) leagueFollow.prepare();
         const followRequest = manual ? undefined : leagueFollow.begin();
-        const [sources, nativeLeague] = await Promise.all([
-          desktopCapturer.getSources({
-            types: ['screen', 'window'],
-            thumbnailSize: THUMBNAIL_SIZE
-          }),
-          listNativeLeagueWindows()
-        ]);
+        const refreshSources = createSourcePickerRefresh(
+          (withThumbnails) =>
+            desktopCapturer.getSources({
+              types: ['screen', 'window'],
+              thumbnailSize: withThumbnails
+                ? THUMBNAIL_SIZE
+                : { width: 0, height: 0 },
+              fetchWindowIcons: false
+            }),
+          listNativeLeagueWindows
+        );
+        const enumerate = async () => {
+          const { sources, native: nativeLeague } = await refreshSources();
+          const missing = findMissingLeagueWindows(sources, nativeLeague);
+          const offered = [
+            ...sources,
+            ...missing.map(({ sourceId, role }): DesktopCapturerSource => {
+              const image = nativeImage.createEmpty();
+              return {
+                id: sourceId,
+                name: i18n.t(`nativeWindows.league.${role}`),
+                thumbnail: image,
+                display_id: '',
+                appIcon: image
+              };
+            })
+          ];
+          return { offered, missing };
+        };
+        let latest = await enumerate();
         if (signal.aborted || !canStart()) return;
-        const missing = findMissingLeagueWindows(sources, nativeLeague);
-        const offered = [
-          ...sources,
-          ...missing.map(({ sourceId, role }): DesktopCapturerSource => {
-            const image = nativeImage.createEmpty();
-            return {
-              id: sourceId,
-              name: i18n.t(`nativeWindows.league.${role}`),
-              thumbnail: image,
-              display_id: '',
-              appIcon: image
-            };
-          })
-        ];
-        const selectedId = await pickSource(offered, signal);
+        const refresh = async () => {
+          if (signal.aborted || !canStart()) return [];
+          const next = await enumerate();
+          if (signal.aborted || !canStart()) return [];
+          latest = next;
+          return next.offered;
+        };
+        const selectedId = await pickSource(latest.offered, signal, refresh);
         if (signal.aborted || !canStart() || !selectedId) return;
+        // The selected ID and native League identity must come from the same
+        // latest offered list. Identity is still rechecked after consent.
+        const { offered, missing } = latest;
         const source = offered.find(({ id }) => id === selectedId);
         if (!source) return;
         const handle = getWindowsWindowHandle(source.id);
@@ -739,8 +760,22 @@ const createServerViews = (
         const nativeSelection = missing.find(
           ({ sourceId }) => sourceId === selectedId
         );
-        if (nativeSelection && !identity)
-          throw new Error(i18n.t('nativeWindows.windowChanged'));
+        // A cached native-only item is only a display hint. Revalidate its
+        // actual executable before granting capture or process-audio access.
+        if (nativeSelection) {
+          const actual =
+            identity?.executable && handle
+              ? matchNativeLeagueWindows([
+                  { id: handle, executable: identity.executable }
+                ])[0]
+              : undefined;
+          if (
+            !actual ||
+            actual.role !== nativeSelection.role ||
+            actual.root !== nativeSelection.root
+          )
+            throw new Error(i18n.t('nativeWindows.windowChanged'));
+        }
         const canUseApp = Boolean(
           identity &&
           !ownPids.includes(identity.pid) &&

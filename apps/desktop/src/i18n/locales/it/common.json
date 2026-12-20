@@ -180,6 +180,7 @@
     "dynamicTrayIconDescription": "Mostra il logo del server che stai guardando sulle icone della barra delle applicazioni e della finestra, al posto di quella di Vibekord.",
     "connectAllOnStartup": "Connetti a tutti i server all'avvio",
     "connectAllOnStartupDescription": "Carica tutti i server in background all'apertura dell'app, così ricevi i contatori dei non letti e le notifiche da ognuno. Usa più memoria.",
+    "receiveReleaseCandidates": "Ricevi le versioni candidate al rilascio",
     "autoUpdate": "Installa gli aggiornamenti automaticamente",
     "autoUpdateDescription": "Scarica le nuove versioni dell'app in background e chiede di riavviare quando una è pronta.",
     "performance": "Prestazioni",

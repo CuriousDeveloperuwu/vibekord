@@ -47,6 +47,7 @@ type TSession = {
     ingressKbps: number;
   };
   published: Map<StreamKind, Producer>;
+  geometryAt?: number;
 };
 
 const byUser = new Map<number, TSession>();
@@ -103,6 +104,7 @@ const endSession = (s: TSession) => {
     if (s.runtime.getUserState(s.userId).nativeScreenShare) {
       s.runtime.updateUserState(s.userId, {
         nativeScreenShare: false,
+        nativeScreenContent: null,
         sharingScreen: !!s.runtime.getProducer(StreamKind.SCREEN, s.userId)
       });
       publishState(s);
@@ -523,7 +525,8 @@ const startNativeShare = async (s: TSession, sdp: string) => {
     s.phase = 'active';
     s.runtime.updateUserState(s.userId, {
       sharingScreen: true,
-      nativeScreenShare: true
+      nativeScreenShare: true,
+      nativeScreenContent: null
     });
     for (const [kind] of s.published) {
       pubsub.publishForChannel(s.runtime.id, ServerEvents.VOICE_NEW_PRODUCER, {
@@ -540,6 +543,51 @@ const startNativeShare = async (s: TSession, sdp: string) => {
     transport.close();
     throw error;
   }
+};
+
+const updateNativeShareGeometry = (
+  token: string | undefined,
+  id: string,
+  width: number,
+  height: number
+) => {
+  const s = findByToken(token);
+  if (
+    !s ||
+    s.id !== id ||
+    s.phase !== 'active' ||
+    !stillCurrent(s) ||
+    s.transport?.closed ||
+    !s.published.get(StreamKind.SCREEN) ||
+    s.published.get(StreamKind.SCREEN)?.closed
+  )
+    throw new NativeShareError(404, 'OBS session not found');
+
+  if (
+    !Number.isSafeInteger(width) ||
+    !Number.isSafeInteger(height) ||
+    width < 1 ||
+    height < 1 ||
+    width > 32768 ||
+    height > 32768
+  )
+    throw new NativeShareError(400, 'Invalid source dimensions');
+
+  const previous = s.runtime.getUserState(s.userId).nativeScreenContent;
+  if (previous?.width === width && previous.height === height) return;
+  const now = Date.now();
+  if (s.geometryAt !== undefined && now - s.geometryAt < 200)
+    throw new NativeShareError(429, 'Source geometry rate limit');
+  s.geometryAt = now;
+  s.runtime.updateUserState(s.userId, {
+    nativeScreenContent: { width, height }
+  });
+  recordServerDiagnostic('info', 'native share geometry', {
+    whipId: s.id,
+    width,
+    height
+  });
+  publishState(s);
 };
 
 const deleteNativeShare = (token: string | undefined, id: string) => {
@@ -575,5 +623,6 @@ export {
   issueNativeShare,
   NativeShareError,
   startNativeShare,
-  stopNativeShare
+  stopNativeShare,
+  updateNativeShareGeometry
 };

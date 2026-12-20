@@ -30,6 +30,7 @@ import {
   Permission,
   clampStreamBitrate,
   getTrpcError,
+  isNativeCaptureCancelled,
   isNativeScreenCodec,
   nativeCaptureSettings,
   streamBitrateBounds,
@@ -586,6 +587,10 @@ const useVoiceControls = ({
                   await trpc.voice.stopNativeShare
                     .mutate()
                     .catch(() => undefined);
+                if (isNativeCaptureCancelled(error)) {
+                  voiceLogger.info('screen: picker dismissed');
+                  return;
+                }
                 throw error;
               }
               if (!sameVoiceSession()) {
@@ -729,7 +734,9 @@ const useVoiceControls = ({
           if (nativeStart && issued && sameVoiceSession()) {
             await trpc.voice.stopNativeShare.mutate().catch(() => undefined);
           }
-          if (!cancellation) {
+          if (isNativeCaptureCancelled(error)) {
+            voiceLogger.info('screen: picker dismissed');
+          } else if (!cancellation) {
             toast.error(
               getTrpcError(error, t('common:failedUpdateScreenShareState'))
             );
@@ -798,7 +805,10 @@ const useVoiceControls = ({
           // ignore
         }
 
-        if (error instanceof DOMException && error.name === 'NotAllowedError') {
+        if (
+          isNativeCaptureCancelled(error) ||
+          (error instanceof DOMException && error.name === 'NotAllowedError')
+        ) {
           voiceLogger.info('screen: picker dismissed');
 
           return;

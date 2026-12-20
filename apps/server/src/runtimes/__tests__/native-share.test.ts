@@ -4,7 +4,8 @@ import {
   claimNativeShare,
   endSession,
   issueNativeShare,
-  stopNativeShare
+  stopNativeShare,
+  updateNativeShareGeometry
 } from '../../helpers/native-share';
 import { VoiceRuntime } from '../voice';
 
@@ -99,6 +100,28 @@ test('native upload feedback is scoped to the live WHIP resource and expires', a
     expect((await fetch(url, { headers })).status).toBe(204);
     stopNativeShare(runtime, 5);
     expect((await fetch(url, { headers })).status).toBe(404);
+  } finally {
+    stopNativeShare(runtime, 5);
+    await runtime.destroy();
+  }
+});
+
+test('source geometry is scoped to an active native share resource', async () => {
+  const runtime = createRuntime(9584);
+  try {
+    const { token } = issueNativeShare(runtime, 5);
+    const session = claimNativeShare(token);
+    expect(() =>
+      updateNativeShareGeometry(token, session.id, 3440, 1440)
+    ).toThrow();
+    expect(() =>
+      updateNativeShareGeometry('b'.repeat(64), session.id, 3440, 1440)
+    ).toThrow();
+    stopNativeShare(runtime, 5);
+    expect(() =>
+      updateNativeShareGeometry(token, session.id, 3440, 1440)
+    ).toThrow();
+    expect(runtime.getUserState(5).nativeScreenContent).toBeUndefined();
   } finally {
     stopNativeShare(runtime, 5);
     await runtime.destroy();

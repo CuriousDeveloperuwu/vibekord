@@ -2,7 +2,11 @@ import { StreamContextMenu } from '@/components/left-sidebar/stream-context-menu
 import { useVolumeControl } from '@/components/voice-provider/volume-control-context';
 import { useWebRtcSimulcastEnabled } from '@/features/server/hooks';
 import { useOwnUserId, useUserById } from '@/features/server/users/hooks';
-import { useOwnVoiceState, useVoice } from '@/features/server/voice/hooks';
+import {
+  useNativeScreenContent,
+  useOwnVoiceState,
+  useVoice
+} from '@/features/server/voice/hooks';
 import { useIsHovered } from '@/hooks/use-is-hovered';
 import { useStreamQualityData } from '@/hooks/use-stream-quality-data';
 import { cn } from '@/lib/utils';
@@ -77,6 +81,8 @@ const ScreenShareCard = memo(
     const { prefs: presentation, update: updatePresentation } =
       useStreamPresentation(volumeKey);
     const [presentationFallback, setPresentationFallback] = useState(false);
+    const [cropActive, setCropActive] = useState(false);
+    const contentSize = useNativeScreenContent(userId);
 
     const isCompact = isAnyCardPinned && !isPinned;
     const density = cardDensity(isCompact);
@@ -201,6 +207,8 @@ const ScreenShareCard = memo(
         <StreamPresentation
           videoRef={screenShareRef}
           prefs={isOwnUser ? defaultPresentation : presentation}
+          contentSize={isOwnUser ? undefined : contentSize}
+          onCropActive={setCropActive}
           processingEnabled={
             !isOwnUser &&
             hasScreenShareStream &&
@@ -284,6 +292,8 @@ const ScreenShareCard = memo(
                 prefs={presentation}
                 update={updatePresentation}
                 fallback={presentationFallback}
+                cropActive={cropActive}
+                sourceGeometryKnown={!!contentSize}
                 size={density.icon}
                 className={cardControlClass()}
               />

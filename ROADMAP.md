@@ -12,7 +12,7 @@ and a maintainable self-hosted chat platform. The active branch is
 | Automated checks | The parity run passed 2,934 Bun tests and 58 headless Chromium E2E tests, with two configured skips. The separate plugin suite passed all 17 tests. |
 | Linux packaging | The Linux x64 AppImage was built, extracted and verified. Installed runtime, portal and hardware coverage still need target-system checks. |
 | Open regressions | Firefox cases fail at received mono audio, including a Sharkord-only reference case. A consumer-close warning can appear at the end of a stream even when teardown completes. |
-| Release readiness | [RC11](https://github.com/CuriousDeveloperuwu/vibekord/releases/tag/v0.0.34-rc.11) is the current experimental candidate. Platform runtime, full interoperability, stability, security and distribution reviews remain open. |
+| Release readiness | [RC12](https://github.com/CuriousDeveloperuwu/vibekord/releases/tag/v0.0.34-rc.12) is the current experimental candidate. Platform runtime, full interoperability, stability, security and distribution reviews remain open. |
 
 See the [upstream comparison](docs/upstream-parity-0.1.4.md) and
 [regression and candidate review](docs/regression-release-0088-0089.md).
@@ -41,7 +41,12 @@ is published from revision `53d9db34`. Server and bundled web are
 passed and all 24 files matched the candidate manifests and GitHub
 checksums before publication.
 
-## RC12 candidate
+## RC12 release
+
+[RC12](https://github.com/CuriousDeveloperuwu/vibekord/releases/tag/v0.0.34-rc.12)
+was published from `f795e609` after both release workflows passed. GitHub
+reported matching SHA-256 digests and sizes for all 25 release assets.
+See the [RC12 release notes](docs/v0.0.34-rc.12.md).
 
 - Click a voice tile to focus it, click it again to return to the grid, or
   click a different tile to switch focus. Keep the keyed video elements and
@@ -84,6 +89,26 @@ checksums before publication.
   compression efficiency. Preserve codec/CBR/low-latency settings. Physical
   60 fps, bitrate transitions, severe/repeated congestion, and real hardware
   encoder support still require Windows/Linux measurements.
+
+Verification on `f795e609` includes 3,093 workspace tests, 60 Chromium
+E2E tests with two configured skips, and 13 native Linux tests. Format, lint,
+type and migration checks passed. A production Chromium
+test loaded the new server interface and resumed the session with auto-login
+enabled and disabled. A virtual KWin Electron test checked the same
+navigation path and switched servers using the desktop rail during a socket
+failure. A separate outage test made five real WebSocket attempts after
+2, 10, 22, 38 and 60 seconds and then showed the disconnected screen.
+Four mixed media cases against Sharkord `052f8362` passed. A mixed
+voice room confirmed the game overlays expire, are confined to the voice
+stage and can be hidden. The Chromium media tests covered focus switching,
+fullscreen, overlay isolation, portrait cropping and replay export. A
+browser test previewed, reloaded and reset a local custom sound.
+
+Open hardware checks include sustained replay with many buffers, input
+capture and mixing under load, encoder presets and rate recovery on actual
+NVENC, QSV and AMF devices, and queue delay and speech quality on shaped links.
+The prior Firefox mono-audio investigation and physical package checks
+remain open.
 
 ## RC11 release
 

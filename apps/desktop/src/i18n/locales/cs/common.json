@@ -150,6 +150,10 @@
     "windows": "Okna"
   },
   "settings": {
+    "discardTitle": "Zahodit neuložené změny?",
+    "discard": "Zahodit",
+    "server": "Nastavení serveru",
+    "noServers": "Přidejte server, abyste mohli spravovat jeho nastavení.",
     "title": "Nastavení aplikace",
     "captureEngine": "Modul snímání",
     "nativeEncoderBackend": "Hardwarový enkodér OBS",
@@ -180,6 +184,7 @@
     "dynamicTrayIconDescription": "Zobrazí logo serveru, který si prohlížíte, na ikoně v oznamovací oblasti a na ikoně okna místo ikony Vibekordu.",
     "connectAllOnStartup": "Připojit ke všem serverům při spuštění",
     "connectAllOnStartupDescription": "Při otevření aplikace načte všechny servery na pozadí, takže dostáváte počty nepřečtených zpráv a oznámení ze všech. Využívá více paměti.",
+    "receiveReleaseCandidates": "Dostávat kandidáty na vydání",
     "autoUpdate": "Instalovat aktualizace automaticky",
     "autoUpdateDescription": "Stahovat nové verze aplikace na pozadí a nabídnout restart, jakmile bude některá připravena.",
     "performance": "Výkon",
@@ -229,7 +234,7 @@
       "available": {
         "title": "Je dostupná aktualizace",
         "description": "Verzi {{version}} lze stáhnout.",
-        "manualDescription": "Vyšla verze {{version}}. Na macOS ji stáhněte a nainstalujte ručně."
+        "manualDescription": "Verze {{version}} je dostupná. Stáhněte ji a nainstalujte ručně."
       },
       "downloading": {
         "title": "Stahování aktualizace",
@@ -240,8 +245,8 @@
         "description": "Verze {{version}} je stažená. Restartujte aplikaci pro instalaci."
       },
       "error": {
-        "title": "Kontrola aktualizací selhala",
-        "description": "Aktualizace se nepodařilo zkontrolovat. Ověřte připojení a zkuste to znovu."
+        "title": "Aktualizace selhala",
+        "description": "Aktualizaci se nepodařilo ověřit nebo stáhnout. Zkontrolujte připojení a zkuste to znovu."
       }
     },
     "checkForUpdates": "Zkontrolovat aktualizace",

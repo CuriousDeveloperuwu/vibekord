@@ -150,6 +150,10 @@
     "windows": "Fenêtres"
   },
   "settings": {
+    "discardTitle": "Ignorer les modifications non enregistrées ?",
+    "discard": "Ignorer",
+    "server": "Paramètres du serveur",
+    "noServers": "Ajoutez un serveur pour gérer ses paramètres.",
     "title": "Paramètres du bureau",
     "captureEngine": "Moteur de capture",
     "nativeEncoderBackend": "Encodeur matériel OBS",
@@ -180,6 +184,7 @@
     "dynamicTrayIconDescription": "Affiche le logo du serveur que vous consultez sur les icônes de la zone de notification et de la fenêtre, à la place de celle de Vibekord.",
     "connectAllOnStartup": "Se connecter à tous les serveurs au démarrage",
     "connectAllOnStartupDescription": "Charge tous les serveurs en arrière-plan à l'ouverture de l'application, pour recevoir les compteurs de non lus et les notifications de chacun. Utilise plus de mémoire.",
+    "receiveReleaseCandidates": "Recevoir les versions candidates",
     "autoUpdate": "Installer les mises à jour automatiquement",
     "autoUpdateDescription": "Télécharge les nouvelles versions de l'application en arrière-plan et propose de redémarrer dès qu'une est prête.",
     "performance": "Performances",
@@ -229,7 +234,7 @@
       "available": {
         "title": "Mise à jour disponible",
         "description": "La version {{version}} est prête à être téléchargée.",
-        "manualDescription": "La version {{version}} est disponible. Sur macOS, téléchargez-la et installez-la manuellement."
+        "manualDescription": "La version {{version}} est disponible. Téléchargez-la et installez-la manuellement."
       },
       "downloading": {
         "title": "Téléchargement de la mise à jour",
@@ -240,8 +245,8 @@
         "description": "La version {{version}} est téléchargée. Redémarrez l'application pour l'installer."
       },
       "error": {
-        "title": "Échec de la recherche",
-        "description": "Impossible de rechercher les mises à jour. Vérifiez votre connexion et réessayez."
+        "title": "Échec de la mise à jour",
+        "description": "Impossible de vérifier ou télécharger la mise à jour. Vérifiez votre connexion et réessayez."
       }
     },
     "checkForUpdates": "Rechercher des mises à jour",

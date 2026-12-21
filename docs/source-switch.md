@@ -47,8 +47,18 @@ Chromium League-follow video changes silence the old application audio rather
 than guessing the new process. Native Windows League-follow retains its existing
 verified process-audio retargeting. Older explicitly routed Linux OBS streams
 cannot switch without restarting. Windows and Wayland runtime behavior needs
-physical-system verification; a cancelled Wayland portal can take the bounded
-selection deadline before the switch command reports failure.
+physical-system verification. The native helper observes the matching portal
+request response: explicit cancellation ends selection without a toast and
+keeps the previous source during a switch. Denial, other failures and lack of
+a conclusive portal response still take the normal error/timeout path. This
+uses the shared GIO session-bus connection of the packaged OBS 33.0.3 module
+and does not bypass portal consent.
+
+The Windows OBS picker enumerates screen/window identifiers about every 1.5
+seconds, refreshing thumbnails and the supplementary League scan no more
+often than every six seconds after completion. A newly discovered item may
+temporarily have no thumbnail. A native-only League entry is verified against
+its actual executable when selected; cached discovery never grants consent.
 
 ## Local verification checklist
 

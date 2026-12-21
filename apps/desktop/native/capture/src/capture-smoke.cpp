@@ -19,14 +19,17 @@
 #include "windows-process-audio.h"
 #else
 #include <glib.h>
+#include "portal-selection.h"
 #endif
 
 #include <atomic>
 #include <chrono>
+#include <charconv>
 #include <csignal>
 #include <cstdint>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -517,13 +520,13 @@ void runWhipSmoke(obs_encoder_t* encoder, obs_source_t* source, const char* toke
     }
     checkStop(managed);
     const auto firstPacketDeadline = Clock::now() + 15s;
-    while (!obs_output_get_total_bytes(output.get()) && !signals.stopped.load() &&
-           Clock::now() < firstPacketDeadline) {
+    while ((!obs_output_get_total_bytes(output.get()) || obs_output_get_total_frames(output.get()) <= 0) &&
+           !signals.stopped.load() && Clock::now() < firstPacketDeadline) {
         checkStop(managed);
         pumpPortal();
     }
-    if (signals.stopped.load() || !obs_output_get_total_bytes(output.get())) {
-        throw std::runtime_error("WHIP delivered no media bytes; see libobs/server log");
+    if (signals.stopped.load() || !obs_output_get_total_bytes(output.get()) || obs_output_get_total_frames(output.get()) <= 0) {
+        throw std::runtime_error("WHIP delivered no video; see libobs/server log");
     }
     if (managed) {
 #ifdef _WIN32
@@ -531,16 +534,20 @@ void runWhipSmoke(obs_encoder_t* encoder, obs_source_t* source, const char* toke
 #else
         managedSwitchCommands = !withAudio;
 #endif
+        managedBitrateCommands = (obs_encoder_get_caps(encoder) & OBS_ENCODER_CAP_DYN_BITRATE) != 0;
+        if (managedBitrateCommands) std::cout << "managed\tbitrate-ready\n" << std::flush;
         if (managedSwitchCommands) std::cout << "managed\tsource-switch-ready\n" << std::flush;
     }
     std::cout << (managed ? "managed\tstreaming\n" :
                             "whip\tvideo sending; watch from another Vibekord client for 30 seconds\n")
               << std::flush;
-    std::unique_ptr<obs_output_t, decltype(&releaseOutput)> previewOutput(nullptr, releaseOutput);
     std::shared_ptr<PreviewPackets> preview;
+    std::optional<PreviewPipeWriter> previewWriter;
+    std::unique_ptr<obs_output_t, decltype(&releaseOutput)> previewOutput(nullptr, releaseOutput);
     if (managed) {
         preview = std::make_shared<PreviewPackets>();
         previewOutput = startPreviewOutput(encoder, preview);
+        if (previewOutput) previewWriter.emplace(*preview);
     }
     const auto started = Clock::now();
     const auto initialBytes = obs_output_get_total_bytes(output.get());
@@ -549,6 +556,8 @@ void runWhipSmoke(obs_encoder_t* encoder, obs_source_t* source, const char* toke
     bool audioSamplesLogged = false;
     auto reportAt = started + 5s;
     auto sampleAt = started + 1s;
+    uint32_t reportedWidth = 0, reportedHeight = 0;
+    auto geometryAt = started;
     const auto initialFrames = obs_output_get_total_frames(output.get());
     ProgressWatchdog progress(started, static_cast<uint64_t>(initialFrames), initialBytes);
 #ifdef _WIN32
@@ -560,45 +569,66 @@ void runWhipSmoke(obs_encoder_t* encoder, obs_source_t* source, const char* toke
         pumpPortal();
         if (managedCommand) {
             const auto line = std::exchange(managedCommand, std::nullopt).value();
-            const auto request = managed_switch::parse(line);
-            if (!request || (!audio && request->audio != "off")) throw ManagedCancelled{};
-            bool switched = false;
+            constexpr std::string_view bitratePrefix = "bitrate\t";
+            if (managedBitrateCommands && line.compare(0, bitratePrefix.size(), bitratePrefix) == 0) {
+                const auto value = std::string_view(line).substr(bitratePrefix.size());
+                unsigned bitrate = 0;
+                const auto result = std::from_chars(value.data(), value.data() + value.size(), bitrate);
+                if (result.ec != std::errc{} || result.ptr != value.data() + value.size() ||
+                    bitrate < 500 || bitrate > 65535) throw ManagedCancelled{};
+                std::unique_ptr<obs_data_t, decltype(&obs_data_release)> settings(
+                    obs_encoder_get_settings(encoder), obs_data_release);
+                obs_data_set_int(settings.get(), "bitrate", bitrate);
+                obs_data_set_int(settings.get(), "max_bitrate", bitrate);
+                obs_encoder_update(encoder, settings.get());
+                std::cout << "managed\tbitrate-updated\n" << std::flush;
+            } else {
+                if (!managedSwitchCommands) throw ManagedCancelled{};
+                const auto request = managed_switch::parse(line);
+                if (!request || (!audio && request->audio != "off")) throw ManagedCancelled{};
+                bool switched = false;
+                bool cancelled = false;
 #ifdef _WIN32
-            bool muted = false;
-            const auto previousMode = audio ? audio->windowsAudioMode() : std::string_view("off");
-            switched = switchWindowsCapture(request->target, request->game, request->audio == "application",
-                [&]() { return stopRequested(managed) || signals.stopped.load(); },
-                [&]() { pumpPortal(); if (previewOutput) preview->write(std::cout); },
-                [&]() {
-                    if (audio) { audio->clearWindowsAudio(); muted = true; }
-                });
-            if (audio && (switched || muted))
-                audio->routeWindowsAudio(switched ? request->audio : previousMode);
+                bool muted = false;
+                const auto previousMode = audio ? audio->windowsAudioMode() : std::string_view("off");
+                switched = switchWindowsCapture(request->target, request->game, request->audio == "application",
+                    [&]() { return stopRequested(managed) || signals.stopped.load(); },
+                    [&]() { pumpPortal(); },
+                    [&]() {
+                        if (audio) { audio->clearWindowsAudio(); muted = true; }
+                    });
+                if (audio && (switched || muted))
+                    audio->routeWindowsAudio(switched ? request->audio : previousMode);
 #else
-            if (request->target != "portal" || audio) throw ManagedCancelled{};
-            auto candidate = std::make_unique<PortalStage>();
-            const auto deadline = Clock::now() + 60s;
-            if (candidate->open()) {
-                while (!stopRequested(managed) && !signals.stopped.load() && Clock::now() < deadline) {
-                    pumpPortal();
-                    if (previewOutput) preview->write(std::cout);
-                    if (candidate->ready() && !stopRequested(managed) && !signals.stopped.load()) {
-                        candidate->commit();
-                        source = candidate->source.get();
-                        if (activePortal) activePortal->output = false;
-                        else retireInitialSource();
-                        activePortal = std::move(candidate);
-                        switched = true;
-                        break;
+                if (request->target != "portal" || audio) throw ManagedCancelled{};
+                PortalSelection selection;
+                auto candidate = std::make_unique<PortalStage>();
+                const auto deadline = Clock::now() + 60s;
+                if (candidate->open()) {
+                    while (!stopRequested(managed) && !signals.stopped.load() && Clock::now() < deadline) {
+                        pumpPortal();
+                        const auto selectionResult = selection.result();
+                        if (selectionResult != PortalSelection::Result::Waiting) {
+                            cancelled = selectionResult == PortalSelection::Result::Cancelled;
+                            break;
+                        }
+                        if (candidate->ready() && !stopRequested(managed) && !signals.stopped.load()) {
+                            candidate->commit();
+                            source = candidate->source.get();
+                            if (activePortal) activePortal->output = false;
+                            else retireInitialSource();
+                            activePortal = std::move(candidate);
+                            switched = true;
+                            break;
+                        }
                     }
                 }
-            }
 #endif
-            const std::string reply = "managed\tsource-switch\t" + std::string(request->id) +
-                (switched ? "\tok\n" : "\tfailed\n");
-            std::cout << reply << std::flush;
+                const std::string reply = "managed\tsource-switch\t" + std::string(request->id) +
+                    (switched ? "\tok\n" : cancelled ? "\tcancelled\n" : "\tfailed\n");
+                std::cout << reply << std::flush;
+            }
         }
-        if (previewOutput) preview->write(std::cout);
         if (managed && audio && !audioSamplesLogged && audio->hasSamples()) {
             audioSamplesLogged = true;
             std::cout << "managed\taudio-samples\n" << std::flush;
@@ -630,6 +660,16 @@ void runWhipSmoke(obs_encoder_t* encoder, obs_source_t* source, const char* toke
             throw std::runtime_error("Capture source became inactive or lost dimensions");
         }
         const auto now = Clock::now();
+        if (managed && sourceActive && now >= geometryAt) {
+            geometryAt = now + 250ms;
+            const auto width = obs_source_get_width(source);
+            const auto height = obs_source_get_height(source);
+            if (width && height && (width != reportedWidth || height != reportedHeight)) {
+                reportedWidth = width;
+                reportedHeight = height;
+                std::cout << "source-size\t" << width << 'x' << height << '\n' << std::flush;
+            }
+        }
         if (now >= sampleAt) {
             const auto frames = obs_output_get_total_frames(output.get());
             const auto bytes = obs_output_get_total_bytes(output.get());
@@ -843,11 +883,20 @@ void runManagedEncoder(std::string_view codec, obs_source_t* source, const char*
         if (!registered || codec != registered || !(obs_get_encoder_caps(candidate.id) & OBS_ENCODER_CAP_PASS_TEXTURE)) continue;
         VideoEncoder encoder(nullptr, obs_encoder_release);
         try {
-            probeHardwareEncoder(candidate, bitrate);
-            // Probe teardown must finish before another instance opens the GPU.
-            obs_wait_for_destroy_queue();
             encoder = createHardwareEncoder(candidate, bitrate);
+            // Initialize the actual encoder once without starting a dummy
+            // stream. OBS 33 reuses an initialized encoder when the real
+            // output starts (including video/audio pairing and first IDR).
+            // Starting a local sink first would make WHIP wait for the next
+            // keyframe, adding up to a GOP of latency.
+            std::unique_ptr<obs_output_t, decltype(&releaseOutput)> probe(
+                obs_output_create("vibekord_packet_smoke", "Vibekord encoder initialization", nullptr, nullptr), releaseOutput);
+            if (!probe) throw std::runtime_error("Cannot allocate encoder initialization output");
+            obs_output_set_video_encoder(probe.get(), encoder.get());
+            if (!obs_output_initialize_encoders(probe.get(), 0))
+                throw std::runtime_error("Hardware encoder initialization failed");
         } catch (const std::exception&) {
+            encoder.reset();
             obs_wait_for_destroy_queue();
             std::cout << "encoder-probe-failed\t" << candidate.id << '\n' << std::flush;
             continue;
@@ -966,6 +1015,7 @@ void runCapture(const char* encoderId, const char* whipToken, bool managed, uint
 #else
     obs_data_set_bool(settings.get(), "ShowCursor", true);
     // Never import a saved restore token. The portal must ask for permission.
+    auto portalSelection = std::make_unique<PortalSelection>();
 #endif
     std::unique_ptr<obs_source_t, decltype(&obs_source_release)> source(
         obs_source_create(type, "Vibekord capture smoke", settings.get(), nullptr), obs_source_release);
@@ -992,6 +1042,18 @@ void runCapture(const char* encoderId, const char* whipToken, bool managed, uint
     while (Clock::now() < selectionDeadline) {
         checkStop(managed);
         pumpPortal();
+#ifndef _WIN32
+        const auto selectionResult = portalSelection->result();
+        if (selectionResult == PortalSelection::Result::Cancelled) {
+            if (managed) {
+                std::cout << "managed\tportal-picker-cancelled\n" << std::flush;
+                throw ManagedCancelled{};
+            }
+            throw std::runtime_error("Portal capture selection cancelled");
+        }
+        if (selectionResult == PortalSelection::Result::Failed)
+            throw std::runtime_error("Portal capture selection failed");
+#endif
         width = obs_source_get_width(source.get());
         height = obs_source_get_height(source.get());
         if (width && height && obs_source_active(source.get())) break;
@@ -999,6 +1061,9 @@ void runCapture(const char* encoderId, const char* whipToken, bool managed, uint
     if (!width || !height || !obs_source_active(source.get())) {
         throw std::runtime_error("No active capture source (portal cancelled, denied or timed out)");
     }
+#ifndef _WIN32
+    portalSelection.reset();
+#endif
     std::cout << "source-size\t" << width << 'x' << height << '\n'
               << "output-size\t" << video.output_width << 'x' << video.output_height << '\n'
               << (managed ? "capture\tselected source\n" :

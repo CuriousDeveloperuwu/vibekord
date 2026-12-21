@@ -1,5 +1,6 @@
 import {
   ChannelPermission,
+  createVibekordOffer,
   DEFAULT_ROLE_PERMISSIONS,
   Permission,
   RateLimiter,
@@ -7,7 +8,7 @@ import {
   ServerEvents,
   StreamKind
 } from '@sharkord/shared';
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { and, eq } from 'drizzle-orm';
 import { createFakeSocket, initTest } from '../../__tests__/helpers';
 import { tdb } from '../../__tests__/setup';
@@ -17,6 +18,7 @@ import {
   roles
 } from '../../db/schema';
 import { getRateLimit } from '../../helpers/rate-limits';
+import { setConnectionNegotiation } from '../../helpers/vibekord-negotiation';
 import { VoiceRuntime } from '../../runtimes/voice';
 import { pubsub } from '../../utils/pubsub';
 
@@ -767,6 +769,27 @@ describe('voice router', () => {
 
     // the client fires this on mute and on leaving, so the two can race. arriving late has to
     // be a no-op rather than an error the user sees
+    test('stale producer ID must not close the replacement', async () => {
+      const { runtime, caller, state } = await withProducer();
+      try {
+        await caller.voice.closeProducer({
+          kind: StreamKind.AUDIO,
+          producerId: 'old-producer'
+        });
+        expect(state.closed).toBe(false);
+        expect(runtime.getProducer(StreamKind.AUDIO, 2)?.id).toBe(
+          'audio-producer'
+        );
+        await caller.voice.closeProducer({
+          kind: StreamKind.AUDIO,
+          producerId: 'audio-producer'
+        });
+        expect(state.closed).toBe(true);
+      } finally {
+        await runtime.destroy();
+      }
+    });
+
     test('should ignore a close from a user who already left voice', async () => {
       const { caller } = await initTest(2);
 
@@ -801,6 +824,91 @@ describe('voice router', () => {
       await expect(
         caller.voice.closeProducer({ kind: StreamKind.AUDIO })
       ).rejects.toThrow('Voice runtime not found for this channel');
+    });
+  });
+
+  describe('restartProducerIce', () => {
+    test('restarts only the current negotiated send transport', async () => {
+      const runtime = new VoiceRuntime(VOICE_CHANNEL_ID);
+      const socket = createFakeSocket();
+      const { caller } = await initTest(1, undefined, {
+        getOwnWs: () => socket,
+        currentVoiceChannelId: VOICE_CHANNEL_ID
+      });
+
+      try {
+        await runtime.init();
+        runtime.addUser(1, { micMuted: false, soundMuted: false });
+        const before = await runtime.createProducerTransport(1);
+
+        await expect(
+          caller.voice.restartProducerIce({ transportId: before.id })
+        ).rejects.toThrow('ICE recovery not negotiated');
+
+        setConnectionNegotiation(socket, createVibekordOffer());
+        await expect(
+          caller.voice.restartProducerIce({ transportId: 'stale' })
+        ).rejects.toThrow('Producer transport not found');
+        await expect(
+          caller.voice.restartProducerIce({ transportId: '' })
+        ).rejects.toThrow('Too small');
+
+        const after = await caller.voice.restartProducerIce({
+          transportId: before.id
+        });
+        expect(after.usernameFragment).not.toBe(
+          before.iceParameters.usernameFragment
+        );
+        const transport = runtime.getProducerTransport(1);
+        expect(transport?.id).toBe(before.id);
+        expect(transport?.iceParameters).toEqual(after);
+
+        if (!transport) throw new Error('Test transport missing');
+        const restart = transport.restartIce.bind(transport);
+        spyOn(transport, 'restartIce').mockImplementationOnce(async () => {
+          const parameters = await restart();
+          await runtime.createProducerTransport(1);
+          return parameters;
+        });
+        await expect(
+          caller.voice.restartProducerIce({ transportId: before.id })
+        ).rejects.toThrow('Producer transport replaced');
+      } finally {
+        setConnectionNegotiation(socket, null);
+        await runtime.destroy();
+      }
+    });
+
+    test('requires voice permission independently from capability', async () => {
+      await revokeFromDefaultRole(Permission.JOIN_VOICE_CHANNELS);
+      const socket = createFakeSocket();
+      const { caller } = await initTest(2, undefined, {
+        getOwnWs: () => socket,
+        currentVoiceChannelId: VOICE_CHANNEL_ID
+      });
+      setConnectionNegotiation(socket, createVibekordOffer());
+      try {
+        await expect(
+          caller.voice.restartProducerIce({ transportId: 'transport' })
+        ).rejects.toThrow('Insufficient permissions');
+      } finally {
+        setConnectionNegotiation(socket, null);
+      }
+    });
+
+    test('rejects a negotiated request after leaving voice', async () => {
+      const socket = createFakeSocket();
+      const { caller } = await initTest(1, undefined, {
+        getOwnWs: () => socket
+      });
+      setConnectionNegotiation(socket, createVibekordOffer());
+      try {
+        await expect(
+          caller.voice.restartProducerIce({ transportId: 'transport' })
+        ).rejects.toThrow('User is not in a voice channel');
+      } finally {
+        setConnectionNegotiation(socket, null);
+      }
     });
   });
 

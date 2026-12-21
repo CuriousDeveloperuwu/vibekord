@@ -24,6 +24,7 @@ import { leaveVoiceRoute } from './leave';
 import { moveUserRoute } from './move';
 import { createNativeShareRoute, stopNativeShareRoute } from './native-share';
 import { produceRoute } from './produce';
+import { restartProducerIceRoute } from './restart-producer-ice';
 import { sendVoiceReactionRoute } from './send-reaction';
 import { setConsumerPausedRoute } from './set-consumer-paused';
 import { setConsumerQualityRoute } from './set-consumer-quality';
@@ -43,6 +44,7 @@ export const voiceRouter = t.router({
   connectConsumerTransport: connectConsumerTransportRoute,
   closeProducer: closeProducerRoute,
   produce: produceRoute,
+  restartProducerIce: restartProducerIceRoute,
   consume: consumeRoute,
   setConsumerQuality: setConsumerQualityRoute,
   setConsumerPaused: setConsumerPausedRoute,

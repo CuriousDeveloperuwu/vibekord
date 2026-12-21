@@ -1,7 +1,12 @@
-import { desktopMediaForServer } from '@sharkord/shared';
+import {
+  createDefaultGlobalMediaPreferences,
+  desktopMediaForServer,
+  nativeCaptureSettings
+} from '@sharkord/shared';
 import {
   app,
   BrowserWindow,
+  dialog,
   globalShortcut,
   Menu,
   nativeImage,
@@ -21,7 +26,7 @@ import { getAppFolder, openAppFolder } from './app-folder/open-app-folder';
 import { findDeepLink, parseDeepLink } from './deep-links/parse-deep-link';
 import { registerProtocol } from './deep-links/register-protocol';
 import { setActiveHotkeyServer } from './hotkeys/global-hotkeys';
-import { initI18n } from './i18n';
+import { i18n, initI18n } from './i18n';
 import { registerIpc } from './ipc/register-ipc';
 import { exportDiagnostics } from './logs/export-diagnostics';
 import {
@@ -31,6 +36,7 @@ import {
 } from './logs/logger';
 import { openLogsFolder } from './logs/open-logs-folder';
 import { buildAppMenu, getAppMenuKey } from './menu/app-menu';
+import { configureNativeCapturePrewarm } from './screen-share/native-capture';
 import { createSourcePicker } from './screen-share/source-picker';
 import { confirmExternalLink } from './servers/confirm-external-link';
 import { confirmMediaAccess } from './servers/confirm-media-access';
@@ -54,6 +60,7 @@ import {
   installUpdate,
   onUpdateStateChange,
   setAutoUpdateEnabled,
+  setReceiveReleaseCandidates,
   startAutoUpdater
 } from './updater/auto-updater';
 import { createServerViews } from './views/server-views';
@@ -111,6 +118,9 @@ const start = () => {
         microphoneLabels
       );
     },
+    onOpenServerSettings: () =>
+      controller.setSettingsOpen(true, 'server', 'admin'),
+    onCloseServerSettings: () => controller.setSettingsOpen(false),
     onOpenMediaSettings: () => controller.setSettingsOpen(true, 'voice-audio'),
     requestMediaAccess: (server, scope) =>
       confirmMediaAccess(win, controller, server, scope),
@@ -173,6 +183,7 @@ const start = () => {
   let appliedAutoStart: boolean | undefined;
   let appliedAutoUpdate: boolean | undefined;
   let appliedMenuKey: string | undefined;
+  let warmedVoiceServer: string | null = null;
 
   const controller = createServerController(
     getStorePath(),
@@ -182,7 +193,25 @@ const start = () => {
       shellView.webContents.send(IpcChannel.STATE_CHANGED, state);
 
       tray?.setUnread(state.unread);
-      setActiveHotkeyServer(views.getVoiceServerId() ?? state.selectedId);
+      const voiceServer = views.getVoiceServerId();
+      setActiveHotkeyServer(voiceServer ?? state.selectedId);
+      const screen = (
+        state.settings.globalMedia ?? createDefaultGlobalMediaPreferences()
+      ).devices;
+      const profile = nativeCaptureSettings({
+        ...screen,
+        screenCodec:
+          screen.screenCodec === 'video/AV1' ? 'video/AV1' : 'video/H264',
+        screenBitrate: Math.max(500, screen.screenBitrate)
+      })?.profile;
+      configureNativeCapturePrewarm(
+        (state.settings.screenShareEngine ??
+          (process.platform === 'linux' ? 'obs' : 'chromium')) === 'obs'
+          ? profile
+          : undefined,
+        !!voiceServer && voiceServer !== warmedVoiceServer
+      );
+      warmedVoiceServer = voiceServer;
 
       if (hasTray) {
         const iconServer = state.settings.dynamicTrayIcon
@@ -204,6 +233,8 @@ const start = () => {
         setAutoUpdateEnabled(appliedAutoUpdate);
       }
 
+      setReceiveReleaseCandidates(state.settings.receiveReleaseCandidates);
+
       const menuKey = getAppMenuKey(state);
 
       if (menuKey !== appliedMenuKey) {
@@ -221,7 +252,16 @@ const start = () => {
         );
       }
     },
-    net.fetch
+    net.fetch,
+    () =>
+      dialog.showMessageBoxSync(win, {
+        type: 'warning',
+        message: i18n.t('settings.discardTitle'),
+        buttons: [i18n.t('cancel'), i18n.t('settings.discard')],
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true
+      }) === 1
   );
 
   const requestRemove = (server: TServer) =>

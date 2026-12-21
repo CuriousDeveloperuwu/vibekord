@@ -99,7 +99,7 @@ const initialState: TAppState = {
   ),
   pauseNewStreamsByDefault: getLocalStorageItemBool(
     LocalStorageKey.PAUSE_NEW_STREAMS_BY_DEFAULT,
-    false
+    true
   ),
   muteStreamAudioByDefault: getLocalStorageItemBool(
     LocalStorageKey.MUTE_STREAM_AUDIO_BY_DEFAULT,

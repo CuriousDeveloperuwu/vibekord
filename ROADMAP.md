@@ -12,7 +12,7 @@ and a maintainable self-hosted chat platform. The active branch is
 | Automated checks | The parity run passed 2,934 Bun tests and 58 headless Chromium E2E tests, with two configured skips. The separate plugin suite passed all 17 tests. |
 | Linux packaging | The Linux x64 AppImage was built, extracted and verified. Installed runtime, portal and hardware coverage still need target-system checks. |
 | Open regressions | Firefox cases fail at received mono audio, including a Sharkord-only reference case. A consumer-close warning can appear at the end of a stream even when teardown completes. |
-| Release readiness | [RC6](https://github.com/CuriousDeveloperuwu/vibekord/releases/tag/v0.0.34-rc.6) is the current experimental candidate. Platform runtime, full interoperability, stability, security and distribution reviews remain open. |
+| Release readiness | [RC8](https://github.com/CuriousDeveloperuwu/vibekord/releases/tag/v0.0.34-rc.8) is the current experimental candidate. Platform runtime, full interoperability, stability, security and distribution reviews remain open. |
 
 See the [upstream comparison](docs/upstream-parity-0.1.4.md) and
 [regression and candidate review](docs/regression-release-0088-0089.md).
@@ -32,6 +32,28 @@ validate compatible and mismatched clients separately. The desktop shell loads
 the connected server's web client. Test mixed rooms with explicit reference
 versions and retain valid upstream simulcast alongside Vibekord's
 single-encoding sender path.
+
+## Unified desktop settings
+
+The control beside mute and deafen opens the desktop settings. The Server
+settings tab lets users select a configured server and edit their profile,
+notifications, password, sessions and other account preferences. The server
+administration menu opens the same tab for members with management permissions.
+Desktop-wide preferences remain available offline.
+
+Each selected server uses its existing authenticated view, so the selector
+leaves the active chat and voice server in place. The optional settings bridge
+uses the current Vibekord desktop contract. Older clients display their
+original interface within the server pane, and browsers use their existing
+settings pages.
+
+Verification passed formatting, types, lint, 3,047 workspace tests and both
+client builds. Linux Electron smoke tests against separate seeded servers
+verified the sidebar entry, server selection, profile save isolation,
+notifications and password screens, discard confirmation and menu reopening.
+An upstream Sharkord web client using desktop bridge v1 kept its settings
+accessible inside the pane. Four mixed Sharkord/Vibekord Chromium scenarios
+passed voice and screen sharing with audio in both directions.
 
 ## Voice and local media
 
@@ -61,9 +83,12 @@ in server streaming settings. The local codec benchmark also runs in desktop
 streaming settings without a server. Chromium uses saved quality settings
 when starting a share. OBS also offers a per-session quality disclosure with
 Auto, H.264 and AV1. Independent bitrate caps, diagnostics, multi-stream layouts
-and separate stream volume are available. Quick Stream includes a hotkey, local game matching,
-per-game quality profiles and League client/game capture follow with
-platform-specific support.
+and separate stream volume are available. Quick Stream uses the saved streaming
+defaults and captures the verified focused window on Windows/X11 after one-time
+local shortcut authorization. It retains League client/game capture follow.
+Wayland requires the compositor capture portal; Chromium's additional consent
+and unverified audio routes remain restricted. Old local per-game profiles are
+retained on disk but no longer override the defaults on a Quick Stream press.
 
 - Remote screen and external video cards offer local per-stream framing and
   optional WebGL2 NIS, FSR 1 EASU/RCAS or CAS enhancement. Cropping is also
@@ -72,6 +97,9 @@ platform-specific support.
   track, sender, audio, negotiated quality or server protocol. Native picture-in-picture
   retains the original video. Verify actual GPU performance, frame pacing, color,
   zoom, multi-stream layouts and recovery on Windows and Linux before release.
+  RC7 native source geometry recovery coalesces updates, retries transient
+  failures until the stream ends, and periodically reasserts the latest size.
+  Verify 21:9 → 16:9 → 21:9 across lost acknowledgments and server recovery.
   See [local stream presentation](docs/stream-presentation.md) for the shader
   smoke, the Chromium CSS clipping regression test and remaining verification.
   RC6 build revision `2fad876e` passed the Chromium check for square cropping
@@ -89,6 +117,10 @@ platform-specific support.
   audio. Unverified native windows remain video-only. Missing audio no longer
   generates a warning on each start or switch; the capture dialog explains
   browser limits and actual audio errors remain in diagnostics.
+  Explicit Wayland portal cancellation is distinguished from capture failures;
+  Windows OBS live discovery separates lightweight enumeration from less
+  frequent thumbnail and supplementary League refreshes. Verify both on
+  target systems, including cancellation during a live switch.
   Linux legacy OBS streams with an explicitly routed audio lease cannot switch
   without restarting; the new automatic video-only route can switch. Chromium
   League video follow silences the old application audio rather than reusing it.
@@ -100,6 +132,20 @@ platform-specific support.
   CTest cases and both Chromium audio E2E cases passed. The Chromium test
   verified old track teardown and stereo playback at the same receiver
   after switching the source. See [source switching](docs/source-switch.md).
+- Native start optimization: one successful hardware encoder initialization
+  before WHIP, then first-video verification on the real output. A one-shot
+  warm worker may prepare the OBS modules and blank graphics canvas for the
+  preferred profile; no capture source, audio, encoder or token is opened
+  while idle. Expiry, profile mismatch and unsupported helpers use the cold
+  path. Measure selection-to-streaming and receiver first-frame latency on
+  Windows and Wayland, including audio, failed hardware and rapid start/stop.
+- The existing local **Pause All New Streams by Default** preference applies to
+  new screen shares as well. If unset it defaults to on; saved choices still
+  win. Screen audio follows the video's choice in either arrival order.
+  Manual pause/play survives replacement of a live consumer and setting changes
+  do not resume active streams. The policy tests cover both defaults, audio-first
+  arrival and consumer replacement. Verify autoplay, late audio and visibility
+  in packaged desktop sessions.
 - Verify Chromium, managed OBS and external WHIP end to end. Cover source and
   audio consent, expired tokens, reconnect, failed starts, repeated stop and
   cleanup. Retain the Chromium path.
@@ -165,9 +211,14 @@ platform-specific support.
 - Validate hardware profiles and encoder fallback, HDR-to-SDR conversion,
   Windows region capture, Wayland portal selection and application audio.
 - Exercise Quick Stream with real games on Windows and Linux X11/Wayland.
-  Verify ambiguous detection, profiles and consent, lobby/game transitions,
-  manual override, reconnect and exact ownership of the stream being stopped.
-  Keep game detection and profiles on the device.
+  Verify foreground capture without options or source menus, saved quality and
+  engine, one-time shortcut approval and rebinding, unknown/closed windows,
+  lobby/game transitions, manual override, reconnect and exact ownership of the
+  stream being stopped. Native Windows Quick Stream uses HWND/PID/FILETIME WGC
+  and application loopback when supported; X11 Chromium audio is restricted to
+  one matching PipeWire process. Windows Chromium direct capture is video-only.
+  Wayland retains portal and audio consent when required. Real platform and
+  mixed-version tests remain pending.
 - Isolate Firefox mono/stereo behavior from the synthetic capture fixture,
   receiver playback and codec negotiation. Verify through the real SFU on
   both server products.
@@ -175,6 +226,108 @@ platform-specific support.
 See the [streaming benchmark procedure](docs/streaming-audit-0059.md),
 [Firefox audio audit](docs/opus-firefox-0066.md) and
 [resource and performance measurements](docs/performance-0083.md).
+
+## Performance follow-up
+
+The [performance review](docs/performance-review-rc8-followup.md#umsetzung)
+records the work on managed OBS preview backpressure, UDP queue pressure,
+startup bitrate feedback, shared media statistics, clip buffering, WebGL pixel
+budgets and indexed substring search. Migration 0045 backfills and maintains
+the search indexes. Validate installation on a copied production database and
+compare sustained captures on physical hardware and shaped links before
+release.
+
+Verification passed the full workspace suite (3,042 tests), followed by
+all 303 desktop tests after the final feedback-polling change. Formatting,
+types, lint, migration consistency, web and desktop builds, 13 native Linux
+tests, both Chromium SFU tests and four mixed Sharkord/Vibekord Chromium
+scenarios passed. The stubbed preload preserved upstream bridge methods.
+The opt-in clip export and a fragmented VP8/Opus WebM decoded successfully.
+The known consumer visibility warning can still appear during stream teardown.
+
+## Viewer highlights (RC8 follow-up)
+
+The highlights and verified updater follow-up passed 3,037 workspace tests,
+formatting, types, lint, both opt-in Chromium SFU tests and the web and
+desktop builds on the published RC8 source baseline.
+
+- A remote screen card can explicitly enable one local replay buffer per
+  renderer. It records viewed video at up to 1280×720 / 30 fps plus only the
+  associated stream audio. The buffer is limited to 180 seconds and 96 MiB of
+  completed clusters, with separate bounds on incomplete and queued chunks.
+  It stops on pause, deafen, source-track replacement, hidden document or
+  card unmount. No network upload happens until the viewer chooses to share.
+- The preview selects an end time and up to 30 seconds; actual boundaries
+  follow complete WebM clusters and video keyframes. The export remuxes
+  recorded slices without a second encode and omits local crop/enhancement.
+  Clips can be saved as WebM or explicitly posted to the current voice
+  channel's chat through the existing upload and message permissions, limits
+  and attachment pipeline. No server API or schema extension is required.
+- Local tests cover split unknown-length EBML clusters, history bounds,
+  keyframe selection and duration. FFmpeg VP8/Opus inputs split across
+  arbitrary byte boundaries produced three independently decodable clips.
+  The opt-in Chromium SFU test also builds a clip from a live MediaRecorder
+  buffer and downloads it. FFmpeg decoded both VP8 video and Opus audio from
+  that exported WebM. Packaged playback/seek, mixed peers, real uploads,
+  card remounts, source switches and CPU/GPU cost remain platform checks.
+  The replay buffer is opt-in and records the viewer's decoded media.
+
+## RC8 stream stability review
+
+The published RC8 candidate is `f7f62c3f`, which integrates the RC7 release
+changes with this working-tree review. Server and bundled web are
+`0.0.34-rc.8`. Desktop is `0.1.4-rc.8`. The two release workflows
+passed, and all 24 release files were verified before publication. The release
+revision passed 3,031 local workspace tests, 13 native Linux tests, two opt-in
+Chromium SFU tests and four mixed Sharkord/Vibekord Chromium scenarios. The
+packaged Linux x64 server passed the health check and served the web client.
+
+The RC8 Quick Stream and voice/network changes were ported onto the RC6
+development baseline. Quick Stream can start managed OBS directly on Windows,
+uses Chromium for verified X11 windows, and retains Wayland portal consent.
+The existing Sharkord bridge versions and unnegotiated media routes remain
+available.
+
+| Path | Check and evidence to collect on a live incident |
+| --- | --- |
+| Capture, encode and microphone | Chromium adapts its single video encoding under sustained encoder CPU pressure. Managed OBS reports capture lag and progress, and microphone processing now uses one gate in its existing DSP chain. Compare captured or encoded FPS, encode time and lagged frames with RTP loss before attributing frozen video to the network. |
+| Sender upload and shared router queue | Chromium keeps WebRTC congestion control. Managed OBS starts at the configured bitrate, subject to the 65,535 kbps hardware safety limit. With live encoder updates it backs off on SFU ingress NACKs or sustained feedback delay and recovers up to the configured bitrate. OBS, mic and other traffic still share the connection. Standalone OBS owns its encoder settings. Feedback request duration also includes server handling and can differ from WebRTC RTT. |
+| SFU forwarding | The initial outgoing estimate is 2 Mbps or the lower configured ceiling. Fan-out, retransmissions and keyframes can still raise outbound traffic. The worker reports sustained core pressure separately from whole-system CPU. Server warnings record new RTP loss, discards or NACKs on the affected transport. On Linux, warnings also record drops on the SFU UDP socket and sustained growth of its kernel send queue. Socket samples cover the server interface and do not measure queues at the sender, viewer or router. |
+| Viewer download, decode and display | The sidebar uses per-RTP-stream loss over the last sampling interval and shows the selected ICE pair RTT on each leg. Packet health logs add jitter, audio concealment and retransmissions. When transport statistics are healthy, compare receiver decode/drop/freeze counters and local presentation cost. |
+| Connection recovery | Optional send ICE restart is negotiated per socket and scoped to the current user's transport. Exhausting retries creates an empty send transport without resuming capture. A receive ICE failure can still require a voice reconnect if signaling remains connected. |
+
+Verification on `e5363816` plus the applied RC8 working-tree changes:
+
+- 3,002 workspace tests passed with `bun run test --timeout 15000`.
+  The final focused run passed 71 voice and native-share tests, including
+  transport replacement during ICE restart and expired WHIP feedback.
+- Workspace formatting, types and lint passed. The web and desktop bundles
+  built, and the Linux native helper passed all 10 CTest cases.
+- Both opt-in Chromium SFU tests passed, including screen audio across a
+  source change and push-to-talk at the receiver. The four mixed Chromium
+  cases against the Sharkord reference `052f8362` and the patched Vibekord
+  server passed voice, stereo screen audio, video and teardown. The known
+  consumer visibility warning still appeared when ending some shares.
+- The bundled preload accepted bridge versions 1 to 5 and rejected a version
+  mismatch in a stubbed IPC smoke test. Packaged Electron, physical encoders
+  and Windows command handling require platform runs.
+
+The follow-up for configured OBS startup bitrate and server drop warnings passed
+3,004 workspace tests, formatting, types, lint and both opt-in Chromium SFU
+tests. The Linux UDP parser test covers queue sizes, drop counts and port
+filtering. An isolated loopback socket with a small receive buffer reported 125
+kernel drops under a bounded burst. Sustained transmit queue growth under a
+real uplink bottleneck remains a field check.
+
+For a field reproduction, correlate sender and viewer diagnostic exports with
+the server logs over the same time range. A rising ingress NACK ratio points to
+the sender-to-SFU leg. A spike on one viewer with stable ingress calls for
+checking the SFU-to-viewer leg and that viewer's decode/render load. Compare
+wired/Wi-Fi, concurrent upload, OS/interface drops, SFU egress and single-core
+usage before changing transport limits. The reported 60k cumulative packets
+and 200 ms RTT do not identify the affected leg or the interval loss rate.
+A shaped link test and a sustained real OBS/Chromium run on target hardware
+remain release checks.
 
 ## Product and engineering priorities
 
@@ -235,9 +388,31 @@ The new integration candidates are deferred. Server release binaries use
   corresponding source obligations before distribution. Verify build
   provenance, signing where applicable and separate authenticated update
   channels before enabling automatic updates.
-- Packaged desktop clients check the stable `desktop-v<version>` releases on GitHub
-  and offer the release page for manual installation. Verify notifications and
-  manual installation with a published stable release on each supported platform.
+- Packaged desktop clients check stable desktop releases. The local release
+  candidate checkbox defaults to enabled on RC installs and disabled on stable
+  installs. An explicit choice persists across updates and triggers a new check.
+  With candidates enabled the updater offers the highest newer compatible
+  installer by desktop version. The RC8 follow-up uses the official GitHub
+  release API's asset digest and size over HTTPS, a fixed repository and
+  bounded streaming downloads, then rechecks the staged file before any
+  execution. Linux writable user-owned AppImages are replaced atomically
+  with a rollback copy; supported NSIS installations launch the verified
+  installer on confirmation. MSI, macOS, unsupported installs and missing
+  digests retain the manual release link. Channel switches invalidate pending
+  checks/downloads; no update installs automatically on ordinary quit.
+  GitHub API digests establish transport integrity, not an independent
+  developer signature. Code signing and build provenance still need the
+  distribution audit. The original RC7 release-selection tests remain, and
+  isolated tests cover digest and size mismatches, bad redirects, cancelled
+  downloads and staged file verification. A Linux smoke test with stubbed
+  Electron verified atomic replacement, retention of the previous image and
+  restoration when relaunch throws. Real packaged installation, NSIS/UAC
+  and channel transitions require Windows/Linux tests.
+- Verify native source-dimension updates on manual and League switches,
+  automatic removal of encoder padding, preservation of viewer crop preference,
+  live Windows source enumeration, and silent explicit picker cancellation.
+  A fixed OBS encoder canvas still costs pixels when source and output aspect
+  differ; source-shaped encoding without interrupting the share is future work.
 - Keep release notes and documentation aligned with the actual candidate and
   obtain explicit review of failed or missing critical checks before release.
 

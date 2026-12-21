@@ -215,5 +215,20 @@
   "screenShareActions": "Действия трансляции",
   "switchScreenShareSource": "Сменить источник",
   "stopScreenShare": "Остановить трансляцию",
-  "failedSwitchScreenShare": "Не удалось сменить источник трансляции."
+  "failedSwitchScreenShare": "Не удалось сменить источник трансляции.",
+  "highlightClips": "Клипы",
+  "highlightEnable": "Включить буфер",
+  "highlightStop": "Остановить буфер",
+  "highlightConsent": "Сохраняет до 3 минут трансляции на вашем устройстве. Включает звук трансляции, но не голосовой чат. Ничего не отправляется, пока вы не поделитесь клипом.",
+  "highlightBuffered": "Локально сохранено {{seconds}} с",
+  "highlightEndAgo": "Конец клипа {{seconds}} с назад",
+  "highlightLength": "Длительность: до {{seconds}} с",
+  "highlightPreview": "Просмотр клипа",
+  "highlightActualLength": "Клип: {{seconds}} с",
+  "highlightSave": "Сохранить клип",
+  "highlightShare": "Отправить в чат голосового канала",
+  "highlightShared": "Клип отправлен.",
+  "highlightShareFailed": "Не удалось поделиться клипом.",
+  "highlightFailed": "Не удалось записать трансляцию.",
+  "highlightNotReady": "Недостаточно сохранённого видео."
 }

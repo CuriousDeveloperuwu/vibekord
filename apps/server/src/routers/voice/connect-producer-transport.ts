@@ -6,7 +6,8 @@ import { protectedProcedure } from '../../utils/trpc';
 const connectProducerTransportRoute = protectedProcedure
   .input(
     z.object({
-      dtlsParameters: z.any()
+      dtlsParameters: z.any(),
+      transportId: z.string().min(1).max(128).optional()
     })
   )
   .mutation(async ({ input, ctx }) => {
@@ -14,10 +15,14 @@ const connectProducerTransportRoute = protectedProcedure
 
     const producerTransport = runtime.getProducerTransport(ctx.user.id);
 
-    invariant(producerTransport, {
-      code: 'NOT_FOUND',
-      message: 'Producer transport not found'
-    });
+    invariant(
+      producerTransport &&
+        (!input.transportId || producerTransport.id === input.transportId),
+      {
+        code: 'NOT_FOUND',
+        message: 'Producer transport not found'
+      }
+    );
 
     await producerTransport.connect({ dtlsParameters: input.dtlsParameters });
   });

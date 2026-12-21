@@ -16,6 +16,7 @@ const desktopSettingsSchema = z.strictObject({
   startToTray: z.boolean(),
   dynamicTrayIcon: z.boolean(),
   autoUpdate: z.boolean(),
+  receiveReleaseCandidates: z.boolean().optional(),
   captureAllAudioOutputs: z.boolean(),
   gpuEncoding: z.boolean(),
   screenShareEngine: z.enum(['chromium', 'obs']).optional(),
@@ -46,5 +47,23 @@ const DEFAULT_SETTINGS: TDesktopSettings = {
   spellcheck: true
 };
 
-export { DEFAULT_SETTINGS, desktopSettingsSchema };
+// release assets and installed desktop versions use the stable and rc.N forms
+const DESKTOP_VERSION =
+  /^(0|[1-9][0-9]{0,11})\.(0|[1-9][0-9]{0,11})\.(0|[1-9][0-9]{0,11})(?:-rc\.([1-9][0-9]{0,11}))?$/;
+
+const receivesReleaseCandidates = (
+  version: string,
+  preference: boolean | undefined
+) => {
+  const match = DESKTOP_VERSION.exec(version);
+
+  return preference ?? Boolean(match?.[4]);
+};
+
+export {
+  DEFAULT_SETTINGS,
+  DESKTOP_VERSION,
+  desktopSettingsSchema,
+  receivesReleaseCandidates
+};
 export type { TDesktopSettings };

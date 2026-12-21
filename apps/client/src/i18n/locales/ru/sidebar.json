@@ -29,7 +29,7 @@
   "rate": "Скорость",
   "packets": "Пакеты",
   "rtt": "RTT",
-  "packetsLost": "Потеряно",
+  "packetsLostInterval": "Потеряно с последнего обновления",
   "screenShare": "Демонстрация экрана",
   "codec": "Кодек",
   "encoder": "Кодировщик",

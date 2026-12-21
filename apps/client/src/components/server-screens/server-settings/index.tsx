@@ -30,9 +30,13 @@ import { Storage } from './storage';
 import { Updates } from './updates';
 import { Users as UsersSection } from './users';
 
-type TServerSettingsProps = TServerScreenBaseProps;
+type TServerSettingsProps = TServerScreenBaseProps & {
+  switchSettings?: () => void;
+  embedded?: boolean;
+};
 
-const ServerSettings = memo(({ close }: TServerSettingsProps) => {
+const ServerSettings = memo((props: TServerSettingsProps) => {
+  const { close, switchSettings, embedded } = props;
   const { t } = useTranslation('settings');
   const can = useCan();
   const pluginsEnabled = usePluginsEnabled();
@@ -148,6 +152,9 @@ const ServerSettings = memo(({ close }: TServerSettingsProps) => {
     <SettingsShell
       title={t('serverSettingsTitle')}
       close={close}
+      embedded={embedded}
+      switchSettings={switchSettings}
+      switchLabel={t('userSettingsTitle')}
       entries={entries}
       pluginEntries={pluginEntries}
     />

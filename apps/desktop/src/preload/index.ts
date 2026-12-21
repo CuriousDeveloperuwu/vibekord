@@ -36,6 +36,10 @@ const api: TDesktopApi = {
   setAdding: (adding) => invoke(IpcChannel.SET_ADDING, adding),
   setRailHidden: (hidden) => invoke(IpcChannel.SET_RAIL_HIDDEN, hidden),
   setSettingsOpen: (open) => invoke(IpcChannel.SET_SETTINGS_OPEN, open),
+  confirmLeaveServerSettings: () =>
+    invoke(IpcChannel.CONFIRM_LEAVE_SERVER_SETTINGS),
+  setServerSettingsPane: (pane) =>
+    invoke(IpcChannel.SET_SERVER_SETTINGS_PANE, pane),
   updateSettings: (settings) => invoke(IpcChannel.UPDATE_SETTINGS, settings),
   cancelNativeEncoderBenchmark: (id) =>
     invoke(IpcChannel.CANCEL_NATIVE_ENCODER_BENCHMARK, id),

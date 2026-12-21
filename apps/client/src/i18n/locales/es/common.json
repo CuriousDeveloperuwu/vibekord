@@ -213,5 +213,20 @@
   "screenShareActions": "Acciones de transmisión",
   "switchScreenShareSource": "Cambiar fuente",
   "stopScreenShare": "Detener transmisión",
-  "failedSwitchScreenShare": "No se pudo cambiar la fuente de transmisión."
+  "failedSwitchScreenShare": "No se pudo cambiar la fuente de transmisión.",
+  "highlightClips": "Clips destacados",
+  "highlightEnable": "Activar búfer",
+  "highlightStop": "Detener búfer",
+  "highlightConsent": "Guarda hasta 3 minutos de esta transmisión en tu dispositivo. Incluye el audio de la transmisión, no el chat de voz. No se sube nada hasta que compartas un clip.",
+  "highlightBuffered": "{{seconds}} s guardados localmente",
+  "highlightEndAgo": "El clip termina hace {{seconds}} s",
+  "highlightLength": "Duración: hasta {{seconds}} s",
+  "highlightPreview": "Vista previa",
+  "highlightActualLength": "Clip: {{seconds}} s",
+  "highlightSave": "Guardar clip",
+  "highlightShare": "Enviar al chat de voz",
+  "highlightShared": "Clip enviado.",
+  "highlightShareFailed": "No se pudo compartir el clip.",
+  "highlightFailed": "No se pudo grabar la transmisión.",
+  "highlightNotReady": "Aún no hay suficiente vídeo guardado."
 }

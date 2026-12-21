@@ -49,7 +49,9 @@ const createFakeViews = () => {
     pendingLoads: [] as (() => void)[],
     throttled: [] as boolean[],
     spellcheck: [] as boolean[],
-    reloaded: [] as string[]
+    reloaded: [] as string[],
+    dirty: false,
+    settingsPanes: [] as { id: string | null; visible: boolean }[]
   };
 
   const opened = new Set<string>();
@@ -69,6 +71,9 @@ const createFakeViews = () => {
     reload: (server: TServer) => calls.reloaded.push(server.id),
     getStatus: (id: string) => calls.statuses[id] ?? 'idle',
     hideAll: () => calls.hidden++,
+    hasDirtySettings: () => calls.dirty,
+    setSettingsPane: (pane: { id: string } | null, visible: boolean) =>
+      calls.settingsPanes.push({ id: pane?.id ?? null, visible }),
     remove: (id: string) => calls.removed.push(id),
     setLayout: (layout: { railVisible: boolean; fullShell: boolean }) =>
       calls.layouts.push(layout),
@@ -92,13 +97,14 @@ describe('server controller', () => {
   let filePath = '';
   let states: TServersState[] = [];
 
-  const create = () => {
+  const create = (confirmDiscard?: () => boolean) => {
     const { views, calls } = createFakeViews();
     const controller = createServerController(
       filePath,
       views,
       (state) => states.push(state),
-      fetch
+      fetch,
+      confirmDiscard
     );
 
     return { controller, calls };
@@ -121,6 +127,57 @@ describe('server controller', () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
+  test('opens another server’s settings without selecting that server', async () => {
+    const { controller, calls } = create();
+    await controller.add(startServer('first', 'First'));
+    await controller.add(startServer('second', 'Second'));
+    controller.select('first');
+    controller.setSettingsOpen(true);
+    controller.setServerSettingsPane({
+      id: 'second',
+      mode: 'account',
+      bounds: { x: 300, y: 120, width: 500, height: 600 }
+    });
+    expect(controller.getState().selectedId).toBe('first');
+    expect(calls.shown.at(-1)).toBe('first');
+    expect(calls.settingsPanes.at(-1)).toEqual({ id: 'second', visible: true });
+
+    controller.setOverlay(true);
+    expect(calls.settingsPanes.at(-1)).toEqual({
+      id: 'second',
+      visible: false
+    });
+    controller.setOverlay(false);
+    expect(calls.settingsPanes.at(-1)).toEqual({ id: 'second', visible: true });
+
+    controller.setSettingsOpen(false);
+    expect(calls.settingsPanes.at(-1)).toEqual({ id: null, visible: true });
+    expect(calls.shown.at(-1)).toBe('first');
+
+    controller.setSettingsOpen(true);
+    const { settingsRequest } = controller.getState();
+    controller.setSettingsOpen(true);
+    expect(controller.getState().settingsRequest).toBe(settingsRequest + 1);
+  });
+
+  test('keeps unsaved server settings open when discarding is canceled', async () => {
+    let confirmed = false;
+    const { controller, calls } = create(() => confirmed);
+    await controller.add(startServer('first', 'First'));
+    await controller.add(startServer('second', 'Second'));
+    controller.setSettingsOpen(true, 'server');
+    calls.dirty = true;
+
+    controller.setSettingsOpen(false);
+    controller.select('first');
+    expect(controller.getState().settingsOpen).toBe(true);
+    expect(controller.getState().selectedId).toBe('second');
+
+    confirmed = true;
+    controller.setSettingsOpen(false);
+    expect(controller.getState().settingsOpen).toBe(false);
+  });
+
   test('a first start exposes desktop settings without any servers', () => {
     const { controller } = create();
 
@@ -131,6 +188,8 @@ describe('server controller', () => {
       pendingAddress: null,
       settingsOpen: false,
       settingsTab: 'general',
+      settingsRequest: 0,
+      settingsMode: 'account',
       settings: DEFAULT_SETTINGS,
       railVisible: true,
       railLocked: false,

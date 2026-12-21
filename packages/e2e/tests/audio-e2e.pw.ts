@@ -252,6 +252,20 @@ for (const ptt of [false, true]) {
           );
           const shareVideo = shareCard.locator('video');
           await shareCard.hover();
+          await shareCard.getByTitle('Highlights', { exact: true }).click();
+          await receiver.getByRole('button', { name: 'Enable buffer' }).click();
+          const clipPreview = receiver.getByRole('button', {
+            name: 'Preview clip'
+          });
+          await expect(clipPreview).toBeEnabled({ timeout: 20000 });
+          await clipPreview.click();
+          const [clipDownload] = await Promise.all([
+            receiver.waitForEvent('download'),
+            receiver.getByRole('button', { name: 'Save clip' }).click()
+          ]);
+          await clipDownload.saveAs(path.join(directory, 'highlight.webm'));
+          await receiver.keyboard.press('Escape');
+          await shareCard.hover();
           const appearance = shareCard.getByTitle('Stream appearance');
           await appearance.click();
           await expect(appearance).toHaveAttribute('aria-expanded', 'true');

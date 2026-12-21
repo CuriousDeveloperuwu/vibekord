@@ -29,7 +29,7 @@
   "rate": "速率",
   "packets": "数据包",
   "rtt": "RTT",
-  "packetsLost": "丢包",
+  "packetsLostInterval": "自上次刷新以来丢包数",
   "screenShare": "屏幕共享",
   "codec": "编解码器",
   "encoder": "编码器",

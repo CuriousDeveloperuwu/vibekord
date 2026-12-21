@@ -38,8 +38,10 @@ import type { TNativeEncoderSelection } from '../../shared/native-encoder';
 import type {
   TPickableSource,
   TServer,
+  TServerSettingsPane,
   TServerStatus
 } from '../../shared/types';
+import { comboToAccelerator } from '../hotkeys/combo-to-accelerator';
 import {
   clearServerHotkeys,
   getHotkeyCapabilities,
@@ -57,7 +59,10 @@ import {
   createLeagueCaptureFollow,
   listNativeLeagueWindows
 } from '../screen-share/league-capture-follow';
-import { findMissingLeagueWindows } from '../screen-share/league-window';
+import {
+  findMissingLeagueWindows,
+  matchNativeLeagueWindows
+} from '../screen-share/league-window';
 import {
   canUseNativeCapture,
   listNativeAudioApplications,
@@ -69,6 +74,13 @@ import {
 } from '../screen-share/native-capture';
 import { createQuickStream } from '../screen-share/quick-stream';
 import {
+  sameGameWindow,
+  type TGameWindowIdentity
+} from '../screen-share/quick-stream-model';
+import { readGameWindow } from '../screen-share/quick-stream-platform';
+import { createSourcePickerRefresh } from '../screen-share/source-picker-refresh';
+import {
+  listChromiumAudioProcesses,
   startSystemAudio,
   stopSystemAudio
 } from '../screen-share/system-audio';
@@ -154,7 +166,8 @@ type TServerViewsOptions = {
   requestExternalLink: (server: TServer, url: string) => Promise<boolean>;
   pickSource: (
     sources: DesktopCapturerSource[],
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    refresh?: () => Promise<DesktopCapturerSource[]>
   ) => Promise<string | null>;
   pickAudio: (sources: TPickableSource[]) => Promise<string | null>;
   shouldCaptureAllAudioOutputs: () => boolean;
@@ -165,6 +178,8 @@ type TServerViewsOptions = {
     microphoneLabels?: readonly string[]
   ) => TSharedMediaPreferences | null;
   onOpenMediaSettings: () => void;
+  onOpenServerSettings: () => void;
+  onCloseServerSettings: () => void;
 };
 
 // the shell is a view of its own so it can be drawn over the server views
@@ -182,7 +197,9 @@ const createServerViews = (
     getDefaultScreenShareEngine = () => undefined,
     getNativeEncoderBackend = () => 'auto',
     getGlobalMediaPreferences,
-    onOpenMediaSettings
+    onOpenMediaSettings,
+    onOpenServerSettings,
+    onCloseServerSettings
   }: TServerViewsOptions
 ) => {
   const views = new Map<string, WebContentsView>();
@@ -237,6 +254,9 @@ const createServerViews = (
   const voiceServerIds = new Set<string>();
   let activeId: string | null = null;
   let layoutState: TLayout = { railVisible: false, fullShell: false };
+  let settingsPane: (TServerSettingsPane & { server: TServer }) | null = null;
+  let showSettingsPane = true;
+  let settingsDirty = false;
   let backgroundThrottled = true;
   let spellcheckEnabled = true;
 
@@ -256,6 +276,22 @@ const createServerViews = (
     if (layoutState.fullShell) {
       shellView.setBounds({ x: 0, y: 0, width, height });
       shellView.setVisible(true);
+      const pane = settingsPane;
+      const view = pane && views.get(pane.id);
+      if (pane && view && showSettingsPane) {
+        const { bounds } = pane;
+        const x = Math.min(width, Math.max(inset, bounds.x));
+        const y = Math.min(height, bounds.y);
+        const paneWidth = Math.min(width - x, bounds.width);
+        const paneHeight = Math.min(height - y, bounds.height);
+        view.setBounds({ x, y, width: paneWidth, height: paneHeight });
+        view.setVisible(
+          pageStates.get(pane.id) === 'loaded' &&
+            paneWidth > 0 &&
+            paneHeight > 0
+        );
+        win.contentView.addChildView(view);
+      }
     } else {
       shellView.setBounds({ x: 0, y: 0, width: inset, height });
       shellView.setVisible(inset > 0);
@@ -279,9 +315,15 @@ const createServerViews = (
   const createView = (server: TServer) => {
     const leagueFollow = createLeagueCaptureFollow(win);
     let audioGeneration = 0;
+    let quickAudioGeneration = 0;
     let manualSwitchUntil = 0;
     let pendingAudio:
-      { at: number; selection: TChromiumAudioSelection } | undefined;
+      | {
+          at: number;
+          selection: TChromiumAudioSelection;
+          quickWindow?: TGameWindowIdentity;
+        }
+      | undefined;
     const clearSystemAudio = () => {
       audioGeneration += 1;
       manualSwitchUntil = 0;
@@ -529,13 +571,42 @@ const createServerViews = (
       connectionStates.get(server.id) === 'connected';
     const quickStream = createQuickStream(
       win,
-      pickSource,
+      new URL(server.url).origin,
       quickAllowed,
       () => requestMediaAccess(server),
       async (source) => {
         if (!quickAllowed() || !leagueFollow.prepare()) return false;
         await leagueFollow.confirm(source, leagueFollow.begin());
         return quickAllowed();
+      },
+      () =>
+        process.platform === 'linux' &&
+        getGlobalMediaPreferences(server.id)?.devices.shareSystemAudio === true,
+      (identity) => {
+        quickAudioGeneration++;
+        pendingAudio = undefined;
+        if (
+          !quickAllowed() ||
+          process.platform !== 'linux' ||
+          getGlobalMediaPreferences(server.id)?.devices.shareSystemAudio !==
+            true
+        )
+          return;
+        // Only a unique PipeWire application owned by the verified X11 PID.
+        // Never guess a child process or widen to system audio.
+        const matches = listChromiumAudioProcesses().filter(
+          ({ pid }) => pid === String(identity.pid)
+        );
+        if (matches.length === 1)
+          pendingAudio = {
+            at: Date.now(),
+            selection: matches[0]!,
+            quickWindow: identity
+          };
+      },
+      () => {
+        quickAudioGeneration++;
+        if (pendingAudio?.quickWindow) pendingAudio = undefined;
       }
     );
     quickCancels.set(server.id, quickStream.cancel);
@@ -623,7 +694,8 @@ const createServerViews = (
       if (
         event.senderFrame &&
         event.senderFrame === view.webContents.mainFrame &&
-        activeId === server.id &&
+        (activeId === server.id ||
+          (showSettingsPane && settingsPane?.id === server.id)) &&
         isSameOrigin(server.url, event.senderFrame.url)
       )
         onOpenMediaSettings();
@@ -640,14 +712,50 @@ const createServerViews = (
         isSameOrigin(server.url, event.senderFrame.url) &&
         canUseNativeCapture(server.url)
     );
-    const isCurrentObsFrame = (frame: WebFrameMain | null) =>
+    const isCurrentServerFrame = (frame: WebFrameMain | null) =>
       !view.webContents.isDestroyed() &&
       !!frame &&
       !frame.detached &&
       frame === view.webContents.mainFrame &&
       isSameOrigin(server.url, frame.url);
+    view.webContents.ipc.handle(
+      BridgeChannel.GET_SERVER_SETTINGS_MODE,
+      (event) =>
+        isCurrentServerFrame(event.senderFrame) &&
+        settingsPane?.id === server.id
+          ? settingsPane.mode
+          : null
+    );
+    view.webContents.ipc.handle(BridgeChannel.OPEN_SERVER_SETTINGS, (event) => {
+      if (activeId === server.id && isCurrentServerFrame(event.senderFrame))
+        onOpenServerSettings();
+    });
+    view.webContents.ipc.handle(
+      BridgeChannel.CLOSE_SERVER_SETTINGS,
+      (event) => {
+        if (
+          showSettingsPane &&
+          settingsPane?.id === server.id &&
+          isCurrentServerFrame(event.senderFrame)
+        ) {
+          settingsDirty = false;
+          onCloseServerSettings();
+        }
+      }
+    );
+    view.webContents.ipc.on(
+      BridgeChannel.SET_SERVER_SETTINGS_DIRTY,
+      (event, dirty: unknown) => {
+        if (
+          settingsPane?.id === server.id &&
+          typeof dirty === 'boolean' &&
+          isCurrentServerFrame(event.senderFrame)
+        )
+          settingsDirty = dirty;
+      }
+    );
     const ownsObsSession = (frame: WebFrameMain | null) =>
-      isCurrentObsFrame(frame) &&
+      isCurrentServerFrame(frame) &&
       voiceServerIds.has(server.id) &&
       connectedClients.has(server.id) &&
       connectionStates.get(server.id) === 'connected';
@@ -658,30 +766,49 @@ const createServerViews = (
       async (signal: AbortSignal) => {
         if (!manual) leagueFollow.prepare();
         const followRequest = manual ? undefined : leagueFollow.begin();
-        const [sources, nativeLeague] = await Promise.all([
-          desktopCapturer.getSources({
-            types: ['screen', 'window'],
-            thumbnailSize: THUMBNAIL_SIZE
-          }),
-          listNativeLeagueWindows()
-        ]);
+        const refreshSources = createSourcePickerRefresh(
+          (withThumbnails) =>
+            desktopCapturer.getSources({
+              types: ['screen', 'window'],
+              thumbnailSize: withThumbnails
+                ? THUMBNAIL_SIZE
+                : { width: 0, height: 0 },
+              fetchWindowIcons: false
+            }),
+          listNativeLeagueWindows
+        );
+        const enumerate = async () => {
+          const { sources, native: nativeLeague } = await refreshSources();
+          const missing = findMissingLeagueWindows(sources, nativeLeague);
+          const offered = [
+            ...sources,
+            ...missing.map(({ sourceId, role }): DesktopCapturerSource => {
+              const image = nativeImage.createEmpty();
+              return {
+                id: sourceId,
+                name: i18n.t(`nativeWindows.league.${role}`),
+                thumbnail: image,
+                display_id: '',
+                appIcon: image
+              };
+            })
+          ];
+          return { offered, missing };
+        };
+        let latest = await enumerate();
         if (signal.aborted || !canStart()) return;
-        const missing = findMissingLeagueWindows(sources, nativeLeague);
-        const offered = [
-          ...sources,
-          ...missing.map(({ sourceId, role }): DesktopCapturerSource => {
-            const image = nativeImage.createEmpty();
-            return {
-              id: sourceId,
-              name: i18n.t(`nativeWindows.league.${role}`),
-              thumbnail: image,
-              display_id: '',
-              appIcon: image
-            };
-          })
-        ];
-        const selectedId = await pickSource(offered, signal);
+        const refresh = async () => {
+          if (signal.aborted || !canStart()) return [];
+          const next = await enumerate();
+          if (signal.aborted || !canStart()) return [];
+          latest = next;
+          return next.offered;
+        };
+        const selectedId = await pickSource(latest.offered, signal, refresh);
         if (signal.aborted || !canStart() || !selectedId) return;
+        // The selected ID and native League identity must come from the same
+        // latest offered list. Identity is still rechecked after consent.
+        const { offered, missing } = latest;
         const source = offered.find(({ id }) => id === selectedId);
         if (!source) return;
         const handle = getWindowsWindowHandle(source.id);
@@ -694,8 +821,22 @@ const createServerViews = (
         const nativeSelection = missing.find(
           ({ sourceId }) => sourceId === selectedId
         );
-        if (nativeSelection && !identity)
-          throw new Error(i18n.t('nativeWindows.windowChanged'));
+        // A cached native-only item is only a display hint. Revalidate its
+        // actual executable before granting capture or process-audio access.
+        if (nativeSelection) {
+          const actual =
+            identity?.executable && handle
+              ? matchNativeLeagueWindows([
+                  { id: handle, executable: identity.executable }
+                ])[0]
+              : undefined;
+          if (
+            !actual ||
+            actual.role !== nativeSelection.role ||
+            actual.root !== nativeSelection.root
+          )
+            throw new Error(i18n.t('nativeWindows.windowChanged'));
+        }
         const canUseApp = Boolean(
           identity &&
           !ownPids.includes(identity.pid) &&
@@ -806,7 +947,7 @@ const createServerViews = (
             ? pickWindowsObsSource(canStart, false)
             : undefined,
           (endedId) => {
-            if (isCurrentObsFrame(senderFrame))
+            if (isCurrentServerFrame(senderFrame))
               senderFrame.send(BridgeChannel.LOCAL_SCREEN_ENDED, endedId);
           }
         );
@@ -866,9 +1007,55 @@ const createServerViews = (
           quickTicket === undefined
             ? undefined
             : quickStream.claimNative(quickTicket);
+        const quickWindow = attempt?.identity;
+        const requestedAudio =
+          quickTicket !== undefined &&
+          getGlobalMediaPreferences(server.id)?.devices.shareSystemAudio ===
+            false
+            ? 'off'
+            : audio;
         if (quickTicket !== undefined && !attempt)
           throw new Error('Quick Stream authorization expired');
         try {
+          let pickTarget: Parameters<typeof startNativeCapture>[10];
+          if (quickWindow) {
+            pickTarget = async (signal: AbortSignal) => {
+              if (
+                !attempt ||
+                signal.aborted ||
+                !canStart() ||
+                !(await attempt.verifyWindow()) ||
+                signal.aborted ||
+                !canStart()
+              )
+                return;
+              const handle = getWindowsWindowHandle(quickWindow.sourceId);
+              if (!handle) return;
+              const metrics = app.getAppMetrics();
+              const ownPids = [process.pid, ...metrics.map(({ pid }) => pid)];
+              if (ownPids.includes(quickWindow.pid)) return;
+              const league = matchNativeLeagueWindows([
+                { id: handle, executable: quickWindow.executable }
+              ])[0];
+              const shareAudio =
+                requestedAudio === 'auto' &&
+                supportsWindowsProcessLoopback(release()) &&
+                getGlobalMediaPreferences(server.id)?.devices
+                  .shareSystemAudio === true;
+              return {
+                source: `window:${handle}:${quickWindow.pid}:${quickWindow.started}`,
+                windowsAudio: shareAudio ? 'application' : 'off',
+                leagueRoot: league?.root,
+                // Use the verified HWND (WGC), not title matching, for Quick Stream.
+                gameCapture: false
+              };
+            };
+          } else if (process.platform === 'win32') {
+            pickTarget = pickWindowsObsSource(
+              canStart,
+              requestedAudio === 'auto' || requestedAudio === 'system'
+            );
+          }
           const captureId = await startNativeCapture(
             captureOwner,
             server.url,
@@ -876,7 +1063,7 @@ const createServerViews = (
             profile,
             codec,
             bitrate,
-            audio,
+            requestedAudio,
             attempt?.signal,
             getNativeEncoderBackend(),
             (packet) => {
@@ -894,12 +1081,7 @@ const createServerViews = (
                 return;
               frame.send(BridgeChannel.NATIVE_PREVIEW_PACKET, packet);
             },
-            process.platform === 'win32'
-              ? pickWindowsObsSource(
-                  canStart,
-                  audio === 'auto' || audio === 'system'
-                )
-              : undefined
+            pickTarget
           );
           // Legacy bridge callers still receive void. Quick callers get an opaque local ID.
           if (attempt) {
@@ -1032,6 +1214,7 @@ const createServerViews = (
           return;
         }
 
+        if (settingsPane?.id === server.id) settingsDirty = false;
         pageStates.set(server.id, 'loading');
         unread.delete(server.id);
         connectionStates.delete(server.id);
@@ -1195,6 +1378,7 @@ const createServerViews = (
       clearServerHotkeys(server.id);
     });
 
+    let quickBindingSignature = '';
     view.webContents.ipc.handle(BridgeChannel.SET_HOTKEYS, (event, payload) => {
       const parsed = hotkeyBindingsSchema.safeParse(payload);
 
@@ -1210,6 +1394,18 @@ const createServerViews = (
         ({ actionId }) => actionId !== QUICK_STREAM_ACTION || mainFrame
       );
 
+      const quickCombos: string[] = [];
+      for (const binding of bindings) {
+        if (binding.actionId !== QUICK_STREAM_ACTION) continue;
+        const result = comboToAccelerator(binding.combo);
+        if ('accelerator' in result && result.accelerator)
+          quickCombos.push(result.accelerator);
+      }
+      const signature = JSON.stringify([...new Set(quickCombos)].sort());
+      if (signature !== quickBindingSignature) {
+        quickBindingSignature = signature;
+        quickStream.cancel();
+      }
       return setServerHotkeys(
         server.id,
         bindings,
@@ -1217,7 +1413,10 @@ const createServerViews = (
           if (
             actionId === QUICK_STREAM_ACTION &&
             phase === 'down' &&
-            !quickStream.arm()
+            !quickStream.arm(
+              quickCombos,
+              () => signature === quickBindingSignature
+            )
           )
             return;
           view.webContents.send(BridgeChannel.HOTKEY_PRESSED, actionId, phase);
@@ -1242,7 +1441,10 @@ const createServerViews = (
       BridgeChannel.PREPARE_QUICK_STREAM,
       (event, profile: unknown, allowPicker: unknown) =>
         quickFrameAllowed(event.senderFrame)
-          ? quickStream.prepare(profile, allowPicker)
+          ? quickStream.prepare(
+              getGlobalMediaPreferences(server.id)?.devices ?? profile,
+              allowPicker
+            )
           : null
     );
     view.webContents.ipc.handle(
@@ -1307,37 +1509,58 @@ const createServerViews = (
     view.webContents.on('destroyed', leagueFollow.cancel);
     view.webContents.on('render-process-gone', leagueFollow.cancel);
 
-    view.webContents.ipc.handle(BridgeChannel.START_SYSTEM_AUDIO, (event) => {
-      if (
-        !event.senderFrame ||
-        event.senderFrame !== view.webContents.mainFrame ||
-        !isSameOrigin(server.url, event.senderFrame.url) ||
-        activeId !== server.id ||
-        !voiceServerIds.has(server.id) ||
-        !connectedClients.has(server.id) ||
-        connectionStates.get(server.id) !== 'connected'
-      ) {
-        return false;
-      }
+    view.webContents.ipc.handle(
+      BridgeChannel.START_SYSTEM_AUDIO,
+      async (event) => {
+        if (
+          !event.senderFrame ||
+          event.senderFrame !== view.webContents.mainFrame ||
+          !isSameOrigin(server.url, event.senderFrame.url) ||
+          activeId !== server.id ||
+          !voiceServerIds.has(server.id) ||
+          !connectedClients.has(server.id) ||
+          connectionStates.get(server.id) !== 'connected'
+        ) {
+          return false;
+        }
 
-      const authorized = pendingAudio;
-      pendingAudio = undefined;
-      if (!authorized || Date.now() - authorized.at > SYSTEM_AUDIO_WINDOW_MS) {
-        return false;
-      }
+        const authorized = pendingAudio;
+        pendingAudio = undefined;
+        if (
+          !authorized ||
+          Date.now() - authorized.at > SYSTEM_AUDIO_WINDOW_MS
+        ) {
+          return false;
+        }
 
-      recordDesktopDiagnostic('info', 'audio route authorized', {
-        view: captureOwner,
-        audioMode: 'venmic'
-      });
-      // This is a new, picker-authorized route for the same owner.
-      stopSystemAudio(server.id);
-      return startSystemAudio(
-        server.id,
-        shouldCaptureAllAudioOutputs(),
-        authorized.selection
-      );
-    });
+        if (authorized.quickWindow) {
+          const generation = audioGeneration;
+          const quickGeneration = quickAudioGeneration;
+          const actual = await readGameWindow(authorized.quickWindow.sourceId);
+          if (
+            !sameGameWindow(authorized.quickWindow, actual) ||
+            generation !== audioGeneration ||
+            quickGeneration !== quickAudioGeneration ||
+            !quickFrameAllowed(event.senderFrame) ||
+            getGlobalMediaPreferences(server.id)?.devices.shareSystemAudio !==
+              true
+          )
+            return false;
+        }
+
+        recordDesktopDiagnostic('info', 'audio route authorized', {
+          view: captureOwner,
+          audioMode: 'venmic'
+        });
+        // This is a new, picker-authorized route for the same owner.
+        stopSystemAudio(server.id);
+        return startSystemAudio(
+          server.id,
+          shouldCaptureAllAudioOutputs(),
+          authorized.selection
+        );
+      }
+    );
 
     view.webContents.ipc.on(BridgeChannel.SET_VOICE_ACTIVE, (_event, value) => {
       if (typeof value !== 'boolean') {
@@ -1407,10 +1630,9 @@ const createServerViews = (
     });
 
     view.setBackgroundColor(VIEW_BACKGROUND);
+    view.setVisible(false);
     win.contentView.addChildView(view);
     win.contentView.addChildView(shellView);
-
-    view.webContents.loadURL(server.url).catch(() => {});
 
     return view;
   };
@@ -1460,6 +1682,7 @@ const createServerViews = (
 
       views.set(server.id, view);
       layout();
+      view.webContents.loadURL(server.url).catch(() => {});
     }
 
     return view;
@@ -1536,6 +1759,35 @@ const createServerViews = (
     for (const view of views.values()) {
       view.setVisible(false);
     }
+  };
+
+  const setSettingsPane = (pane: typeof settingsPane, visible: boolean) => {
+    const previous = settingsPane;
+    if (previous?.id !== pane?.id || previous?.mode !== pane?.mode)
+      settingsDirty = false;
+    settingsPane = pane;
+    showSettingsPane = visible;
+
+    const previousView = previous && views.get(previous.id);
+    if (previousView && (!pane || pane.id !== previous.id)) {
+      previousView.setVisible(activeId === previous.id);
+      previousView.webContents.send(
+        BridgeChannel.SERVER_SETTINGS_MODE_CHANGED,
+        null
+      );
+      win.contentView.addChildView(shellView);
+    }
+    if (pane) {
+      const view = getOrCreateView(pane.server);
+      if (!visible) view.setVisible(false);
+      if (previous?.id !== pane.id || previous.mode !== pane.mode) {
+        view.webContents.send(
+          BridgeChannel.SERVER_SETTINGS_MODE_CHANGED,
+          pane.mode
+        );
+      }
+    }
+    if (previous || pane) layout();
   };
 
   const remove = (id: string) => {
@@ -1644,6 +1896,8 @@ const createServerViews = (
     hideAll,
     remove,
     setLayout,
+    setSettingsPane,
+    hasDirtySettings: () => settingsDirty,
     getUnread,
     getVibekordServers,
     getVoiceServerId,

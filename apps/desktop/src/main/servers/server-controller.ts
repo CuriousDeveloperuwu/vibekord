@@ -3,6 +3,7 @@ import type {
   TAddServerError,
   TDesktopSettings,
   TServer,
+  TServerSettingsPane,
   TServersState,
   TSettingsTab
 } from '../../shared/types';
@@ -20,7 +21,8 @@ const createServerController = (
   filePath: string,
   views: TServerViews,
   onChange: (state: TServersState) => void,
-  fetchUrl: TFetch
+  fetchUrl: TFetch,
+  confirmDiscardSettings = () => true
 ) => {
   const stored = readStore(filePath);
 
@@ -34,6 +36,9 @@ const createServerController = (
   let pendingAddress: string | null = null;
   let settingsOpen = false;
   let settingsTab: TSettingsTab = 'general';
+  let settingsRequest = 0;
+  let settingsMode: TServerSettingsPane['mode'] = 'account';
+  let settingsPane: TServerSettingsPane | null = null;
   let overlay = false;
   let sourcePickerOpen = false;
 
@@ -71,6 +76,8 @@ const createServerController = (
     pendingAddress,
     settingsOpen,
     settingsTab,
+    settingsRequest,
+    settingsMode,
     settings,
     railVisible:
       servers.length === 0 ||
@@ -105,6 +112,27 @@ const createServerController = (
     return status === 'loading' || status === 'error';
   };
 
+  const applySettingsPane = () => {
+    const pane = settingsOpen ? settingsPane : null;
+    const server = pane && servers.find(({ id }) => id === pane.id);
+    views.setSettingsPane(
+      server && pane ? { ...pane, server } : null,
+      !overlay && !sourcePickerOpen
+    );
+  };
+
+  const confirmLeaveServerSettings = () => {
+    if (!settingsOpen || !views.hasDirtySettings()) return true;
+    return confirmDiscardSettings();
+  };
+
+  const setServerSettingsPane = (pane: TServerSettingsPane | null) => {
+    if (!settingsOpen) return;
+
+    settingsPane = pane;
+    applySettingsPane();
+  };
+
   const applyLayout = (state: TServersState) => {
     views.setLayout({
       railVisible: state.railVisible,
@@ -130,6 +158,7 @@ const createServerController = (
       views.hideAll();
     }
 
+    applySettingsPane();
     onChange(state);
   };
 
@@ -137,6 +166,7 @@ const createServerController = (
     const state = getState();
 
     applyLayout(state);
+    applySettingsPane();
     onChange(state);
   };
 
@@ -195,7 +225,7 @@ const createServerController = (
   const select = (id: string) => {
     const exists = servers.some((candidate) => candidate.id === id);
 
-    if (!exists) {
+    if (!exists || !confirmLeaveServerSettings()) {
       return;
     }
 
@@ -203,6 +233,7 @@ const createServerController = (
     adding = false;
     pendingAddress = null;
     settingsOpen = false;
+    settingsPane = null;
 
     save();
     sync();
@@ -219,6 +250,7 @@ const createServerController = (
   };
 
   const setAdding = (value: boolean) => {
+    if (value && !confirmLeaveServerSettings()) return;
     adding = value;
     pendingAddress = null;
 
@@ -239,6 +271,7 @@ const createServerController = (
       return;
     }
 
+    if (!confirmLeaveServerSettings()) return;
     adding = true;
     pendingAddress = input;
     settingsOpen = false;
@@ -246,11 +279,19 @@ const createServerController = (
     sync();
   };
 
-  const setSettingsOpen = (value: boolean, tab: TSettingsTab = 'general') => {
+  const setSettingsOpen = (
+    value: boolean,
+    tab: TSettingsTab = 'general',
+    mode: TServerSettingsPane['mode'] = 'account'
+  ) => {
+    if (!confirmLeaveServerSettings()) return;
     settingsOpen = value;
     settingsTab = tab;
+    settingsMode = mode;
+    settingsPane = null;
 
     if (value) {
+      settingsRequest++;
       adding = false;
     }
 
@@ -268,12 +309,14 @@ const createServerController = (
 
   const setOverlay = (value: boolean) => {
     overlay = value;
+    applySettingsPane();
 
     applyLayout(getState());
   };
 
   const setSourcePickerOpen = (value: boolean) => {
     sourcePickerOpen = value;
+    applySettingsPane();
 
     applyLayout(getState());
   };
@@ -408,6 +451,8 @@ const createServerController = (
     setAdding,
     openAddServer,
     setSettingsOpen,
+    setServerSettingsPane,
+    confirmLeaveServerSettings,
     updateSettings,
     setOverlay,
     setSourcePickerOpen,

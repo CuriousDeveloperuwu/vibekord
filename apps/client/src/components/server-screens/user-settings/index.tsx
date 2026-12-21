@@ -26,9 +26,13 @@ import { Password } from './password';
 import { Profile } from './profile';
 import { Sessions } from './sessions';
 
-type TUserSettingsProps = TServerScreenBaseProps;
+type TUserSettingsProps = TServerScreenBaseProps & {
+  switchSettings?: () => void;
+  embedded?: boolean;
+};
 
-const UserSettings = memo(({ close }: TUserSettingsProps) => {
+const UserSettings = memo((props: TUserSettingsProps) => {
+  const { close, switchSettings, embedded } = props;
   const { t } = useTranslation('settings');
   const can = useCan();
   const userSettingsPlugins = useUserSettingsPlugins();
@@ -112,6 +116,9 @@ const UserSettings = memo(({ close }: TUserSettingsProps) => {
     <SettingsShell
       title={t('userSettingsTitle')}
       close={close}
+      embedded={embedded}
+      switchSettings={switchSettings}
+      switchLabel={t('serverSettingsTitle')}
       entries={entries}
       pluginEntries={pluginEntries}
     />

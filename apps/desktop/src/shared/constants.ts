@@ -14,6 +14,8 @@ enum IpcChannel {
   SET_ADDING = 'servers:set-adding',
   SET_RAIL_HIDDEN = 'servers:set-rail-hidden',
   SET_SETTINGS_OPEN = 'settings:set-open',
+  SET_SERVER_SETTINGS_PANE = 'settings:set-server-pane',
+  CONFIRM_LEAVE_SERVER_SETTINGS = 'settings:confirm-leave-server',
   UPDATE_SETTINGS = 'settings:update',
   CANCEL_NATIVE_ENCODER_BENCHMARK = 'settings:cancel-native-encoder-benchmark',
   GET_NATIVE_ENCODER_REPORT = 'settings:native-encoder-report',

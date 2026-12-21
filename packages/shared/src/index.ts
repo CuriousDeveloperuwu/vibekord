@@ -22,5 +22,6 @@ export * from './vocal-eq';
 export * from './voice';
 export * from './voice-effects-config';
 
+export * from './media-stats-reader';
 export * from './stream-resolution';
 export * from './stream-score';

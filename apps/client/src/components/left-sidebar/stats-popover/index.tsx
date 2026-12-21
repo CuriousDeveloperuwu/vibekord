@@ -89,9 +89,13 @@ const StatsContent = memo(() => {
                   label={t('packets')}
                   value={formatBigNumber(consumer.packetsReceived)}
                 />
+                <StatsRow
+                  label={t('rtt')}
+                  value={`${consumer.rtt.toFixed(1)} ms`}
+                />
                 {consumer.packetsLost > 0 && (
                   <StatsRow
-                    label={t('packetsLost')}
+                    label={t('packetsLostInterval')}
                     value={formatBigNumber(consumer.packetsLost)}
                     tone="bad"
                   />

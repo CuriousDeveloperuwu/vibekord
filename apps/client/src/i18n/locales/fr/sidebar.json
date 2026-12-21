@@ -29,7 +29,7 @@
   "rate": "Débit",
   "packets": "Paquets",
   "rtt": "Latence",
-  "packetsLost": "Perdu",
+  "packetsLostInterval": "Perdus depuis la dernière actualisation",
   "screenShare": "Partage d'écran",
   "codec": "Codec",
   "encoder": "Encodeur",

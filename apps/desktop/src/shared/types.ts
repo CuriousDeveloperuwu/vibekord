@@ -1,6 +1,7 @@
 import type {
   TDesktopConnectionState,
   TDesktopMismatch,
+  TDesktopSettingsMode,
   TDesktopUnreadState
 } from '@sharkord/shared';
 import type { TDesktopSettings } from './desktop-settings';
@@ -25,7 +26,19 @@ type TServerStatus =
   'idle' | 'loading' | 'error' | TDesktopConnectionState | TDesktopMismatch;
 
 type TSettingsTab =
-  'general' | 'voice-audio' | 'camera-streaming' | 'shortcuts' | 'updates';
+  | 'general'
+  | 'voice-audio'
+  | 'camera-streaming'
+  | 'streaming'
+  | 'shortcuts'
+  | 'server'
+  | 'updates';
+
+type TServerSettingsPane = {
+  id: string;
+  mode: TDesktopSettingsMode;
+  bounds: { x: number; y: number; width: number; height: number };
+};
 
 type TServersState = {
   servers: TServer[];
@@ -34,6 +47,8 @@ type TServersState = {
   pendingAddress: string | null;
   settingsOpen: boolean;
   settingsTab: TSettingsTab;
+  settingsRequest: number;
+  settingsMode: TDesktopSettingsMode;
   settings: TDesktopSettings;
   railVisible: boolean;
   railLocked: boolean;
@@ -88,6 +103,8 @@ type TDesktopApi = {
   setAdding: (adding: boolean) => Promise<void>;
   setRailHidden: (hidden: boolean) => Promise<void>;
   setSettingsOpen: (open: boolean) => Promise<void>;
+  confirmLeaveServerSettings: () => Promise<boolean>;
+  setServerSettingsPane: (pane: TServerSettingsPane | null) => Promise<void>;
   updateSettings: (settings: Partial<TDesktopSettings>) => Promise<void>;
   cancelNativeEncoderBenchmark?: (id: string) => Promise<void>;
   getNativeEncoderReport?: (
@@ -137,6 +154,7 @@ export type {
   TProcessGroup,
   TProcessUsage,
   TServer,
+  TServerSettingsPane,
   TServersState,
   TServerStatus,
   TSettingsTab,

@@ -1,10 +1,11 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import {
+  Agent as HttpAgent,
   createServer,
   request as httpRequest,
   type IncomingMessage
 } from 'node:http';
-import { request as httpsRequest } from 'node:https';
+import { Agent as HttpsAgent, request as httpsRequest } from 'node:https';
 import type { AddressInfo } from 'node:net';
 
 const WHIP_PATH = '/whip/native';
@@ -79,10 +80,12 @@ const readBody = async (
 // arbitrary request headers or renderer-supplied destination are forwarded.
 const exchange = (
   url: URL,
-  method: 'POST' | 'DELETE',
-  token: string,
+  method: 'POST' | 'DELETE' | 'GET',
+  token: string | undefined,
   body?: Buffer,
-  onHeaders?: (status: number, location: unknown) => void
+  onHeaders?: (status: number, location: unknown) => void,
+  agent: HttpAgent | HttpsAgent | false = false,
+  timeoutMs = REQUEST_TIMEOUT_MS
 ) =>
   new Promise<{
     status: number;
@@ -94,10 +97,10 @@ const exchange = (
       url,
       {
         method,
-        agent: false,
+        agent,
         rejectUnauthorized: true,
         headers: {
-          Authorization: `Bearer ${token}`,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
           ...(body
             ? {
                 'Content-Type': 'application/sdp',
@@ -116,7 +119,7 @@ const exchange = (
           reject(error);
           return;
         }
-        void readBody(response).then(
+        void readBody(response, timeoutMs).then(
           (bytes) =>
             resolve({
               status: response.statusCode ?? 0,
@@ -133,7 +136,7 @@ const exchange = (
     );
     const timer = setTimeout(
       () => request.destroy(new Error('WHIP request timed out')),
-      REQUEST_TIMEOUT_MS
+      timeoutMs
     );
     request.once('close', () => clearTimeout(timer));
     request.once('error', reject);
@@ -154,7 +157,8 @@ const createWhipRelay = async (
     status: number,
     elapsedMs: number,
     whipId?: string
-  ) => void
+  ) => void,
+  geometryTiming = { retryMs: 1000, maxRetryMs: 30_000, refreshMs: 30_000 }
 ) => {
   const endpoint = getWhipEndpoint(serverUrl);
   if (!/^[a-f0-9]{64}$/i.test(serverToken))
@@ -167,7 +171,83 @@ const createWhipRelay = async (
   let port = 0;
   let operation: Promise<void> | undefined;
   let closePromise: Promise<void> | undefined;
+  let geometryInFlight = false;
+  let geometryUnsupported = false;
+  let geometryReady = false;
+  let desiredGeometry: string | undefined;
+  let retryMs = geometryTiming.retryMs;
+  let geometryTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const scheduleGeometry = (delay: number) => {
+    clearTimeout(geometryTimer);
+    if (closing || !geometryReady || !desiredGeometry || geometryUnsupported)
+      return;
+    geometryTimer = setTimeout(() => void sendGeometry(), delay);
+    geometryTimer.unref();
+  };
+
+  const sendGeometry = async () => {
+    if (
+      closing ||
+      !resource ||
+      !geometryReady ||
+      geometryUnsupported ||
+      geometryInFlight ||
+      !desiredGeometry
+    )
+      return;
+    const size = desiredGeometry;
+    geometryInFlight = true;
+    let acknowledged = false;
+    try {
+      const url = new URL(resource.href);
+      url.pathname += `/geometry/${size}`;
+      const reply = await exchange(url, 'POST', serverToken);
+      acknowledged = reply.status === 204;
+      if ([400, 401, 403, 404, 405, 501].includes(reply.status))
+        geometryUnsupported = true;
+    } catch {
+      // Delivery is ambiguous: the server may have applied the update already.
+    } finally {
+      geometryInFlight = false;
+      if (!closing && geometryReady && !geometryUnsupported) {
+        if (desiredGeometry !== size) {
+          // Coalesce any changes made during the request to the latest value.
+          retryMs = geometryTiming.retryMs;
+          scheduleGeometry(retryMs);
+        } else if (acknowledged) {
+          retryMs = geometryTiming.retryMs;
+          // Reassert periodically in case a timed-out older write completes late.
+          scheduleGeometry(geometryTiming.refreshMs);
+        } else {
+          scheduleGeometry(retryMs);
+          retryMs = Math.min(retryMs * 2, geometryTiming.maxRetryMs);
+        }
+      }
+    }
+  };
+  const setSourceGeometry = (width: number, height: number) => {
+    if (
+      !Number.isSafeInteger(width) ||
+      !Number.isSafeInteger(height) ||
+      width < 1 ||
+      height < 1 ||
+      width > 32768 ||
+      height > 32768 ||
+      closing ||
+      geometryUnsupported
+    )
+      return;
+    const size = `${width}x${height}`;
+    if (size === desiredGeometry) return;
+    desiredGeometry = size;
+    retryMs = geometryTiming.retryMs;
+    clearTimeout(geometryTimer);
+    void sendGeometry();
+  };
   const removeResource = async () => {
+    geometryReady = false;
+    clearTimeout(geometryTimer);
     if (!resource) return;
     const current = resource;
     const started = Date.now();
@@ -249,6 +329,8 @@ const createWhipRelay = async (
               })
               .end(reply.body);
             answered = true;
+            geometryReady = true;
+            void sendGeometry();
           } finally {
             // Do not wait for a failed helper's eventual exit if the upstream
             // resource is already known. close() retries a failed DELETE.
@@ -286,9 +368,84 @@ const createWhipRelay = async (
       resolve();
     });
   });
+  // reuse only the private, same-origin feedback connection.
+  const feedbackAgent =
+    endpoint.protocol === 'https:'
+      ? new HttpsAgent({ keepAlive: true, maxSockets: 1, maxFreeSockets: 1 })
+      : new HttpAgent({ keepAlive: true, maxSockets: 1, maxFreeSockets: 1 });
+  let idleProbeMs: number | undefined;
+  let idleProbeAt = -Infinity;
+  const probeIdle = async () => {
+    const url = new URL('/healthz', endpoint.origin);
+    try {
+      // warm up TLS first, then sample only before the WHIP offer is used.
+      for (let attempt = 0; attempt < 2; attempt++) {
+        if (closing || used) return;
+        const started = performance.now();
+        const reply = await exchange(
+          url,
+          'GET',
+          undefined,
+          undefined,
+          undefined,
+          feedbackAgent,
+          1000
+        );
+        if (closing || used || reply.status !== 200) return;
+        if (attempt === 1) {
+          idleProbeAt = performance.now();
+          idleProbeMs = Math.round(idleProbeAt - started);
+        }
+      }
+    } catch {
+      // feedback can still learn the baseline during the session.
+    }
+  };
+  let feedbackUnsupported = false;
+  const getFeedback = async (): Promise<unknown> => {
+    if (closing || !resource || feedbackUnsupported) return;
+    const url = new URL(resource.href);
+    url.pathname += '/feedback';
+    try {
+      const started = performance.now();
+      const reply = await exchange(
+        url,
+        'GET',
+        serverToken,
+        undefined,
+        undefined,
+        feedbackAgent,
+        2500
+      );
+      const probeMs = Math.round(performance.now() - started);
+      if ([401, 403, 404, 405, 501].includes(reply.status))
+        feedbackUnsupported = true;
+      if (
+        closing ||
+        reply.status !== 200 ||
+        reply.body.length > 1024 ||
+        typeof reply.contentType !== 'string' ||
+        !reply.contentType.startsWith('application/json')
+      )
+        return;
+      const data: unknown = JSON.parse(reply.body.toString('utf8'));
+      if (!data || typeof data !== 'object' || Array.isArray(data)) return;
+      return {
+        ...data,
+        probeMs,
+        idleProbeMs:
+          performance.now() - idleProbeAt <= 30000 ? idleProbeMs : undefined
+      };
+    } catch {
+      // unavailable feedback must not stop an otherwise working stream
+    }
+  };
   const close = () => {
     if (closePromise) return closePromise;
     closing = true;
+    feedbackAgent.destroy();
+    clearTimeout(geometryTimer);
+    desiredGeometry = undefined;
     closePromise = (async () => {
       const stopped = new Promise<void>((resolve) =>
         server.close(() => resolve())
@@ -306,7 +463,7 @@ const createWhipRelay = async (
   server.on('error', () => {
     void close().catch(() => undefined);
   });
-  return { port, token, close };
+  return { port, token, close, getFeedback, probeIdle, setSourceGeometry };
 };
 
 export { createWhipRelay, getResource, getWhipEndpoint };

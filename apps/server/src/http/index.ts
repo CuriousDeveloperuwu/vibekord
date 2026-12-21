@@ -28,6 +28,8 @@ import { mediaProxyRouteHandler } from './media-proxy';
 import {
   NATIVE_SHARE_PATH,
   nativeShareDelete,
+  nativeShareFeedback,
+  nativeShareGeometry,
   nativeShareOptions,
   nativeSharePost
 } from './native-share';
@@ -94,6 +96,7 @@ const routeHandlers: Partial<
       '/oidc/callback': oidcCallbackRouteHandler
     },
     prefix: {
+      [NATIVE_SHARE_PATH]: nativeShareFeedback,
       '/public': publicRouteHandler,
       '/plugin-components': pluginsComponentsRouteHandler,
       '/plugin-bundle': pluginBundleRouteHandler
@@ -108,7 +111,7 @@ const routeHandlers: Partial<
       '/oidc/backchannel-logout': oidcBackchannelLogoutRouteHandler,
       [NATIVE_SHARE_PATH]: nativeSharePost
     },
-    prefix: {}
+    prefix: { [NATIVE_SHARE_PATH]: nativeShareGeometry }
   },
   DELETE: {
     exact: {},

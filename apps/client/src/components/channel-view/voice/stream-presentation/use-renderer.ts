@@ -1,6 +1,6 @@
 import { recordBrowserDiagnostic } from '@/helpers/browser-diagnostics';
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
-import { getCrop, type TPresentationPreferences } from './model';
+import { getCrop, type TPresentationPreferences, type TSize } from './model';
 import { createPresentationRenderer } from './renderer';
 
 export const usePresentationRenderer = (
@@ -10,9 +10,10 @@ export const usePresentationRenderer = (
   enabled: boolean,
   prefs: TPresentationPreferences,
   zoom: number,
-  onFallback: (failed: boolean) => void
+  onFallback: (failed: boolean) => void,
+  contentSize?: TSize | null
 ) => {
-  const latest = useRef({ prefs, zoom });
+  const latest = useRef({ prefs, zoom, contentSize });
   const redraw = useRef<() => void>(undefined);
 
   useLayoutEffect(() => {
@@ -20,18 +21,22 @@ export const usePresentationRenderer = (
     if (
       previous.ratio !== prefs.ratio ||
       previous.contentRatio !== prefs.contentRatio ||
-      previous.mode !== prefs.mode
+      previous.mode !== prefs.mode ||
+      latest.current.contentSize?.width !== contentSize?.width ||
+      latest.current.contentSize?.height !== contentSize?.height
     ) {
       recordBrowserDiagnostic('info', 'stream presentation changed', {
         mode: prefs.mode,
         ratio: prefs.ratio,
         contentRatio: prefs.contentRatio,
-        sharpness: prefs.sharpness
+        sharpness: prefs.sharpness,
+        width: contentSize?.width,
+        height: contentSize?.height
       });
     }
-    latest.current = { prefs, zoom };
+    latest.current = { prefs, zoom, contentSize };
     redraw.current?.();
-  }, [prefs, zoom]);
+  }, [prefs, zoom, contentSize]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -50,6 +55,8 @@ export const usePresentationRenderer = (
     let lastTime = -1;
     let lastSource: MediaProvider | null = null;
     const doc = canvas.ownerDocument;
+    let display = { width: frame.clientWidth, height: frame.clientHeight };
+    let fullscreen = doc.fullscreenElement;
 
     const hide = () => {
       canvas.style.visibility = 'hidden';
@@ -59,9 +66,9 @@ export const usePresentationRenderer = (
       !failed &&
       intersecting &&
       doc.visibilityState !== 'hidden' &&
-      (!doc.fullscreenElement || doc.fullscreenElement.contains(canvas)) &&
-      frame.clientWidth > 0 &&
-      frame.clientHeight > 0;
+      (!fullscreen || fullscreen.contains(canvas)) &&
+      display.width > 0 &&
+      display.height > 0;
 
     const cancel = () => {
       if (videoCallback !== undefined)
@@ -102,7 +109,7 @@ export const usePresentationRenderer = (
       if (error) console.warn('Local stream enhancement unavailable', error);
     };
 
-    const renderFrame = () => {
+    const renderFrame = (newFrame = false) => {
       if (!visible()) return;
       if (
         video.readyState < 2 ||
@@ -113,15 +120,21 @@ export const usePresentationRenderer = (
         hide();
         return;
       }
-      const { prefs: current, zoom: magnification } = latest.current;
+      const {
+        prefs: current,
+        zoom: magnification,
+        contentSize
+      } = latest.current;
       const crop = getCrop(
         { width: video.videoWidth, height: video.videoHeight },
-        current
+        current,
+        contentSize
       );
       if (!crop) return;
       try {
         if (!renderer) {
           renderer = createPresentationRenderer(canvas);
+          newFrame = true;
           recordBrowserDiagnostic('info', 'stream enhancement started', {
             mode: current.mode,
             ratio: current.ratio,
@@ -134,9 +147,13 @@ export const usePresentationRenderer = (
         renderer.render(
           video,
           crop,
-          { width: frame.clientWidth, height: frame.clientHeight },
+          display,
           current,
-          magnification
+          magnification,
+          !!fullscreen,
+          newFrame ||
+            video.currentTime !== lastTime ||
+            video.srcObject !== lastSource
         );
         canvas.style.visibility = 'visible';
         lastTime = video.currentTime;
@@ -158,7 +175,7 @@ export const usePresentationRenderer = (
       if (typeof video.requestVideoFrameCallback === 'function') {
         videoCallback = video.requestVideoFrameCallback(() => {
           videoCallback = undefined;
-          renderFrame();
+          renderFrame(true);
           schedule();
         });
       } else {
@@ -214,14 +231,19 @@ export const usePresentationRenderer = (
             refresh();
           });
     observer?.observe(frame);
+    const refreshSize = () => {
+      display = { width: frame.clientWidth, height: frame.clientHeight };
+      fullscreen = doc.fullscreenElement;
+      refresh();
+    };
     const resize =
       typeof ResizeObserver === 'undefined'
         ? undefined
-        : new ResizeObserver(refresh);
+        : new ResizeObserver(refreshSize);
     resize?.observe(frame);
     doc.addEventListener('visibilitychange', refresh);
-    doc.addEventListener('fullscreenchange', refresh);
-    window.addEventListener('resize', refresh);
+    doc.addEventListener('fullscreenchange', refreshSize);
+    window.addEventListener('resize', refreshSize);
     video.addEventListener('playing', refresh);
     video.addEventListener('loadeddata', onReset);
     video.addEventListener('resize', onReset);
@@ -239,8 +261,8 @@ export const usePresentationRenderer = (
       observer?.disconnect();
       resize?.disconnect();
       doc.removeEventListener('visibilitychange', refresh);
-      doc.removeEventListener('fullscreenchange', refresh);
-      window.removeEventListener('resize', refresh);
+      doc.removeEventListener('fullscreenchange', refreshSize);
+      window.removeEventListener('resize', refreshSize);
       video.removeEventListener('playing', refresh);
       video.removeEventListener('loadeddata', onReset);
       video.removeEventListener('resize', onReset);

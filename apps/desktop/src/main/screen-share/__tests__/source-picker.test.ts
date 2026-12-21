@@ -17,7 +17,7 @@ const createSource = (id: string, name: string) =>
 const SCREEN = createSource('screen:0:0', 'Entire screen');
 const WINDOW = createSource('window:42:0', 'Terminal');
 
-const createPicker = () => {
+const createPicker = (refreshMs = 1500) => {
   const sent: TSourcePickRequest[] = [];
   const openStates: boolean[] = [];
 
@@ -29,8 +29,10 @@ const createPicker = () => {
     }
   } as unknown as WebContents;
 
-  const picker = createSourcePicker(shellContents, (open) =>
-    openStates.push(open)
+  const picker = createSourcePicker(
+    shellContents,
+    (open) => openStates.push(open),
+    refreshMs
   );
 
   return { picker, sent, openStates };
@@ -181,4 +183,76 @@ describe('source picker', () => {
     picker.answer(2, 'audio:0');
     expect(await next).toBe('audio:0');
   });
+});
+
+test('live refresh offers new windows under the same request and stops when picked', async () => {
+  const { picker, sent } = createPicker(5);
+  const added = createSource('window:99:0', 'League');
+  let refreshes = 0;
+  const picked = picker.pick([SCREEN], undefined, async () => {
+    refreshes++;
+    return [SCREEN, added];
+  });
+  for (let tries = 0; sent.length < 2 && tries < 100; tries++)
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  expect(sent.length).toBeGreaterThanOrEqual(2);
+  expect(sent.at(-1)?.requestId).toBe(1);
+  expect(sent.at(-1)?.sources.map(({ id }) => id)).toEqual([
+    SCREEN.id,
+    added.id
+  ]);
+  picker.answer(1, added.id);
+  expect(await picked).toBe(added.id);
+  const last = refreshes;
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  expect(refreshes).toBe(last);
+});
+
+test('a late enumeration cannot replace a newer picker or re-open a cancelled one', async () => {
+  const { picker, sent } = createPicker(5);
+  let resolveRefresh!: (sources: DesktopCapturerSource[]) => void;
+  let entered = false;
+  const first = picker.pick([SCREEN], undefined, () => {
+    entered = true;
+    return new Promise((resolve) => {
+      resolveRefresh = resolve;
+    });
+  });
+  for (let tries = 0; !entered && tries < 100; tries++)
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  expect(entered).toBe(true);
+  const second = picker.pick([WINDOW]);
+  expect(await first).toBeNull();
+  resolveRefresh([SCREEN, createSource('window:99:0', 'Late')]);
+  await new Promise((resolve) => setTimeout(resolve, 15));
+  expect(sent.map(({ requestId }) => requestId)).toEqual([1, 2]);
+  picker.answer(2, WINDOW.id);
+  expect(await second).toBe(WINDOW.id);
+});
+
+test('unchanged refreshes reuse JPEGs and avoid sending the same list', async () => {
+  const { picker, sent } = createPicker(5);
+  let encodes = 0;
+  let refreshes = 0;
+  const source = {
+    ...WINDOW,
+    thumbnail: {
+      isEmpty: () => false,
+      toJPEG: () => {
+        encodes++;
+        return JPEG;
+      }
+    }
+  } as unknown as DesktopCapturerSource;
+  const picked = picker.pick([source], undefined, async () => {
+    refreshes++;
+    return [{ ...source }];
+  });
+  for (let i = 0; refreshes < 3 && i < 100; i++)
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  expect(refreshes).toBeGreaterThanOrEqual(3);
+  expect(encodes).toBe(1);
+  expect(sent.length).toBe(1);
+  picker.cancel();
+  expect(await picked).toBeNull();
 });

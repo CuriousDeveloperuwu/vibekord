@@ -63,6 +63,7 @@ type TExternalStreamControlsProps = {
   presentation: TPresentationPreferences;
   updatePresentation: (patch: Partial<TPresentationPreferences>) => void;
   presentationFallback: boolean;
+  cropActive: boolean;
 };
 
 const ExternalStreamControls = memo(
@@ -84,7 +85,8 @@ const ExternalStreamControls = memo(
     isCompact,
     presentation,
     updatePresentation,
-    presentationFallback
+    presentationFallback,
+    cropActive
   }: TExternalStreamControlsProps) => {
     const density = cardDensity(isCompact);
 
@@ -136,6 +138,7 @@ const ExternalStreamControls = memo(
               prefs={presentation}
               update={updatePresentation}
               fallback={presentationFallback}
+              cropActive={cropActive}
               size={density.icon}
               className={cardControlClass()}
             />
@@ -216,6 +219,7 @@ const ExternalStreamCard = memo(
     const { prefs: presentation, update: updatePresentation } =
       useStreamPresentation(volumeKey);
     const [presentationFallback, setPresentationFallback] = useState(false);
+    const [cropActive, setCropActive] = useState(false);
     const volume = useVolume(volumeKey);
     const isMuted = volume === 0;
 
@@ -355,6 +359,7 @@ const ExternalStreamCard = memo(
           presentation={presentation}
           updatePresentation={updatePresentation}
           presentationFallback={presentationFallback}
+          cropActive={cropActive}
         />
 
         {hasVideo ? (
@@ -365,6 +370,7 @@ const ExternalStreamCard = memo(
               !isStreamPaused(streamId, StreamKind.EXTERNAL_VIDEO)
             }
             onFallback={setPresentationFallback}
+            onCropActive={setCropActive}
             zoom={zoom}
             position={position}
             isDragging={isDragging}

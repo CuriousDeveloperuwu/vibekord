@@ -29,7 +29,7 @@
   "rate": "Rate",
   "packets": "Packets",
   "rtt": "RTT",
-  "packetsLost": "Lost",
+  "packetsLostInterval": "Lost since last update",
   "screenShare": "Screen Share",
   "codec": "Codec",
   "encoder": "Encoder",

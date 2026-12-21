@@ -10,6 +10,7 @@ import {
   restoreSpawn
 } from './bun-mediasoup-workaround.js';
 import { IS_PRODUCTION } from './env.js';
+import { monitorUdpQueues } from './udp-queue-diagnostics';
 
 // getrusage only reports the peak, linux is the one place we can easily and cheaply read current memory from /proc
 const WORKER_MEMORY_IS_PEAK = process.platform !== 'linux';
@@ -50,6 +51,36 @@ const loadMediasoup = async () => {
   });
 
   logger.debug('Mediasoup worker loaded, pid: %d', mediaSoupWorker.pid);
+
+  // A single busy SFU thread can saturate a core while VPS-wide CPU looks idle.
+  const worker = mediaSoupWorker;
+  let previous: { at: number; cpuMs: number } | undefined;
+  let pending = false;
+  const coreTimer = setInterval(async () => {
+    if (pending || worker.closed) return;
+    pending = true;
+    try {
+      const usage = await worker.getResourceUsage();
+      const at = performance.now();
+      const cpuMs = usage.ru_utime + usage.ru_stime;
+      if (previous && at > previous.at && cpuMs >= previous.cpuMs) {
+        const workerCorePercent =
+          ((cpuMs - previous.cpuMs) / (at - previous.at)) * 100;
+        if (workerCorePercent >= 75)
+          recordServerDiagnostic('warn', 'media worker core pressure', {
+            workerCorePercent
+          });
+      }
+      previous = { at, cpuMs };
+    } catch {
+      /* worker may be shutting down */
+    } finally {
+      pending = false;
+    }
+  }, 15000);
+  coreTimer.unref();
+  worker.observer.once('close', () => clearInterval(coreTimer));
+  worker.once('died', () => clearInterval(coreTimer));
 
   if (IS_PRODUCTION) {
     const announcedAddress = SERVER_PUBLIC_IP;
@@ -104,6 +135,7 @@ const loadMediasoup = async () => {
       `WebRtcServer created on ${ip}:${port} with announcedAddress ${announcedAddress ?? 'none'} (dev mode)`
     );
   }
+  monitorUdpQueues(webRtcServer, port);
 };
 
 export {

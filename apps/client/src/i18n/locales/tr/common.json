@@ -213,5 +213,20 @@
   "screenShareActions": "Yayın işlemleri",
   "switchScreenShareSource": "Kaynağı değiştir",
   "stopScreenShare": "Yayını durdur",
-  "failedSwitchScreenShare": "Yayın kaynağı değiştirilemedi."
+  "failedSwitchScreenShare": "Yayın kaynağı değiştirilemedi.",
+  "highlightClips": "Öne çıkanlar",
+  "highlightEnable": "Arabelleği aç",
+  "highlightStop": "Arabelleği durdur",
+  "highlightConsent": "Bu yayının en fazla 3 dakikasını cihazınızda saklar. Yayın sesi dahildir, sesli sohbet dahil değildir. Klip paylaşana kadar hiçbir şey yüklenmez.",
+  "highlightBuffered": "Yerel olarak {{seconds}} sn saklandı",
+  "highlightEndAgo": "Klip {{seconds}} sn önce bitiyor",
+  "highlightLength": "Süre: en fazla {{seconds}} sn",
+  "highlightPreview": "Klibi önizle",
+  "highlightActualLength": "Klip: {{seconds}} sn",
+  "highlightSave": "Klibi kaydet",
+  "highlightShare": "Ses kanalı sohbetine gönder",
+  "highlightShared": "Klip gönderildi.",
+  "highlightShareFailed": "Klip paylaşılamadı.",
+  "highlightFailed": "Yayın kaydedilemedi.",
+  "highlightNotReady": "Henüz yeterli video yok."
 }

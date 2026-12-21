@@ -6,6 +6,7 @@ import {
   getCropLayout,
   getPassPlan,
   getRenderSize,
+  isTargetCropActive,
   needsUpscale,
   normalizePresentation
 } from '../model';
@@ -173,6 +174,16 @@ describe('local stream presentation', () => {
       width: 1024,
       height: 576
     });
+    expect(
+      getRenderSize(
+        source,
+        { width: 7680, height: 4320 },
+        2,
+        5,
+        8192,
+        1920 * 1080
+      )
+    ).toEqual(source);
     expect(needsUpscale(source, { width: 2560, height: 1440 })).toBe(true);
     expect(needsUpscale(source, source)).toBe(false);
     expect(needsUpscale(source, { width: 1280, height: 720 })).toBe(false);
@@ -193,5 +204,67 @@ describe('local stream presentation', () => {
     expect(getPassPlan(source, up, { ...fsr, sharpness: 0 })).toEqual(['easu']);
     expect(getPassPlan(source, down, cas)).toEqual(['bilinear', 'cas']);
     expect(getPassPlan(source, up, defaultPresentation)).toEqual(['bilinear']);
+  });
+});
+
+describe('automatic source geometry', () => {
+  const output = { width: 1920, height: 1080 };
+  const wide = { width: 3440, height: 1440 };
+  const normal = { width: 1280, height: 720 };
+  test('removes only OBS padding in original mode for an ultrawide viewer', () => {
+    expect(getCrop(output, defaultPresentation, wide)).toEqual({
+      width: 1920,
+      height: 804,
+      left: 0,
+      top: 138
+    });
+    expect(getCrop(output, defaultPresentation, normal)).toEqual({
+      width: 1920,
+      height: 1080,
+      left: 0,
+      top: 0
+    });
+  });
+  test('temporarily bypasses a matching target, then resumes without changing preferences', () => {
+    const prefs = { ...defaultPresentation, ratio: '16:9' as const };
+    const first = getCrop(output, prefs, wide);
+    expect(isTargetCropActive(output, prefs, wide)).toBe(true);
+    expect(first?.width).toBe(1429);
+    expect(isTargetCropActive(output, prefs, normal)).toBe(false);
+    expect(getCrop(output, prefs, normal)).toEqual({
+      ...output,
+      left: 0,
+      top: 0
+    });
+    expect(getCrop(output, prefs, wide)).toEqual(first);
+    expect(isTargetCropActive(output, prefs, wide)).toBe(true);
+    expect(prefs.ratio).toBe('16:9');
+  });
+  test('manual off is never turned back on; actual metadata beats old guesses', () => {
+    const off = { ...defaultPresentation, contentRatio: '21:9' as const };
+    expect(isTargetCropActive(output, off, wide)).toBe(false);
+    expect(isTargetCropActive(output, off, normal)).toBe(false);
+    expect(getCrop(output, off, normal)).toEqual({
+      ...output,
+      left: 0,
+      top: 0
+    });
+    expect(getCrop(wide, { ...defaultPresentation, ratio: '21:9' })).toEqual({
+      ...wide,
+      left: 0,
+      top: 0
+    });
+  });
+  test('invalid geometry uses the decoded image and retains legacy fallback', () => {
+    expect(
+      getCrop(output, defaultPresentation, { width: 0, height: 3 })
+    ).toEqual({
+      ...output,
+      left: 0,
+      top: 0
+    });
+    expect(
+      getCrop(output, { ...defaultPresentation, contentRatio: '21:9' })?.height
+    ).toBe(823);
   });
 });

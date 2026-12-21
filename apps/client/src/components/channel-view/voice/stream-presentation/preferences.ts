@@ -11,6 +11,7 @@ import {
 } from './model';
 
 const LIMIT = 128;
+const FORMAT = 2;
 let entries: Map<string, TPresentationPreferences> | undefined;
 const listeners = new Set<() => void>();
 
@@ -23,7 +24,9 @@ const getEntries = () => {
   if (Array.isArray(saved)) {
     for (const entry of saved.slice(-LIMIT)) {
       if (Array.isArray(entry) && typeof entry[0] === 'string') {
-        entries.set(entry[0], normalizePresentation(entry[1]));
+        const prefs = normalizePresentation(entry[1]);
+        if (entry[2] !== FORMAT) prefs.contentRatio = 'original';
+        entries.set(entry[0], prefs);
       }
     }
   }
@@ -60,7 +63,11 @@ export const useStreamPresentation = (key: string) => {
         const oldest = saved.keys().next();
         if (!oldest.done) saved.delete(oldest.value);
       }
-      const snapshot = Array.from(saved.entries());
+      const snapshot = Array.from(saved.entries(), ([key, prefs]) => [
+        key,
+        prefs,
+        FORMAT
+      ]);
       setLocalStorageItemAsJSON(LocalStorageKey.STREAM_PRESENTATION, snapshot);
       for (const listener of listeners) listener();
     },

@@ -229,6 +229,31 @@ describe('server store', () => {
     });
   });
 
+  test('persists either release candidate preference and ignores invalid values', () => {
+    const initial = readStore(filePath);
+    expect(initial.settings.receiveReleaseCandidates).toBeUndefined();
+
+    for (const receiveReleaseCandidates of [true, false]) {
+      writeStore(filePath, {
+        ...initial,
+        settings: { ...initial.settings, receiveReleaseCandidates }
+      });
+      expect(readStore(filePath).settings.receiveReleaseCandidates).toBe(
+        receiveReleaseCandidates
+      );
+    }
+
+    writeFileSync(
+      filePath,
+      JSON.stringify({
+        settings: { receiveReleaseCandidates: 'false' }
+      })
+    );
+    expect(
+      readStore(filePath).settings.receiveReleaseCandidates
+    ).toBeUndefined();
+  });
+
   test('falls back to the default settings for missing or invalid values', () => {
     writeFileSync(
       filePath,

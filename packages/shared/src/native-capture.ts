@@ -79,3 +79,16 @@ export const isNativeCaptureBitrate = (value: unknown): value is number =>
   Number.isInteger(value) &&
   value >= NATIVE_CAPTURE_MIN_BITRATE &&
   value <= NATIVE_CAPTURE_MAX_BITRATE;
+
+export const NATIVE_CAPTURE_CANCELLED = 'VIBEKORD_NATIVE_CAPTURE_CANCELLED';
+
+export const isNativeCaptureCancelled = (error: unknown) => {
+  if (!(error instanceof Error)) return false;
+  const message = error.message;
+  return (
+    message === NATIVE_CAPTURE_CANCELLED ||
+    message.endsWith(`: ${NATIVE_CAPTURE_CANCELLED}`) ||
+    message === 'Native OBS capture cancelled' ||
+    message.endsWith(': Native OBS capture cancelled')
+  );
+};

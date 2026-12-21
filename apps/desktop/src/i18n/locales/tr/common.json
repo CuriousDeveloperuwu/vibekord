@@ -150,6 +150,10 @@
     "windows": "Pencereler"
   },
   "settings": {
+    "discardTitle": "Kaydedilmemiş değişiklikler silinsin mi?",
+    "discard": "Sil",
+    "server": "Sunucu ayarları",
+    "noServers": "Ayarlarını yönetmek için bir sunucu ekleyin.",
     "title": "Masaüstü ayarları",
     "spellcheck": "Yazım denetimi",
     "spellcheckDescription": "Yazarken yanlış yazılan sözcüklerin altını çizer. Sözlük kullandığınız dili desteklemiyorsa kapatın.",
@@ -195,6 +199,7 @@
     "dynamicTrayIconDescription": "Görüntülediğiniz sunucunun logosunu Vibekord logosu yerine tepsi ve pencere simgelerinde gösterin.",
     "connectAllOnStartup": "Başlangıçta tüm sunuculara bağlan",
     "connectAllOnStartupDescription": "Uygulama açıldığında her sunucuyu arka planda yükleyin; böylece hepsinden okunmamış sayılarını ve bildirimleri alırsınız. Daha fazla bellek kullanır.",
+    "receiveReleaseCandidates": "Sürüm adaylarını al",
     "autoUpdate": "Güncellemeleri otomatik kur",
     "autoUpdateDescription": "Uygulamanın yeni sürümlerini arka planda indirin ve biri hazır olduğunda yeniden başlatmayı isteyin.",
     "performance": "Performans",
@@ -239,7 +244,7 @@
       "available": {
         "title": "Güncelleme mevcut",
         "description": "{{version}} sürümü indirilmeye hazır.",
-        "manualDescription": "{{version}} sürümü yayınlandı. macOS'ta indirip elle kurun."
+        "manualDescription": "{{version}} sürümü kullanılabilir. İndirip elle yükleyin."
       },
       "downloading": {
         "title": "Güncelleme indiriliyor",
@@ -250,8 +255,8 @@
         "description": "{{version}} sürümü indirildi. Kurmak için uygulamayı yeniden başlatın."
       },
       "error": {
-        "title": "Güncelleme denetimi başarısız oldu",
-        "description": "Güncellemeler denetlenemedi. Bağlantınızı kontrol edip tekrar deneyin."
+        "title": "Güncelleme başarısız",
+        "description": "Güncelleme kontrol edilemedi veya indirilemedi. Bağlantınızı kontrol edip tekrar deneyin."
       }
     },
     "checkForUpdates": "Güncellemeleri denetle",

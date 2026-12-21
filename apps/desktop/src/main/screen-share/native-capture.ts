@@ -4,6 +4,7 @@ import {
   isNativeCaptureCodec,
   isNativeCaptureProfile,
   isNativeCaptureSettingsProfile,
+  NATIVE_CAPTURE_CANCELLED,
   NATIVE_CAPTURE_PROFILES,
   type TNativePreviewPacket
 } from '@sharkord/shared';
@@ -27,13 +28,20 @@ import {
   type TNativeEncoderSelection
 } from '../../shared/native-encoder';
 import { createObsLogger } from '../logs/logger';
+import { parseSourceSwitchReply } from './capture-control';
 import { parseCaptureGeometry } from './capture-geometry';
+import {
+  createNativeBitratePolicy,
+  nativeBitrateCeiling,
+  parseNativeFeedback
+} from './native-bitrate-policy';
 import { matchesNativeCapture } from './quick-stream-model';
 import {
   listNativeAudioApplications,
   startNativeAudio,
   stopSystemAudio
 } from './system-audio';
+import { createWarmCapture, warmStartCommand } from './warm-capture';
 import { createWhipRelay, getWhipEndpoint } from './whip-relay';
 
 const logger = createObsLogger('native-capture');
@@ -93,7 +101,11 @@ type TCapture = {
   sourceSwitchable?: boolean;
   audioRequested?: boolean;
   switching?: AbortController;
-  switchReply?: { id: string; resolve: (success: boolean) => void };
+  bitratePending?: number;
+  switchReply?: {
+    id: string;
+    resolve: (success: boolean, cancelled?: boolean) => void;
+  };
   backend?: TNativeEncoderBackend;
   stopTimer?: ReturnType<typeof setTimeout>;
 };
@@ -106,6 +118,56 @@ let pending:
 
 let probing = false;
 let encoderBenchmark: { id: string; abort: AbortController } | undefined;
+
+const spawnCaptureHelper = (args: string[]) => {
+  const executable = helperPath();
+  return spawn(executable, args, {
+    cwd: app.isPackaged ? packagedRuntime() : path.dirname(executable),
+    stdio: ['pipe', 'pipe', 'pipe'],
+    shell: false,
+    windowsHide: true,
+    env: {
+      ...process.env,
+      ...(app.isPackaged && process.platform === 'linux'
+        ? { LD_LIBRARY_PATH: path.join(packagedRuntime(), 'lib') }
+        : {}),
+      NO_PROXY: '127.0.0.1',
+      no_proxy: '127.0.0.1'
+    }
+  });
+};
+
+const warmCapture = createWarmCapture((profile) =>
+  spawnCaptureHelper(['--warm-managed', profile])
+);
+let preferredWarmProfile: string | undefined;
+let shuttingDown = false;
+
+const replenishWarmCapture = () => {
+  if (!shuttingDown && !capture && !pending && !probing && preferredWarmProfile)
+    warmCapture.prime(preferredWarmProfile);
+};
+
+// Called only by the trusted desktop shell with its persisted quality profile.
+const configureNativeCapturePrewarm = (profile?: string, refresh = false) => {
+  const valid =
+    profile &&
+    (isNativeCaptureProfile(profile) ||
+      isNativeCaptureSettingsProfile(profile)) &&
+    canUseNativeCapture('http://127.0.0.1')
+      ? profile
+      : undefined;
+  if (preferredWarmProfile === valid && !refresh) return;
+  preferredWarmProfile = valid;
+  if (!valid) {
+    if (!pending) void warmCapture.stop();
+  } else replenishWarmCapture();
+};
+
+app.on('before-quit', () => {
+  shuttingDown = true;
+  void warmCapture.stop();
+});
 
 const cancelNativeEncoderBenchmark = (id: string) => {
   if (encoderBenchmark?.id === id) encoderBenchmark.abort.abort();
@@ -168,6 +230,7 @@ const getNativeEncoderReport = async (
   if (!canUseNativeCapture('http://127.0.0.1'))
     return { ...empty, status: 'unavailable' };
   probing = true;
+  await warmCapture.stop();
   logger.info('OBS encoder probe started', {
     profile: request?.profile ?? '720p60',
     codec: request?.codec ?? 'all'
@@ -209,6 +272,7 @@ const getNativeEncoderReport = async (
     app.removeListener('before-quit', onQuit);
     if (encoderBenchmark?.abort === cancellation) encoderBenchmark = undefined;
     probing = false;
+    replenishWarmCapture();
   }
 };
 
@@ -278,7 +342,7 @@ const startNativeCapture = async (
   if (!isNativeEncoderSelection(selection))
     throw new Error('Unsupported native hardware encoder');
   if (probing) throw new Error('Hardware encoder test is running');
-  if (signal?.aborted) throw new Error('Native OBS capture cancelled');
+  if (signal?.aborted) throw new Error(NATIVE_CAPTURE_CANCELLED);
   if (
     (!isNativeCaptureProfile(profile) &&
       !isNativeCaptureSettingsProfile(profile)) ||
@@ -349,6 +413,7 @@ const startNativeCapture = async (
     })
   };
   pending = reservation;
+  if (pickTarget && !shuttingDown) warmCapture.prime(profile);
   const started: { capture?: TCapture } = {};
   const onAbort = () => {
     reservation.cancellation.abort();
@@ -363,16 +428,23 @@ const startNativeCapture = async (
   if (pickTarget) {
     try {
       selected = await pickTarget(reservation.cancellation.signal);
-      if (!selected || reservation.cancellation.signal.aborted)
-        throw new Error('Native OBS capture cancelled');
+      if (!selected || reservation.cancellation.signal.aborted) {
+        logger.info('Native capture source picker closed', {
+          phase: 'source picker dismissed'
+        });
+        throw new Error(NATIVE_CAPTURE_CANCELLED);
+      }
     } catch (error) {
       signal?.removeEventListener('abort', onAbort);
       releaseAudio();
       pending = undefined;
       finishPending();
+      if (preferredWarmProfile) replenishWarmCapture();
+      else void warmCapture.stop();
       throw error;
     }
   }
+  const selectionFinishedAt = performance.now();
   const followTarget = selected?.leagueRoot
     ? `follow:${selected.source}:${Buffer.from(selected.leagueRoot, 'utf8').toString('hex')}`
     : selected?.source;
@@ -390,8 +462,12 @@ const startNativeCapture = async (
       if (windowsAudio === 'system') audioArgument = 'wasapi';
     }
   }
+  const startingBitrate = localCapture
+    ? selectedBitrate
+    : nativeBitrateCeiling(selectedBitrate);
   let relay: Awaited<ReturnType<typeof createWhipRelay>> | undefined;
   let child: ReturnType<typeof spawn>;
+  let startCommand: string | undefined;
   try {
     if (!localCapture)
       relay = await createWhipRelay(
@@ -408,48 +484,57 @@ const startNativeCapture = async (
       );
     if (reservation.cancellation.signal.aborted) {
       await relay?.close();
-      throw new Error('Native OBS capture cancelled');
+      throw new Error(NATIVE_CAPTURE_CANCELLED);
     }
   } catch {
     signal?.removeEventListener('abort', onAbort);
     releaseAudio();
     pending = undefined;
     finishPending();
+    if (preferredWarmProfile) replenishWarmCapture();
+    else void warmCapture.stop();
+    if (reservation.cancellation.signal.aborted)
+      throw new Error(NATIVE_CAPTURE_CANCELLED);
     throw new Error('Could not prepare WHIP relay');
   }
   try {
-    child = spawn(
-      executable,
-      [
+    relay?.probeIdle().catch(() => undefined);
+    const warmCommand = warmStartCommand({
+      local: localCapture,
+      codec,
+      bitrate: startingBitrate,
+      audio: audioArgument,
+      port: relay?.port ?? 0,
+      backend: selection,
+      target,
+      token: relay?.token
+    });
+    if (!warmCommand) await warmCapture.stop();
+    const prepared = warmCommand ? await warmCapture.claim(profile) : undefined;
+    if (!prepared && reservation.cancellation.signal.aborted)
+      throw new Error(NATIVE_CAPTURE_CANCELLED);
+    child =
+      prepared ??
+      spawnCaptureHelper([
         localCapture ? '--local-capture' : '--whip-managed',
         profile,
         codec,
-        String(selectedBitrate),
+        String(startingBitrate),
         ...(relay ? [audioArgument, String(relay.port)] : []),
         ...(target || selection !== 'auto' ? [selection] : []),
         ...(target ? [target] : [])
-      ],
-      {
-        cwd: app.isPackaged ? packagedRuntime() : path.dirname(executable),
-        stdio: ['pipe', 'pipe', 'pipe'],
-        shell: false,
-        windowsHide: true,
-        env: {
-          ...process.env,
-          ...(app.isPackaged && process.platform === 'linux'
-            ? { LD_LIBRARY_PATH: path.join(packagedRuntime(), 'lib') }
-            : {}),
-          NO_PROXY: '127.0.0.1',
-          no_proxy: '127.0.0.1'
-        }
-      }
-    );
+      ]);
+    startCommand = prepared ? warmCommand : undefined;
   } catch {
     signal?.removeEventListener('abort', onAbort);
     await relay?.close().catch(() => undefined);
     releaseAudio();
     pending = undefined;
     finishPending();
+    if (preferredWarmProfile) replenishWarmCapture();
+    else void warmCapture.stop();
+    if (reservation.cancellation.signal.aborted)
+      throw new Error(NATIVE_CAPTURE_CANCELLED);
     throw new Error('Could not launch native OBS capture');
   }
   // The explicitly configured stdio descriptors are pipes. Keep the lease
@@ -479,7 +564,7 @@ const startNativeCapture = async (
   const lines = createInterface({ input: stdout });
   const errors = child.stderr && createInterface({ input: child.stderr });
   let reportedErrors = 0;
-  errors?.on('line', (line) => {
+  const reportObsError = (line: string) => {
     if (reportedErrors >= 20) return;
     const match = /^\[libobs:([123]00)\].{0,220}\b(0x[0-9a-f]{8})\b/i.exec(
       line
@@ -490,7 +575,8 @@ const startNativeCapture = async (
       level: Number(match[1]),
       code: match[2]
     });
-  });
+  };
+  errors?.on('line', reportObsError);
   child.stderr?.on('error', () =>
     logger.warn('Native OBS diagnostic pipe failed')
   );
@@ -500,23 +586,90 @@ const startNativeCapture = async (
     { elapsedMs: number; frames: number; bytes: number } | undefined;
   let protocolReady = false;
   let streaming = false;
+  let contentSize: { width: number; height: number } | undefined;
   let noHardwareEncoder = false;
   let audioReady = !shareAudio;
   let backend: TNativeEncoderBackend | undefined;
   let shutdown = false;
   let success = false;
+  let bitrateControl = false;
+  let feedbackTimer: ReturnType<typeof setTimeout> | undefined;
+  let bitrateTimeout: ReturnType<typeof setTimeout> | undefined;
+  const bitratePolicy = createNativeBitratePolicy(selectedBitrate);
+  const pollFeedback = async () => {
+    try {
+      const sample = await relay?.getFeedback();
+      if (current.stopping || capture !== current) return;
+      const feedback = parseNativeFeedback(sample);
+      // keep reading network pressure during a switch or a missing ACK.
+      // only one native command may be in flight.
+      const canChange =
+        !current.switching && current.bitratePending === undefined;
+      const bitrate = bitratePolicy.observe(feedback, canChange);
+      if (bitrate !== undefined) {
+        logger.info('Native upload budget requested', {
+          bitrateKbps: bitrate,
+          reason: bitratePolicy.reason,
+          nackRatio: feedback?.nackRatio,
+          probeMs: feedback?.probeMs,
+          idleProbeMs: feedback?.idleProbeMs
+        });
+        current.bitratePending = bitrate;
+        bitrateTimeout = setTimeout(() => {
+          logger.warn('Native bitrate acknowledgement timed out');
+        }, 3000);
+        stdin.write(`bitrate\t${bitrate}\n`);
+      }
+    } finally {
+      if (!current.stopping && bitrateControl)
+        feedbackTimer = setTimeout(pollFeedback, 1000);
+    }
+  };
   logger.info('Native capture helper launched', {
     profile,
     codec,
-    bitrate: selectedBitrate,
+    bitrate: startingBitrate,
     backend: selection,
     audio: shareAudio,
     audioMode: audioArgument,
+    prewarmed: startCommand !== undefined,
     sourceKind: selected?.source.startsWith('window:')
       ? 'window'
       : target
         ? 'screen'
         : 'portal'
+  });
+  const forwardPreview = (line: string) => {
+    const maxEncodedLength = Math.ceil((2 * 1024 * 1024) / 3) * 4;
+    if (
+      !onPreviewPacket ||
+      !streaming ||
+      current.stopping ||
+      capture !== current ||
+      line.length > maxEncodedLength + 64
+    )
+      return;
+    const [, , time, type, encoded] = line.split('\t', 5);
+    const timestamp = Number(time);
+    if (
+      !Number.isSafeInteger(timestamp) ||
+      (type !== 'k' && type !== 'd') ||
+      !encoded
+    )
+      return;
+    const data = Buffer.from(encoded, 'base64');
+    if (data.length)
+      onPreviewPacket({
+        captureId: current.id,
+        codec,
+        timestamp,
+        key: type === 'k',
+        data
+      });
+    return;
+  };
+  errors?.on('line', (line) => {
+    if (line.startsWith('managed\tpreview\t')) forwardPreview(line);
   });
   const ready = new Promise<void>((resolve, reject) => {
     const deadline = setTimeout(() => {
@@ -528,33 +681,19 @@ const startNativeCapture = async (
     deadline.unref();
 
     lines.on('line', (line) => {
+      if (line === 'managed\tbitrate-ready') bitrateControl = true;
+      if (
+        line === 'managed\tbitrate-updated' &&
+        current.bitratePending !== undefined
+      ) {
+        clearTimeout(bitrateTimeout);
+        logger.info('Native upload budget changed', {
+          bitrateKbps: current.bitratePending
+        });
+        current.bitratePending = undefined;
+      }
       if (line.startsWith('managed\tpreview\t')) {
-        const maxEncodedLength = Math.ceil((2 * 1024 * 1024) / 3) * 4;
-        if (
-          !onPreviewPacket ||
-          !streaming ||
-          current.stopping ||
-          capture !== current ||
-          line.length > maxEncodedLength + 64
-        )
-          return;
-        const [, , time, type, encoded] = line.split('\t', 5);
-        const timestamp = Number(time);
-        if (
-          !Number.isSafeInteger(timestamp) ||
-          (type !== 'k' && type !== 'd') ||
-          !encoded
-        )
-          return;
-        const data = Buffer.from(encoded, 'base64');
-        if (data.length)
-          onPreviewPacket({
-            captureId: current.id,
-            codec,
-            timestamp,
-            key: type === 'k',
-            data
-          });
+        forwardPreview(line);
         return;
       }
 
@@ -600,6 +739,15 @@ const startNativeCapture = async (
         startPhase = 'source selection';
         logger.info('Native capture is waiting for source selection');
       }
+      if (
+        protocolReady &&
+        !streaming &&
+        startPhase === 'source selection' &&
+        line === 'managed\tportal-picker-cancelled'
+      ) {
+        startPhase = 'source picker dismissed';
+        logger.info('Native Wayland portal selection cancelled');
+      }
       if (protocolReady && line === 'whip\tconnecting to WHIP') {
         startPhase = 'WHIP negotiation';
         logger.info('Native capture is negotiating WHIP');
@@ -621,7 +769,14 @@ const startNativeCapture = async (
       }
       if (protocolReady) {
         const geometry = parseCaptureGeometry(line);
-        if (geometry) logger.info('native capture geometry', geometry);
+        if (geometry) {
+          logger.info('native capture geometry', geometry);
+          if (geometry.kind === 'source-size') {
+            contentSize = { width: geometry.width, height: geometry.height };
+            if (streaming && !current.stopping)
+              relay?.setSourceGeometry(contentSize.width, contentSize.height);
+          }
+        }
       }
       if (
         protocolReady &&
@@ -646,16 +801,14 @@ const startNativeCapture = async (
           switchId: Number(current.switchReply.id),
           stage: switchStage[1]
         });
-      const switched = /^managed\tsource-switch\t(\d{1,10})\t(ok|failed)$/.exec(
-        line
-      );
+      const switched = parseSourceSwitchReply(line);
       if (
         protocolReady &&
         streaming &&
         switched &&
-        current.switchReply?.id === switched[1]
+        current.switchReply?.id === switched.id
       )
-        current.switchReply.resolve(switched[2] === 'ok');
+        current.switchReply.resolve(switched.success, switched.cancelled);
       if (line === 'managed\taudio-enabled' && protocolReady) audioReady = true;
       if (protocolReady && line === 'managed\taudio-samples')
         logger.info('Native OBS received audio samples');
@@ -785,8 +938,14 @@ const startNativeCapture = async (
         current.backend = backend;
         streaming = true;
         current.streaming = true;
+        if (bitrateControl && relay)
+          feedbackTimer = setTimeout(pollFeedback, 1000);
+        if (contentSize)
+          relay?.setSourceGeometry(contentSize.width, contentSize.height);
         clearTimeout(deadline);
         logger.info('native helper is streaming', {
+          startMs: Math.round(performance.now() - selectionFinishedAt),
+          prewarmed: startCommand !== undefined,
           profile,
           codec,
           backend,
@@ -808,6 +967,9 @@ const startNativeCapture = async (
       const wasStopping = current.stopping;
       current.stopping = true;
       current.switching?.abort();
+      clearTimeout(feedbackTimer);
+      clearTimeout(bitrateTimeout);
+      current.bitratePending = undefined;
       current.switchReply?.resolve(false);
       clearTimeout(deadline);
       clearTimeout(current.stopTimer);
@@ -824,7 +986,12 @@ const startNativeCapture = async (
       if (capture === current) capture = undefined;
       finish();
       onClosed?.(current.id);
-      if (code === 0 && shutdown && success) {
+      replenishWarmCapture();
+      if (
+        code === 0 &&
+        shutdown &&
+        (success || startPhase === 'source picker dismissed')
+      ) {
         logger.info('native helper stopped cleanly');
       } else {
         logger.warn('native helper exited without a confirmed clean shutdown', {
@@ -834,21 +1001,31 @@ const startNativeCapture = async (
           phase: streaming ? 'streaming' : startPhase
         });
       }
-      if (!streaming)
-        reject(
-          new Error(
-            noHardwareEncoder && !wasStopping
-              ? 'VIBEKORD_NATIVE_NO_HARDWARE_ENCODER'
-              : 'Native OBS capture cancelled or failed to start'
-          )
-        );
+      if (!streaming) {
+        let reason = 'Native OBS capture failed to start';
+        if (noHardwareEncoder && !wasStopping)
+          reason = 'VIBEKORD_NATIVE_NO_HARDWARE_ENCODER';
+        // Never treat ambiguous portal failures, timeouts, or encoder errors
+        // as a user cancel. Only the explicit picker/abort protocol is silent.
+        if (
+          startPhase === 'source picker dismissed' ||
+          reservation.cancellation.signal.aborted
+        )
+          reason = NATIVE_CAPTURE_CANCELLED;
+        reject(new Error(reason));
+      }
     });
   });
 
   // Only the relay token and validated local source-switch commands use stdin; the server bearer stays in main.
   // Keep the pipe open until explicit stop or parent death.
   try {
-    if (relay) stdin.write(`${relay.token}\n`);
+    // No command or bearer is sent until the capture lease and all process
+    // supervisors are installed. A warmed worker gets one bounded start.
+    if (reservation.cancellation.signal.aborted)
+      void stopNativeCapture(owner, current.id);
+    else if (startCommand) stdin.write(startCommand);
+    else if (relay) stdin.write(`${relay.token}\n`);
     await ready;
     if (signal?.aborted || capture !== current || current.stopping)
       throw new Error('Native OBS capture stopped');
@@ -876,6 +1053,7 @@ const switchNativeCapture = async (
     !current.streaming ||
     !current.sourceSwitchable ||
     current.switching ||
+    current.bitratePending ||
     !canSwitch()
   )
     return false;
@@ -924,8 +1102,10 @@ const switchNativeCapture = async (
       audioMode: mode,
       gameCapture: !!target.gameCapture
     });
+    let cancelled = false;
     const changed = await new Promise<boolean>((resolve) => {
-      const finish = (success: boolean) => {
+      const finish = (success: boolean, userCancelled = false) => {
+        cancelled = userCancelled;
         clearTimeout(timeout);
         current.switchReply = undefined;
         const owned = capture === current && !current.stopping;
@@ -963,9 +1143,16 @@ const switchNativeCapture = async (
     logger.info('Native capture source switch finished', {
       switchId: Number(id),
       changed,
+      cancelled,
       elapsedMs: Date.now() - started
     });
-    if (!changed && capture === current && !current.stopping && canSwitch())
+    if (
+      !changed &&
+      !cancelled &&
+      capture === current &&
+      !current.stopping &&
+      canSwitch()
+    )
       throw new Error('The selected source could not be opened');
     return changed;
   } finally {
@@ -976,6 +1163,7 @@ const switchNativeCapture = async (
 export {
   cancelNativeEncoderBenchmark,
   canUseNativeCapture,
+  configureNativeCapturePrewarm,
   getNativeEncoderReport,
   listNativeAudioApplications,
   LOCAL_CAPTURE,

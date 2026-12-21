@@ -51,10 +51,15 @@ const produceRoute = protectedProcedure
 
     const producerTransport = runtime.getProducerTransport(ctx.user.id);
 
-    invariant(producerTransport, {
-      code: 'NOT_FOUND',
-      message: 'Producer transport not found'
-    });
+    invariant(
+      producerTransport &&
+        producerTransport.id === input.transportId &&
+        !producerTransport.closed,
+      {
+        code: 'NOT_FOUND',
+        message: 'Producer transport not found'
+      }
+    );
 
     const encodings = input.rtpParameters?.encodings;
     invariant(
@@ -83,6 +88,18 @@ const produceRoute = protectedProcedure
       rtpParameters: input.rtpParameters,
       appData: { kind: input.kind, userId: ctx.user.id }
     });
+
+    if (
+      ctx.currentVoiceChannelId !== channelId ||
+      runtime.getProducerTransport(ctx.user.id) !== producerTransport ||
+      producerTransport.closed
+    ) {
+      producer.close();
+      invariant(false, {
+        code: 'CONFLICT',
+        message: 'Producer transport replaced'
+      });
+    }
 
     // Native ingress may have reserved the screen slot while produce was in flight.
     if (isScreen && runtime.hasNativeShareTransport(ctx.user.id)) {

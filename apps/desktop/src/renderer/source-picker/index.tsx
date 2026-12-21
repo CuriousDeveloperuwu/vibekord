@@ -1,5 +1,5 @@
 import { Button } from '@sharkord/ui';
-import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TSourcePickRequest } from '../../shared/types';
 import { SourceGroup } from './source-group';
@@ -8,7 +8,14 @@ const SourcePicker = memo(() => {
   const { t } = useTranslation();
   const [request, setRequest] = useState<TSourcePickRequest | null>(null);
 
-  useEffect(() => window.desktop.onSourcePickRequest(setRequest), []);
+  const answeredRequest = useRef(0);
+  useEffect(
+    () =>
+      window.desktop.onSourcePickRequest((next) => {
+        if (next.requestId > answeredRequest.current) setRequest(next);
+      }),
+    []
+  );
 
   const answer = useCallback(
     (sourceId: string | null) => {
@@ -16,6 +23,7 @@ const SourcePicker = memo(() => {
         return;
       }
 
+      answeredRequest.current = request.requestId;
       window.desktop.answerSourcePick(request.requestId, sourceId);
       setRequest(null);
     },

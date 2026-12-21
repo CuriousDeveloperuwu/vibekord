@@ -150,6 +150,10 @@
     "windows": "Ventanas"
   },
   "settings": {
+    "discardTitle": "¿Descartar los cambios sin guardar?",
+    "discard": "Descartar",
+    "server": "Ajustes del servidor",
+    "noServers": "Añade un servidor para gestionar sus ajustes.",
     "title": "Ajustes de escritorio",
     "captureEngine": "Motor de captura",
     "nativeEncoderBackend": "Codificador de hardware de OBS",
@@ -180,6 +184,7 @@
     "dynamicTrayIconDescription": "Muestra el logo del servidor que estás viendo en los iconos de la bandeja y de la ventana, en lugar del de Vibekord.",
     "connectAllOnStartup": "Conectar a todos los servidores al iniciar",
     "connectAllOnStartupDescription": "Carga todos los servidores en segundo plano al abrir la aplicación, para recibir contadores de no leídos y notificaciones de todos ellos. Usa más memoria.",
+    "receiveReleaseCandidates": "Recibir versiones candidatas",
     "autoUpdate": "Instalar actualizaciones automáticamente",
     "autoUpdateDescription": "Descarga nuevas versiones de la app en segundo plano y pide reiniciar cuando una esté lista.",
     "performance": "Rendimiento",
@@ -229,7 +234,7 @@
       "available": {
         "title": "Actualización disponible",
         "description": "La versión {{version}} está lista para descargar.",
-        "manualDescription": "Ya está disponible la versión {{version}}. En macOS, descárgala e instálala manualmente."
+        "manualDescription": "La versión {{version}} está disponible. Descárgala e instálala manualmente."
       },
       "downloading": {
         "title": "Descargando actualización",
@@ -240,8 +245,8 @@
         "description": "La versión {{version}} se ha descargado. Reinicia la app para instalarla."
       },
       "error": {
-        "title": "Error al buscar actualizaciones",
-        "description": "No se pudieron buscar actualizaciones. Revisa tu conexión e inténtalo de nuevo."
+        "title": "Error de actualización",
+        "description": "No se pudo comprobar o descargar la actualización. Comprueba tu conexión e inténtalo de nuevo."
       }
     },
     "checkForUpdates": "Buscar actualizaciones",

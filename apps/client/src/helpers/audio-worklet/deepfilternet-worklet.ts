@@ -9,6 +9,12 @@ import {
   type TMicrophoneFallbackReason,
   type TMicrophoneProcessingLoad
 } from './microphone-dsp-status';
+import {
+  createNoiseGateWorkletNode,
+  getNoiseGateWorkletAvailabilitySnapshot,
+  markNoiseGateWorkletUnavailable,
+  postNoiseGateWorkletConfig
+} from './noise-gate-worklet';
 import { createRnnoiseNode } from './rnnoise-worklet';
 import {
   applyOptionalCapturePreferences,
@@ -18,6 +24,7 @@ import {
 } from './speech-cleanup';
 import { createVoiceEffects, voiceEffectsStore } from './voice-effects';
 
+export type TGateConfig = Parameters<typeof createNoiseGateWorkletNode>[1];
 export type { TCaptureDspSettings } from './speech-cleanup';
 export { createDeepFilterNetChain };
 const engineFor = (mode: NoiseSuppression): TMicrophoneDspEngine =>
@@ -35,7 +42,8 @@ const createDeepFilterNetChain = async (
   stream: MediaStream,
   requested: NoiseSuppression,
   scope: TMicrophoneDspScope,
-  initialCapture?: TCaptureDspSettings
+  initialCapture?: TCaptureDspSettings,
+  initialGate?: TGateConfig
 ) => {
   let preferred = engineFor(requested);
   const status = microphoneDspStore(scope).begin(preferred);
@@ -47,6 +55,7 @@ const createDeepFilterNetChain = async (
   let ctx: AudioContext | undefined;
   let outputTrack: MediaStreamTrack | undefined;
   let disposeActive: (() => void) | undefined;
+  let gate: AudioWorkletNode | undefined;
   let disposeEffects: (() => void) | undefined;
   let active: TMicrophoneDspEngine | undefined;
   let finished = false;
@@ -79,6 +88,9 @@ const createDeepFilterNetChain = async (
     disconnectActive();
     unsubscribeCleanup?.();
     try {
+      gate?.disconnect();
+      gate?.port.close();
+      gate = undefined;
       disposeEffects?.();
     } catch (error) {
       console.warn('Voice effects cleanup failed:', error);
@@ -126,7 +138,22 @@ const createDeepFilterNetChain = async (
       }
     );
     disposeEffects = effects.dispose;
-    effects.output.connect(destination);
+    const bypassGate = () => {
+      if (gate) {
+        try {
+          effects.output.disconnect(gate);
+        } catch {
+          /* disconnected */
+        }
+        gate.disconnect();
+        gate.port.close();
+        gate = undefined;
+      }
+      effects.output.connect(destination);
+    };
+    const updateGate = (config: TGateConfig) => {
+      if (gate && !finished) postNoiseGateWorkletConfig(gate, config);
+    };
 
     const isLive = () =>
       !finished &&
@@ -416,11 +443,28 @@ const createDeepFilterNetChain = async (
         schedule(activate);
       }
     });
+    if (initialGate && getNoiseGateWorkletAvailabilitySnapshot().available) {
+      try {
+        gate = await createNoiseGateWorkletNode(context, initialGate);
+        gate.onprocessorerror = () => {
+          markNoiseGateWorkletUnavailable('Noise gate processor failed.');
+          if (!finished) bypassGate();
+        };
+        effects.output.connect(gate);
+        gate.connect(destination);
+      } catch {
+        markNoiseGateWorkletUnavailable(
+          'Failed to initialize the noise gate audio processor.'
+        );
+        bypassGate();
+      }
+    } else effects.output.connect(destination);
     await context.resume();
     if (!isLive()) throw new Error('Microphone capture ended');
     await schedule(activate);
     if (!isLive()) throw new Error('Microphone capture ended');
-    return { outputTrack, contexts: [context], updateSettings };
+    if (!active) throw new Error('Microphone DSP failed to initialize');
+    return { outputTrack, contexts: [context], updateSettings, updateGate };
   } catch (error) {
     if (status.isCurrent()) fail(error);
     cleanup();

@@ -4,6 +4,7 @@ import type { IRootState } from '@/features/store';
 import { StreamKind } from '@sharkord/shared';
 import { useContext, useMemo } from 'react';
 import { useSelector } from 'react-redux';
+import { currentVoiceChannelIdSelector } from '../channels/selectors';
 import { useIsOwnUser } from '../users/hooks';
 import {
   alwaysShowVoiceControlsSelector,
@@ -48,6 +49,14 @@ export const useVoice = () => {
 };
 
 export const useOwnVoiceState = () => useSelector(ownVoiceStateSelector);
+
+export const useNativeScreenContent = (userId: number) =>
+  useSelector((state: IRootState) => {
+    const channelId = currentVoiceChannelIdSelector(state);
+    if (!channelId) return undefined;
+    const voice = state.server.voiceMap[channelId]?.users[userId];
+    return voice?.nativeScreenShare ? voice.nativeScreenContent : undefined;
+  });
 
 export const usePinnedCard = () => useSelector(pinnedCardSelector);
 

@@ -12,6 +12,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
 type TUseVoiceHotkeysParams = {
+  setPushToTalkHeld: (held: boolean) => void;
   toggleMic: () => Promise<void>;
   toggleSound: () => Promise<void>;
   toggleQuickStream: () => Promise<void>;
@@ -20,6 +21,7 @@ type TUseVoiceHotkeysParams = {
 const MAX_RECONCILE_ATTEMPTS = 4;
 
 const useVoiceHotkeys = ({
+  setPushToTalkHeld,
   toggleMic,
   toggleSound,
   toggleQuickStream
@@ -69,13 +71,15 @@ const useVoiceHotkeys = ({
 
   // push to talk keeps the mic closed unless the key is held
   useEffect(() => {
+    setPushToTalkHeld(false);
     if (!isPushToTalk || !currentVoiceChannelId) {
       return;
     }
 
     wantMicMutedRef.current = true;
     reconcileMic();
-  }, [isPushToTalk, currentVoiceChannelId, reconcileMic]);
+    return () => setPushToTalkHeld(false);
+  }, [isPushToTalk, currentVoiceChannelId, reconcileMic, setPushToTalkHeld]);
 
   const handleToggleMic = useCallback(() => {
     // push to talk owns the mic, a toggle would fight it
@@ -94,10 +98,12 @@ const useVoiceHotkeys = ({
 
   const handlePushToTalk = useCallback(
     (phase: THotkeyPhase) => {
+      if (!currentVoiceChannelId || !isPushToTalk) return;
+      setPushToTalkHeld(phase !== 'up');
       wantMicMutedRef.current = phase === 'up';
       reconcileMic();
     },
-    [reconcileMic]
+    [reconcileMic, currentVoiceChannelId, isPushToTalk, setPushToTalkHeld]
   );
 
   useHotkeyAction(

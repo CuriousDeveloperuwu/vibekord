@@ -58,15 +58,21 @@ const aspects: Record<Exclude<TCropRatio, 'original'>, number> = {
   '1:1': 1
 };
 
-const cropInside = (
+const validSize = (size: TSize | null | undefined): size is TSize =>
+  !!size &&
+  Number.isSafeInteger(size.width) &&
+  Number.isSafeInteger(size.height) &&
+  size.width > 0 &&
+  size.height > 0 &&
+  size.width <= 32768 &&
+  size.height <= 32768;
+
+const cropAspect = (
   { width, height }: TSize,
-  ratio: TCropRatio,
+  aspect: number,
   x: number,
   y: number
 ): TCrop => {
-  if (ratio === 'original') return { width, height, left: 0, top: 0 };
-
-  const aspect = aspects[ratio];
   const cropWidth = Math.max(1, Math.min(width, Math.round(height * aspect)));
   const cropHeight = Math.max(1, Math.min(height, Math.round(width / aspect)));
 
@@ -78,24 +84,56 @@ const cropInside = (
   };
 };
 
+const fullFrame = ({ width, height }: TSize): TCrop => ({
+  width,
+  height,
+  left: 0,
+  top: 0
+});
+
+// The source measures the original content, not the fixed encoder canvas.
+// Metadata beats a legacy manual black-bar override. Removing encoder padding
+// is not an opt-in crop: it restores the original content without losing pixels.
+export const getContentFrame = (
+  source: TSize,
+  prefs: TPresentationPreferences,
+  contentSize?: TSize | null
+): TCrop | null => {
+  if (!validSize(source)) return null;
+  if (validSize(contentSize))
+    return cropAspect(source, contentSize.width / contentSize.height, 50, 50);
+  if (prefs.contentRatio !== 'original')
+    return cropAspect(source, aspects[prefs.contentRatio], 50, 50);
+  return fullFrame(source);
+};
+
+// Common ultrawide sizes (3440x1440, 2560x1080) differ slightly from the
+// nominal 21:9 ratio. Do not shave pixels off an already matching source.
+const needsTargetCrop = (content: TSize, ratio: TCropRatio) =>
+  ratio !== 'original' &&
+  Math.abs(content.width / content.height / aspects[ratio] - 1) > 0.03;
+
+export const isTargetCropActive = (
+  source: TSize,
+  prefs: TPresentationPreferences,
+  contentSize?: TSize | null
+) => {
+  const content = getContentFrame(source, prefs, contentSize);
+  return !!content && needsTargetCrop(content, prefs.ratio);
+};
+
 export const getCrop = (
   source: TSize,
-  prefs: TPresentationPreferences
+  prefs: TPresentationPreferences,
+  contentSize?: TSize | null
 ): TCrop | null => {
-  const { width, height } = source;
-  if (
-    !Number.isSafeInteger(width) ||
-    !Number.isSafeInteger(height) ||
-    width < 1 ||
-    height < 1
-  ) {
-    return null;
-  }
-
-  // native OBS may already have fitted the content into a fixed encoder frame.
-  // remove known centered bars before applying the viewer's output crop.
-  const content = cropInside(source, prefs.contentRatio, 50, 50);
-  const crop = cropInside(content, prefs.ratio, prefs.x, prefs.y);
+  const content = getContentFrame(source, prefs, contentSize);
+  if (!content) return null;
+  // Only derive active cropping. Never rewrite the saved target when a
+  // source happens to match it, or enable cropping after a manual reset.
+  if (prefs.ratio === 'original' || !needsTargetCrop(content, prefs.ratio))
+    return content;
+  const crop = cropAspect(content, aspects[prefs.ratio], prefs.x, prefs.y);
   return {
     ...crop,
     left: content.left + crop.left,
@@ -139,7 +177,8 @@ export const getRenderSize = (
   display: TSize,
   dpr: number,
   zoom: number,
-  maxTextureSize: number
+  maxTextureSize: number,
+  pixelBudget = 3840 * 2160
 ): TSize => {
   const desired = fitInside(crop, {
     width: display.width * dpr * zoom,
@@ -151,7 +190,7 @@ export const getRenderSize = (
     (2 * crop.height) / desired.height,
     maxTextureSize / desired.width,
     maxTextureSize / desired.height,
-    Math.sqrt((3840 * 2160) / (desired.width * desired.height))
+    Math.sqrt(pixelBudget / (desired.width * desired.height))
   );
   return {
     width: Math.max(1, Math.floor(desired.width * scale)),

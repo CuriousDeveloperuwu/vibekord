@@ -213,5 +213,20 @@
   "screenShareActions": "直播操作",
   "switchScreenShareSource": "切换来源",
   "stopScreenShare": "结束直播",
-  "failedSwitchScreenShare": "无法切换直播来源。"
+  "failedSwitchScreenShare": "无法切换直播来源。",
+  "highlightClips": "精彩片段",
+  "highlightEnable": "启用缓冲",
+  "highlightStop": "停止缓冲",
+  "highlightConsent": "在你的设备上保留最多 3 分钟的此直播。包含直播音频，不包含语音聊天。分享片段前不会上传任何内容。",
+  "highlightBuffered": "已在本地缓冲 {{seconds}} 秒",
+  "highlightEndAgo": "片段结束于 {{seconds}} 秒前",
+  "highlightLength": "时长：最多 {{seconds}} 秒",
+  "highlightPreview": "预览片段",
+  "highlightActualLength": "片段：{{seconds}} 秒",
+  "highlightSave": "保存片段",
+  "highlightShare": "发送到语音频道聊天",
+  "highlightShared": "片段已发送。",
+  "highlightShareFailed": "无法分享片段。",
+  "highlightFailed": "无法录制直播。",
+  "highlightNotReady": "缓冲的视频不足。"
 }

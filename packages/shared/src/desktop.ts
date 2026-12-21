@@ -83,6 +83,8 @@ export type TQuickStreamWindowTarget = {
   profile: TQuickStreamProfile;
   ticket: string;
   followLeague: boolean;
+  applicationAudio?: boolean;
+  nativeCapture?: boolean;
 };
 
 export type TQuickStreamTarget =
@@ -93,10 +95,20 @@ export type TQuickStreamTarget =
       ticket: string;
     };
 
+export type TDesktopSettingsMode = 'account' | 'admin';
+
 export type TDesktopBridge = {
+  openServerSettings?: () => Promise<void>;
+  closeServerSettings?: () => Promise<void>;
+  setServerSettingsDirty?: (dirty: boolean) => void;
+  getServerSettingsMode?: () => Promise<TDesktopSettingsMode | null>;
+  onServerSettingsMode?: (
+    listener: (mode: TDesktopSettingsMode | null) => void
+  ) => () => void;
   captureDiagnostics?: boolean;
   windowsObsSystemAudio?: boolean;
   automaticShareAudio?: boolean;
+  quickStreamDirect?: boolean;
   prepareSourceSwitch?: () => Promise<boolean>;
   switchNativeCapture?: () => Promise<boolean>;
   getDefaultScreenShareEngine?: () => Promise<'obs' | 'chromium' | undefined>;

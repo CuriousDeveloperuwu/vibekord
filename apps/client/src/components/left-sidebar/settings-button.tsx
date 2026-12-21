@@ -48,6 +48,15 @@ const SettingsButton = memo(() => {
     }
   }, [desktopApi]);
 
+  if (desktopApi?.getServerSettingsMode) {
+    return (
+      <SettingsIconButton
+        onClick={handleDesktopSettingsClick}
+        title={t('topbar:desktopSettings')}
+      />
+    );
+  }
+
   if (!desktopApi || desktopApi.desktopSettingsInRail) {
     return <SettingsIconButton onClick={handleUserSettingsClick} />;
   }

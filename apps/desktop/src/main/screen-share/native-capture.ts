@@ -8,7 +8,7 @@ import {
   NATIVE_CAPTURE_PROFILES,
   type TNativePreviewPacket
 } from '@sharkord/shared';
-import { app } from 'electron';
+import { app, dialog } from 'electron';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { accessSync, constants } from 'node:fs';
@@ -27,6 +27,7 @@ import {
   type TNativeEncoderResults,
   type TNativeEncoderSelection
 } from '../../shared/native-encoder';
+import { i18n } from '../i18n';
 import { createObsLogger } from '../logs/logger';
 import { parseSourceSwitchReply } from './capture-control';
 import { parseCaptureGeometry } from './capture-geometry';
@@ -36,9 +37,13 @@ import {
   parseNativeFeedback
 } from './native-bitrate-policy';
 import { matchesNativeCapture } from './quick-stream-model';
+import { createSourceLoss } from './source-loss';
 import {
+  listChromiumAudioProcesses,
   listNativeAudioApplications,
+  listPortalAudioProcesses,
   startNativeAudio,
+  startSystemAudio,
   stopSystemAudio
 } from './system-audio';
 import { createWarmCapture, warmStartCommand } from './warm-capture';
@@ -108,6 +113,8 @@ type TCapture = {
   };
   backend?: TNativeEncoderBackend;
   stopTimer?: ReturnType<typeof setTimeout>;
+  sourceLoss: ReturnType<typeof createSourceLoss>;
+  portalAudioAbort?: AbortController;
 };
 
 // One helper across all server views. Retain the lease until the process exits.
@@ -291,6 +298,8 @@ const stopNativeCapture = async (owner: number, expectedId?: string) => {
   if (!current.stopping) {
     logger.info('Native capture stop requested');
     current.stopping = true;
+    current.sourceLoss.clear();
+    current.portalAudioAbort?.abort();
     current.switching?.abort();
     current.switchReply?.resolve(false);
     current.stopTimer = setTimeout(() => {
@@ -390,7 +399,7 @@ const startNativeCapture = async (
   if (windows && audio !== 'off' && audio !== 'system' && audio !== 'auto') {
     throw new Error('Windows OBS audio must be approved in the local picker');
   }
-  // Portal audio scope is not exposed to the native helper. Auto must fail closed.
+  const portalAudio = !windows && audio === 'auto' && !localCapture;
   const linuxAudio = !windows && audio !== 'off' && audio !== 'auto';
   const audioOwner = `native:${owner}`;
   if (linuxAudio && !startNativeAudio(audioOwner, audio)) {
@@ -398,7 +407,7 @@ const startNativeCapture = async (
   }
   const releaseAudio = () => {
     try {
-      if (linuxAudio) stopSystemAudio(audioOwner);
+      if (linuxAudio || portalAudio) stopSystemAudio(audioOwner);
     } catch {
       logger.warn('native audio cleanup failed');
     }
@@ -452,10 +461,12 @@ const startNativeCapture = async (
   const windowsAudio = selected?.windowsAudio ?? 'off';
   const shareAudio =
     !localCapture &&
-    (windows ? audio === 'auto' || windowsAudio !== 'off' : linuxAudio);
+    (windows
+      ? audio === 'auto' || windowsAudio !== 'off'
+      : linuxAudio || portalAudio);
   let audioArgument = 'off';
   if (shareAudio) {
-    audioArgument = 'venmic';
+    audioArgument = portalAudio ? 'venmic-auto' : 'venmic';
     if (windows) {
       audioArgument = 'wasapi-silent';
       if (windowsAudio === 'application') audioArgument = 'wasapi-app';
@@ -552,7 +563,12 @@ const startNativeCapture = async (
     child,
     closed,
     stopping: false,
-    audioRequested: shareAudio
+    audioRequested: shareAudio,
+    sourceLoss: createSourceLoss(() => {
+      stopNativeCapture(owner, current.id).catch(() =>
+        logger.warn('Native source-loss stop failed')
+      );
+    })
   };
   started.capture = current;
   capture = current;
@@ -671,6 +687,65 @@ const startNativeCapture = async (
   errors?.on('line', (line) => {
     if (line.startsWith('managed\tpreview\t')) forwardPreview(line);
   });
+  let portalRoutePending = false;
+  const routePortalAudio = async (kind: string, appId: string) => {
+    if (
+      portalRoutePending ||
+      !portalAudio ||
+      capture !== current ||
+      current.stopping
+    )
+      return;
+    portalRoutePending = true;
+    let linked = false;
+    const controller = new AbortController();
+    current.portalAudioAbort = controller;
+    const signal = AbortSignal.any([
+      controller.signal,
+      current.switching?.signal ?? reservation.cancellation.signal
+    ]);
+    const stillOwned = () =>
+      capture === current && !current.stopping && !signal.aborted;
+    try {
+      stopSystemAudio(audioOwner);
+      if (kind === 'monitor' && stillOwned()) {
+        linked = startNativeAudio(audioOwner, 'system');
+      } else if (kind === 'window') {
+        const exact = listPortalAudioProcesses(appId);
+        let selected = exact.length === 1 ? exact[0] : undefined;
+        if (!selected && stillOwned()) {
+          const processes = listChromiumAudioProcesses().slice(0, 16);
+          if (processes.length) {
+            const response = await dialog.showMessageBox({
+              type: 'question',
+              title: i18n.t('portalAudioTitle'),
+              message: i18n.t('portalAudioMessage'),
+              buttons: [
+                i18n.t('portalAudioVideoOnly'),
+                ...processes.map(({ name, pid }) => `${name} (${pid})`)
+              ],
+              defaultId: 0,
+              cancelId: 0,
+              noLink: true,
+              signal: AbortSignal.any([signal, AbortSignal.timeout(35_000)])
+            });
+            selected = processes[response.response - 1];
+          }
+        }
+        if (selected && stillOwned())
+          linked = startSystemAudio(audioOwner, true, selected);
+      }
+    } catch {
+      logger.warn('Native portal audio route unavailable');
+    } finally {
+      portalRoutePending = false;
+      current.portalAudioAbort = undefined;
+      if (stillOwned()) {
+        logger.info('Native portal audio scope', { kind, linked });
+        stdin.write(linked ? 'portal-audio\tok\n' : 'portal-audio\toff\n');
+      } else if (linked) stopSystemAudio(audioOwner);
+    }
+  };
   const ready = new Promise<void>((resolve, reject) => {
     const deadline = setTimeout(() => {
       logger.warn('Native capture start timed out', { phase: startPhase });
@@ -681,6 +756,24 @@ const startNativeCapture = async (
     deadline.unref();
 
     lines.on('line', (line) => {
+      if (protocolReady && streaming && !current.stopping) {
+        if (
+          line === 'managed\tsource-lost\twindow' ||
+          line === 'managed\tsource-lost\tleague' ||
+          line === 'managed\tsource-lost\tportal-closed'
+        ) {
+          current.sourceLoss.lost(
+            line.endsWith('league'),
+            line.endsWith('portal-closed')
+          );
+          logger.info('Native capture source lost', {
+            league: line.endsWith('league')
+          });
+        } else if (line === 'managed\tsource-recovered') {
+          current.sourceLoss.clear();
+          logger.info('Native capture source recovered');
+        }
+      }
       if (line === 'managed\tbitrate-ready') bitrateControl = true;
       if (
         line === 'managed\tbitrate-updated' &&
@@ -698,6 +791,15 @@ const startNativeCapture = async (
       }
 
       if (line === 'managed\t1') protocolReady = true;
+      const portalScope =
+        /^managed\tportal-audio\t(monitor|window|unknown)\t([a-zA-Z0-9._-]{0,150})$/.exec(
+          line
+        );
+      if (protocolReady && portalScope && portalAudio && !current.stopping) {
+        routePortalAudio(portalScope[1]!, portalScope[2]!).catch(() =>
+          stopNativeCapture(owner, current.id).catch(() => undefined)
+        );
+      }
       if (protocolReady && line === 'managed\tinitializing-graphics') {
         startPhase = 'graphics initialization';
       }
@@ -966,6 +1068,8 @@ const startNativeCapture = async (
     child.once('close', async (code, signal) => {
       const wasStopping = current.stopping;
       current.stopping = true;
+      current.sourceLoss.clear();
+      current.portalAudioAbort?.abort();
       current.switching?.abort();
       clearTimeout(feedbackTimer);
       clearTimeout(bitrateTimeout);
@@ -1124,7 +1228,7 @@ const switchNativeCapture = async (
           finish(false);
           void stopNativeCapture(owner, current.id);
         },
-        windows ? 20_000 : 75_000
+        windows ? 20_000 : 110_000
       );
       current.switchReply = { id, resolve: finish };
       current.child.stdin!.write(
@@ -1160,11 +1264,37 @@ const switchNativeCapture = async (
   }
 };
 
+const getNativeSourceLoss = (owner: number) => {
+  const current = capture;
+  if (!current || current.owner !== owner || current.stopping) return null;
+  const state = current.sourceLoss.get();
+  return state ? { ...state, captureId: current.id } : null;
+};
+
+const actOnNativeSourceLoss = async (
+  owner: number,
+  captureId: string,
+  action: 'wait' | 'stop'
+) => {
+  const current = capture;
+  if (
+    !current ||
+    !matchesNativeCapture(current, owner, captureId) ||
+    current.stopping ||
+    !current.sourceLoss.get()
+  )
+    return false;
+  if (action === 'wait') return current.sourceLoss.wait();
+  return stopNativeCapture(owner, captureId);
+};
+
 export {
+  actOnNativeSourceLoss,
   cancelNativeEncoderBenchmark,
   canUseNativeCapture,
   configureNativeCapturePrewarm,
   getNativeEncoderReport,
+  getNativeSourceLoss,
   listNativeAudioApplications,
   LOCAL_CAPTURE,
   nativeCaptureDiagnosticsEnabled,

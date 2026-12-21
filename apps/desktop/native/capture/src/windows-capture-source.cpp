@@ -36,6 +36,49 @@ std::wstring titleOf(HWND window) {
     if (size <= 0 || size >= 4095) return {};
     return std::wstring(text, static_cast<size_t>(size));
 }
+std::wstring executableOf(const Candidate& candidate) {
+    if (!candidate.valid()) return {};
+    std::wstring value(32768, L'\0');
+    DWORD size = static_cast<DWORD>(value.size());
+    if (!QueryFullProcessImageNameW(candidate.process->handle, 0, value.data(), &size)) return {};
+    value.resize(size);
+    return league_follow::normalized(std::move(value));
+}
+std::wstring classOf(HWND window) {
+    wchar_t text[256]{};
+    const int size = GetClassNameW(window, text, 256);
+    return size > 0 && size < 255 ? std::wstring(text, size) : std::wstring{};
+}
+struct RestartIdentity {
+    std::wstring executable, windowClass, title;
+    static RestartIdentity from(const Candidate& candidate) {
+        return {executableOf(candidate), classOf(candidate.hwnd()), titleOf(candidate.hwnd())};
+    }
+    std::optional<Candidate> find(bool game) const {
+        if (executable.empty() || windowClass.empty() || (!game && title.empty())) return {};
+        struct Match { const RestartIdentity& identity; bool game; std::optional<Candidate> candidate; bool ambiguous = false; };
+        Match result{*this, game, std::nullopt};
+        const auto enumerated = EnumWindows([](HWND window, LPARAM opaque) -> BOOL {
+            auto& match = *reinterpret_cast<Match*>(opaque);
+            RECT rect{};
+            if (!IsWindowVisible(window) || IsIconic(window) || GetWindow(window, GW_OWNER) ||
+                !GetClientRect(window, &rect) || rect.right - rect.left < 320 || rect.bottom - rect.top < 180 ||
+                !league_follow::equal(classOf(window), match.identity.windowClass) ||
+                (!match.game && !league_follow::equal(titleOf(window), match.identity.title))) return TRUE;
+            DWORD pid = 0;
+            if (!GetWindowThreadProcessId(window, &pid)) return TRUE;
+            bool complete = true;
+            auto process = league_follow::openIdentity(pid, complete);
+            if (!process) { match.ambiguous = true; return FALSE; }
+            auto candidate = league_follow::makeCandidate(window, process);
+            if (!candidate.valid() || !league_follow::equal(executableOf(candidate), match.identity.executable)) return TRUE;
+            if (match.candidate) { match.ambiguous = true; return FALSE; }
+            match.candidate = std::move(candidate);
+            return TRUE;
+        }, reinterpret_cast<LPARAM>(&result));
+        return enumerated && !result.ambiguous ? result.candidate : std::nullopt;
+    }
+};
 std::string escapeWindowField(const std::string& field) {
     std::string encoded;
     for (char c : field) {
@@ -130,6 +173,8 @@ struct Capture {
     std::mutex access;
     WinrtCapture* handle = nullptr;
     std::optional<Candidate> fixed, onAir, opening;
+    RestartIdentity restartIdentity;
+    league_follow::Role lastLeagueRole = league_follow::Role::Client;
     std::unique_ptr<league_follow::Watcher> follow;
     WinrtCapture* pendingCapture = nullptr;
     Clock::time_point pendingDeadline{}, nextOpen{}, fixedDeadline{};
@@ -265,6 +310,7 @@ struct Capture {
                     if (!onAir || onAir->key != target->key) {
                         onAir = target;
                         follow->committed(onAir->key);
+                        lastLeagueRole = onAir->key.role;
                         switched = true;
                     }
                 } else {
@@ -287,6 +333,7 @@ struct Capture {
                         onAir = std::move(opening);
                         opening.reset();
                         follow->committed(onAir->key);
+                        lastLeagueRole = onAir->key.role;
                     }
                 }
                 publishAudio();
@@ -300,11 +347,32 @@ struct Capture {
 
     void tickFixed() {
         WinrtCapture* retired = nullptr;
+        std::optional<Candidate> restarted;
+        std::optional<Key> original;
+        RestartIdentity identity;
+        bool gameCapture = false;
+        {
+            const std::lock_guard lock(access);
+            if (fixed && !fixed->valid() && Clock::now() >= nextOpen) {
+                original = fixed->key;
+                identity = restartIdentity;
+                gameCapture = managedGameCapture;
+            }
+        }
+        if (original) restarted = identity.find(gameCapture);
         obs_enter_graphics();
         {
             const std::lock_guard lock(access);
-            if (gameReadyFor(fixed)) {
+            if (restarted && restarted->valid() && fixed && original && fixed->key == *original &&
+                    !fixed->valid() && league_follow::equal(classOf(restarted->hwnd()), identity.windowClass) &&
+                    (gameCapture || league_follow::equal(titleOf(restarted->hwnd()), identity.title))) {
+                fixed = std::move(restarted);
+                window = fixed->hwnd();
                 retired = std::exchange(handle, nullptr);
+                fixedDeadline = {};
+            }
+            if (gameReadyFor(fixed)) {
+                if (handle) retired = std::exchange(handle, nullptr);
             } else if (Clock::now() >= nextOpen &&
                 (!current() || ((!width(handle) || !height(handle)) && Clock::now() >= fixedDeadline))) {
                 nextOpen = Clock::now() + std::chrono::seconds(1);
@@ -313,7 +381,8 @@ struct Capture {
                     next = initWindow(TRUE, window, FALSE, FALSE);
                 else if (monitor) next = initMonitor(TRUE, monitor, FALSE);
                 if (next) {
-                    retired = std::exchange(handle, next);
+                    auto* previous = std::exchange(handle, next);
+                    if (previous) retired = previous;
                     fixedDeadline = Clock::now() + std::chrono::seconds(8);
                 }
             }
@@ -345,6 +414,8 @@ void* create(obs_data_t* settings, obs_source_t*) {
                     league_follow::decodeRoot(parsed->root), parsed->pid, parsed->started);
             } catch (...) { return nullptr; }
             if (!capture->follow) return nullptr;
+            const auto initial = capture->follow->target();
+            if (initial) capture->lastLeagueRole = initial->key.role;
         } else if (parsed->pid) {
             DWORD pid = 0;
             bool complete = true;
@@ -354,6 +425,7 @@ void* create(obs_data_t* settings, obs_source_t*) {
             if (!process || process->started != parsed->started) return nullptr;
             auto candidate = league_follow::makeCandidate(capture->window, process);
             if (!candidate.valid()) return nullptr;
+            capture->restartIdentity = RestartIdentity::from(candidate);
             capture->fixed = std::move(candidate);
         }
     } else if (target.substr(0, 7) == "screen:") {
@@ -374,6 +446,12 @@ void* create(obs_data_t* settings, obs_source_t*) {
 
 std::shared_ptr<league_follow::Process> windowsCaptureAudioProcess() {
     return std::atomic_load(&audioProcess);
+}
+bool windowsCaptureWaitingForLeagueClient() {
+    auto capture = liveCapture.lock();
+    if (!capture) return false;
+    const std::lock_guard lock(capture->access);
+    return capture->follow && capture->lastLeagueRole == league_follow::Role::Game;
 }
 void pumpWindowsGameCapture() {
     if (auto capture = liveCapture.lock()) capture->pumpGame();
@@ -463,6 +541,7 @@ bool switchWindowsCapture(std::string_view target, bool enableGame, bool applica
         oldPending = std::exchange(capture->pendingCapture, nullptr);
         oldGame = std::move(capture->game);
         oldFollow = std::move(capture->follow);
+        capture->restartIdentity = candidate ? RestartIdentity::from(*candidate) : RestartIdentity{};
         capture->fixed = std::move(candidate);
         capture->onAir.reset();
         capture->opening.reset();

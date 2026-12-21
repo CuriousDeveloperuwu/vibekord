@@ -228,5 +228,10 @@
   "highlightShared": "Clip sent.",
   "highlightShareFailed": "Could not share the clip.",
   "highlightFailed": "Could not record this stream.",
-  "highlightNotReady": "Not enough buffered video yet."
+  "highlightNotReady": "Not enough buffered video yet.",
+  "sourceLossTitle": "Stream source lost",
+  "sourceLossLeague": "Waiting for League client",
+  "sourceLossWait": "Wait",
+  "sourceLossStop": "Stop Stream",
+  "sourceLossPortal": "Select a new source to resume."
 }

@@ -228,5 +228,10 @@
   "highlightShared": "Clip enviado.",
   "highlightShareFailed": "No se pudo compartir el clip.",
   "highlightFailed": "No se pudo grabar la transmisión.",
-  "highlightNotReady": "Aún no hay suficiente vídeo guardado."
+  "highlightNotReady": "Aún no hay suficiente vídeo guardado.",
+  "sourceLossTitle": "Se perdió la fuente",
+  "sourceLossLeague": "Esperando al cliente de League",
+  "sourceLossWait": "Esperar",
+  "sourceLossStop": "Detener transmisión",
+  "sourceLossPortal": "Selecciona una nueva fuente para continuar."
 }

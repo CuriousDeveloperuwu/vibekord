@@ -33,6 +33,40 @@ the connected server's web client. Test mixed rooms with explicit reference
 versions and retain valid upstream simulcast alongside Vibekord's
 single-encoding sender path.
 
+## RC9 follow-up: replay and capture recovery
+
+- Viewer replay records up to 1920×1080 at 60 fps (never upscales input),
+  using 6 Mbps VP8 and a 160 MiB completed-cluster limit. History remains at
+  most 180 seconds and each export at most 30 seconds; actual retention and
+  achieved frame rate depend on the input, compression, and local hardware.
+- Native capture reports source loss and recovery to the main process. The
+  supervisor owns a 10-second stop timer, with explicit wait/stop controls in
+  the streamer's own preview. League game loss first allows 10 seconds for
+  the verified client to become ready. Wait grants another 10 seconds.
+- Windows native restart recovery requires a unique window with the original
+  full executable path and window class, and for non-game capture the original
+  window title. Existing League authorization remains separate.
+- Wayland native capture observes the selected portal session type and closure.
+  Monitor audio is automatic; window audio may use a trusted backend's explicit
+  stream application ID when exactly one PipeWire process matches. Otherwise
+  a local app choice is required, with video-only as the default. No fallback
+  to system audio or microphone for a window. A closed portal session always
+  needs a fresh source selection; no portable API can silently authorize a
+  new window instance. Generic Chromium restart remains limited to an existing
+  live track or the existing verified League recovery path.
+- A portal session that closes during an existing loss upgrades the prompt to
+  require source selection while preserving the original deadline. Windows
+  recovery rechecks the replacement window's class and, for app capture, title
+  before adopting it. The renderer reuses unchanged native loss snapshots.
+- RC10 preparation passed 3,054 workspace tests, 13 native Linux tests, two
+  Chromium SFU tests covering replay export and the source-loss overlay, and
+  four mixed Sharkord/Vibekord Chromium scenarios. Desktop bridge v6 was tested
+  with the current client, RC9 bridge v5 and upstream bridge v1. Formatting,
+  types, lint and both client builds passed.
+- Real Windows window restart, Wayland portal source and audio switching,
+  native encoder continuity and upload limits for larger clips remain
+  platform checks. This follow-up adds no server media protocol or migration.
+
 ## RC9 candidate review
 
 RC9 is integrated on the published RC8 source revision and includes viewer
@@ -266,8 +300,8 @@ formatting, types, lint, both opt-in Chromium SFU tests and the web and
 desktop builds on the published RC8 source baseline.
 
 - A remote screen card can explicitly enable one local replay buffer per
-  renderer. It records viewed video at up to 1280×720 / 30 fps plus only the
-  associated stream audio. The buffer is limited to 180 seconds and 96 MiB of
+  renderer. It records viewed video at up to 1920×1080 / 60 fps plus only the
+  associated stream audio. The buffer is limited to 180 seconds and 160 MiB of
   completed clusters, with separate bounds on incomplete and queued chunks.
   It stops on pause, deafen, source-track replacement, hidden document or
   card unmount. No network upload happens until the viewer chooses to share.

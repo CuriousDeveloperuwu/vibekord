@@ -9,6 +9,11 @@ import {
 
 class Track extends EventTarget {
   enabled = true;
+  muted = false;
+  mute(value: boolean) {
+    this.muted = value;
+    this.dispatchEvent(new Event(value ? 'mute' : 'unmute'));
+  }
   readyState: MediaStreamTrackState = 'live';
   stop() {
     this.readyState = 'ended';
@@ -104,7 +109,7 @@ const setup = (target?: () => Promise<TLeagueCaptureTarget | null>) => {
   return { track, audio, replacements, stop, expired: () => expired };
 };
 
-test('normal source loss has a five-second grace and mutes audio immediately', async () =>
+test('normal source loss has a ten-second grace and mutes audio immediately', async () =>
   fakeTime(async (advance) => {
     const state = setup();
     state.track.end();
@@ -259,4 +264,47 @@ test('manual suspension waits for an in-flight League lookup and prevents its re
     assert.equal(state.replacements.length, 0);
     assert.equal(state.track.readyState, 'live');
     state.stop();
+  }));
+
+test('temporary mute recovers without replacing the track', async () =>
+  fakeTime(async (advance) => {
+    const state = setup();
+    state.track.mute(true);
+    assert.equal(state.audio.enabled, false);
+    await advance(9000);
+    state.track.mute(false);
+    assert.equal(state.audio.enabled, true);
+    await advance(20000);
+    assert.equal(state.expired(), 0);
+    state.stop();
+  }));
+
+test('wait extends a normal countdown; stop now expires immediately', async () =>
+  fakeTime(async (advance) => {
+    const state = setup();
+    state.track.end();
+    await advance(9000);
+    state.stop.wait();
+    await advance(9999);
+    assert.equal(state.expired(), 0);
+    state.stop.stopNow();
+    assert.equal(state.expired(), 1);
+    await advance(20000);
+    assert.equal(state.expired(), 1);
+  }));
+
+test('loss of League client does not get the game-only extra grace', async () =>
+  fakeTime(async (advance, flush) => {
+    let target: TLeagueCaptureTarget = {
+      ...source('client'),
+      previousRole: 'client'
+    };
+    const state = setup(async () => target);
+    await flush();
+    target = { ...source(null), previousRole: 'client' };
+    state.track.end();
+    await advance(9999);
+    assert.equal(state.expired(), 0);
+    await advance(1);
+    assert.equal(state.expired(), 1);
   }));

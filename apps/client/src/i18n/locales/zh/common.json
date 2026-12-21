@@ -228,5 +228,10 @@
   "highlightShared": "片段已发送。",
   "highlightShareFailed": "无法分享片段。",
   "highlightFailed": "无法录制直播。",
-  "highlightNotReady": "缓冲的视频不足。"
+  "highlightNotReady": "缓冲的视频不足。",
+  "sourceLossTitle": "直播来源已丢失",
+  "sourceLossLeague": "等待 League 客户端",
+  "sourceLossWait": "等待",
+  "sourceLossStop": "停止直播",
+  "sourceLossPortal": "选择新来源以继续。"
 }

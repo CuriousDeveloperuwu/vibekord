@@ -292,5 +292,8 @@
     "errorTitle": "无法连接 {{name}}",
     "errorDescription": "服务器没有响应。请确认它在线后重试。",
     "retry": "重试"
-  }
+  },
+  "portalAudioTitle": "共享应用音频",
+  "portalAudioMessage": "Wayland 未识别所选窗口的音频。请选择应用或仅共享视频。",
+  "portalAudioVideoOnly": "仅视频"
 }

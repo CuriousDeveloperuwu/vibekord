@@ -292,5 +292,8 @@
     "errorTitle": "Impossibile raggiungere {{name}}",
     "errorDescription": "Il server non risponde. Verifica che sia online e riprova.",
     "retry": "Riprova"
-  }
+  },
+  "portalAudioTitle": "Condividi audio applicazione",
+  "portalAudioMessage": "Wayland non ha identificato l’audio della finestra selezionata. Scegli l’applicazione o condividi solo il video.",
+  "portalAudioVideoOnly": "Solo video"
 }

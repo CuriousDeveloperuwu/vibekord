@@ -292,5 +292,8 @@
     "errorTitle": "{{name}} sunucusuna ulaşılamadı",
     "errorDescription": "Sunucu yanıt vermiyor. Çevrimiçi olduğundan emin olup tekrar deneyin.",
     "retry": "Tekrar dene"
-  }
+  },
+  "portalAudioTitle": "Uygulama sesi paylaş",
+  "portalAudioMessage": "Wayland seçili pencerenin sesini tanımlamadı. Uygulamayı seçin veya yalnızca videoyu paylaşın.",
+  "portalAudioVideoOnly": "Yalnızca video"
 }

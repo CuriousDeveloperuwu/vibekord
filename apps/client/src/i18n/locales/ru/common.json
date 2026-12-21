@@ -230,5 +230,10 @@
   "highlightShared": "Клип отправлен.",
   "highlightShareFailed": "Не удалось поделиться клипом.",
   "highlightFailed": "Не удалось записать трансляцию.",
-  "highlightNotReady": "Недостаточно сохранённого видео."
+  "highlightNotReady": "Недостаточно сохранённого видео.",
+  "sourceLossTitle": "Источник трансляции потерян",
+  "sourceLossLeague": "Ожидание клиента League",
+  "sourceLossWait": "Подождать",
+  "sourceLossStop": "Остановить трансляцию",
+  "sourceLossPortal": "Выберите новый источник для продолжения."
 }

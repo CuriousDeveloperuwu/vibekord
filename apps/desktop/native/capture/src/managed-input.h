@@ -58,6 +58,7 @@ inline bool managedInputStopped(int fd)
 }
 #else
 #include <cerrno>
+inline bool managedPortalAudio = false;
 #include <poll.h>
 #include <sys/stat.h>
 #include <unistd.h>

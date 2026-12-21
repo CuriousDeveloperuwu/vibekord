@@ -237,6 +237,7 @@ export const createLeagueCaptureFollow = (win: BrowserWindow) => {
     ): TLeagueCaptureTarget => ({
       captureId: active.id,
       initialSourceId: active.initial,
+      previousRole: active.lastRole,
       sourceId,
       sourceIds,
       verified

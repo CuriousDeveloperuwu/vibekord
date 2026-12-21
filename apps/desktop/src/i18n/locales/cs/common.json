@@ -292,5 +292,8 @@
     "errorTitle": "Nelze se připojit k {{name}}",
     "errorDescription": "Server neodpovídá. Ověřte, že je online, a zkuste to znovu.",
     "retry": "Zkusit znovu"
-  }
+  },
+  "portalAudioTitle": "Sdílet zvuk aplikace",
+  "portalAudioMessage": "Wayland neurčil zvuk vybraného okna. Vyberte aplikaci nebo sdílejte pouze video.",
+  "portalAudioVideoOnly": "Pouze video"
 }

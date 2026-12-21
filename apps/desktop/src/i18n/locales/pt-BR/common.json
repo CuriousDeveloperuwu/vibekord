@@ -292,5 +292,8 @@
     "errorTitle": "Não foi possível acessar {{name}}",
     "errorDescription": "O servidor não está respondendo. Verifique se ele está online e tente novamente.",
     "retry": "Tentar novamente"
-  }
+  },
+  "portalAudioTitle": "Compartilhar áudio do aplicativo",
+  "portalAudioMessage": "O Wayland não identificou o áudio da janela selecionada. Escolha o aplicativo ou compartilhe apenas o vídeo.",
+  "portalAudioVideoOnly": "Somente vídeo"
 }

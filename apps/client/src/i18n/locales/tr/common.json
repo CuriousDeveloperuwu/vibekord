@@ -228,5 +228,10 @@
   "highlightShared": "Klip gönderildi.",
   "highlightShareFailed": "Klip paylaşılamadı.",
   "highlightFailed": "Yayın kaydedilemedi.",
-  "highlightNotReady": "Henüz yeterli video yok."
+  "highlightNotReady": "Henüz yeterli video yok.",
+  "sourceLossTitle": "Yayın kaynağı kayboldu",
+  "sourceLossLeague": "League istemcisi bekleniyor",
+  "sourceLossWait": "Bekle",
+  "sourceLossStop": "Yayını durdur",
+  "sourceLossPortal": "Devam etmek için yeni bir kaynak seçin."
 }

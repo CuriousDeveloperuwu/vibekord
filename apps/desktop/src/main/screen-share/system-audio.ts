@@ -204,6 +204,22 @@ const listNativeAudioApplications = (): string[] => {
     .slice(0, 100);
 };
 
+// a backend that explicitly identifies the selected application can avoid a second picker.
+const listPortalAudioProcesses = (appId: string) => {
+  const bay = loadPatchBay();
+  if (!bay || !appId) return [];
+  const nodes = bay.list([
+    'application.id',
+    'application.process.binary',
+    'application.process.id',
+    'media.class'
+  ]);
+  return getAudioProcesses(
+    nodes.filter((node) => node['application.id'] === appId),
+    getOwnAudioNodes()
+  );
+};
+
 const startNativeAudio = (id: string, selection: string) => {
   const bay = loadPatchBay();
   if (!bay) return false;
@@ -243,6 +259,7 @@ const startNativeAudio = (id: string, selection: string) => {
 export {
   listChromiumAudioProcesses,
   listNativeAudioApplications,
+  listPortalAudioProcesses,
   startNativeAudio,
   startSystemAudio,
   stopSystemAudio

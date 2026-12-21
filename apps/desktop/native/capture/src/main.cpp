@@ -383,7 +383,8 @@ void configureCapture(std::string_view audioMode, std::string_view& target)
     if ((managedGameCapture || managedApplicationAudio) && target.substr(0, 7) != "window:")
         throw std::runtime_error("Game capture and application audio require an approved window");
 #else
-    if (audioMode != "off" && audioMode != "venmic")
+    managedPortalAudio = audioMode == "venmic-auto";
+    if (audioMode != "off" && audioMode != "venmic" && !managedPortalAudio)
         throw std::runtime_error("Unsupported audio mode");
     if (!target.empty()) throw std::runtime_error("Explicit capture selection is only supported on Windows");
 #endif
@@ -586,7 +587,7 @@ int main(int argc, char** argv)
          command != "--whip-smoke" && command != "--whip-managed" && !localCapture && !hardwareProbe && !warmCapture)) {
         const bool help = argc == 2 && std::string_view(argv[1]) == "--help";
         auto& stream = help ? std::cout : std::cerr;
-        stream << "Usage: vibekord-capture --probe | --hardware-probe profile codec bitrate-kbps | --capture-smoke | --encode-smoke | --encode-smoke-av1 | --whip-smoke | --whip-managed [profile codec [bitrate-kbps [off|venmic|wasapi|wasapi-app|wasapi-silent [relay-port [auto|nvenc|qsv|vaapi|amf [windows-target]]]]]] | --local-capture profile codec bitrate-kbps [backend [windows-target]] | --warm-managed profile | --help\n";
+        stream << "Usage: vibekord-capture --probe | --hardware-probe profile codec bitrate-kbps | --capture-smoke | --encode-smoke | --encode-smoke-av1 | --whip-smoke | --whip-managed [profile codec [bitrate-kbps [off|venmic|venmic-auto|wasapi|wasapi-app|wasapi-silent [relay-port [auto|nvenc|qsv|vaapi|amf [windows-target]]]]]] | --local-capture profile codec bitrate-kbps [backend [windows-target]] | --warm-managed profile | --help\n";
         return help ? EXIT_SUCCESS : EXIT_FAILURE;
     }
     base_set_log_handler(obsLog, nullptr);

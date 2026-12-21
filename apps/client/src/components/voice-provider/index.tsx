@@ -32,7 +32,9 @@ import {
   getResWidthHeight,
   StreamKind,
   type ConsumerType,
+  type TNativeSourceLoss,
   type TPausableStreamKind,
+  type TSourceLossState,
   type TStreamQualityLayer,
   type TVoiceUserState
 } from '@sharkord/shared';
@@ -145,6 +147,8 @@ export type TVoiceProvider = {
   isStreamPaused: (remoteId: number, kind: StreamKind) => boolean;
   isStreamUnplayable: (remoteId: number, kind: StreamKind) => boolean;
   leagueFollowActive: boolean;
+  sourceLoss: TSourceLossState | null;
+  actOnSourceLoss: (action: 'wait' | 'stop') => void;
   disableLeagueFollow: () => void;
   setStreamPaused: (
     remoteId: number,
@@ -194,6 +198,8 @@ const VoiceProviderContext = createContext<TVoiceProvider>({
   isStreamPaused: () => false,
   isStreamUnplayable: () => false,
   leagueFollowActive: false,
+  sourceLoss: null,
+  actOnSourceLoss: () => {},
   disableLeagueFollow: () => {},
   setStreamPaused: () => Promise.resolve(),
   setStreamVisible: () => Promise.resolve(),
@@ -763,6 +769,64 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
     ReturnType<typeof maintainScreenShare> | undefined
   >(undefined);
   const [leagueFollowActive, setLeagueFollowActive] = useState(false);
+  const [localSourceLoss, setLocalSourceLoss] =
+    useState<TSourceLossState | null>(null);
+  const [nativeSourceLoss, setNativeSourceLoss] =
+    useState<TNativeSourceLoss | null>(null);
+  useEffect(() => {
+    const desktop = getDesktopApi();
+    const readSourceLoss = desktop?.getNativeSourceLoss;
+    if (!ownVoiceState.nativeScreenShare || !readSourceLoss) {
+      setNativeSourceLoss(null);
+      return;
+    }
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      try {
+        const state = await readSourceLoss();
+        if (active) {
+          setNativeSourceLoss((previous) => {
+            if (
+              previous?.captureId === state?.captureId &&
+              previous?.deadline === state?.deadline &&
+              previous?.leagueWaiting === state?.leagueWaiting &&
+              previous?.requiresReselect === state?.requiresReselect
+            )
+              return previous;
+            return state;
+          });
+        }
+      } catch {
+        if (active) setNativeSourceLoss(null);
+      } finally {
+        if (active) timer = setTimeout(poll, 250);
+      }
+    };
+    poll();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [ownVoiceState.nativeScreenShare]);
+  const sourceLoss = ownVoiceState.nativeScreenShare
+    ? nativeSourceLoss
+    : localSourceLoss;
+  const actOnSourceLoss = useCallback(
+    (action: 'wait' | 'stop') => {
+      if (ownVoiceState.nativeScreenShare) {
+        if (!nativeSourceLoss) return;
+        const desktop = getDesktopApi();
+        desktop
+          ?.actOnNativeSourceLoss?.(nativeSourceLoss.captureId, action)
+          .catch(() => undefined);
+        return;
+      }
+      if (action === 'wait') screenShareRecoveryRef.current?.wait();
+      else screenShareRecoveryRef.current?.stopNow();
+    },
+    [ownVoiceState.nativeScreenShare, nativeSourceLoss]
+  );
   const disableLeagueFollow = useCallback(() => {
     screenShareRecoveryRef.current?.disableFollow();
     setLeagueFollowActive(false);
@@ -779,6 +843,7 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
     const recovery = screenShareRecoveryRef.current;
     const capture = screenShareCaptureRef.current;
     screenShareRecoveryRef.current = undefined;
+    setLocalSourceLoss(null);
     screenShareSwitchRef.current = undefined;
     screenShareCaptureRef.current = undefined;
     try {
@@ -1350,6 +1415,10 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
               getTarget: follow
                 ? desktopApi?.getLeagueCaptureTarget
                 : undefined,
+              onLossChanged: (state) => {
+                if (screenShareCaptureRef.current === stream)
+                  setLocalSourceLoss(state);
+              },
               onFollowChanged: (active) => {
                 if (screenShareCaptureRef.current === stream) {
                   setLeagueFollowActive(active);
@@ -2037,6 +2106,8 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
       isStreamPaused,
       isStreamUnplayable,
       leagueFollowActive,
+      sourceLoss,
+      actOnSourceLoss,
       disableLeagueFollow,
       setStreamPaused,
       setStreamVisible,
@@ -2070,6 +2141,8 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
       isStreamPaused,
       isStreamUnplayable,
       leagueFollowActive,
+      sourceLoss,
+      actOnSourceLoss,
       disableLeagueFollow,
       setStreamPaused,
       setStreamVisible,

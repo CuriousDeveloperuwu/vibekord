@@ -10,6 +10,7 @@ constexpr auto windowsCaptureSourceId = "vibekord_windows_capture";
 void registerWindowsCaptureSource();
 // Called by the helper's control thread, not the OBS render thread.
 void pumpWindowsGameCapture();
+bool windowsCaptureWaitingForLeagueClient();
 // Only the validated, currently committed video owner is published.
 std::shared_ptr<league_follow::Process> windowsCaptureAudioProcess();
 

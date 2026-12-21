@@ -38,4 +38,28 @@ int main() {
         state.response(request + "obs8", 0);
         assert(state.result() == Result::Waiting);
     }
+    {
+        PortalSelectionState state(":1.42");
+        state.request("CreateSession", "create", "", "active");
+        state.response(request + "create", 0);
+        state.request("Start", "start", session + "active", "");
+        state.response(request + "unrelated", 0, 1);
+        assert(state.source() == PortalSelectionState::Source::Unknown);
+        state.response(request + "start", 0, 2, "org.example.Game");
+        assert(state.source() == PortalSelectionState::Source::Window);
+        assert(state.appId() == "org.example.Game");
+        state.sessionClosed(session + "old");
+        assert(!state.closed());
+        state.sessionClosed(session + "active");
+        assert(state.closed());
+    }
+    {
+        PortalSelectionState state(":1.42");
+        state.request("CreateSession", "create", "", "monitor");
+        state.response(request + "create", 0);
+        state.request("Start", "start", session + "monitor", "");
+        state.response(request + "start", 0, 1, "ignored");
+        assert(state.source() == PortalSelectionState::Source::Monitor);
+        assert(state.appId().empty());
+    }
 }

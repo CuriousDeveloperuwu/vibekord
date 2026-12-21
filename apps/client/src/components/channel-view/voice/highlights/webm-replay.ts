@@ -22,7 +22,7 @@ const LEVEL_ONE = new Set([
   0x1043a770
 ]);
 const MAX_PENDING = 16 * 1024 * 1024;
-const MAX_BUFFER = 96 * 1024 * 1024;
+const MAX_BUFFER = 160 * 1024 * 1024;
 const HISTORY_MS = 180_000;
 const MAX_CLIP_MS = 30_000;
 

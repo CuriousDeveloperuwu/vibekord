@@ -38,6 +38,7 @@ import { PausedStreamOverlay } from './paused-stream-overlay';
 import { PictureInPictureButton } from './picture-in-picture-button';
 import { PinButton } from './pin-button';
 import { QualityButton } from './quality-button';
+import { SourceLossOverlay } from './source-loss-overlay';
 import { StreamAudio } from './stream-audio';
 import { StreamInfo } from './stream-info';
 import { defaultPresentation } from './stream-presentation/model';
@@ -102,6 +103,8 @@ const ScreenShareCard = memo(
       isStreamUnplayable,
       isStreamPaused,
       leagueFollowActive,
+      sourceLoss,
+      actOnSourceLoss,
       disableLeagueFollow
     } = useVoice();
     const isUnplayable =
@@ -166,16 +169,24 @@ const ScreenShareCard = memo(
       onMouseLeave();
     }, [handleMouseUp, onMouseLeave]);
 
-    if (user && isOwnUser && nativeScreenShare && !hasScreenShareStream) {
+    if (
+      user &&
+      isOwnUser &&
+      (nativeScreenShare || sourceLoss) &&
+      !hasScreenShareStream
+    ) {
       return (
         <div
           className={cn(
-            'flex size-full flex-col items-center justify-center gap-2 rounded bg-black text-white',
+            'relative flex size-full flex-col items-center justify-center gap-2 rounded bg-black text-white',
             className
           )}
         >
           <Monitor className="size-6" />
           <p role="status">{t('loadingStreamPreview')}</p>
+          {sourceLoss && (
+            <SourceLossOverlay state={sourceLoss} act={actOnSourceLoss} />
+          )}
         </div>
       );
     }
@@ -205,6 +216,9 @@ const ScreenShareCard = memo(
         }}
       >
         <CardTheme />
+        {isOwnUser && sourceLoss && (
+          <SourceLossOverlay state={sourceLoss} act={actOnSourceLoss} />
+        )}
 
         <StreamPresentation
           videoRef={screenShareRef}

@@ -228,5 +228,10 @@
   "highlightShared": "Extrait envoyé.",
   "highlightShareFailed": "Impossible de partager l’extrait.",
   "highlightFailed": "Impossible d’enregistrer ce stream.",
-  "highlightNotReady": "Pas encore assez de vidéo en mémoire."
+  "highlightNotReady": "Pas encore assez de vidéo en mémoire.",
+  "sourceLossTitle": "Source du stream perdue",
+  "sourceLossLeague": "En attente du client League",
+  "sourceLossWait": "Attendre",
+  "sourceLossStop": "Arrêter le stream",
+  "sourceLossPortal": "Sélectionnez une nouvelle source pour reprendre."
 }

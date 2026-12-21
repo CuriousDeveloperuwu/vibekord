@@ -12,6 +12,7 @@
 class PortalSelectionState {
 public:
     enum class Result { Waiting, Cancelled, Failed };
+    enum class Source { Unknown, Monitor, Window };
     explicit PortalSelectionState(std::string sender) {
         if (!sender.empty() && sender.front() == ':') sender.erase(0, 1);
         std::replace(sender.begin(), sender.end(), '.', '_');
@@ -29,24 +30,48 @@ public:
                    session_.empty() || session != session_) {
             return;
         }
-        requests_.insert("/org/freedesktop/portal/desktop/request/" + prefix_ + "/" + std::string(token));
+        auto path = "/org/freedesktop/portal/desktop/request/" + prefix_ + "/" + std::string(token);
+        requests_.insert(path);
+        if (method == "Start") startRequest_ = std::move(path);
     }
 
-    void response(const std::string& path, unsigned code) {
+    void response(const std::string& path, unsigned code, unsigned sourceType = 0, std::string appId = {}) {
         std::lock_guard<std::mutex> lock(mutex_);
         if (!requests_.erase(path) || result_ != Result::Waiting) return;
         // xdg-desktop-portal Request.Response: 0 success, 1 user cancelled,
         // 2 other failure (unknown nonzero codes remain failures).
         if (code != 0) result_ = code == 1 ? Result::Cancelled : Result::Failed;
+        else if (path == startRequest_) {
+            source_ = sourceType == 1 ? Source::Monitor : sourceType == 2 ? Source::Window : Source::Unknown;
+            if (source_ == Source::Window) appId_ = std::move(appId);
+        }
     }
 
+    void sessionClosed(std::string_view path) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!session_.empty() && path == session_) closed_ = true;
+    }
+    bool closed() const {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return closed_;
+    }
+    Source source() const {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return source_;
+    }
+    std::string appId() const {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return appId_;
+    }
     Result result() const {
         std::lock_guard<std::mutex> lock(mutex_);
         return result_;
     }
 private:
     mutable std::mutex mutex_;
-    std::string prefix_, session_;
+    std::string prefix_, session_, startRequest_, appId_;
+    Source source_ = Source::Unknown;
+    bool closed_ = false;
     std::set<std::string> requests_;
     Result result_ = Result::Waiting;
 };

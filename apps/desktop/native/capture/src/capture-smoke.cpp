@@ -280,6 +280,10 @@ void onWhipStop(void* opaque, calldata_t* data)
     signals.stopped.store(true);
 }
 
+#ifndef _WIN32
+extern bool portalAudioApproved;
+#endif
+
 // Use only the virtual source created by the desktop's shared PipeWire
 // patch bay. PulseAudio compatibility is provided by pipewire-pulse.
 // Never let an unavailable device fall back to the default microphone.
@@ -291,35 +295,6 @@ public:
         (void)managed;
         registerWindowsProcessAudioSource();
 
-#else
-        constexpr std::string_view device = "vencord-screen-share";
-        bool found = false;
-        const auto deadline = Clock::now() + 5s;
-        while (!found && Clock::now() < deadline) {
-            checkStop(managed);
-            std::unique_ptr<obs_properties_t, decltype(&obs_properties_destroy)> props(
-                obs_get_source_properties("pulse_input_capture"), obs_properties_destroy);
-            auto* list = props ? obs_properties_get(props.get(), "device_id") : nullptr;
-            if (list) {
-                for (size_t i = 0; i < obs_property_list_item_count(list); ++i) {
-                    const char* id = obs_property_list_item_string(list, i);
-                    if (id && device == id) { found = true; break; }
-                }
-            }
-            if (!found) {
-                pumpPortal();
-                std::this_thread::sleep_for(90ms);
-            }
-        }
-        if (!found) throw std::runtime_error("PipeWire virtual audio source not found; no microphone fallback");
-        std::unique_ptr<obs_data_t, decltype(&obs_data_release)> settings(obs_data_create(), obs_data_release);
-        if (!settings) throw std::runtime_error("Cannot allocate audio settings");
-        obs_data_set_string(settings.get(), "device_id", device.data());
-        source_.reset(obs_source_create_private("pulse_input_capture", "Vibekord share audio", settings.get()));
-#endif
-#ifndef _WIN32
-        if (!source_) throw std::runtime_error("Cannot create native audio source");
-        obs_source_set_audio_mixers(source_.get(), 1);
 #endif
         std::unique_ptr<obs_data_t, decltype(&obs_data_release)> encoderSettings(obs_data_create(), obs_data_release);
         if (!encoderSettings) throw std::runtime_error("Cannot allocate Opus settings");
@@ -330,8 +305,10 @@ public:
 #ifdef _WIN32
         routeWindowsAudio(managedSilentAudio ? "off" : managedApplicationAudio ? "application" : "system");
 #else
-        obs_source_add_audio_capture_callback(source_.get(), onAudio, this);
-        obs_set_output_source(1, source_.get());
+        if (!managedPortalAudio || portalAudioApproved) {
+            try { routePortalAudio(managed); }
+            catch (...) { if (!managedPortalAudio) throw; }
+        }
 #endif
     }
     ~NativeAudio()
@@ -339,8 +316,7 @@ public:
 #ifdef _WIN32
         clearWindowsAudio();
 #else
-        obs_source_remove_audio_capture_callback(source_.get(), onAudio, this);
-        obs_set_output_source(1, nullptr);
+        clearPortalAudio();
 #endif
     }
 #ifdef _WIN32
@@ -379,6 +355,47 @@ public:
         }
     }
 #endif
+#ifndef _WIN32
+    void clearPortalAudio() {
+        obs_set_output_source(1, nullptr);
+        if (source_) {
+            obs_source_remove_audio_capture_callback(source_.get(), onAudio, this);
+            source_.reset();
+        }
+    }
+    void routePortalAudio(bool managed, bool initiallyMuted = false) {
+        clearPortalAudio();
+        constexpr std::string_view device = "vencord-screen-share";
+        bool found = false;
+        const auto deadline = Clock::now() + 5s;
+        while (!found && Clock::now() < deadline) {
+            checkStop(managed);
+            std::unique_ptr<obs_properties_t, decltype(&obs_properties_destroy)> props(
+                obs_get_source_properties("pulse_input_capture"), obs_properties_destroy);
+            auto* list = props ? obs_properties_get(props.get(), "device_id") : nullptr;
+            if (list) {
+                for (size_t i = 0; i < obs_property_list_item_count(list); ++i) {
+                    const char* id = obs_property_list_item_string(list, i);
+                    if (id && device == id) { found = true; break; }
+                }
+            }
+            if (!found) {
+                pumpPortal();
+                std::this_thread::sleep_for(90ms);
+            }
+        }
+        if (!found) throw std::runtime_error("PipeWire virtual audio source not found; no microphone fallback");
+        std::unique_ptr<obs_data_t, decltype(&obs_data_release)> settings(obs_data_create(), obs_data_release);
+        if (!settings) throw std::runtime_error("Cannot allocate audio settings");
+        obs_data_set_string(settings.get(), "device_id", device.data());
+        source_.reset(obs_source_create_private("pulse_input_capture", "Vibekord share audio", settings.get()));
+        if (!source_) throw std::runtime_error("Cannot create native audio source");
+        obs_source_set_muted(source_.get(), initiallyMuted);
+        obs_source_set_audio_mixers(source_.get(), 1);
+        obs_source_add_audio_capture_callback(source_.get(), onAudio, this);
+        obs_set_output_source(1, source_.get());
+    }
+#endif
     void waitForSamples(bool managed)
     {
 #ifdef _WIN32
@@ -397,12 +414,14 @@ public:
         }
         checkStop(managed);
 #else
-        const auto deadline = Clock::now() + 5s;
-        while (!hasSamples_.load() && Clock::now() < deadline) {
-            checkStop(managed);
-            pumpPortal();
+        if (!managedPortalAudio) {
+            const auto deadline = Clock::now() + 5s;
+            while (!hasSamples_.load() && Clock::now() < deadline) {
+                checkStop(managed);
+                pumpPortal();
+            }
+            if (!hasSamples_.load()) throw std::runtime_error("Virtual audio source delivered no samples; start playback and retry");
         }
-        if (!hasSamples_.load()) throw std::runtime_error("Virtual audio source delivered no samples; start playback and retry");
 #endif
         std::cout << "managed\taudio-enabled\n" << std::flush;
     }
@@ -410,6 +429,9 @@ public:
     NativeAudio& operator=(const NativeAudio&) = delete;
     obs_encoder_t* encoder() const { return encoder_.get(); }
     bool hasSamples() const { return hasSamples_.load(); }
+    void muteForSourceLoss(bool muted) {
+        if (source_) obs_source_set_muted(source_.get(), muted);
+    }
 private:
     static void onAudio(void* opaque, obs_source_t*, const audio_data* data, bool)
     {
@@ -425,7 +447,29 @@ private:
 };
 
 #ifndef _WIN32
+PortalSelection* activePortalSelection = nullptr;
+bool portalAudioApproved = false;
+
+bool approvePortalAudio(const PortalSelection& selection) {
+    const auto kind = selection.source() == PortalSelection::Source::Monitor ? "monitor" :
+        selection.source() == PortalSelection::Source::Window ? "window" : "unknown";
+    managedSwitchCommands = true;
+    std::cout << "managed\tportal-audio\t" << kind << '\t' << selection.appId() << '\n' << std::flush;
+    const auto deadline = Clock::now() + 40s;
+    while (Clock::now() < deadline && !stopRequested(true)) {
+        if (managedCommand) {
+            const auto response = std::exchange(managedCommand, std::nullopt).value();
+            if (response == "portal-audio\tok") return true;
+            if (response == "portal-audio\toff") return false;
+            throw ManagedCancelled{};
+        }
+        pumpPortal();
+    }
+    // do not accept a late response as a streaming command.
+    throw ManagedCancelled{};
+}
 struct PortalStage {
+    PortalSelection selection;
     std::unique_ptr<obs_source_t, decltype(&obs_source_release)> source{nullptr, obs_source_release};
     std::unique_ptr<obs_scene_t, decltype(&removeScene)> scene{nullptr, removeScene};
     std::unique_ptr<obs_sceneitem_t, decltype(&obs_sceneitem_remove)> item{nullptr, obs_sceneitem_remove};
@@ -532,7 +576,7 @@ void runWhipSmoke(obs_encoder_t* encoder, obs_source_t* source, const char* toke
 #ifdef _WIN32
         managedSwitchCommands = std::string_view(obs_source_get_id(source)) == windowsCaptureSourceId;
 #else
-        managedSwitchCommands = !withAudio;
+        managedSwitchCommands = !withAudio || managedPortalAudio;
 #endif
         managedBitrateCommands = (obs_encoder_get_caps(encoder) & OBS_ENCODER_CAP_DYN_BITRATE) != 0;
         if (managedBitrateCommands) std::cout << "managed\tbitrate-ready\n" << std::flush;
@@ -560,9 +604,9 @@ void runWhipSmoke(obs_encoder_t* encoder, obs_source_t* source, const char* toke
     auto geometryAt = started;
     const auto initialFrames = obs_output_get_total_frames(output.get());
     ProgressWatchdog progress(started, static_cast<uint64_t>(initialFrames), initialBytes);
-#ifdef _WIN32
-    auto sourceLostAt = Clock::time_point{};
-#else
+    bool sourceLost = false;
+    bool portalClosed = false;
+#ifndef _WIN32
     std::unique_ptr<PortalStage> activePortal;
 #endif
     while ((managed || Clock::now() - started < 30s) && !stopRequested(managed)) {
@@ -600,24 +644,37 @@ void runWhipSmoke(obs_encoder_t* encoder, obs_source_t* source, const char* toke
                 if (audio && (switched || muted))
                     audio->routeWindowsAudio(switched ? request->audio : previousMode);
 #else
-                if (request->target != "portal" || audio) throw ManagedCancelled{};
-                PortalSelection selection;
+                if (request->target != "portal" || (audio && !managedPortalAudio)) throw ManagedCancelled{};
                 auto candidate = std::make_unique<PortalStage>();
                 const auto deadline = Clock::now() + 60s;
                 if (candidate->open()) {
                     while (!stopRequested(managed) && !signals.stopped.load() && Clock::now() < deadline) {
                         pumpPortal();
-                        const auto selectionResult = selection.result();
+                        const auto selectionResult = candidate->selection.result();
                         if (selectionResult != PortalSelection::Result::Waiting) {
                             cancelled = selectionResult == PortalSelection::Result::Cancelled;
                             break;
                         }
                         if (candidate->ready() && !stopRequested(managed) && !signals.stopped.load()) {
+                            if (audio && managedPortalAudio) {
+                                audio->clearPortalAudio();
+                                const bool approved = approvePortalAudio(candidate->selection);
+                                if (approved) {
+                                    try { audio->routePortalAudio(true, true); }
+                                    catch (...) { audio->clearPortalAudio(); }
+                                }
+                            }
+                            if (candidate->selection.closed()) {
+                                if (audio) audio->clearPortalAudio();
+                                break;
+                            }
                             candidate->commit();
+                            activePortalSelection = &candidate->selection;
                             source = candidate->source.get();
                             if (activePortal) activePortal->output = false;
                             else retireInitialSource();
                             activePortal = std::move(candidate);
+                            if (audio) audio->muteForSourceLoss(false);
                             switched = true;
                             break;
                         }
@@ -643,21 +700,33 @@ void runWhipSmoke(obs_encoder_t* encoder, obs_source_t* source, const char* toke
         }
         // The native capture source owns process observation and commits a
         // replacement only when WGC has opened it and reports dimensions.
-        const bool sourceActive = obs_source_active(source) && obs_source_get_width(source) && obs_source_get_height(source);
-        bool waitingForLeague = false;
-#ifdef _WIN32
-        if (managedWindowFollow || managedGameCapture) {
-            if (sourceActive) sourceLostAt = {};
-            else if (sourceLostAt == Clock::time_point{}) sourceLostAt = Clock::now();
-            // Keep the encoder/WHIP alive through loading and client recreation.
-            // No display fallback; after a bounded loss, stop normally.
-            waitingForLeague = !sourceActive &&
-                Clock::now() - sourceLostAt < (managedWindowFollow ? 120s : 10s);
+        bool sourceActive = obs_source_active(source) && obs_source_get_width(source) && obs_source_get_height(source);
+        bool closed = false;
+#ifndef _WIN32
+        closed = activePortalSelection && activePortalSelection->closed();
+        if (closed) {
+            if (!portalClosed) obs_set_output_source(0, nullptr);
+            sourceActive = false;
         }
 #endif
-        if (!sourceActive && !waitingForLeague) {
-            if (managed) std::cout << "managed\tfailure\tsource-inactive\t0\n" << std::flush;
+        const bool newlyClosed = closed && !portalClosed;
+        portalClosed = closed;
+        if (!sourceActive && !managed)
             throw std::runtime_error("Capture source became inactive or lost dimensions");
+        if (managed && (sourceLost == sourceActive || newlyClosed)) {
+            sourceLost = !sourceActive;
+            if (audio) audio->muteForSourceLoss(sourceLost);
+            if (sourceLost) {
+                bool league = false;
+#ifdef _WIN32
+                league = windowsCaptureWaitingForLeagueClient();
+#endif
+                const char* reason = league ? "league" : "window";
+#ifndef _WIN32
+                if (activePortalSelection && activePortalSelection->closed()) reason = "portal-closed";
+#endif
+                std::cout << "managed\tsource-lost\t" << reason << '\n' << std::flush;
+            } else std::cout << "managed\tsource-recovered\n" << std::flush;
         }
         const auto now = Clock::now();
         if (managed && sourceActive && now >= geometryAt) {
@@ -849,22 +918,34 @@ void runLocalCapture(obs_encoder_t* encoder, obs_source_t* source)
         throw std::runtime_error("Local OBS output produced no packets");
 
     std::cout << "managed\tstreaming\n" << std::flush;
-    auto sourceLost = Clock::time_point{};
+    bool sourceLost = false;
+    bool portalClosed = false;
     while (!stopRequested(true)) {
         if (!obs_output_active(output.get()) || !obs_encoder_active(encoder))
             throw std::runtime_error("Local OBS output became inactive");
-        const bool active = obs_source_active(source) && obs_source_get_width(source) && obs_source_get_height(source);
-        bool waiting = false;
-#ifdef _WIN32
-        if (managedWindowFollow || managedGameCapture) {
-            if (active) sourceLost = {};
-            else if (sourceLost == Clock::time_point{}) sourceLost = Clock::now();
-            waiting = !active && Clock::now() - sourceLost < (managedWindowFollow ? 120s : 10s);
+        bool active = obs_source_active(source) && obs_source_get_width(source) && obs_source_get_height(source);
+        bool closed = false;
+#ifndef _WIN32
+        closed = activePortalSelection && activePortalSelection->closed();
+        if (closed) {
+            if (!portalClosed) obs_set_output_source(0, nullptr);
+            active = false;
         }
-#else
-        (void)sourceLost;
 #endif
-        if (!active && !waiting) throw std::runtime_error("Local OBS source became inactive");
+        const bool newlyClosed = closed && !portalClosed;
+        portalClosed = closed;
+        if (sourceLost == active || newlyClosed) {
+            sourceLost = !active;
+            if (sourceLost) {
+                const char* reason = "window";
+#ifdef _WIN32
+                if (windowsCaptureWaitingForLeagueClient()) reason = "league";
+#else
+                if (activePortalSelection && activePortalSelection->closed()) reason = "portal-closed";
+#endif
+                std::cout << "managed\tsource-lost\t" << reason << '\n' << std::flush;
+            } else std::cout << "managed\tsource-recovered\n" << std::flush;
+        }
         packets->write(std::cout);
         if (!std::cout) throw std::runtime_error("Local OBS output pipe closed");
         pumpPortal();
@@ -1062,7 +1143,9 @@ void runCapture(const char* encoderId, const char* whipToken, bool managed, uint
         throw std::runtime_error("No active capture source (portal cancelled, denied or timed out)");
     }
 #ifndef _WIN32
-    portalSelection.reset();
+    activePortalSelection = portalSelection.get();
+    if (managedPortalAudio && managed) portalAudioApproved = approvePortalAudio(*portalSelection);
+    if (portalSelection->closed()) throw ManagedCancelled{};
 #endif
     std::cout << "source-size\t" << width << 'x' << height << '\n'
               << "output-size\t" << video.output_width << 'x' << video.output_height << '\n'

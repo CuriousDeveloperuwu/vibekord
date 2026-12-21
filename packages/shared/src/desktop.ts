@@ -52,9 +52,18 @@ export type TDesktopHotkeyError = {
   reason: TDesktopHotkeyErrorReason;
 };
 
+export type TSourceLossState = {
+  deadline: number;
+  leagueWaiting: boolean;
+  requiresReselect?: boolean;
+};
+
+export type TNativeSourceLoss = TSourceLossState & { captureId: string };
+
 export type TLeagueCaptureTarget = {
   captureId: number;
   initialSourceId: string;
+  previousRole?: 'client' | 'game';
   sourceId: string | null;
   sourceIds: string[];
   verified: boolean;
@@ -145,6 +154,11 @@ export type TDesktopBridge = {
   setVibekordHandshake?: (confirmed: boolean) => void;
   // Experimental, optional for bridge v1 compatibility.
   nativeCaptureAvailable?: () => Promise<boolean>;
+  getNativeSourceLoss?: () => Promise<TNativeSourceLoss | null>;
+  actOnNativeSourceLoss?: (
+    captureId: string,
+    action: 'wait' | 'stop'
+  ) => Promise<boolean>;
   onNativePreviewPacket?: (
     listener: (packet: TNativePreviewPacket) => void
   ) => () => void;
@@ -208,7 +222,8 @@ export const LEGACY_DESKTOP_BRIDGE_VERSION = 1;
 export const MEDIA_DESKTOP_BRIDGE_VERSION = 2;
 export const PREVIEW_DESKTOP_BRIDGE_VERSION = 3;
 export const QUICK_DESKTOP_BRIDGE_VERSION = 4;
-export const DESKTOP_BRIDGE_VERSION = 5;
+export const SETTINGS_DESKTOP_BRIDGE_VERSION = 5;
+export const DESKTOP_BRIDGE_VERSION = 6;
 
 // this should NEVER change, it is how every client and desktop app of any version find
 export type TDesktopEntry = {

@@ -32,6 +32,8 @@ enum BridgeChannel {
   SWITCH_NATIVE_CAPTURE = 'native-capture:switch',
   START_NATIVE_CAPTURE = 'native-capture:start',
   STOP_NATIVE_CAPTURE = 'native-capture:stop',
+  GET_NATIVE_SOURCE_LOSS = 'native-capture:source-loss',
+  ACT_ON_NATIVE_SOURCE_LOSS = 'native-capture:source-loss-action',
   LIST_NATIVE_AUDIO = 'native-capture:list-audio',
   START_SYSTEM_AUDIO = 'system-audio:start',
   STOP_SYSTEM_AUDIO = 'system-audio:stop',

@@ -292,5 +292,8 @@
     "errorTitle": "Could not reach {{name}}",
     "errorDescription": "The server is not responding. Check that it is online and try again.",
     "retry": "Try again"
-  }
+  },
+  "portalAudioTitle": "Share application audio",
+  "portalAudioMessage": "Wayland did not identify the selected window’s audio. Choose its application or share video only.",
+  "portalAudioVideoOnly": "Video only"
 }

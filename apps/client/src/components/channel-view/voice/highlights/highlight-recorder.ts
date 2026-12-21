@@ -40,7 +40,7 @@ export const startHighlightRecorder = ({
   activeStop?.('replaced');
   const replay = createWebmReplay();
   const canvas = document.createElement('canvas');
-  const scale = Math.min(1, 1280 / video.videoWidth, 720 / video.videoHeight);
+  const scale = Math.min(1, 1920 / video.videoWidth, 1080 / video.videoHeight);
   canvas.width = Math.max(2, Math.floor((video.videoWidth * scale) / 2) * 2);
   canvas.height = Math.max(2, Math.floor((video.videoHeight * scale) / 2) * 2);
   const context = canvas.getContext('2d', { alpha: false });
@@ -65,7 +65,7 @@ export const startHighlightRecorder = ({
     );
   };
   draw();
-  const canvasStream = canvas.captureStream(30);
+  const canvasStream = canvas.captureStream(60);
   const canvasTrack = canvasStream.getVideoTracks()[0];
   if (!canvasTrack) throw new Error('Clip video track unavailable');
   // Use only the selected remote stream's audio, never voice chat, system
@@ -82,7 +82,7 @@ export const startHighlightRecorder = ({
     videoKeyFrameIntervalDuration?: number;
   } = {
     mimeType,
-    videoBitsPerSecond: 2_000_000,
+    videoBitsPerSecond: 6_000_000,
     audioBitsPerSecond: 96_000,
     videoKeyFrameIntervalDuration: 1000
   };
@@ -161,7 +161,7 @@ export const startHighlightRecorder = ({
     }
     if (
       !input.muted &&
-      now - lastFrame >= 1000 / 30 - 2 &&
+      now - lastFrame >= 1000 / 60 - 2 &&
       video.readyState >= 2
     ) {
       try {

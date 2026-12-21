@@ -292,5 +292,8 @@
     "errorTitle": "No se pudo conectar con {{name}}",
     "errorDescription": "El servidor no responde. Comprueba que esté en línea e inténtalo de nuevo.",
     "retry": "Reintentar"
-  }
+  },
+  "portalAudioTitle": "Compartir audio de aplicación",
+  "portalAudioMessage": "Wayland no identificó el audio de la ventana seleccionada. Elige la aplicación o comparte solo el vídeo.",
+  "portalAudioVideoOnly": "Solo vídeo"
 }

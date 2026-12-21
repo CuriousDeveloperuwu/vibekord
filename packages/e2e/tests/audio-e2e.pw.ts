@@ -247,6 +247,29 @@ for (const ptt of [false, true]) {
             .getByRole('button', { name: /Watch stream|Resume stream/ })
             .click();
           await measure('screen-stereo', stereo, 'stereo');
+          const sourceVideo = sender.locator(
+            '[class~="group/screen-share-card"] video'
+          );
+          const sourceLoss = sender
+            .getByRole('status')
+            .filter({ hasText: 'Stream source lost' });
+          const signalSource = (event: 'mute' | 'unmute') =>
+            sourceVideo.evaluate((element, signal) => {
+              const stream = Reflect.get(element, 'srcObject') as {
+                getVideoTracks: () => EventTarget[];
+              } | null;
+              const [video] = stream?.getVideoTracks() ?? [];
+              if (!video) throw new Error('No sender video track');
+              video.dispatchEvent(new Event(signal));
+            }, event);
+          await signalSource('mute');
+          await expect(sourceLoss).toBeVisible();
+          await sender
+            .getByRole('button', { name: 'Wait', exact: true })
+            .click();
+          await expect(sourceLoss).toBeVisible();
+          await signalSource('unmute');
+          await expect(sourceLoss).toBeHidden();
           const shareCard = receiver.locator(
             '[class~="group/screen-share-card"]'
           );

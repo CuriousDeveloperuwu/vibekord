@@ -12,6 +12,7 @@ import {
   PREVIEW_DESKTOP_BRIDGE_VERSION,
   QUICK_DESKTOP_BRIDGE_VERSION,
   QUICK_STREAM_ACTION,
+  SETTINGS_DESKTOP_BRIDGE_VERSION,
   type TDesktopConnectionState,
   type TDesktopMismatch,
   type TDesktopUnreadState,
@@ -64,7 +65,9 @@ import {
   matchNativeLeagueWindows
 } from '../screen-share/league-window';
 import {
+  actOnNativeSourceLoss,
   canUseNativeCapture,
+  getNativeSourceLoss,
   listNativeAudioApplications,
   LOCAL_CAPTURE,
   nativeCaptureDiagnosticsEnabled,
@@ -640,6 +643,7 @@ const createServerViews = (
           version !== MEDIA_DESKTOP_BRIDGE_VERSION &&
           version !== PREVIEW_DESKTOP_BRIDGE_VERSION &&
           version !== QUICK_DESKTOP_BRIDGE_VERSION &&
+          version !== SETTINGS_DESKTOP_BRIDGE_VERSION &&
           version !== DESKTOP_BRIDGE_VERSION
         )
           return null;
@@ -965,6 +969,25 @@ const createServerViews = (
         if (!canStartObs(event.senderFrame)) return false;
         manualSwitchUntil = Date.now() + 5000;
         return true;
+      }
+    );
+    view.webContents.ipc.handle(
+      BridgeChannel.GET_NATIVE_SOURCE_LOSS,
+      (event) =>
+        ownsObsSession(event.senderFrame)
+          ? getNativeSourceLoss(captureOwner)
+          : null
+    );
+    view.webContents.ipc.handle(
+      BridgeChannel.ACT_ON_NATIVE_SOURCE_LOSS,
+      (event, id: unknown, action: unknown) => {
+        if (
+          !canStartObs(event.senderFrame) ||
+          typeof id !== 'string' ||
+          (action !== 'wait' && action !== 'stop')
+        )
+          return false;
+        return actOnNativeSourceLoss(captureOwner, id, action);
       }
     );
     view.webContents.ipc.handle(

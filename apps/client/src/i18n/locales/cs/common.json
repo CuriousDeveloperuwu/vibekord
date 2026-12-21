@@ -230,5 +230,10 @@
   "highlightShared": "Klip odeslán.",
   "highlightShareFailed": "Klip se nepodařilo sdílet.",
   "highlightFailed": "Stream se nepodařilo zaznamenat.",
-  "highlightNotReady": "Zatím není uloženo dost videa."
+  "highlightNotReady": "Zatím není uloženo dost videa.",
+  "sourceLossTitle": "Zdroj streamu ztracen",
+  "sourceLossLeague": "Čekání na klienta League",
+  "sourceLossWait": "Počkat",
+  "sourceLossStop": "Zastavit stream",
+  "sourceLossPortal": "Pro pokračování vyberte nový zdroj."
 }

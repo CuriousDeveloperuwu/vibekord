@@ -1,7 +1,7 @@
-import type { TLeagueCaptureTarget } from '@sharkord/shared';
+import type { TLeagueCaptureTarget, TSourceLossState } from '@sharkord/shared';
 
-export const SCREEN_SHARE_GRACE_MS = 5000;
-export const LEAGUE_SHARE_GRACE_MS = 15000;
+export const SCREEN_SHARE_GRACE_MS = 10000;
+export const LEAGUE_SHARE_GRACE_MS = 20000;
 const POLL_MS = 1500;
 
 type TRecoveryOptions = {
@@ -15,6 +15,7 @@ type TRecoveryOptions = {
   onTrackChanged: (previous: MediaStreamTrack, next: MediaStreamTrack) => void;
   onFollowChanged?: (active: boolean) => void;
   onExpired: () => void;
+  onLossChanged?: (state: TSourceLossState | null) => void;
   onError: (error: unknown) => void;
 };
 
@@ -24,9 +25,11 @@ export const maintainScreenShare = (options: TRecoveryOptions) => {
   let track = options.track;
   let stopped = false;
   let lostAt: number | undefined;
+  let extendedUntil = 0;
   let captureId: number | undefined;
   let sourceId: string | undefined;
   let league = false;
+  let leagueGame = false;
   let suppressedVideo:
     { track: MediaStreamTrack; enabled: boolean } | undefined;
   let followAvailable = !!options.getTarget;
@@ -53,8 +56,9 @@ export const maintainScreenShare = (options: TRecoveryOptions) => {
     if (league) options.onFollowChanged?.(false);
     league = false;
     cancelTimer();
+    options.onLossChanged?.(null);
     clearTimeout(pollTimer);
-    track.removeEventListener('ended', onEnded);
+    detach(track);
     // Do not restore audio when capture is being stopped.
     audioStates.clear();
     suppressedVideo = undefined;
@@ -67,9 +71,19 @@ export const maintainScreenShare = (options: TRecoveryOptions) => {
   const armDeadline = () => {
     if (lostAt === undefined || stopped) return;
     cancelTimer();
-    const deadline =
-      lostAt + (league ? LEAGUE_SHARE_GRACE_MS : SCREEN_SHARE_GRACE_MS);
-    timer = setTimeout(expire, Math.max(0, deadline - Date.now()));
+    const now = Date.now();
+    const leagueUntil = lostAt + SCREEN_SHARE_GRACE_MS;
+    if (leagueGame && now < leagueUntil) {
+      options.onLossChanged?.({ deadline: leagueUntil, leagueWaiting: true });
+      timer = setTimeout(armDeadline, leagueUntil - now);
+      return;
+    }
+    const deadline = Math.max(
+      extendedUntil,
+      lostAt + (leagueGame ? LEAGUE_SHARE_GRACE_MS : SCREEN_SHARE_GRACE_MS)
+    );
+    options.onLossChanged?.({ deadline, leagueWaiting: false });
+    timer = setTimeout(expire, Math.max(0, deadline - now));
   };
   // Revoking automatic follow preserves the selected live track, but never
   // cancels the normal source-loss deadline or restores an unverified image.
@@ -78,6 +92,7 @@ export const maintainScreenShare = (options: TRecoveryOptions) => {
     clearTimeout(pollTimer);
     if (league) options.onFollowChanged?.(false);
     league = false;
+    leagueGame = false;
     armDeadline();
   };
   const markLost = () => {
@@ -106,9 +121,33 @@ export const maintainScreenShare = (options: TRecoveryOptions) => {
     }
     suppressedVideo = undefined;
     lostAt = undefined;
+    extendedUntil = 0;
     cancelTimer();
+    options.onLossChanged?.(null);
     restoreAudio();
   };
+  function onMute() {
+    markLost();
+  }
+  function onUnmute() {
+    if (
+      !followAvailable &&
+      !suppressedVideo &&
+      track.readyState === 'live' &&
+      lostAt !== undefined
+    )
+      markRecovered();
+  }
+  function attach(value: MediaStreamTrack) {
+    value.addEventListener('ended', onEnded);
+    value.addEventListener('mute', onMute);
+    value.addEventListener('unmute', onUnmute);
+  }
+  function detach(value: MediaStreamTrack) {
+    value.removeEventListener('ended', onEnded);
+    value.removeEventListener('mute', onMute);
+    value.removeEventListener('unmute', onUnmute);
+  }
   const poll = async () => {
     if (stopped || suspended || !followAvailable || !options.getTarget) return;
     let next: MediaStreamTrack | undefined;
@@ -124,6 +163,9 @@ export const maintainScreenShare = (options: TRecoveryOptions) => {
         return;
       }
       if (!target.verified) return;
+      const wasLeagueGame = leagueGame;
+      leagueGame = target.previousRole !== 'client';
+      if (wasLeagueGame !== leagueGame && lostAt !== undefined) armDeadline();
       if (captureId === undefined) {
         captureId = target.captureId;
         sourceId = target.initialSourceId;
@@ -153,7 +195,7 @@ export const maintainScreenShare = (options: TRecoveryOptions) => {
       ) {
         return;
       } else if (target.sourceId === sourceId && track.readyState === 'live') {
-        if (lostAt !== undefined) markRecovered();
+        if (lostAt !== undefined && !track.muted) markRecovered();
       } else {
         next = await options.capture(target.sourceId);
         if (
@@ -188,11 +230,11 @@ export const maintainScreenShare = (options: TRecoveryOptions) => {
         await options.replace(next);
         if (stopped) return;
         const previous = track;
-        previous.removeEventListener('ended', onEnded);
+        detach(previous);
         track = next;
         next = undefined;
         sourceId = target.sourceId;
-        track.addEventListener('ended', onEnded);
+        attach(track);
         // Once replaceTrack has committed, keep that track even if follow was
         // disabled while the replacement was in flight. Future switches stop.
         try {
@@ -230,8 +272,14 @@ export const maintainScreenShare = (options: TRecoveryOptions) => {
       if (followAvailable) pollTimer = setTimeout(runPoll, POLL_MS);
     };
   };
-  track.addEventListener('ended', onEnded);
-  if (track.readyState === 'ended') markLost();
+  attach(track);
+  if (track.readyState === 'ended' || track.muted) markLost();
   if (options.getTarget) runPoll();
-  return Object.assign(stop, { disableFollow, suspend });
+  const wait = () => {
+    if (stopped || lostAt === undefined) return;
+    if (leagueGame && Date.now() < lostAt + SCREEN_SHARE_GRACE_MS) return;
+    extendedUntil = Date.now() + SCREEN_SHARE_GRACE_MS;
+    armDeadline();
+  };
+  return Object.assign(stop, { disableFollow, suspend, wait, stopNow: expire });
 };

@@ -4,6 +4,7 @@ import {
   MEDIA_DESKTOP_BRIDGE_VERSION,
   PREVIEW_DESKTOP_BRIDGE_VERSION,
   QUICK_DESKTOP_BRIDGE_VERSION,
+  SETTINGS_DESKTOP_BRIDGE_VERSION,
   getDesktopMismatch,
   type TDesktopBridge,
   type TDesktopEntry,
@@ -204,7 +205,8 @@ const entry: TDesktopEntry = {
       clientVersion === LEGACY_DESKTOP_BRIDGE_VERSION ||
       clientVersion === MEDIA_DESKTOP_BRIDGE_VERSION ||
       clientVersion === PREVIEW_DESKTOP_BRIDGE_VERSION ||
-      clientVersion === QUICK_DESKTOP_BRIDGE_VERSION
+      clientVersion === QUICK_DESKTOP_BRIDGE_VERSION ||
+      clientVersion === SETTINGS_DESKTOP_BRIDGE_VERSION
         ? undefined
         : getDesktopMismatch(DESKTOP_BRIDGE_VERSION, clientVersion);
 
@@ -217,9 +219,24 @@ const entry: TDesktopEntry = {
     mediaBridgeVersion = clientVersion;
     ipcRenderer.send(BridgeChannel.CLIENT_CONNECTED);
 
-    return clientVersion >= DESKTOP_BRIDGE_VERSION
+    return clientVersion >= SETTINGS_DESKTOP_BRIDGE_VERSION
       ? {
           ...bridge,
+          ...(clientVersion >= DESKTOP_BRIDGE_VERSION
+            ? {
+                getNativeSourceLoss: () =>
+                  ipcRenderer.invoke(BridgeChannel.GET_NATIVE_SOURCE_LOSS),
+                actOnNativeSourceLoss: (
+                  captureId: string,
+                  action: 'wait' | 'stop'
+                ) =>
+                  ipcRenderer.invoke(
+                    BridgeChannel.ACT_ON_NATIVE_SOURCE_LOSS,
+                    captureId,
+                    action
+                  )
+              }
+            : {}),
           openServerSettings: () =>
             ipcRenderer.invoke(BridgeChannel.OPEN_SERVER_SETTINGS),
           closeServerSettings: () =>

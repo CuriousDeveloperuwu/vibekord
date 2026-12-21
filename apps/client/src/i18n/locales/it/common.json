@@ -228,5 +228,10 @@
   "highlightShared": "Clip inviata.",
   "highlightShareFailed": "Impossibile condividere la clip.",
   "highlightFailed": "Impossibile registrare lo stream.",
-  "highlightNotReady": "Non c’è ancora abbastanza video."
+  "highlightNotReady": "Non c’è ancora abbastanza video.",
+  "sourceLossTitle": "Sorgente dello stream persa",
+  "sourceLossLeague": "In attesa del client League",
+  "sourceLossWait": "Attendi",
+  "sourceLossStop": "Interrompi stream",
+  "sourceLossPortal": "Seleziona una nuova sorgente per riprendere."
 }

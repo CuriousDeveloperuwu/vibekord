@@ -12,7 +12,7 @@ and a maintainable self-hosted chat platform. The active branch is
 | Automated checks | The parity run passed 2,934 Bun tests and 58 headless Chromium E2E tests, with two configured skips. The separate plugin suite passed all 17 tests. |
 | Linux packaging | The Linux x64 AppImage was built, extracted and verified. Installed runtime, portal and hardware coverage still need target-system checks. |
 | Open regressions | Firefox cases fail at received mono audio, including a Sharkord-only reference case. A consumer-close warning can appear at the end of a stream even when teardown completes. |
-| Release readiness | [RC10](https://github.com/CuriousDeveloperuwu/vibekord/releases/tag/v0.0.34-rc.10) is the current experimental candidate. Platform runtime, full interoperability, stability, security and distribution reviews remain open. |
+| Release readiness | [RC11](https://github.com/CuriousDeveloperuwu/vibekord/releases/tag/v0.0.34-rc.11) is the current experimental candidate. Platform runtime, full interoperability, stability, security and distribution reviews remain open. |
 
 See the [upstream comparison](docs/upstream-parity-0.1.4.md) and
 [regression and candidate review](docs/regression-release-0088-0089.md).
@@ -41,19 +41,28 @@ is published from revision `53d9db34`. Server and bundled web are
 passed and all 24 files matched the candidate manifests and GitHub
 checksums before publication.
 
-## RC11 candidate
+## RC11 release
+
+[RC11](https://github.com/CuriousDeveloperuwu/vibekord/releases/tag/v0.0.34-rc.11)
+was published from `e729d5de` after both release workflows passed. GitHub
+reported matching SHA-256 digests and sizes for all 25 release assets.
+See the [RC11 release notes](docs/v0.0.34-rc.11.md).
 
 - Viewer stream controls include inline volume, pause, presentation, replay,
   picture-in-picture and pin as supported. Voice-stage fullscreen and the
   double-click shortcut remain available. The clip editor adds a seekable
   snapshot, thumbnails, trim handles and titles. Up to five opt-in buffers
-  retain up to 300 seconds or 256 MiB each. Exports are keyframe-aligned WebM
-  clips of up to 60 seconds and use the existing attachment permissions.
+  retain up to 300 seconds or 256 MiB each. Five full buffers plus one
+  editor snapshot can reach about 1.5 GiB before codec and pending-chunk
+  overhead. Exports are keyframe-aligned WebM clips of up to 60 seconds
+  and use the existing attachment permissions.
 - Rock, paper, scissors and coinflip use the optional negotiated
   `voice-minigames-v1` extension. The server verifies voice membership and
   reaction permission, enforces cooldowns and resolves results. Challenges
   expire after 30 seconds. The initiator's choice stays private until a
-  result. Upstream routes and events remain available without negotiation.
+  result. Coinflip has a 15-second room cooldown and a 30-second cooldown
+  for the initiator. Upstream routes and events remain available without
+  negotiation.
 - KDE Wayland attempts to associate the exact portal-selected KWin window
   with a unique PipeWire application or Steam audio process. Ambiguous
   selections retain the explicit application picker. A window never falls
@@ -63,6 +72,14 @@ checksums before publication.
   handler and the same staged OBS helper, modules and notices as the AppImage.
   Its updater checks for matching native packages and honors the candidate
   toggle. Users install the chosen package with `pacman -U`.
+- Revision `e729d5de` passed 3,075 workspace tests, 59 Chromium E2E tests
+  with two configured skips, and 13 native Linux tests. Formatting, lint,
+  typechecks, migrations, audit tests and the builds passed. Four mixed
+  Chromium cases preserved voice, screen video, screen audio and teardown
+  against Sharkord `052f8362` in both directions. A mixed room exercised RPS
+  and coinflip with a Sharkord peer present. The extracted CI Arch package
+  passed the manual updater check even with an inherited AppImage path.
+  Both it and the CI AppImage passed the Sharkord bridge v1 smoke test.
 - Hardware verification remains open for KDE/Proton portal selection and
   source switches, capture and audio isolation on physical Windows and Linux
   systems, hardware encoders, native package upgrades on CachyOS and

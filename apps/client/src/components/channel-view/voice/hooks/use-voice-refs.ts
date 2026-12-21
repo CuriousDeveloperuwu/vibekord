@@ -91,6 +91,7 @@ const useVoiceRefs = (
     externalAudioRef,
     externalVideoRef,
     audioStream,
+    screenShareStream,
     screenShareAudioStream,
     externalAudioStream,
     hasAudioStream: !!audioStream,

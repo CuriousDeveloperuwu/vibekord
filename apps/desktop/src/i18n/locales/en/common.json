@@ -150,6 +150,10 @@
     "noAudio": "Continue without audio"
   },
   "settings": {
+    "discardTitle": "Discard unsaved changes?",
+    "discard": "Discard",
+    "server": "Server settings",
+    "noServers": "Add a server to manage its settings.",
     "title": "Desktop settings",
     "captureEngine": "Capture engine",
     "nativeEncoderBackend": "OBS hardware encoder",
@@ -230,7 +234,7 @@
       "available": {
         "title": "Update available",
         "description": "Version {{version}} is ready to download.",
-        "manualDescription": "Version {{version}} is out. On macOS, download it and install it manually."
+        "manualDescription": "Version {{version}} is available. Download and install it manually."
       },
       "downloading": {
         "title": "Downloading update",
@@ -241,8 +245,8 @@
         "description": "Version {{version}} is downloaded. Restart the app to install it."
       },
       "error": {
-        "title": "Update check failed",
-        "description": "Could not check for updates. Check your connection and try again."
+        "title": "Update failed",
+        "description": "Could not check or download the update. Check your connection and try again."
       }
     },
     "checkForUpdates": "Check for updates",

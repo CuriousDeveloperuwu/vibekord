@@ -1,4 +1,5 @@
 import type { Consumer } from 'mediasoup-client/types';
+import { readMediaStats } from '../read-media-stats';
 
 const counters = [
   'bytesReceived',
@@ -27,7 +28,7 @@ const logScreenReceiverStats = (consumer: Consumer, remoteId: number) => {
   const collect = async () => {
     if (stopped || consumer.closed) return;
     try {
-      const report = await consumer.getStats();
+      const report = await readMediaStats(consumer);
       if (stopped || consumer.closed) return;
       for (const stat of report.values()) {
         if (stat.type !== 'inbound-rtp') continue;

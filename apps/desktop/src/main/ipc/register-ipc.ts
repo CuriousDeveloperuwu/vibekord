@@ -41,6 +41,12 @@ import { registerSetAdding, setAddingCall } from './set-adding';
 import { registerSetOverlay, setOverlayCall } from './set-overlay';
 import { registerSetRailHidden, setRailHiddenCall } from './set-rail-hidden';
 import {
+  confirmLeaveServerSettingsCall,
+  registerConfirmLeaveServerSettings,
+  registerSetServerSettingsPane,
+  setServerSettingsPaneCall
+} from './set-server-settings-pane';
+import {
   registerSetSettingsOpen,
   setSettingsOpenCall
 } from './set-settings-open';
@@ -67,6 +73,8 @@ const IPC_ROUTES = [
   [getRailVisibleCall, registerGetRailVisible],
   [toggleRailCall, registerToggleRail],
   [setSettingsOpenCall, registerSetSettingsOpen],
+  [setServerSettingsPaneCall, registerSetServerSettingsPane],
+  [confirmLeaveServerSettingsCall, registerConfirmLeaveServerSettings],
   [updateSettingsCall, registerUpdateSettings],
   [getNativeEncoderReportCall, registerGetNativeEncoderReport],
   [cancelNativeEncoderBenchmarkCall, registerCancelNativeEncoderBenchmark],

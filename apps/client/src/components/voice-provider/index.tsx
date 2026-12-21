@@ -8,6 +8,7 @@ import { releaseCaptureResources } from '@/helpers/media-capture-resources';
 import { playSound } from '@/helpers/sounds';
 import { useNativePreview } from './hooks/use-native-preview';
 import { createPacketHealth } from './packet-health';
+import { readMediaStats } from './read-media-stats';
 
 import { recordBrowserDiagnostic } from '@/helpers/browser-diagnostics';
 import { voiceLogger } from '@/helpers/browser-logger';
@@ -1850,7 +1851,7 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
         ).map(async ([direction, transport, monitor]) => {
           if (!transport || transport.closed) return;
           try {
-            const report = await transport.getStats();
+            const report = await readMediaStats(transport);
             if (
               cancelled ||
               transport.closed ||

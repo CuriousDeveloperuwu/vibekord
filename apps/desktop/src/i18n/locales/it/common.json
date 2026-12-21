@@ -150,6 +150,10 @@
     "windows": "Finestre"
   },
   "settings": {
+    "discardTitle": "Scartare le modifiche non salvate?",
+    "discard": "Scarta",
+    "server": "Impostazioni del server",
+    "noServers": "Aggiungi un server per gestirne le impostazioni.",
     "title": "Impostazioni desktop",
     "captureEngine": "Motore di acquisizione",
     "nativeEncoderBackend": "Encoder hardware OBS",
@@ -230,7 +234,7 @@
       "available": {
         "title": "Aggiornamento disponibile",
         "description": "La versione {{version}} è pronta da scaricare.",
-        "manualDescription": "È disponibile la versione {{version}}. Su macOS, scaricala e installala manualmente."
+        "manualDescription": "La versione {{version}} è disponibile. Scaricala e installala manualmente."
       },
       "downloading": {
         "title": "Download dell'aggiornamento",
@@ -241,8 +245,8 @@
         "description": "La versione {{version}} è stata scaricata. Riavvia l'app per installarla."
       },
       "error": {
-        "title": "Controllo aggiornamenti non riuscito",
-        "description": "Impossibile cercare aggiornamenti. Controlla la connessione e riprova."
+        "title": "Aggiornamento non riuscito",
+        "description": "Impossibile verificare o scaricare l’aggiornamento. Controlla la connessione e riprova."
       }
     },
     "checkForUpdates": "Cerca aggiornamenti",

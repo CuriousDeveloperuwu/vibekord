@@ -38,6 +38,7 @@ import type { TNativeEncoderSelection } from '../../shared/native-encoder';
 import type {
   TPickableSource,
   TServer,
+  TServerSettingsPane,
   TServerStatus
 } from '../../shared/types';
 import { comboToAccelerator } from '../hotkeys/combo-to-accelerator';
@@ -177,6 +178,8 @@ type TServerViewsOptions = {
     microphoneLabels?: readonly string[]
   ) => TSharedMediaPreferences | null;
   onOpenMediaSettings: () => void;
+  onOpenServerSettings: () => void;
+  onCloseServerSettings: () => void;
 };
 
 // the shell is a view of its own so it can be drawn over the server views
@@ -194,7 +197,9 @@ const createServerViews = (
     getDefaultScreenShareEngine = () => undefined,
     getNativeEncoderBackend = () => 'auto',
     getGlobalMediaPreferences,
-    onOpenMediaSettings
+    onOpenMediaSettings,
+    onOpenServerSettings,
+    onCloseServerSettings
   }: TServerViewsOptions
 ) => {
   const views = new Map<string, WebContentsView>();
@@ -249,6 +254,9 @@ const createServerViews = (
   const voiceServerIds = new Set<string>();
   let activeId: string | null = null;
   let layoutState: TLayout = { railVisible: false, fullShell: false };
+  let settingsPane: (TServerSettingsPane & { server: TServer }) | null = null;
+  let showSettingsPane = true;
+  let settingsDirty = false;
   let backgroundThrottled = true;
   let spellcheckEnabled = true;
 
@@ -268,6 +276,22 @@ const createServerViews = (
     if (layoutState.fullShell) {
       shellView.setBounds({ x: 0, y: 0, width, height });
       shellView.setVisible(true);
+      const pane = settingsPane;
+      const view = pane && views.get(pane.id);
+      if (pane && view && showSettingsPane) {
+        const { bounds } = pane;
+        const x = Math.min(width, Math.max(inset, bounds.x));
+        const y = Math.min(height, bounds.y);
+        const paneWidth = Math.min(width - x, bounds.width);
+        const paneHeight = Math.min(height - y, bounds.height);
+        view.setBounds({ x, y, width: paneWidth, height: paneHeight });
+        view.setVisible(
+          pageStates.get(pane.id) === 'loaded' &&
+            paneWidth > 0 &&
+            paneHeight > 0
+        );
+        win.contentView.addChildView(view);
+      }
     } else {
       shellView.setBounds({ x: 0, y: 0, width: inset, height });
       shellView.setVisible(inset > 0);
@@ -670,7 +694,8 @@ const createServerViews = (
       if (
         event.senderFrame &&
         event.senderFrame === view.webContents.mainFrame &&
-        activeId === server.id &&
+        (activeId === server.id ||
+          (showSettingsPane && settingsPane?.id === server.id)) &&
         isSameOrigin(server.url, event.senderFrame.url)
       )
         onOpenMediaSettings();
@@ -687,14 +712,50 @@ const createServerViews = (
         isSameOrigin(server.url, event.senderFrame.url) &&
         canUseNativeCapture(server.url)
     );
-    const isCurrentObsFrame = (frame: WebFrameMain | null) =>
+    const isCurrentServerFrame = (frame: WebFrameMain | null) =>
       !view.webContents.isDestroyed() &&
       !!frame &&
       !frame.detached &&
       frame === view.webContents.mainFrame &&
       isSameOrigin(server.url, frame.url);
+    view.webContents.ipc.handle(
+      BridgeChannel.GET_SERVER_SETTINGS_MODE,
+      (event) =>
+        isCurrentServerFrame(event.senderFrame) &&
+        settingsPane?.id === server.id
+          ? settingsPane.mode
+          : null
+    );
+    view.webContents.ipc.handle(BridgeChannel.OPEN_SERVER_SETTINGS, (event) => {
+      if (activeId === server.id && isCurrentServerFrame(event.senderFrame))
+        onOpenServerSettings();
+    });
+    view.webContents.ipc.handle(
+      BridgeChannel.CLOSE_SERVER_SETTINGS,
+      (event) => {
+        if (
+          showSettingsPane &&
+          settingsPane?.id === server.id &&
+          isCurrentServerFrame(event.senderFrame)
+        ) {
+          settingsDirty = false;
+          onCloseServerSettings();
+        }
+      }
+    );
+    view.webContents.ipc.on(
+      BridgeChannel.SET_SERVER_SETTINGS_DIRTY,
+      (event, dirty: unknown) => {
+        if (
+          settingsPane?.id === server.id &&
+          typeof dirty === 'boolean' &&
+          isCurrentServerFrame(event.senderFrame)
+        )
+          settingsDirty = dirty;
+      }
+    );
     const ownsObsSession = (frame: WebFrameMain | null) =>
-      isCurrentObsFrame(frame) &&
+      isCurrentServerFrame(frame) &&
       voiceServerIds.has(server.id) &&
       connectedClients.has(server.id) &&
       connectionStates.get(server.id) === 'connected';
@@ -886,7 +947,7 @@ const createServerViews = (
             ? pickWindowsObsSource(canStart, false)
             : undefined,
           (endedId) => {
-            if (isCurrentObsFrame(senderFrame))
+            if (isCurrentServerFrame(senderFrame))
               senderFrame.send(BridgeChannel.LOCAL_SCREEN_ENDED, endedId);
           }
         );
@@ -1153,6 +1214,7 @@ const createServerViews = (
           return;
         }
 
+        if (settingsPane?.id === server.id) settingsDirty = false;
         pageStates.set(server.id, 'loading');
         unread.delete(server.id);
         connectionStates.delete(server.id);
@@ -1568,10 +1630,9 @@ const createServerViews = (
     });
 
     view.setBackgroundColor(VIEW_BACKGROUND);
+    view.setVisible(false);
     win.contentView.addChildView(view);
     win.contentView.addChildView(shellView);
-
-    view.webContents.loadURL(server.url).catch(() => {});
 
     return view;
   };
@@ -1621,6 +1682,7 @@ const createServerViews = (
 
       views.set(server.id, view);
       layout();
+      view.webContents.loadURL(server.url).catch(() => {});
     }
 
     return view;
@@ -1697,6 +1759,35 @@ const createServerViews = (
     for (const view of views.values()) {
       view.setVisible(false);
     }
+  };
+
+  const setSettingsPane = (pane: typeof settingsPane, visible: boolean) => {
+    const previous = settingsPane;
+    if (previous?.id !== pane?.id || previous?.mode !== pane?.mode)
+      settingsDirty = false;
+    settingsPane = pane;
+    showSettingsPane = visible;
+
+    const previousView = previous && views.get(previous.id);
+    if (previousView && (!pane || pane.id !== previous.id)) {
+      previousView.setVisible(activeId === previous.id);
+      previousView.webContents.send(
+        BridgeChannel.SERVER_SETTINGS_MODE_CHANGED,
+        null
+      );
+      win.contentView.addChildView(shellView);
+    }
+    if (pane) {
+      const view = getOrCreateView(pane.server);
+      if (!visible) view.setVisible(false);
+      if (previous?.id !== pane.id || previous.mode !== pane.mode) {
+        view.webContents.send(
+          BridgeChannel.SERVER_SETTINGS_MODE_CHANGED,
+          pane.mode
+        );
+      }
+    }
+    if (previous || pane) layout();
   };
 
   const remove = (id: string) => {
@@ -1805,6 +1896,8 @@ const createServerViews = (
     hideAll,
     remove,
     setLayout,
+    setSettingsPane,
+    hasDirtySettings: () => settingsDirty,
     getUnread,
     getVibekordServers,
     getVoiceServerId,

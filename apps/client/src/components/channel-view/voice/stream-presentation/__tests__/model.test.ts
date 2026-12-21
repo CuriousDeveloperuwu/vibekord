@@ -174,6 +174,16 @@ describe('local stream presentation', () => {
       width: 1024,
       height: 576
     });
+    expect(
+      getRenderSize(
+        source,
+        { width: 7680, height: 4320 },
+        2,
+        5,
+        8192,
+        1920 * 1080
+      )
+    ).toEqual(source);
     expect(needsUpscale(source, { width: 2560, height: 1440 })).toBe(true);
     expect(needsUpscale(source, source)).toBe(false);
     expect(needsUpscale(source, { width: 1280, height: 720 })).toBe(false);

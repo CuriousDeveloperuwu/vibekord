@@ -1,8 +1,9 @@
 import { useModViewOpen } from '@/features/app/hooks';
 import { requestConfirmation } from '@/features/dialogs/actions';
 import { useDialogInfo } from '@/features/dialogs/hooks';
+import { getDesktopApi } from '@/helpers/desktop-api';
 import { usePreventExit } from '@/hooks/use-prevent-exit';
-import { SettingsLayout, type TSettingsEntry } from '@sharkord/ui';
+import { Button, SettingsLayout, type TSettingsEntry } from '@sharkord/ui';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -17,6 +18,9 @@ type TSettingsShellProps = {
   close: () => void;
   entries: TSettingsEntry[];
   pluginEntries?: TSettingsEntry[];
+  switchLabel?: string;
+  switchSettings?: () => void;
+  embedded?: boolean;
 };
 
 const NO_ENTRIES: TSettingsEntry[] = [];
@@ -26,6 +30,9 @@ const SettingsShell = memo(
     title,
     close,
     entries,
+    switchLabel,
+    switchSettings,
+    embedded,
     pluginEntries = NO_ENTRIES
   }: TSettingsShellProps) => {
     const { t } = useTranslation('settings');
@@ -34,7 +41,17 @@ const SettingsShell = memo(
     const { isOpen: isModViewOpen } = useModViewOpen();
     const { isOpen: isDialogOpen } = useDialogInfo();
 
-    usePreventExit(form?.isDirty);
+    const dirty = !!form?.isDirty;
+    usePreventExit(dirty);
+
+    useEffect(() => {
+      if (!embedded) return;
+
+      const desktopApi = getDesktopApi();
+      desktopApi?.setServerSettingsDirty?.(dirty);
+
+      return () => desktopApi?.setServerSettingsDirty?.(false);
+    }, [embedded, dirty]);
 
     const allEntries = useMemo(
       () => [...entries, ...pluginEntries],
@@ -58,6 +75,10 @@ const SettingsShell = memo(
     const handleClose = useCallback(async () => {
       if (await confirmLeave()) close();
     }, [confirmLeave, close]);
+
+    const handleSwitch = useCallback(async () => {
+      if (switchSettings && (await confirmLeave())) switchSettings();
+    }, [switchSettings, confirmLeave]);
 
     const handleSelect = useCallback(
       async (id: string) => {
@@ -97,6 +118,13 @@ const SettingsShell = memo(
             selectedId={selectedEntry?.id ?? ''}
             onSelect={handleSelect}
             onClose={handleClose}
+            headerAction={
+              switchSettings && (
+                <Button variant="outline" size="sm" onClick={handleSwitch}>
+                  {switchLabel}
+                </Button>
+              )
+            }
             footer={
               form?.isDirty && (
                 <SaveBar isSaving={form.isSaving} save={form.save} />

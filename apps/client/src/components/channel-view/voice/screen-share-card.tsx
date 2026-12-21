@@ -23,6 +23,7 @@ import {
   cardControlsClass,
   cardDensity
 } from './helpers';
+import { HighlightButton } from './highlights/highlight-button';
 import { useFullscreen } from './hooks/use-fullscreen';
 import {
   PinnedCardType,
@@ -75,7 +76,7 @@ const ScreenShareCard = memo(
     const ownUserId = useOwnUserId();
     const { getUserScreenVolumeKey } = useVolumeControl();
     const isOwnUser = ownUserId === userId;
-    const { nativeScreenShare } = useOwnVoiceState();
+    const { nativeScreenShare, soundMuted } = useOwnVoiceState();
     const webRtcSimulcastEnabled = useWebRtcSimulcastEnabled();
     const volumeKey = getUserScreenVolumeKey(userId);
     const { prefs: presentation, update: updatePresentation } =
@@ -90,6 +91,7 @@ const ScreenShareCard = memo(
     const {
       screenShareRef,
       screenShareAudioRef,
+      screenShareStream,
       screenShareAudioStream,
       hasScreenShareStream,
       hasScreenShareAudioStream
@@ -294,6 +296,18 @@ const ScreenShareCard = memo(
                 fallback={presentationFallback}
                 cropActive={cropActive}
                 sourceGeometryKnown={!!contentSize}
+                size={density.icon}
+                className={cardControlClass()}
+              />
+            )}
+            {!isOwnUser && hasScreenShareStream && !isUnplayable && (
+              <HighlightButton
+                videoRef={screenShareRef}
+                stream={screenShareStream}
+                audio={screenShareAudioStream}
+                enabled={
+                  !soundMuted && !isStreamPaused(userId, StreamKind.SCREEN)
+                }
                 size={density.icon}
                 className={cardControlClass()}
               />

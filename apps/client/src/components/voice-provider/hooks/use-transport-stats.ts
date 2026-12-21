@@ -7,6 +7,7 @@ import {
 import type { AppData, Producer, Transport } from 'mediasoup-client/types';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createReceiveLossCounter, selectedCandidate } from '../packet-health';
+import { readMediaStats } from '../read-media-stats';
 import { createStatsPollGate } from './stats-poll-gate';
 
 export type TransportStats = {
@@ -304,8 +305,9 @@ const useTransportStats = () => {
 
       if (producerTransportRef.current) {
         try {
-          const producerStatsReport =
-            await producerTransportRef.current.getStats();
+          const producerStatsReport = await readMediaStats(
+            producerTransportRef.current
+          );
           if (!poll.isCurrent()) return;
 
           producerStats = parseTransportStats(producerStatsReport, true);
@@ -318,8 +320,9 @@ const useTransportStats = () => {
 
       if (consumerTransportRef.current) {
         try {
-          const consumerStatsReport =
-            await consumerTransportRef.current.getStats();
+          const consumerStatsReport = await readMediaStats(
+            consumerTransportRef.current
+          );
           if (!poll.isCurrent()) return;
 
           consumerStats = parseTransportStats(consumerStatsReport, false);
@@ -336,7 +339,7 @@ const useTransportStats = () => {
       if (screenProducer && !screenProducer.closed) {
         const track = screenProducer.track;
         try {
-          const screenShareReport = await screenProducer.getStats();
+          const screenShareReport = await readMediaStats(screenProducer);
           // Ignore a pending report if the producer or source changed.
           if (
             !poll.isCurrent() ||

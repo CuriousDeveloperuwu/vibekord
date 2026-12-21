@@ -12,6 +12,11 @@ import { getUserIdsWithPermission } from '../db/queries/roles';
 import { logger } from '../logger';
 import type { VoiceRuntime } from '../runtimes/voice';
 import { pubsub } from '../utils/pubsub';
+import {
+  readConsumerStats,
+  readProducerStats,
+  readWebRtcTransportStats
+} from '../utils/read-media-stats';
 import { recordServerDiagnostic } from './diagnostics';
 import { buildNativeAnswer, parseNativeOffer } from './native-share-sdp';
 
@@ -247,10 +252,10 @@ const startNativeShare = async (s: TSession, sdp: string) => {
           try {
             const producer = s.published.get(StreamKind.SCREEN);
             if (!producer || producer.closed) return;
-            const producerStats = await producer.getStats();
+            const producerStats = await readProducerStats(producer);
             const transportStats =
               verbose && samples % 3 === 0
-                ? await transport.getStats()
+                ? await readWebRtcTransportStats(transport)
                 : undefined;
             if (transport.closed || producer.closed) return;
             const inbound = producerStats.find(
@@ -304,7 +309,7 @@ const startNativeShare = async (s: TSession, sdp: string) => {
             const audio = s.published.get(StreamKind.SCREEN_AUDIO);
             if (audio && !audio.closed) {
               try {
-                const audioStats = await audio.getStats();
+                const audioStats = await readProducerStats(audio);
                 const stat = audioStats.find(
                   (stat) => stat.type === 'inbound-rtp'
                 );
@@ -379,7 +384,7 @@ const startNativeShare = async (s: TSession, sdp: string) => {
                 continue;
               }
               const viewerTransport = s.runtime.getConsumerTransport(userId);
-              const streams = await consumer.getStats();
+              const streams = await readConsumerStats(consumer);
               if (transport.closed || consumer.closed) continue;
               const outbound = streams.find(
                 (stat) => stat.type === 'outbound-rtp'

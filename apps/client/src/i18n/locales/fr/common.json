@@ -213,5 +213,20 @@
   "screenShareActions": "Actions du partage",
   "switchScreenShareSource": "Changer de source",
   "stopScreenShare": "Arrêter le partage",
-  "failedSwitchScreenShare": "Impossible de changer la source du partage."
+  "failedSwitchScreenShare": "Impossible de changer la source du partage.",
+  "highlightClips": "Extraits",
+  "highlightEnable": "Activer le tampon",
+  "highlightStop": "Arrêter le tampon",
+  "highlightConsent": "Conserve jusqu’à 3 minutes de ce stream sur votre appareil. Inclut le son du stream, pas le chat vocal. Rien n’est envoyé avant le partage d’un extrait.",
+  "highlightBuffered": "{{seconds}} s en mémoire locale",
+  "highlightEndAgo": "Fin de l’extrait il y a {{seconds}} s",
+  "highlightLength": "Durée : jusqu’à {{seconds}} s",
+  "highlightPreview": "Aperçu de l’extrait",
+  "highlightActualLength": "Extrait : {{seconds}} s",
+  "highlightSave": "Enregistrer l’extrait",
+  "highlightShare": "Envoyer dans le chat vocal",
+  "highlightShared": "Extrait envoyé.",
+  "highlightShareFailed": "Impossible de partager l’extrait.",
+  "highlightFailed": "Impossible d’enregistrer ce stream.",
+  "highlightNotReady": "Pas encore assez de vidéo en mémoire."
 }

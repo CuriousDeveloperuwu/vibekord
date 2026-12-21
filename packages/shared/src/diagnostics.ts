@@ -186,6 +186,7 @@ const events = {
     'Native OBS received audio samples',
     'Native WHIP upstream response',
     'Native upload budget changed',
+    'Native upload budget requested',
     'Native Windows process audio initialized',
     'Native Windows process audio peak',
     'Native Windows process audio unavailable; no system fallback',
@@ -310,6 +311,7 @@ const numericFields = [
   'workerCorePercent',
   'attempt',
   'probeMs',
+  'idleProbeMs',
   'encodedFrames',
   'sentBytes',
   'attemptedFrames',
@@ -352,6 +354,8 @@ const numericFields = [
   'encodings'
 ] as const;
 const booleanFields = [
+  'queueGrowing',
+  'queueSustained',
   'audio',
   'changed',
   'enabled',

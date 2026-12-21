@@ -95,7 +95,16 @@ export type TQuickStreamTarget =
       ticket: string;
     };
 
+export type TDesktopSettingsMode = 'account' | 'admin';
+
 export type TDesktopBridge = {
+  openServerSettings?: () => Promise<void>;
+  closeServerSettings?: () => Promise<void>;
+  setServerSettingsDirty?: (dirty: boolean) => void;
+  getServerSettingsMode?: () => Promise<TDesktopSettingsMode | null>;
+  onServerSettingsMode?: (
+    listener: (mode: TDesktopSettingsMode | null) => void
+  ) => () => void;
   captureDiagnostics?: boolean;
   windowsObsSystemAudio?: boolean;
   automaticShareAudio?: boolean;

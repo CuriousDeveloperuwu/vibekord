@@ -581,6 +581,30 @@ describe('messages router', () => {
 
   // the flag is what tells the user their results were cut off. it is set by three separate
   // conditions and a wrong one is silent: the list just ends, with no sign there was more
+  test('keeps indexed substring results current after editing and deleting a message', async () => {
+    const { caller } = await initTest(1);
+    const id = await caller.messages.send({
+      channelId: 1,
+      content: 'unique AXIOMALPHA marker'
+    });
+    if (id === null) throw new Error('test message missing');
+    const before = await caller.messages.search({ query: 'omalp' });
+    expect(before.messages.map((message) => message.id)).toContain(id);
+
+    await tdb
+      .update(messages)
+      .set({ content: 'unique QUARTZBETA marker' })
+      .where(eq(messages.id, id));
+    const old = await caller.messages.search({ query: 'omalp' });
+    const updated = await caller.messages.search({ query: 'artzbe' });
+    expect(old.messages.map((message) => message.id)).not.toContain(id);
+    expect(updated.messages.map((message) => message.id)).toContain(id);
+
+    await tdb.delete(messages).where(eq(messages.id, id));
+    const deleted = await caller.messages.search({ query: 'artzbe' });
+    expect(deleted.messages.map((message) => message.id)).not.toContain(id);
+  });
+
   test('should not flag a narrow search as truncated', async () => {
     const { caller } = await initTest(1);
 

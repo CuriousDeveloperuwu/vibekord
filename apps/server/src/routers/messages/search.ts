@@ -13,13 +13,6 @@ import { attachFileToken } from '../../helpers/files-crypto';
 import { invariant } from '../../utils/invariant';
 import { protectedProcedure } from '../../utils/trpc';
 
-// this search is pretty basic and it CAN be optimized, however it might not be worth it
-// some things things we can do:
-// check https://sqlite.org/fts5.html for full text search capabilities, but it might be an overkill and add complexity to the codebase
-// save an already pre-processed plain text version of the message content in the database to avoid having to do it in JS and speed up the search (this would require updating the existing messages and keeping it in sync for new messages, but it would make the search much faster and more accurate)
-// for files the same applies, we could save a pre-processed version of the original name in lowercase to speed up the search and make it more accurate
-// however, the quick test I did with close to 10k messages the request was taking around 4-8 ms, which is more than good enough
-
 const SEARCH_QUERY_MIN_LENGTH = 2; // minimum length for search query to prevent too broad searches
 const SEARCH_QUERY_MAX_LENGTH = 24; // maximum length for search query to prevent performance issues and potential abuse
 const MESSAGE_FETCH_MULTIPLIER = 4; // multiplier to fetch more messages than requested to account for filtering after fetching from the database
@@ -27,6 +20,7 @@ const MAX_MESSAGE_FETCH_LIMIT = 100; // absolute maximum number of messages to f
 
 const MESSAGES_LIMIT = 25;
 const FILES_LIMIT = 25;
+const INDEX_CANDIDATE_LIMIT = 512;
 
 const GLOB_SPECIAL_CHARS = new Set(['*', '?', '[']);
 
@@ -83,6 +77,30 @@ const searchMessagesRoute = protectedProcedure
     }
 
     const globPattern = buildCaseInsensitiveGlob(input.query);
+    // use an indexed candidate set where every raw GLOB match has the same
+    // ASCII trigrams. Keep the existing GLOB and visible-text checks authoritative.
+    const indexedQuery = /^[a-z0-9]{3,}$/.test(input.query)
+      ? `"${input.query}"`
+      : undefined;
+    // broad matches can be cheaper in date order with an early LIMIT than
+    // materializing all matching rowids. Bound the selectivity check itself.
+    const counts =
+      indexedQuery === undefined
+        ? undefined
+        : db.get<{
+            messages: number;
+            files: number;
+          }>(sql`
+      SELECT
+        (SELECT count(*) FROM (SELECT rowid FROM messages_search_trigram
+          WHERE messages_search_trigram MATCH ${indexedQuery} LIMIT ${INDEX_CANDIDATE_LIMIT})) AS messages,
+        (SELECT count(*) FROM (SELECT rowid FROM files_search_trigram
+          WHERE files_search_trigram MATCH ${indexedQuery} LIMIT ${INDEX_CANDIDATE_LIMIT})) AS files
+    `);
+    const indexMessages =
+      counts !== undefined && counts.messages < INDEX_CANDIDATE_LIMIT;
+    const indexFiles =
+      counts !== undefined && counts.files < INDEX_CANDIDATE_LIMIT;
     const messageFetchLimit = Math.min(
       MESSAGES_LIMIT * MESSAGE_FETCH_MULTIPLIER,
       MAX_MESSAGE_FETCH_LIMIT
@@ -100,6 +118,9 @@ const searchMessagesRoute = protectedProcedure
         .where(
           and(
             inArray(messages.channelId, accessibleChannelIds),
+            !indexMessages
+              ? undefined
+              : sql`${messages.id} IN (SELECT rowid FROM messages_search_trigram WHERE messages_search_trigram MATCH ${indexedQuery})`,
             sql`${messages.content} GLOB ${globPattern}`
           )
         )
@@ -122,6 +143,9 @@ const searchMessagesRoute = protectedProcedure
         .where(
           and(
             inArray(messages.channelId, accessibleChannelIds),
+            !indexFiles
+              ? undefined
+              : sql`${files.id} IN (SELECT rowid FROM files_search_trigram WHERE files_search_trigram MATCH ${indexedQuery})`,
             sql`${files.originalName} GLOB ${globPattern}`
           )
         )
@@ -129,25 +153,18 @@ const searchMessagesRoute = protectedProcedure
         .limit(FILES_LIMIT)
     ]);
 
-    const matchedMessages = messageRows
-      .map((row) => {
-        const plainContent = getPlainTextFromHtml(
-          row.message.content ?? ''
-        ).trim();
-
-        return {
-          ...row,
-          plainContent
-        };
-      })
-      .filter((row) => {
-        if (!row.plainContent) {
-          return false;
-        }
-
-        return row.plainContent.toLowerCase().includes(input.query);
-      })
-      .slice(0, MESSAGES_LIMIT);
+    const matchedMessages: ((typeof messageRows)[number] & {
+      plainContent: string;
+    })[] = [];
+    for (const row of messageRows) {
+      const plainContent = getPlainTextFromHtml(
+        row.message.content ?? ''
+      ).trim();
+      if (!plainContent || !plainContent.toLowerCase().includes(input.query))
+        continue;
+      matchedMessages.push({ ...row, plainContent });
+      if (matchedMessages.length === MESSAGES_LIMIT) break;
+    }
 
     const matchedMessageIds = matchedMessages.map((row) => row.message.id);
 

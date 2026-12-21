@@ -29,6 +29,7 @@
 #include <cstdint>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -540,11 +541,13 @@ void runWhipSmoke(obs_encoder_t* encoder, obs_source_t* source, const char* toke
     std::cout << (managed ? "managed\tstreaming\n" :
                             "whip\tvideo sending; watch from another Vibekord client for 30 seconds\n")
               << std::flush;
-    std::unique_ptr<obs_output_t, decltype(&releaseOutput)> previewOutput(nullptr, releaseOutput);
     std::shared_ptr<PreviewPackets> preview;
+    std::optional<PreviewPipeWriter> previewWriter;
+    std::unique_ptr<obs_output_t, decltype(&releaseOutput)> previewOutput(nullptr, releaseOutput);
     if (managed) {
         preview = std::make_shared<PreviewPackets>();
         previewOutput = startPreviewOutput(encoder, preview);
+        if (previewOutput) previewWriter.emplace(*preview);
     }
     const auto started = Clock::now();
     const auto initialBytes = obs_output_get_total_bytes(output.get());
@@ -590,7 +593,7 @@ void runWhipSmoke(obs_encoder_t* encoder, obs_source_t* source, const char* toke
                 const auto previousMode = audio ? audio->windowsAudioMode() : std::string_view("off");
                 switched = switchWindowsCapture(request->target, request->game, request->audio == "application",
                     [&]() { return stopRequested(managed) || signals.stopped.load(); },
-                    [&]() { pumpPortal(); if (previewOutput) preview->write(std::cout); },
+                    [&]() { pumpPortal(); },
                     [&]() {
                         if (audio) { audio->clearWindowsAudio(); muted = true; }
                     });
@@ -604,7 +607,6 @@ void runWhipSmoke(obs_encoder_t* encoder, obs_source_t* source, const char* toke
                 if (candidate->open()) {
                     while (!stopRequested(managed) && !signals.stopped.load() && Clock::now() < deadline) {
                         pumpPortal();
-                        if (previewOutput) preview->write(std::cout);
                         const auto selectionResult = selection.result();
                         if (selectionResult != PortalSelection::Result::Waiting) {
                             cancelled = selectionResult == PortalSelection::Result::Cancelled;
@@ -627,7 +629,6 @@ void runWhipSmoke(obs_encoder_t* encoder, obs_source_t* source, const char* toke
                 std::cout << reply << std::flush;
             }
         }
-        if (previewOutput) preview->write(std::cout);
         if (managed && audio && !audioSamplesLogged && audio->hasSamples()) {
             audioSamplesLogged = true;
             std::cout << "managed\taudio-samples\n" << std::flush;

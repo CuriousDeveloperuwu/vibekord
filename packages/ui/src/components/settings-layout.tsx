@@ -14,6 +14,8 @@ type TSettingsLayoutProps = {
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
+  headerAction?: ReactNode;
+  fillContent?: boolean;
 };
 
 const NO_ENTRIES: TSettingsEntry[] = [];
@@ -27,7 +29,9 @@ const SettingsLayout = memo(
     onSelect,
     onClose,
     children,
-    footer
+    footer,
+    headerAction,
+    fillContent
   }: TSettingsLayoutProps) => {
     const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
@@ -53,6 +57,7 @@ const SettingsLayout = memo(
             <ChevronLeft className="h-5 w-5" />
           </Button>
           <h1 className="flex-1 truncate text-lg font-semibold">{title}</h1>
+          {headerAction}
           <IconButton
             icon={Menu}
             variant="ghost"
@@ -80,10 +85,20 @@ const SettingsLayout = memo(
             )}
           />
 
-          <main key={selectedId} className="flex-1 overflow-y-auto">
-            <div className="mx-auto max-w-4xl space-y-6 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] md:p-6 md:pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
-              {children}
-            </div>
+          <main
+            key={selectedId}
+            className={cn(
+              'min-w-0 flex-1',
+              fillContent ? 'flex flex-col' : 'overflow-y-auto'
+            )}
+          >
+            {fillContent ? (
+              children
+            ) : (
+              <div className="mx-auto max-w-4xl space-y-6 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] md:p-6 md:pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
+                {children}
+              </div>
+            )}
 
             {footer}
           </main>

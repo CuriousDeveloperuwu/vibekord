@@ -1,6 +1,7 @@
 import { openDialog, requestConfirmation } from '@/features/dialogs/actions';
 import { openServerScreen } from '@/features/server-screens/actions';
 import { disconnectFromServer } from '@/features/server/actions';
+import { getDesktopApi } from '@/helpers/desktop-api';
 import { Permission, TestId } from '@sharkord/shared';
 import {
   Button,
@@ -12,28 +13,26 @@ import {
   DropdownMenuTrigger
 } from '@sharkord/ui';
 import { Menu } from 'lucide-react';
-import { memo, useCallback, useMemo } from 'react';
+import { memo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Dialog } from '../dialogs/dialogs';
 import { Protect } from '../protect';
 import { ServerScreen } from '../server-screens/screens';
+import { SERVER_SETTINGS_PERMISSIONS } from '../server-screens/server-settings/permissions';
 import { ServerListMenuItem } from './server-list-menu-item';
 
 const ServerDropdownMenu = memo(() => {
   const { t } = useTranslation('sidebar');
-  const serverSettingsPermissions = useMemo(
-    () => [
-      Permission.MANAGE_SETTINGS,
-      Permission.MANAGE_ROLES,
-      Permission.MANAGE_EMOJIS,
-      Permission.MANAGE_STORAGE,
-      Permission.MANAGE_USERS,
-      Permission.MANAGE_INVITES,
-      Permission.MANAGE_UPDATES,
-      Permission.VIEW_METRICS
-    ],
-    []
-  );
+  const handleServerSettings = useCallback(() => {
+    const desktopApi = getDesktopApi();
+    if (desktopApi?.openServerSettings) {
+      desktopApi.openServerSettings().catch(() => {
+        openServerScreen(ServerScreen.SERVER_SETTINGS);
+      });
+      return;
+    }
+    openServerScreen(ServerScreen.SERVER_SETTINGS);
+  }, []);
 
   const handleDisconnectClick = useCallback(async () => {
     const confirmed = await requestConfirmation({
@@ -70,10 +69,10 @@ const ServerDropdownMenu = memo(() => {
             {t('addCategory')}
           </DropdownMenuItem>
         </Protect>
-        <Protect permission={serverSettingsPermissions}>
+        <Protect permission={SERVER_SETTINGS_PERMISSIONS}>
           <DropdownMenuItem
             data-testid={TestId.SERVER_MENU_SERVER_SETTINGS}
-            onClick={() => openServerScreen(ServerScreen.SERVER_SETTINGS)}
+            onClick={handleServerSettings}
           >
             {t('serverSettings')}
           </DropdownMenuItem>

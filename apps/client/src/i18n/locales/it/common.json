@@ -213,5 +213,20 @@
   "screenShareActions": "Azioni condivisione",
   "switchScreenShareSource": "Cambia sorgente",
   "stopScreenShare": "Interrompi condivisione",
-  "failedSwitchScreenShare": "Impossibile cambiare la sorgente della condivisione."
+  "failedSwitchScreenShare": "Impossibile cambiare la sorgente della condivisione.",
+  "highlightClips": "Clip",
+  "highlightEnable": "Attiva buffer",
+  "highlightStop": "Ferma buffer",
+  "highlightConsent": "Conserva fino a 3 minuti dello stream sul tuo dispositivo. Include l’audio dello stream, non la chat vocale. Nulla viene caricato finché non condividi una clip.",
+  "highlightBuffered": "{{seconds}} s salvati localmente",
+  "highlightEndAgo": "La clip termina {{seconds}} s fa",
+  "highlightLength": "Durata: fino a {{seconds}} s",
+  "highlightPreview": "Anteprima clip",
+  "highlightActualLength": "Clip: {{seconds}} s",
+  "highlightSave": "Salva clip",
+  "highlightShare": "Invia alla chat vocale",
+  "highlightShared": "Clip inviata.",
+  "highlightShareFailed": "Impossibile condividere la clip.",
+  "highlightFailed": "Impossibile registrare lo stream.",
+  "highlightNotReady": "Non c’è ancora abbastanza video."
 }

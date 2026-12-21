@@ -1,5 +1,6 @@
 import { recordBrowserDiagnostic } from '@/helpers/browser-diagnostics';
 import type { Consumer, Producer } from 'mediasoup-client/types';
+import { readMediaStats } from '../read-media-stats';
 
 const SAMPLE_MS = 10000;
 const fields = [
@@ -49,7 +50,7 @@ export const monitorVideoDiagnostics = (
         previous.clear();
         previousTrack = track;
       }
-      const report = await media.getStats();
+      const report = await readMediaStats(media);
       if (stopped || media.closed || media.paused || media.track !== track)
         return;
 

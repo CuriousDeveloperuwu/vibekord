@@ -183,3 +183,43 @@ test('preserves release and installer validation with candidates enabled', () =>
     selectDesktopRelease([candidate], '0.1.4', 'linux', 'arm64', true)
   ).toBeNull();
 });
+
+test('only an uploaded matching package with a bounded SHA-256 digest is eligible for in-app install', () => {
+  const version = '0.1.5';
+  const base = release(version, 'Vibekord-0.1.5-linux-x86_64.AppImage');
+  const digest = 'sha256:' + 'a'.repeat(64);
+  const withAsset = (size: number, hash: string) => ({
+    ...base,
+    assets: [{ ...base.assets[0], size, digest: hash }]
+  });
+  const selected = selectDesktopReleaseInfo(
+    [withAsset(1234, digest)],
+    '0.1.4',
+    'linux',
+    'x64',
+    false
+  );
+  expect(selected?.asset).toEqual({
+    name: base.assets[0]!.name,
+    size: 1234,
+    sha256: 'a'.repeat(64)
+  });
+  expect(
+    selectDesktopReleaseInfo(
+      [withAsset(1234, 'sha256:invalid')],
+      '0.1.4',
+      'linux',
+      'x64',
+      false
+    )?.asset
+  ).toBeUndefined();
+  expect(
+    selectDesktopReleaseInfo(
+      [withAsset(2 ** 31, digest)],
+      '0.1.4',
+      'linux',
+      'x64',
+      false
+    )?.asset
+  ).toBeUndefined();
+});

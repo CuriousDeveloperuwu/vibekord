@@ -31,6 +31,7 @@ import {
   webRtcServerListenInfo
 } from '../utils/mediasoup';
 import { pubsub } from '../utils/pubsub';
+import { readWebRtcTransportStats } from '../utils/read-media-stats';
 import { defaultRouterOptions } from './voice-router-options';
 
 const voiceRuntimes = new Map<number, VoiceRuntime>();
@@ -391,26 +392,21 @@ class VoiceRuntime {
       ...Object.values(this.consumerTransports)
     ].filter((transport) => !transport.closed);
 
-    const allStats = await Promise.all(
-      transports.map(async (transport) => {
-        try {
-          const [stats] = await transport.getStats();
-
-          return stats;
-        } catch {
-          return undefined;
-        }
-      })
-    );
-
     let received = 0;
     let sent = 0;
 
-    for (const stats of allStats) {
-      if (!stats) continue;
-
-      received += stats.recvBitrate;
-      sent += stats.sendBitrate;
+    for (let offset = 0; offset < transports.length; offset += 8) {
+      const batch = transports.slice(offset, offset + 8);
+      const results = await Promise.allSettled(
+        batch.map(readWebRtcTransportStats)
+      );
+      for (const result of results) {
+        if (result.status !== 'fulfilled') continue;
+        const [stats] = result.value;
+        if (!stats) continue;
+        received += stats.recvBitrate;
+        sent += stats.sendBitrate;
+      }
     }
 
     return { received, sent };

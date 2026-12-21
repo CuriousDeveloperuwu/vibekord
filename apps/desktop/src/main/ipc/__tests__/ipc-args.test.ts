@@ -21,6 +21,10 @@ import { selectServerCall } from '../select-server';
 import { setAddingCall } from '../set-adding';
 import { setOverlayCall } from '../set-overlay';
 import { setRailHiddenCall } from '../set-rail-hidden';
+import {
+  confirmLeaveServerSettingsCall,
+  setServerSettingsPaneCall
+} from '../set-server-settings-pane';
 import { setSettingsOpenCall } from '../set-settings-open';
 import { toggleMenuBarCall } from '../toggle-menu-bar';
 import { togglePerformanceOverlayCall } from '../toggle-performance-overlay';
@@ -34,6 +38,7 @@ describe('ipc request arguments', () => {
     ['get rail visible', getRailVisibleCall],
     ['toggle rail', toggleRailCall],
     ['open settings', openSettingsCall],
+    ['confirm leave server settings', confirmLeaveServerSettingsCall],
     ['toggle performance overlay', togglePerformanceOverlayCall],
     ['toggle menu bar', toggleMenuBarCall],
     ['get update state', getUpdateStateCall],
@@ -71,6 +76,25 @@ describe('ipc request arguments', () => {
     expect(call.args.safeParse([false]).success).toBe(true);
     expect(call.args.safeParse(['true']).success).toBe(false);
     expect(call.args.safeParse([undefined]).success).toBe(false);
+  });
+
+  test('server settings accept a bounded pane for a named server', () => {
+    const { args } = setServerSettingsPaneCall;
+    const bounds = { x: 288, y: 112, width: 900, height: 600 };
+    const pane = { id: 'server-id', mode: 'account', bounds };
+    expect(args.safeParse([pane]).success).toBe(true);
+    expect(args.safeParse([null]).success).toBe(true);
+    expect(args.safeParse([{ ...pane, id: '' }]).success).toBe(false);
+    expect(args.safeParse([{ ...pane, mode: 'unexpected' }]).success).toBe(
+      false
+    );
+    expect(
+      args.safeParse([{ ...pane, bounds: { ...bounds, x: -1 } }]).success
+    ).toBe(false);
+    expect(
+      args.safeParse([{ ...pane, bounds: { ...bounds, width: Infinity } }])
+        .success
+    ).toBe(false);
   });
 
   test('native encoder benchmark accepts only bounded profiles and known codecs', () => {

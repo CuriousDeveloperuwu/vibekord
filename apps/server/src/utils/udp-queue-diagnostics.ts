@@ -26,11 +26,55 @@ const readUdpQueues = (table: string, port: number) => {
   return sockets;
 };
 
-const monitorUdpQueues = (server: WebRtcServer, port: number) => {
-  if (process.platform !== 'linux') return;
+const trackUdpQueuePressure = () => {
   let previous: ReturnType<typeof readUdpQueues> = new Map();
   let risingSamples = 0;
+  let highSamples = 0;
+  let pendingDrops = 0;
   let lastWarning = -Infinity;
+  return (current: typeof previous, now: number) => {
+    let txQueueBytes = 0;
+    let rxQueueBytes = 0;
+    let growing = false;
+    let high = false;
+    for (const [inode, socket] of current) {
+      const before = previous.get(inode);
+      if (before) {
+        pendingDrops += Math.max(0, socket.drops - before.drops);
+        growing ||=
+          socket.txQueueBytes >= 16384 &&
+          socket.txQueueBytes > before.txQueueBytes;
+      }
+      high ||= socket.txQueueBytes >= 16384;
+      txQueueBytes += socket.txQueueBytes;
+      rxQueueBytes += socket.rxQueueBytes;
+    }
+    previous = current;
+    risingSamples = growing ? risingSamples + 1 : 0;
+    highSamples = high ? highSamples + 1 : 0;
+    const queueGrowing = risingSamples >= 2;
+    const queueSustained = highSamples >= 3;
+    if (
+      (!pendingDrops && !queueGrowing && !queueSustained) ||
+      now - lastWarning < 5000
+    )
+      return;
+    const socketDrops = pendingDrops;
+    pendingDrops = 0;
+    lastWarning = now;
+    return {
+      socketDrops,
+      txQueueBytes,
+      rxQueueBytes,
+      queueGrowing,
+      queueSustained
+    };
+  };
+};
+
+const monitorUdpQueues = (server: WebRtcServer, port: number) => {
+  if (process.platform !== 'linux') return;
+  const observe = trackUdpQueuePressure();
   let timer: ReturnType<typeof setTimeout>;
   const sample = async () => {
     const tables = await Promise.allSettled([
@@ -39,37 +83,16 @@ const monitorUdpQueues = (server: WebRtcServer, port: number) => {
     ]);
     if (server.closed || tables.every((table) => table.status === 'rejected'))
       return;
-    const current: typeof previous = new Map();
-    let socketDrops = 0;
-    let txQueueBytes = 0;
-    let rxQueueBytes = 0;
-    let growing = false;
-    for (const table of tables) {
-      if (table.status !== 'fulfilled') continue;
-      for (const [inode, socket] of readUdpQueues(table.value, port)) {
-        const before = previous.get(inode);
-        if (before) {
-          socketDrops += Math.max(0, socket.drops - before.drops);
-          growing ||=
-            socket.txQueueBytes >= 16384 &&
-            socket.txQueueBytes > before.txQueueBytes;
-        }
-        txQueueBytes += socket.txQueueBytes;
-        rxQueueBytes += socket.rxQueueBytes;
-        current.set(inode, socket);
-      }
-    }
-    previous = current;
-    risingSamples = growing ? risingSamples + 1 : 0;
-    const now = performance.now();
-    if ((socketDrops || risingSamples >= 2) && now - lastWarning >= 5000) {
-      lastWarning = now;
-      recordServerDiagnostic('warn', 'media UDP queue pressure', {
-        socketDrops,
-        txQueueBytes,
-        rxQueueBytes
-      });
-    }
+    const sockets = new Map(
+      tables.flatMap((table) =>
+        table.status === 'fulfilled'
+          ? [...readUdpQueues(table.value, port)]
+          : []
+      )
+    );
+    const pressure = observe(sockets, performance.now());
+    if (pressure)
+      recordServerDiagnostic('warn', 'media UDP queue pressure', pressure);
     timer = setTimeout(sample, 2000);
     timer.unref();
   };
@@ -78,4 +101,4 @@ const monitorUdpQueues = (server: WebRtcServer, port: number) => {
   server.observer.once('close', () => clearTimeout(timer));
 };
 
-export { monitorUdpQueues, readUdpQueues };
+export { monitorUdpQueues, readUdpQueues, trackUdpQueuePressure };

@@ -55,6 +55,8 @@ export const usePresentationRenderer = (
     let lastTime = -1;
     let lastSource: MediaProvider | null = null;
     const doc = canvas.ownerDocument;
+    let display = { width: frame.clientWidth, height: frame.clientHeight };
+    let fullscreen = doc.fullscreenElement;
 
     const hide = () => {
       canvas.style.visibility = 'hidden';
@@ -64,9 +66,9 @@ export const usePresentationRenderer = (
       !failed &&
       intersecting &&
       doc.visibilityState !== 'hidden' &&
-      (!doc.fullscreenElement || doc.fullscreenElement.contains(canvas)) &&
-      frame.clientWidth > 0 &&
-      frame.clientHeight > 0;
+      (!fullscreen || fullscreen.contains(canvas)) &&
+      display.width > 0 &&
+      display.height > 0;
 
     const cancel = () => {
       if (videoCallback !== undefined)
@@ -107,7 +109,7 @@ export const usePresentationRenderer = (
       if (error) console.warn('Local stream enhancement unavailable', error);
     };
 
-    const renderFrame = () => {
+    const renderFrame = (newFrame = false) => {
       if (!visible()) return;
       if (
         video.readyState < 2 ||
@@ -132,6 +134,7 @@ export const usePresentationRenderer = (
       try {
         if (!renderer) {
           renderer = createPresentationRenderer(canvas);
+          newFrame = true;
           recordBrowserDiagnostic('info', 'stream enhancement started', {
             mode: current.mode,
             ratio: current.ratio,
@@ -144,9 +147,13 @@ export const usePresentationRenderer = (
         renderer.render(
           video,
           crop,
-          { width: frame.clientWidth, height: frame.clientHeight },
+          display,
           current,
-          magnification
+          magnification,
+          !!fullscreen,
+          newFrame ||
+            video.currentTime !== lastTime ||
+            video.srcObject !== lastSource
         );
         canvas.style.visibility = 'visible';
         lastTime = video.currentTime;
@@ -168,7 +175,7 @@ export const usePresentationRenderer = (
       if (typeof video.requestVideoFrameCallback === 'function') {
         videoCallback = video.requestVideoFrameCallback(() => {
           videoCallback = undefined;
-          renderFrame();
+          renderFrame(true);
           schedule();
         });
       } else {
@@ -224,14 +231,19 @@ export const usePresentationRenderer = (
             refresh();
           });
     observer?.observe(frame);
+    const refreshSize = () => {
+      display = { width: frame.clientWidth, height: frame.clientHeight };
+      fullscreen = doc.fullscreenElement;
+      refresh();
+    };
     const resize =
       typeof ResizeObserver === 'undefined'
         ? undefined
-        : new ResizeObserver(refresh);
+        : new ResizeObserver(refreshSize);
     resize?.observe(frame);
     doc.addEventListener('visibilitychange', refresh);
-    doc.addEventListener('fullscreenchange', refresh);
-    window.addEventListener('resize', refresh);
+    doc.addEventListener('fullscreenchange', refreshSize);
+    window.addEventListener('resize', refreshSize);
     video.addEventListener('playing', refresh);
     video.addEventListener('loadeddata', onReset);
     video.addEventListener('resize', onReset);
@@ -249,8 +261,8 @@ export const usePresentationRenderer = (
       observer?.disconnect();
       resize?.disconnect();
       doc.removeEventListener('visibilitychange', refresh);
-      doc.removeEventListener('fullscreenchange', refresh);
-      window.removeEventListener('resize', refresh);
+      doc.removeEventListener('fullscreenchange', refreshSize);
+      window.removeEventListener('resize', refreshSize);
       video.removeEventListener('playing', refresh);
       video.removeEventListener('loadeddata', onReset);
       video.removeEventListener('resize', onReset);

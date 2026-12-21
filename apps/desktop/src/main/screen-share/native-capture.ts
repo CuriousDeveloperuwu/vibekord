@@ -101,7 +101,7 @@ type TCapture = {
   sourceSwitchable?: boolean;
   audioRequested?: boolean;
   switching?: AbortController;
-  bitratePending?: Promise<void>;
+  bitratePending?: number;
   switchReply?: {
     id: string;
     resolve: (success: boolean, cancelled?: boolean) => void;
@@ -498,6 +498,7 @@ const startNativeCapture = async (
     throw new Error('Could not prepare WHIP relay');
   }
   try {
+    relay?.probeIdle().catch(() => undefined);
     const warmCommand = warmStartCommand({
       local: localCapture,
       codec,
@@ -563,7 +564,7 @@ const startNativeCapture = async (
   const lines = createInterface({ input: stdout });
   const errors = child.stderr && createInterface({ input: child.stderr });
   let reportedErrors = 0;
-  errors?.on('line', (line) => {
+  const reportObsError = (line: string) => {
     if (reportedErrors >= 20) return;
     const match = /^\[libobs:([123]00)\].{0,220}\b(0x[0-9a-f]{8})\b/i.exec(
       line
@@ -574,7 +575,8 @@ const startNativeCapture = async (
       level: Number(match[1]),
       code: match[2]
     });
-  });
+  };
+  errors?.on('line', reportObsError);
   child.stderr?.on('error', () =>
     logger.warn('Native OBS diagnostic pipe failed')
   );
@@ -593,32 +595,30 @@ const startNativeCapture = async (
   let bitrateControl = false;
   let feedbackTimer: ReturnType<typeof setTimeout> | undefined;
   let bitrateTimeout: ReturnType<typeof setTimeout> | undefined;
-  let finishBitrate: (() => void) | undefined;
   const bitratePolicy = createNativeBitratePolicy(selectedBitrate);
   const pollFeedback = async () => {
     try {
-      if (!current.switching && !current.bitratePending) {
-        const sample = await relay?.getFeedback();
-        if (current.stopping || capture !== current || current.switching)
-          return;
-        const feedback = parseNativeFeedback(sample);
-        const bitrate = bitratePolicy.observe(feedback);
-        if (bitrate !== undefined) {
-          logger.info('Native upload budget changed', {
-            bitrateKbps: bitrate,
-            reason: bitratePolicy.reason,
-            nackRatio: feedback?.nackRatio,
-            probeMs: feedback?.probeMs
-          });
-          current.bitratePending = new Promise((resolve) => {
-            finishBitrate = resolve;
-          });
-          bitrateTimeout = setTimeout(() => {
-            bitrateControl = false;
-            logger.warn('Native bitrate acknowledgement timed out');
-          }, 3000);
-          stdin.write(`bitrate\t${bitrate}\n`);
-        }
+      const sample = await relay?.getFeedback();
+      if (current.stopping || capture !== current) return;
+      const feedback = parseNativeFeedback(sample);
+      // keep reading network pressure during a switch or a missing ACK.
+      // only one native command may be in flight.
+      const canChange =
+        !current.switching && current.bitratePending === undefined;
+      const bitrate = bitratePolicy.observe(feedback, canChange);
+      if (bitrate !== undefined) {
+        logger.info('Native upload budget requested', {
+          bitrateKbps: bitrate,
+          reason: bitratePolicy.reason,
+          nackRatio: feedback?.nackRatio,
+          probeMs: feedback?.probeMs,
+          idleProbeMs: feedback?.idleProbeMs
+        });
+        current.bitratePending = bitrate;
+        bitrateTimeout = setTimeout(() => {
+          logger.warn('Native bitrate acknowledgement timed out');
+        }, 3000);
+        stdin.write(`bitrate\t${bitrate}\n`);
       }
     } finally {
       if (!current.stopping && bitrateControl)
@@ -639,6 +639,38 @@ const startNativeCapture = async (
         ? 'screen'
         : 'portal'
   });
+  const forwardPreview = (line: string) => {
+    const maxEncodedLength = Math.ceil((2 * 1024 * 1024) / 3) * 4;
+    if (
+      !onPreviewPacket ||
+      !streaming ||
+      current.stopping ||
+      capture !== current ||
+      line.length > maxEncodedLength + 64
+    )
+      return;
+    const [, , time, type, encoded] = line.split('\t', 5);
+    const timestamp = Number(time);
+    if (
+      !Number.isSafeInteger(timestamp) ||
+      (type !== 'k' && type !== 'd') ||
+      !encoded
+    )
+      return;
+    const data = Buffer.from(encoded, 'base64');
+    if (data.length)
+      onPreviewPacket({
+        captureId: current.id,
+        codec,
+        timestamp,
+        key: type === 'k',
+        data
+      });
+    return;
+  };
+  errors?.on('line', (line) => {
+    if (line.startsWith('managed\tpreview\t')) forwardPreview(line);
+  });
   const ready = new Promise<void>((resolve, reject) => {
     const deadline = setTimeout(() => {
       logger.warn('Native capture start timed out', { phase: startPhase });
@@ -650,39 +682,18 @@ const startNativeCapture = async (
 
     lines.on('line', (line) => {
       if (line === 'managed\tbitrate-ready') bitrateControl = true;
-      if (line === 'managed\tbitrate-updated' && finishBitrate) {
+      if (
+        line === 'managed\tbitrate-updated' &&
+        current.bitratePending !== undefined
+      ) {
         clearTimeout(bitrateTimeout);
-        finishBitrate();
-        finishBitrate = undefined;
+        logger.info('Native upload budget changed', {
+          bitrateKbps: current.bitratePending
+        });
         current.bitratePending = undefined;
       }
       if (line.startsWith('managed\tpreview\t')) {
-        const maxEncodedLength = Math.ceil((2 * 1024 * 1024) / 3) * 4;
-        if (
-          !onPreviewPacket ||
-          !streaming ||
-          current.stopping ||
-          capture !== current ||
-          line.length > maxEncodedLength + 64
-        )
-          return;
-        const [, , time, type, encoded] = line.split('\t', 5);
-        const timestamp = Number(time);
-        if (
-          !Number.isSafeInteger(timestamp) ||
-          (type !== 'k' && type !== 'd') ||
-          !encoded
-        )
-          return;
-        const data = Buffer.from(encoded, 'base64');
-        if (data.length)
-          onPreviewPacket({
-            captureId: current.id,
-            codec,
-            timestamp,
-            key: type === 'k',
-            data
-          });
+        forwardPreview(line);
         return;
       }
 
@@ -958,7 +969,7 @@ const startNativeCapture = async (
       current.switching?.abort();
       clearTimeout(feedbackTimer);
       clearTimeout(bitrateTimeout);
-      finishBitrate?.();
+      current.bitratePending = undefined;
       current.switchReply?.resolve(false);
       clearTimeout(deadline);
       clearTimeout(current.stopTimer);

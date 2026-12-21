@@ -36,10 +36,6 @@ const getWorkerMemory = async (usage: types.WorkerResourceUsage | null) => {
 
 const getVoiceLoad = async () => {
   const runtimes = VoiceRuntime.getAll();
-  const bitrates = await Promise.all(
-    runtimes.map((runtime) => runtime.getTrafficBitrates())
-  );
-
   let voiceUsers = 0;
   let voiceProducers = 0;
   let voiceConsumers = 0;
@@ -53,9 +49,8 @@ const getVoiceLoad = async () => {
     voiceUsers += users.length;
     voiceProducers += producers;
     voiceConsumers += consumers;
-  }
 
-  for (const { received, sent } of bitrates) {
+    const { received, sent } = await runtime.getTrafficBitrates();
     receivedBits += received;
     sentBits += sent;
   }

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { readUdpQueues } from '../udp-queue-diagnostics';
+import { readUdpQueues, trackUdpQueuePressure } from '../udp-queue-diagnostics';
 
 test('reads kernel UDP queue bytes and drops for the SFU port only', () => {
   const table = [
@@ -13,4 +13,29 @@ test('reads kernel UDP queue bytes and drops for the SFU port only', () => {
     ['1578', { txQueueBytes: 0, rxQueueBytes: 0, drops: 0 }]
   ]);
   expect(readUdpQueues(table, 40002).size).toBe(0);
+});
+
+test('reports a sustained plateau and preserves drops during the warning cooldown', () => {
+  const observe = trackUdpQueuePressure();
+  const socket = (bytes: number, drops = 0) =>
+    new Map([['socket', { txQueueBytes: bytes, rxQueueBytes: 0, drops }]]);
+  expect(observe(socket(0), 0)).toBeUndefined();
+  expect(observe(socket(65536), 2000)).toBeUndefined();
+  expect(observe(socket(65536), 4000)).toBeUndefined();
+  expect(observe(socket(65536), 6000)).toEqual({
+    txQueueBytes: 65536,
+    rxQueueBytes: 0,
+    socketDrops: 0,
+    queueGrowing: false,
+    queueSustained: true
+  });
+  expect(observe(socket(0, 5), 8000)).toBeUndefined();
+  expect(observe(socket(0, 5), 10000)).toBeUndefined();
+  expect(observe(socket(0, 5), 12000)).toEqual({
+    txQueueBytes: 0,
+    rxQueueBytes: 0,
+    socketDrops: 5,
+    queueGrowing: false,
+    queueSustained: false
+  });
 });

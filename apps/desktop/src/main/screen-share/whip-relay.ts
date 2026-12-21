@@ -81,7 +81,7 @@ const readBody = async (
 const exchange = (
   url: URL,
   method: 'POST' | 'DELETE' | 'GET',
-  token: string,
+  token: string | undefined,
   body?: Buffer,
   onHeaders?: (status: number, location: unknown) => void,
   agent: HttpAgent | HttpsAgent | false = false,
@@ -100,7 +100,7 @@ const exchange = (
         agent,
         rejectUnauthorized: true,
         headers: {
-          Authorization: `Bearer ${token}`,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
           ...(body
             ? {
                 'Content-Type': 'application/sdp',
@@ -373,6 +373,34 @@ const createWhipRelay = async (
     endpoint.protocol === 'https:'
       ? new HttpsAgent({ keepAlive: true, maxSockets: 1, maxFreeSockets: 1 })
       : new HttpAgent({ keepAlive: true, maxSockets: 1, maxFreeSockets: 1 });
+  let idleProbeMs: number | undefined;
+  let idleProbeAt = -Infinity;
+  const probeIdle = async () => {
+    const url = new URL('/healthz', endpoint.origin);
+    try {
+      // warm up TLS first, then sample only before the WHIP offer is used.
+      for (let attempt = 0; attempt < 2; attempt++) {
+        if (closing || used) return;
+        const started = performance.now();
+        const reply = await exchange(
+          url,
+          'GET',
+          undefined,
+          undefined,
+          undefined,
+          feedbackAgent,
+          1000
+        );
+        if (closing || used || reply.status !== 200) return;
+        if (attempt === 1) {
+          idleProbeAt = performance.now();
+          idleProbeMs = Math.round(idleProbeAt - started);
+        }
+      }
+    } catch {
+      // feedback can still learn the baseline during the session.
+    }
+  };
   let feedbackUnsupported = false;
   const getFeedback = async (): Promise<unknown> => {
     if (closing || !resource || feedbackUnsupported) return;
@@ -402,7 +430,12 @@ const createWhipRelay = async (
         return;
       const data: unknown = JSON.parse(reply.body.toString('utf8'));
       if (!data || typeof data !== 'object' || Array.isArray(data)) return;
-      return { ...data, probeMs };
+      return {
+        ...data,
+        probeMs,
+        idleProbeMs:
+          performance.now() - idleProbeAt <= 30000 ? idleProbeMs : undefined
+      };
     } catch {
       // unavailable feedback must not stop an otherwise working stream
     }
@@ -430,7 +463,7 @@ const createWhipRelay = async (
   server.on('error', () => {
     void close().catch(() => undefined);
   });
-  return { port, token, close, getFeedback, setSourceGeometry };
+  return { port, token, close, getFeedback, probeIdle, setSourceGeometry };
 };
 
 export { createWhipRelay, getResource, getWhipEndpoint };

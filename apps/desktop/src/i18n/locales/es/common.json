@@ -150,6 +150,10 @@
     "windows": "Ventanas"
   },
   "settings": {
+    "discardTitle": "¿Descartar los cambios sin guardar?",
+    "discard": "Descartar",
+    "server": "Ajustes del servidor",
+    "noServers": "Añade un servidor para gestionar sus ajustes.",
     "title": "Ajustes de escritorio",
     "captureEngine": "Motor de captura",
     "nativeEncoderBackend": "Codificador de hardware de OBS",
@@ -230,7 +234,7 @@
       "available": {
         "title": "Actualización disponible",
         "description": "La versión {{version}} está lista para descargar.",
-        "manualDescription": "Ya está disponible la versión {{version}}. En macOS, descárgala e instálala manualmente."
+        "manualDescription": "La versión {{version}} está disponible. Descárgala e instálala manualmente."
       },
       "downloading": {
         "title": "Descargando actualización",
@@ -241,8 +245,8 @@
         "description": "La versión {{version}} se ha descargado. Reinicia la app para instalarla."
       },
       "error": {
-        "title": "Error al buscar actualizaciones",
-        "description": "No se pudieron buscar actualizaciones. Revisa tu conexión e inténtalo de nuevo."
+        "title": "Error de actualización",
+        "description": "No se pudo comprobar o descargar la actualización. Comprueba tu conexión e inténtalo de nuevo."
       }
     },
     "checkForUpdates": "Buscar actualizaciones",

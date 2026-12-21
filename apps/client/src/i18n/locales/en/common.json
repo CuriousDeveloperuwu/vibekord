@@ -213,5 +213,20 @@
   "screenShareActions": "Stream actions",
   "switchScreenShareSource": "Switch source",
   "stopScreenShare": "Stop stream",
-  "failedSwitchScreenShare": "Could not switch the stream source."
+  "failedSwitchScreenShare": "Could not switch the stream source.",
+  "highlightClips": "Highlights",
+  "highlightEnable": "Enable buffer",
+  "highlightStop": "Stop buffer",
+  "highlightConsent": "Keeps up to 3 minutes of this stream on your device. Includes shared stream audio, not voice chat. Nothing is uploaded until you share a clip.",
+  "highlightBuffered": "{{seconds}} s buffered locally",
+  "highlightEndAgo": "Clip ends {{seconds}} s ago",
+  "highlightLength": "Length: up to {{seconds}} s",
+  "highlightPreview": "Preview clip",
+  "highlightActualLength": "Clip: {{seconds}} s",
+  "highlightSave": "Save clip",
+  "highlightShare": "Send to voice chat",
+  "highlightShared": "Clip sent.",
+  "highlightShareFailed": "Could not share the clip.",
+  "highlightFailed": "Could not record this stream.",
+  "highlightNotReady": "Not enough buffered video yet."
 }

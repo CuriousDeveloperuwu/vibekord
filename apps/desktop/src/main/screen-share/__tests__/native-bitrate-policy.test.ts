@@ -55,3 +55,31 @@ test('low traffic, missing samples and ancient samples cannot increase the rate'
     parseNativeFeedback({ ...sample(1, 0), ingressKbps: Infinity })
   ).toBeUndefined();
 });
+
+test('uses the idle reference to detect startup congestion while preserving the configured start', () => {
+  const policy = createNativeBitratePolicy(10000);
+  expect(policy.bitrate).toBe(10000);
+  expect(
+    policy.observe({ ...sample(1000, 0, 8000, 500, 140), idleProbeMs: 30 })
+  ).toBeUndefined();
+  expect(
+    policy.observe({ ...sample(2000, 0, 8000, 500, 140), idleProbeMs: 30 })
+  ).toBe(7000);
+  const remote = createNativeBitratePolicy(10000);
+  for (let at = 1000; at <= 5000; at += 1000)
+    expect(
+      remote.observe({ ...sample(at, 0, 10000, 500, 210), idleProbeMs: 200 })
+    ).toBeUndefined();
+  expect(remote.bitrate).toBe(10000);
+});
+
+test('learns delay during a switch without changing the encoder until it is available', () => {
+  const policy = createNativeBitratePolicy(10000);
+  for (let at = 1000; at <= 3000; at += 1000)
+    expect(policy.observe(sample(at, 0), false)).toBeUndefined();
+  expect(
+    policy.observe(sample(4000, 0, 8500, 500, 140), false)
+  ).toBeUndefined();
+  expect(policy.bitrate).toBe(10000);
+  expect(policy.observe(sample(5000, 0, 8500, 500, 140))).toBe(7000);
+});

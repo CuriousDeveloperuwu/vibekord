@@ -6,6 +6,7 @@ import {
 import {
   app,
   BrowserWindow,
+  dialog,
   globalShortcut,
   Menu,
   nativeImage,
@@ -25,7 +26,7 @@ import { getAppFolder, openAppFolder } from './app-folder/open-app-folder';
 import { findDeepLink, parseDeepLink } from './deep-links/parse-deep-link';
 import { registerProtocol } from './deep-links/register-protocol';
 import { setActiveHotkeyServer } from './hotkeys/global-hotkeys';
-import { initI18n } from './i18n';
+import { i18n, initI18n } from './i18n';
 import { registerIpc } from './ipc/register-ipc';
 import { exportDiagnostics } from './logs/export-diagnostics';
 import {
@@ -117,6 +118,9 @@ const start = () => {
         microphoneLabels
       );
     },
+    onOpenServerSettings: () =>
+      controller.setSettingsOpen(true, 'server', 'admin'),
+    onCloseServerSettings: () => controller.setSettingsOpen(false),
     onOpenMediaSettings: () => controller.setSettingsOpen(true, 'voice-audio'),
     requestMediaAccess: (server, scope) =>
       confirmMediaAccess(win, controller, server, scope),
@@ -248,7 +252,16 @@ const start = () => {
         );
       }
     },
-    net.fetch
+    net.fetch,
+    () =>
+      dialog.showMessageBoxSync(win, {
+        type: 'warning',
+        message: i18n.t('settings.discardTitle'),
+        buttons: [i18n.t('cancel'), i18n.t('settings.discard')],
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true
+      }) === 1
   );
 
   const requestRemove = (server: TServer) =>

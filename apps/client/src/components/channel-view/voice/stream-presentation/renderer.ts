@@ -245,7 +245,9 @@ export const createPresentationRenderer = (canvas: HTMLCanvasElement) => {
     crop: TCrop,
     display: TSize,
     prefs: TPresentationPreferences,
-    zoom: number
+    zoom: number,
+    fullscreen: boolean,
+    newFrame: boolean
   ) => {
     if (disposed || gl.isContextLost()) {
       throw new Error('Stream renderer unavailable');
@@ -264,7 +266,8 @@ export const createPresentationRenderer = (canvas: HTMLCanvasElement) => {
       display,
       window.devicePixelRatio || 1,
       zoom,
-      maxOutputSize
+      maxOutputSize,
+      fullscreen ? 3840 * 2160 : 1920 * 1080
     );
     if (canvas.width !== target.width || canvas.height !== target.height) {
       canvas.width = target.width;
@@ -286,7 +289,7 @@ export const createPresentationRenderer = (canvas: HTMLCanvasElement) => {
         video
       );
       sourceSize = source;
-    } else {
+    } else if (newFrame) {
       gl.texSubImage2D(
         gl.TEXTURE_2D,
         0,

@@ -5,6 +5,7 @@ type TFeedback = {
   nackRatio: number;
   ingressKbps: number;
   probeMs?: number;
+  idleProbeMs?: number;
 };
 
 const finite = (value: unknown, min: number, max: number): value is number =>
@@ -30,7 +31,10 @@ const parseNativeFeedback = (raw: unknown): TFeedback | undefined => {
     packets: value.packets,
     nackRatio: value.nackRatio,
     ingressKbps: value.ingressKbps,
-    probeMs: finite(value.probeMs, 0, 6000) ? value.probeMs : undefined
+    probeMs: finite(value.probeMs, 0, 6000) ? value.probeMs : undefined,
+    idleProbeMs: finite(value.idleProbeMs, 0, 1000)
+      ? value.idleProbeMs
+      : undefined
   };
 };
 
@@ -55,7 +59,7 @@ const createNativeBitratePolicy = (maximum: number) => {
     get reason() {
       return reason;
     },
-    observe(raw: unknown) {
+    observe(raw: unknown, canChange = true) {
       const sample = parseNativeFeedback(raw);
       if (!sample || sample.at <= lastSample) return;
       if (lastSample && sample.at - lastSample > 10000) {
@@ -64,7 +68,10 @@ const createNativeBitratePolicy = (maximum: number) => {
       }
       lastSample = sample.at;
       if (sample.probeMs !== undefined) {
-        const baseline = probes.length >= 3 ? Math.min(...probes) : undefined;
+        let baseline = probes.length >= 3 ? Math.min(...probes) : undefined;
+        if (sample.idleProbeMs !== undefined) {
+          baseline = Math.min(baseline ?? Infinity, sample.idleProbeMs);
+        }
         // HTTPS probe duration is a coarse shared-uplink signal, not RTP RTT.
         const elevated =
           baseline !== undefined &&
@@ -73,6 +80,10 @@ const createNativeBitratePolicy = (maximum: number) => {
         probes.push(sample.probeMs);
         if (probes.length > 60) probes.shift();
       } else delayPressure = 0;
+      if (!canChange) {
+        good = 0;
+        return;
+      }
       const loss = sample.packets >= 30 && sample.nackRatio >= 0.01;
       const severe = sample.packets >= 30 && sample.nackRatio >= 0.05;
       let next = bitrate;

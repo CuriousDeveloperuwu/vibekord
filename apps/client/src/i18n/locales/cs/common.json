@@ -215,5 +215,20 @@
   "screenShareActions": "Možnosti sdílení",
   "switchScreenShareSource": "Změnit zdroj",
   "stopScreenShare": "Ukončit sdílení",
-  "failedSwitchScreenShare": "Zdroj sdílení se nepodařilo změnit."
+  "failedSwitchScreenShare": "Zdroj sdílení se nepodařilo změnit.",
+  "highlightClips": "Sestřihy",
+  "highlightEnable": "Zapnout vyrovnávací paměť",
+  "highlightStop": "Zastavit záznam",
+  "highlightConsent": "Uchovává až 3 minuty tohoto streamu ve vašem zařízení. Zahrnuje zvuk streamu, nikoli hlasový chat. Nic se neodešle, dokud klip nesdílíte.",
+  "highlightBuffered": "Místně uloženo {{seconds}} s",
+  "highlightEndAgo": "Konec klipu před {{seconds}} s",
+  "highlightLength": "Délka: až {{seconds}} s",
+  "highlightPreview": "Náhled klipu",
+  "highlightActualLength": "Klip: {{seconds}} s",
+  "highlightSave": "Uložit klip",
+  "highlightShare": "Odeslat do chatu hlasového kanálu",
+  "highlightShared": "Klip odeslán.",
+  "highlightShareFailed": "Klip se nepodařilo sdílet.",
+  "highlightFailed": "Stream se nepodařilo zaznamenat.",
+  "highlightNotReady": "Zatím není uloženo dost videa."
 }

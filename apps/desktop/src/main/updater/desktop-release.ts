@@ -12,11 +12,36 @@ const releasesSchema = z.array(
     tag_name: z.string(),
     draft: z.boolean(),
     prerelease: z.boolean(),
-    assets: z.array(z.object({ name: z.string(), state: z.string() }))
+    assets: z.array(
+      z.object({
+        name: z.string(),
+        state: z.string(),
+        digest: z.string().nullable().optional(),
+        size: z.number().optional()
+      })
+    )
   })
 );
 
-type TDesktopRelease = { version: string; tag: string };
+type TVerifiedAsset = { name: string; sha256: string; size: number };
+type TDesktopRelease = { version: string; tag: string; asset?: TVerifiedAsset };
+
+const validAsset = (asset: {
+  name: string;
+  digest?: string | null;
+  size?: number;
+}): TVerifiedAsset | undefined => {
+  const match = /^sha256:([a-f0-9]{64})$/.exec(asset.digest ?? '');
+  if (
+    !match ||
+    typeof asset.size !== 'number' ||
+    !Number.isSafeInteger(asset.size) ||
+    asset.size <= 0 ||
+    asset.size > 1024 ** 3
+  )
+    return;
+  return { name: asset.name, sha256: match[1]!, size: asset.size };
+};
 
 const compareVersions = (left: string, right: string) => {
   const a = DESKTOP_VERSION.exec(left);
@@ -92,7 +117,12 @@ const selectDesktopReleaseInfo = (
       if (!stable && (!parsed[4] || parsed[4] !== candidate?.[1])) continue;
       if (compareVersions(version, latest?.version ?? currentVersion) <= 0)
         continue;
-      latest = { version, tag: release.tag_name };
+      const verified = validAsset(asset);
+      latest = {
+        version,
+        tag: release.tag_name,
+        ...(verified ? { asset: verified } : {})
+      };
     }
   }
   return latest;
@@ -153,15 +183,37 @@ const desktopReleaseUrl = (version: string, tag = TAG_PREFIX + version) => {
   return `${RELEASES_URL}/tag/${tag}`;
 };
 
+// Never accept a renderer-provided download URL or an asset URL from a
+// connected server. Reconstruct the path from the selected release and package.
+const desktopAssetUrl = (
+  release: TDesktopRelease,
+  platform: string,
+  arch: string
+) => {
+  desktopReleaseUrl(release.version, release.tag);
+  if (
+    !release.asset ||
+    release.asset.name !== getPackageName(release.version, platform, arch) ||
+    !validAsset({
+      name: release.asset.name,
+      digest: `sha256:${release.asset.sha256}`,
+      size: release.asset.size
+    })
+  )
+    throw new Error('Release has no verified compatible asset');
+  return `${RELEASES_URL}/download/${release.tag}/${release.asset.name}`;
+};
+
 const supportsDesktopRelease = (version: string) =>
   DESKTOP_VERSION.test(version) &&
   getPackageName(version, process.platform, process.arch) !== undefined;
 
 export {
   checkDesktopRelease,
+  desktopAssetUrl,
   desktopReleaseUrl,
   selectDesktopRelease,
   selectDesktopReleaseInfo,
   supportsDesktopRelease
 };
-export type { TDesktopRelease };
+export type { TDesktopRelease, TVerifiedAsset };

@@ -10,6 +10,7 @@
 #include <util/base.h>
 
 #include "capture-smoke.h"
+#include "preview-packets.h"
 #include "capture-profile.h"
 #include "hardware-encoders.h"
 #include "managed-input.h"
@@ -52,6 +53,18 @@ std::string pathUtf8(const fs::path& path)
 // Keep logs separate from the probe's inventory on stdout.
 void obsLog(int level, const char* format, va_list args, void*)
 {
+    {
+        std::lock_guard lock(previewLogMutex);
+        if (previewLogQueue) {
+            char message[1024];
+            std::vsnprintf(message, sizeof(message), format, args);
+            for (auto* ch = message; *ch; ++ch) {
+                if (*ch == '\n' || *ch == '\r') *ch = ' ';
+            }
+            previewLogQueue->log("[libobs:" + std::to_string(level) + "] " + message + "\n");
+            return;
+        }
+    }
     std::fprintf(stderr, "[libobs:%d] ", level);
     std::vfprintf(stderr, format, args);
     std::fputc('\n', stderr);

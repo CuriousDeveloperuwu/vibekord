@@ -177,7 +177,8 @@ export const getRenderSize = (
   display: TSize,
   dpr: number,
   zoom: number,
-  maxTextureSize: number
+  maxTextureSize: number,
+  pixelBudget = 3840 * 2160
 ): TSize => {
   const desired = fitInside(crop, {
     width: display.width * dpr * zoom,
@@ -189,7 +190,7 @@ export const getRenderSize = (
     (2 * crop.height) / desired.height,
     maxTextureSize / desired.width,
     maxTextureSize / desired.height,
-    Math.sqrt((3840 * 2160) / (desired.width * desired.height))
+    Math.sqrt(pixelBudget / (desired.width * desired.height))
   );
   return {
     width: Math.max(1, Math.floor(desired.width * scale)),

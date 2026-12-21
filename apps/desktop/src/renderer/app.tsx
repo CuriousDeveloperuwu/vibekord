@@ -70,6 +70,8 @@ const App = memo(() => {
     pendingAddress,
     settingsOpen,
     settingsTab,
+    settingsRequest,
+    settingsMode,
     settings,
     railVisible,
     unread,
@@ -111,10 +113,14 @@ const App = memo(() => {
       {settingsOpen ? (
         <main className="min-w-0 flex-1">
           <SettingsPage
+            key={settingsRequest}
             settings={settings}
             servers={servers}
             allowedLinkSchemes={allowedLinkSchemes}
             tab={settingsTab}
+            selectedServerId={selectedId}
+            settingsMode={settingsMode}
+            statuses={statuses}
             onClose={handleCloseSettings}
           />
         </main>

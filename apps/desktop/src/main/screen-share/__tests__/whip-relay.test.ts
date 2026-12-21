@@ -455,3 +455,51 @@ test('geometry retries past four failures, coalesces changes and stops on close'
     await upstream.close();
   }
 });
+
+test('measures idle feedback delay without sending the WHIP bearer to healthz', async () => {
+  const authorizations: (string | undefined)[] = [];
+  const upstream = await listen((req, res) => {
+    if (req.url === '/healthz') {
+      authorizations.push(req.headers.authorization);
+      res.writeHead(200).end('ok');
+    } else if (req.method === 'POST') {
+      req.resume();
+      req.once('end', () => {
+        res
+          .writeHead(201, {
+            'Content-Type': 'application/sdp',
+            Location: resource
+          })
+          .end('v=0\r\n');
+      });
+    } else if (req.url === resource + '/feedback') {
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(
+        JSON.stringify({
+          v: 1,
+          at: 1000,
+          packets: 500,
+          nackRatio: 0,
+          ingressKbps: 8000
+        })
+      );
+    } else {
+      res.writeHead(204).end();
+    }
+  });
+  const relay = await createWhipRelay(upstream.origin, bearer);
+  try {
+    await relay.probeIdle();
+    assert.deepEqual(authorizations, [undefined, undefined]);
+    const response = await post(relay);
+    assert.equal(response.status, 201);
+    await response.text();
+    const feedback = await relay.getFeedback();
+    assert.ok(
+      feedback && typeof feedback === 'object' && 'idleProbeMs' in feedback
+    );
+    assert.equal(typeof feedback.idleProbeMs, 'number');
+  } finally {
+    await relay.close();
+    await upstream.close();
+  }
+});

@@ -220,6 +220,28 @@ const entry: TDesktopEntry = {
     return clientVersion >= DESKTOP_BRIDGE_VERSION
       ? {
           ...bridge,
+          openServerSettings: () =>
+            ipcRenderer.invoke(BridgeChannel.OPEN_SERVER_SETTINGS),
+          closeServerSettings: () =>
+            ipcRenderer.invoke(BridgeChannel.CLOSE_SERVER_SETTINGS),
+          setServerSettingsDirty: (dirty) => {
+            ipcRenderer.send(BridgeChannel.SET_SERVER_SETTINGS_DIRTY, dirty);
+          },
+          getServerSettingsMode: () =>
+            ipcRenderer.invoke(BridgeChannel.GET_SERVER_SETTINGS_MODE),
+          onServerSettingsMode: (listener) => {
+            const handler = (
+              _event: IpcRendererEvent,
+              mode: Parameters<typeof listener>[0]
+            ) => listener(mode);
+            ipcRenderer.on(BridgeChannel.SERVER_SETTINGS_MODE_CHANGED, handler);
+            return () => {
+              ipcRenderer.removeListener(
+                BridgeChannel.SERVER_SETTINGS_MODE_CHANGED,
+                handler
+              );
+            };
+          },
           automaticShareAudio: true,
           quickStreamDirect: true,
           prepareSourceSwitch: () =>

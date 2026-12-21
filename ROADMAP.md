@@ -12,7 +12,7 @@ and a maintainable self-hosted chat platform. The active branch is
 | Automated checks | The parity run passed 2,934 Bun tests and 58 headless Chromium E2E tests, with two configured skips. The separate plugin suite passed all 17 tests. |
 | Linux packaging | The Linux x64 AppImage was built, extracted and verified. Installed runtime, portal and hardware coverage still need target-system checks. |
 | Open regressions | Firefox cases fail at received mono audio, including a Sharkord-only reference case. A consumer-close warning can appear at the end of a stream even when teardown completes. |
-| Release readiness | [RC7](https://github.com/CuriousDeveloperuwu/vibekord/releases/tag/v0.0.34-rc.7) is the current experimental candidate. Platform runtime, full interoperability, stability, security and distribution reviews remain open. |
+| Release readiness | [RC8](https://github.com/CuriousDeveloperuwu/vibekord/releases/tag/v0.0.34-rc.8) is the current experimental candidate. Platform runtime, full interoperability, stability, security and distribution reviews remain open. |
 
 See the [upstream comparison](docs/upstream-parity-0.1.4.md) and
 [regression and candidate review](docs/regression-release-0088-0089.md).
@@ -32,6 +32,42 @@ validate compatible and mismatched clients separately. The desktop shell loads
 the connected server's web client. Test mixed rooms with explicit reference
 versions and retain valid upstream simulcast alongside Vibekord's
 single-encoding sender path.
+
+## RC9 candidate review
+
+RC9 is integrated on the published RC8 source revision and includes viewer
+highlights, verified desktop updates and unified desktop settings. A muted
+video track can stop delivering frame callbacks. The highlight recorder now
+starts its mute deadline from the track event and releases the recorder when
+it expires. The SFU regression covers this path after exporting a WebM clip.
+
+The candidate passed 3,047 workspace tests, 13 native Linux tests, formatting,
+lint, types and both client builds. Linux Electron verification used two
+Vibekord server sessions and a Sharkord bridge v1 client. Physical capture,
+the extended media soak, Firefox audio and the full Windows/Linux installer
+and rollback matrix remain open for the experimental release series.
+
+## Unified desktop settings
+
+The control beside mute and deafen opens the desktop settings. The Server
+settings tab lets users select a configured server and edit their profile,
+notifications, password, sessions and other account preferences. The server
+administration menu opens the same tab for members with management permissions.
+Desktop-wide preferences remain available offline.
+
+Each selected server uses its existing authenticated view, so the selector
+leaves the active chat and voice server in place. The optional settings bridge
+uses the current Vibekord desktop contract. Older clients display their
+original interface within the server pane, and browsers use their existing
+settings pages.
+
+Verification passed formatting, types, lint, 3,047 workspace tests and both
+client builds. Linux Electron smoke tests against separate seeded servers
+verified the sidebar entry, server selection, profile save isolation,
+notifications and password screens, discard confirmation and menu reopening.
+An upstream Sharkord web client using desktop bridge v1 kept its settings
+accessible inside the pane. Four mixed Sharkord/Vibekord Chromium scenarios
+passed voice and screen sharing with audio in both directions.
 
 ## Voice and local media
 
@@ -205,7 +241,60 @@ See the [streaming benchmark procedure](docs/streaming-audit-0059.md),
 [Firefox audio audit](docs/opus-firefox-0066.md) and
 [resource and performance measurements](docs/performance-0083.md).
 
+## Performance follow-up
+
+The [performance review](docs/performance-review-rc8-followup.md#umsetzung)
+records the work on managed OBS preview backpressure, UDP queue pressure,
+startup bitrate feedback, shared media statistics, clip buffering, WebGL pixel
+budgets and indexed substring search. Migration 0045 backfills and maintains
+the search indexes. Validate installation on a copied production database and
+compare sustained captures on physical hardware and shaped links before
+release.
+
+Verification passed the full workspace suite (3,042 tests), followed by
+all 303 desktop tests after the final feedback-polling change. Formatting,
+types, lint, migration consistency, web and desktop builds, 13 native Linux
+tests, both Chromium SFU tests and four mixed Sharkord/Vibekord Chromium
+scenarios passed. The stubbed preload preserved upstream bridge methods.
+The opt-in clip export and a fragmented VP8/Opus WebM decoded successfully.
+The known consumer visibility warning can still appear during stream teardown.
+
+## Viewer highlights (RC8 follow-up)
+
+The highlights and verified updater follow-up passed 3,037 workspace tests,
+formatting, types, lint, both opt-in Chromium SFU tests and the web and
+desktop builds on the published RC8 source baseline.
+
+- A remote screen card can explicitly enable one local replay buffer per
+  renderer. It records viewed video at up to 1280×720 / 30 fps plus only the
+  associated stream audio. The buffer is limited to 180 seconds and 96 MiB of
+  completed clusters, with separate bounds on incomplete and queued chunks.
+  It stops on pause, deafen, source-track replacement, hidden document or
+  card unmount. No network upload happens until the viewer chooses to share.
+- The preview selects an end time and up to 30 seconds; actual boundaries
+  follow complete WebM clusters and video keyframes. The export remuxes
+  recorded slices without a second encode and omits local crop/enhancement.
+  Clips can be saved as WebM or explicitly posted to the current voice
+  channel's chat through the existing upload and message permissions, limits
+  and attachment pipeline. No server API or schema extension is required.
+- Local tests cover split unknown-length EBML clusters, history bounds,
+  keyframe selection and duration. FFmpeg VP8/Opus inputs split across
+  arbitrary byte boundaries produced three independently decodable clips.
+  The opt-in Chromium SFU test also builds a clip from a live MediaRecorder
+  buffer and downloads it. FFmpeg decoded both VP8 video and Opus audio from
+  that exported WebM. Packaged playback/seek, mixed peers, real uploads,
+  card remounts, source switches and CPU/GPU cost remain platform checks.
+  The replay buffer is opt-in and records the viewer's decoded media.
+
 ## RC8 stream stability review
+
+The published RC8 candidate is `f7f62c3f`, which integrates the RC7 release
+changes with this working-tree review. Server and bundled web are
+`0.0.34-rc.8`. Desktop is `0.1.4-rc.8`. The two release workflows
+passed, and all 24 release files were verified before publication. The release
+revision passed 3,031 local workspace tests, 13 native Linux tests, two opt-in
+Chromium SFU tests and four mixed Sharkord/Vibekord Chromium scenarios. The
+packaged Linux x64 server passed the health check and served the web client.
 
 The RC8 Quick Stream and voice/network changes were ported onto the RC6
 development baseline. Quick Stream can start managed OBS directly on Windows,
@@ -317,12 +406,22 @@ The new integration candidates are deferred. Server release binaries use
   candidate checkbox defaults to enabled on RC installs and disabled on stable
   installs. An explicit choice persists across updates and triggers a new check.
   With candidates enabled the updater offers the highest newer compatible
-  installer by desktop version. Installation remains manual until a signed,
-  authenticated update pipeline is available. Verify notifications and manual
-  installation across channel changes on each supported platform. Automated
-  coverage verifies channel defaults and overrides, persistence, version order
-  and compatible installer selection. The RC7 patch with this change passed
-  3,000 workspace tests, workspace type and lint checks and the desktop build.
+  installer by desktop version. The RC8 follow-up uses the official GitHub
+  release API's asset digest and size over HTTPS, a fixed repository and
+  bounded streaming downloads, then rechecks the staged file before any
+  execution. Linux writable user-owned AppImages are replaced atomically
+  with a rollback copy; supported NSIS installations launch the verified
+  installer on confirmation. MSI, macOS, unsupported installs and missing
+  digests retain the manual release link. Channel switches invalidate pending
+  checks/downloads; no update installs automatically on ordinary quit.
+  GitHub API digests establish transport integrity, not an independent
+  developer signature. Code signing and build provenance still need the
+  distribution audit. The original RC7 release-selection tests remain, and
+  isolated tests cover digest and size mismatches, bad redirects, cancelled
+  downloads and staged file verification. A Linux smoke test with stubbed
+  Electron verified atomic replacement, retention of the previous image and
+  restoration when relaunch throws. Real packaged installation, NSIS/UAC
+  and channel transitions require Windows/Linux tests.
 - Verify native source-dimension updates on manual and League switches,
   automatic removal of encoder padding, preservation of viewer crop preference,
   live Windows source enumeration, and silent explicit picker cancellation.

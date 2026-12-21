@@ -1,4 +1,9 @@
 import type { Consumer, Producer, WebRtcTransport } from 'mediasoup/types';
+import {
+  readConsumerStats,
+  readProducerStats,
+  readWebRtcTransportStats
+} from '../utils/read-media-stats';
 import { recordServerDiagnostic } from './diagnostics';
 
 type TCounters = {
@@ -18,9 +23,14 @@ const getMediaDropDelta = (current: TCounters, previous: TCounters) => ({
 });
 
 const monitorMediaTransport = (transport: WebRtcTransport) => {
-  type TStream = { stream: Producer | Consumer; direction: 'send' | 'recv' };
+  type TStream =
+    | { stream: Producer; direction: 'recv' }
+    | { stream: Consumer; direction: 'send' };
   const streams = new Map<string, TStream>();
-  const baselines = new WeakMap<TStream, Map<number, TCounters>>();
+  const baselines = new WeakMap<
+    TStream,
+    Map<number, TCounters & { timestamp: number }>
+  >();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let sampling = false;
   let lastWarning = -Infinity;
@@ -39,7 +49,11 @@ const monitorMediaTransport = (transport: WebRtcTransport) => {
       let incident: Record<string, unknown> | undefined;
       let largestDrop = 0;
       // process a bounded batch and rotate it to cover large rooms over time.
-      const batch = [...streams.values()].slice(0, 8);
+      const batch: TStream[] = [];
+      for (const entry of streams.values()) {
+        batch.push(entry);
+        if (batch.length === 8) break;
+      }
       for (const entry of batch) {
         const { stream, direction } = entry;
         if (transport.closed) return;
@@ -48,7 +62,9 @@ const monitorMediaTransport = (transport: WebRtcTransport) => {
         streams.set(stream.id, entry);
         let stats;
         try {
-          stats = await stream.getStats();
+          stats = await (entry.direction === 'recv'
+            ? readProducerStats(entry.stream)
+            : readConsumerStats(entry.stream));
         } catch {
           continue;
         }
@@ -62,13 +78,15 @@ const monitorMediaTransport = (transport: WebRtcTransport) => {
         );
         for (const stat of mediaStats) {
           const before = previous?.get(stat.ssrc);
-          if (!before) continue;
+          if (!before || stat.timestamp <= before.timestamp) continue;
+          const elapsedMs = stat.timestamp - before.timestamp;
           const delta = getMediaDropDelta(stat, before);
-          const size = Math.max(
-            delta.packetsLost,
-            delta.packetsDiscarded,
-            delta.nackPackets
-          );
+          const size =
+            Math.max(
+              delta.packetsLost,
+              delta.packetsDiscarded,
+              delta.nackPackets
+            ) / elapsedMs;
           if (size <= largestDrop) continue;
           largestDrop = size;
           const id =
@@ -78,6 +96,7 @@ const monitorMediaTransport = (transport: WebRtcTransport) => {
           incident = {
             ...id,
             ...delta,
+            elapsedMs,
             direction,
             media: stat.kind,
             bitrateKbps: Math.round(stat.bitrate / 1000)
@@ -88,7 +107,7 @@ const monitorMediaTransport = (transport: WebRtcTransport) => {
       if (!incident || transport.closed || now - lastWarning < 5000) return;
       lastWarning = now;
       // fetch transport context only when there is a drop to report.
-      const [stats] = await transport.getStats().catch(() => []);
+      const [stats] = await readWebRtcTransportStats(transport).catch(() => []);
       if (transport.closed) return;
       recordServerDiagnostic('warn', 'media packet drops', {
         ...incident,
@@ -105,11 +124,9 @@ const monitorMediaTransport = (transport: WebRtcTransport) => {
     }
   };
 
-  const watch = (
-    stream: Producer | Consumer,
-    direction: TStream['direction']
-  ) => {
-    streams.set(stream.id, { stream, direction });
+  const watch = (entry: TStream) => {
+    const { stream } = entry;
+    streams.set(stream.id, entry);
     schedule();
     return () => {
       streams.delete(stream.id);
@@ -120,10 +137,16 @@ const monitorMediaTransport = (transport: WebRtcTransport) => {
   };
 
   transport.observer.on('newproducer', (producer) => {
-    producer.observer.once('close', watch(producer, 'recv'));
+    producer.observer.once(
+      'close',
+      watch({ stream: producer, direction: 'recv' })
+    );
   });
   transport.observer.on('newconsumer', (consumer) => {
-    consumer.observer.once('close', watch(consumer, 'send'));
+    consumer.observer.once(
+      'close',
+      watch({ stream: consumer, direction: 'send' })
+    );
   });
   transport.observer.once('close', () => {
     clearTimeout(timer);

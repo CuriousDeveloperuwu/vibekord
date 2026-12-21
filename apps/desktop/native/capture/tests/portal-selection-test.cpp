@@ -43,9 +43,11 @@ int main() {
         state.request("CreateSession", "create", "", "active");
         state.response(request + "create", 0);
         state.request("Start", "start", session + "active", "");
-        state.response(request + "unrelated", 0, 1);
+        state.response(request + "unrelated", 0, 2, "wrong", 999);
+        assert(state.nodeId() == 0);
         assert(state.source() == PortalSelectionState::Source::Unknown);
-        state.response(request + "start", 0, 2, "org.example.Game");
+        state.response(request + "start", 0, 2, "org.example.Game", 42);
+        assert(state.nodeId() == 42);
         assert(state.source() == PortalSelectionState::Source::Window);
         assert(state.appId() == "org.example.Game");
         state.sessionClosed(session + "old");
@@ -58,7 +60,8 @@ int main() {
         state.request("CreateSession", "create", "", "monitor");
         state.response(request + "create", 0);
         state.request("Start", "start", session + "monitor", "");
-        state.response(request + "start", 0, 1, "ignored");
+        state.response(request + "start", 0, 1, "ignored", 42);
+        assert(state.nodeId() == 0);
         assert(state.source() == PortalSelectionState::Source::Monitor);
         assert(state.appId().empty());
     }

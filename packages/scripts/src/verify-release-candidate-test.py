@@ -16,6 +16,7 @@ verify = MODULE['verify']
 SERVER_FILES = MODULE['SERVER_FILES']
 REVISION = 'a' * 40
 VERSION = '0.1.0'
+ARCH_PACKAGE = 'vibekord-0.1.0-1-x86_64.pkg.tar.zst'
 
 
 class CandidateTests(unittest.TestCase):
@@ -42,6 +43,9 @@ class CandidateTests(unittest.TestCase):
     def desktop(self, platform='win'):
         for suffix in MODULE['DESKTOP_TARGETS'][platform]:
             (self.dist / f'Vibekord-{VERSION}-{platform}-{suffix}').write_bytes(b'test')
+
+        if platform == 'linux':
+            (self.dist / ARCH_PACKAGE).write_bytes(b'test')
 
     def test_server_manifest_matches_all_targets_and_is_deterministic(self):
         self.server()
@@ -90,7 +94,7 @@ class CandidateTests(unittest.TestCase):
                     path.unlink()
                 self.desktop(platform)
                 result = verify('desktop', self.dist, VERSION, REVISION, platform)
-                self.assertEqual(len(result['files']), len(MODULE['DESKTOP_TARGETS'][platform]))
+                self.assertEqual(len(result['files']), len(MODULE['DESKTOP_TARGETS'][platform]) + (platform == 'linux'))
 
     def test_desktop_requires_both_windows_installers(self):
         self.desktop()
@@ -98,11 +102,14 @@ class CandidateTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             verify('desktop', self.dist, VERSION, REVISION, 'win')
 
-    def test_linux_accepts_the_appimage_builder_filename(self):
+    def test_linux_requires_arch_alongside_appimage(self):
         name = f'Vibekord-{VERSION}-linux-x86_64.AppImage'
         (self.dist / name).write_bytes(b'appimage')
+        with self.assertRaisesRegex(ValueError, 'Missing desktop artifacts'):
+            verify('desktop', self.dist, VERSION, REVISION, 'linux')
+        (self.dist / ARCH_PACKAGE).write_bytes(b'arch package')
         result = verify('desktop', self.dist, VERSION, REVISION, 'linux')
-        self.assertEqual([artifact['name'] for artifact in result['files']], [name])
+        self.assertEqual([artifact['name'] for artifact in result['files']], [name, ARCH_PACKAGE])
 
     def test_desktop_rejects_upstream_names_and_wrong_platform_metadata(self):
         self.desktop()

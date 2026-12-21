@@ -22,19 +22,28 @@ const LEVEL_ONE = new Set([
   0x1043a770
 ]);
 const MAX_PENDING = 16 * 1024 * 1024;
-const MAX_BUFFER = 160 * 1024 * 1024;
-const HISTORY_MS = 180_000;
-const MAX_CLIP_MS = 30_000;
+const MAX_BUFFER = 256 * 1024 * 1024;
+export const REPLAY_HISTORY_MS = 300_000;
+export const MAX_CLIP_MS = 60_000;
 
 type THeader = { id: number; start: number; data: number; end: number | null };
 type TCluster = {
   tick: number;
   lastTick: number;
   key: boolean;
+  keyTick?: number;
   bytes: Uint8Array<ArrayBuffer>[];
   size: number;
 };
-type TReplayClip = { blob: Blob; durationMs: number };
+export type TReplayClip = { blob: Blob; durationMs: number };
+export type TReplayRange = { startMs: number; endMs: number };
+type TStoredCluster = Omit<TCluster, 'bytes'> & { body: Blob };
+export type TReplaySnapshot = {
+  blob: Blob;
+  durationMs: number;
+  resolveRange: (range: TReplayRange) => TReplayRange | undefined;
+  exportClip: (range: TReplayRange, title?: string) => TReplayClip | undefined;
+};
 
 const concat = (parts: readonly Uint8Array[]) => {
   const result = new Uint8Array(parts.reduce((sum, p) => sum + p.length, 0));
@@ -175,6 +184,7 @@ const parseCluster = (
   const tick = uint(payload(data, timestamp));
   let lastTick = tick;
   let firstVideoKey: boolean | undefined;
+  let keyTick: number | undefined;
   const bytes: Uint8Array<ArrayBuffer>[] = [];
   for (const field of fields) {
     if (field.id !== SIMPLE_BLOCK && field.id !== BLOCK_GROUP) continue;
@@ -190,10 +200,12 @@ const parseCluster = (
       ? uint(payload(blockData, durationField))
       : 0;
     lastTick = Math.max(lastTick, absolute + duration);
-    if (parsed.track === videoTrack && firstVideoKey === undefined)
+    if (parsed.track === videoTrack && firstVideoKey === undefined) {
       firstVideoKey = blockGroup
         ? !group.some((f) => f.id === REFERENCE)
         : parsed.key;
+      if (firstVideoKey) keyTick = absolute;
+    }
     // Copy only blocks, never stale Position/PrevSize/CRC/seek data.
     bytes.push(data.subarray(field.start, field.end!));
   }
@@ -201,8 +213,151 @@ const parseCluster = (
     tick,
     lastTick,
     key: firstVideoKey === true,
+    keyTick,
     bytes,
     size: data.length
+  };
+};
+
+const fixedOffset = (value: number) => {
+  const bytes = new Uint8Array(8);
+  new DataView(bytes.buffer).setBigUint64(0, BigInt(value));
+  return bytes;
+};
+
+const toStored = ({ bytes, ...cluster }: TCluster): TStoredCluster => ({
+  ...cluster,
+  body: new Blob(bytes)
+});
+
+// the snapshot owns one immutable set of cluster blobs. Preview and exports
+// reference these blobs rather than rebuilding the entire five-minute buffer.
+const buildWebm = (
+  ebml: Uint8Array<ArrayBuffer>,
+  tracks: Uint8Array<ArrayBuffer>,
+  scale: number,
+  videoTrack: number,
+  selected: TStoredCluster[],
+  title?: string
+): TReplayClip => {
+  const first = selected[0]!;
+  const durationMs =
+    ((selected.at(-1)!.lastTick - first.tick) * scale) / 1_000_000 + 100;
+  const infoParts = [
+    element(0x2ad7b1, unsigned(scale)),
+    element(0x4489, float64((durationMs * 1_000_000) / scale)),
+    textElement(0x4d80, 'Vibekord'),
+    textElement(0x5741, 'Vibekord')
+  ];
+  if (title) infoParts.push(textElement(0x7ba9, title));
+  const info = element(INFO, concat(infoParts));
+  const clusterParts = selected.map((cluster) => {
+    const timecode = element(TIME, unsigned(cluster.tick - first.tick));
+    const header = concat([
+      unsigned(CLUSTER),
+      sizeBytes(timecode.length + cluster.body.size),
+      timecode
+    ]);
+    return { header, body: cluster.body };
+  });
+  // cues before the first cluster allow a single local preview to seek across
+  // the full buffer. Fixed-width positions keep the index size independent of offsets.
+  const makeCues = (startOffset: number) => {
+    let position = startOffset;
+    const cues: Uint8Array<ArrayBuffer>[] = [];
+    for (let i = 0; i < selected.length; i++) {
+      const cluster = selected[i]!;
+      const part = clusterParts[i]!;
+      if (cluster.key) {
+        const cueTime = Math.max(
+          0,
+          (cluster.keyTick ?? cluster.tick) - first.tick
+        );
+        cues.push(
+          element(
+            0xbb,
+            concat([
+              element(0xb3, unsigned(cueTime)),
+              element(
+                0xb7,
+                concat([
+                  element(0xf7, unsigned(videoTrack)),
+                  element(0xf1, fixedOffset(position))
+                ])
+              )
+            ])
+          )
+        );
+      }
+      position += part.header.length + part.body.size;
+    }
+    return element(0x1c53bb6b, concat(cues));
+  };
+  const provisional = makeCues(0);
+  const cues = makeCues(info.length + tracks.length + provisional.length);
+  const parts: BlobPart[] = [info, tracks, cues];
+  let size = info.length + tracks.length + cues.length;
+  for (const { header, body } of clusterParts) {
+    parts.push(header, body);
+    size += header.length + body.size;
+  }
+  const segmentHeader = concat([unsigned(SEGMENT), sizeBytes(size)]);
+  return {
+    blob: new Blob([ebml, segmentHeader, ...parts], { type: 'video/webm' }),
+    durationMs
+  };
+};
+
+const createSnapshot = (
+  ebml: Uint8Array<ArrayBuffer>,
+  tracks: Uint8Array<ArrayBuffer>,
+  scale: number,
+  videoTrack: number,
+  chosen: TStoredCluster[]
+): TReplaySnapshot => {
+  const first = chosen[0]!;
+  const relative = (tick: number) => ((tick - first.tick) * scale) / 1_000_000;
+  const start = (cluster: TStoredCluster) => relative(cluster.tick);
+  const end = (cluster: TStoredCluster) => relative(cluster.lastTick) + 100;
+  const preview = buildWebm(ebml, tracks, scale, videoTrack, chosen);
+  const select = ({ startMs, endMs }: TReplayRange) => {
+    if (
+      !Number.isFinite(startMs) ||
+      !Number.isFinite(endMs) ||
+      startMs < 0 ||
+      endMs > preview.durationMs ||
+      endMs <= startMs
+    )
+      return;
+    const earliest = Math.max(startMs, endMs - MAX_CLIP_MS);
+    const firstIndex = chosen.findIndex(
+      (cluster) =>
+        cluster.key && start(cluster) >= earliest && end(cluster) <= endMs
+    );
+    if (firstIndex < 0) return;
+    const result: TStoredCluster[] = [];
+    for (const cluster of chosen.slice(firstIndex)) {
+      if (
+        end(cluster) > endMs ||
+        end(cluster) - start(chosen[firstIndex]!) > MAX_CLIP_MS
+      )
+        break;
+      result.push(cluster);
+    }
+    return result.length ? result : undefined;
+  };
+  return {
+    ...preview,
+    resolveRange(range) {
+      const selected = select(range);
+      if (!selected) return;
+      return { startMs: start(selected[0]!), endMs: end(selected.at(-1)!) };
+    },
+    exportClip(range, title) {
+      const selected = select(range);
+      if (!selected) return;
+      return buildWebm(ebml, tracks, scale, videoTrack, selected, title);
+    }
   };
 };
 
@@ -215,17 +370,21 @@ export const createWebmReplay = () => {
   let videoTrack: number | undefined;
   let scale = 1_000_000;
   let clusterScan = 0;
-  let clusters: TCluster[] = [];
+  let clusters: TStoredCluster[] = [];
   let total = 0;
   const ms = (ticks: number) => (ticks * scale) / 1_000_000;
-  // Give the final frame/audio packet room; never advertise >30 seconds.
-  const endMs = (cluster: TCluster) => ms(cluster.lastTick) + 100;
+  // give the final frame/audio packet room.
+  const endMs = (cluster: TStoredCluster) => ms(cluster.lastTick) + 100;
 
-  const add = (data: Uint8Array) => {
+  const add = (data: Uint8Array<ArrayBuffer>) => {
     if (videoTrack === undefined)
       throw new Error('Missing WebM track metadata');
-    const cluster = parseCluster(data.slice(), videoTrack);
-    if (!cluster.bytes.length) return;
+    const parsed = parseCluster(data, videoTrack);
+    if (!parsed.bytes.length) return;
+    // Store immutable blobs as the clusters arrive. Creating an editor
+    // snapshot then retains references instead of copying five minutes of
+    // encoded payloads again. This also isolates the reusable parser buffer.
+    const cluster = toStored(parsed);
     const previous = clusters.at(-1);
     if (previous && cluster.tick < previous.tick)
       throw new Error('Non-monotonic WebM timestamps');
@@ -234,7 +393,7 @@ export const createWebmReplay = () => {
     while (
       clusters.length &&
       (total > MAX_BUFFER ||
-        endMs(cluster) - ms(clusters[0]!.tick) > HISTORY_MS)
+        endMs(cluster) - ms(clusters[0]!.tick) > REPLAY_HISTORY_MS)
     ) {
       total -= clusters.shift()!.size;
     }
@@ -326,11 +485,20 @@ export const createWebmReplay = () => {
         ? Math.max(0, Math.floor((endMs(last) - ms(first.tick)) / 1000))
         : 0;
     },
+    snapshot(): TReplaySnapshot | undefined {
+      if (!ebml || !tracks || videoTrack === undefined) return;
+      const firstIndex = clusters.findIndex((cluster) => cluster.key);
+      if (firstIndex < 0) return;
+      const chosen = clusters.slice(firstIndex);
+      if (!chosen.length) return;
+      return createSnapshot(ebml, tracks, scale, videoTrack, chosen);
+    },
     clip(endAgo: number, seconds: number): TReplayClip | undefined {
       if (
         !ebml ||
         !tracks ||
         !clusters.length ||
+        videoTrack === undefined ||
         !Number.isFinite(endAgo) ||
         !Number.isFinite(seconds)
       )
@@ -343,7 +511,7 @@ export const createWebmReplay = () => {
       );
       if (firstIndex < 0) return;
       const first = clusters[firstIndex]!;
-      const chosen: TCluster[] = [];
+      const chosen: TStoredCluster[] = [];
       for (const cluster of clusters.slice(firstIndex)) {
         if (
           endMs(cluster) > end ||
@@ -353,37 +521,7 @@ export const createWebmReplay = () => {
         chosen.push(cluster);
       }
       if (!chosen.length) return;
-      const durationMs = endMs(chosen.at(-1)!) - ms(first.tick);
-      // Build a fresh finite Segment with rebased cluster timecodes and clean
-      // Info. Tracks (including Opus CodecPrivate) are the original ones.
-      const info = element(
-        INFO,
-        concat([
-          element(0x2ad7b1, unsigned(scale)),
-          element(0x4489, float64((durationMs * 1_000_000) / scale)),
-          textElement(0x4d80, 'Vibekord'),
-          textElement(0x5741, 'Vibekord')
-        ])
-      );
-      const parts = [info, tracks];
-      for (const cluster of chosen) {
-        const timecode = element(TIME, unsigned(cluster.tick - first.tick));
-        const size = cluster.bytes.reduce(
-          (sum, part) => sum + part.length,
-          timecode.length
-        );
-        parts.push(unsigned(CLUSTER), sizeBytes(size), timecode);
-        for (const block of cluster.bytes) parts.push(block);
-      }
-      // hand the retained block views to Blob without remux-sized intermediates.
-      const segmentHeader = concat([
-        unsigned(SEGMENT),
-        sizeBytes(parts.reduce((n, p) => n + p.length, 0))
-      ]);
-      return {
-        blob: new Blob([ebml, segmentHeader, ...parts], { type: 'video/webm' }),
-        durationMs
-      };
+      return buildWebm(ebml, tracks, scale, videoTrack, chosen);
     },
     clear() {
       clusters = [];

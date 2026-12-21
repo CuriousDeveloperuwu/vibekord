@@ -33,9 +33,9 @@ int main() {
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
         }
     };
-    auto signal = [&](const std::string& path, unsigned result) {
+    auto signal = [&](const std::string& path, unsigned result, const std::string& properties = "{}") {
         auto* body = g_variant_parse(G_VARIANT_TYPE("(ua{sv})"),
-            ("(" + std::to_string(result) + ", {})").c_str(), nullptr, nullptr, nullptr);
+            ("(" + std::to_string(result) + ", " + properties + ")").c_str(), nullptr, nullptr, nullptr);
         assert(body);
         assert(g_dbus_connection_emit_signal(portal, destination.c_str(), path.c_str(),
             "org.freedesktop.portal.Request", "Response", body, nullptr));
@@ -77,6 +77,19 @@ int main() {
         assert(selection.result() == PortalSelection::Result::Waiting);
         signal(request + "obs4", 2);
         assert(selection.result() == PortalSelection::Result::Failed);
+    }
+    {
+        PortalSelection selection;
+        const auto nextSession = "/org/freedesktop/portal/desktop/session/" + sender + "/obs5";
+        send("CreateSession", "(a{sv})",
+             "({'handle_token': <'obs5'>, 'session_handle_token': <'obs5'>},)");
+        signal(request + "obs5", 0);
+        send("Start", "(osa{sv})",
+             "('" + nextSession + "', '', {'handle_token': <'obs6'>})");
+        signal(request + "obs6", 0,
+            "{'streams': <[(uint32 65, {'source_type': <uint32 2>})]>}");
+        assert(selection.source() == PortalSelection::Source::Window);
+        assert(selection.nodeId() == 65);
     }
     g_object_unref(portal);
     g_object_unref(client);

@@ -32,6 +32,7 @@ import {
 } from '../utils/mediasoup';
 import { pubsub } from '../utils/pubsub';
 import { readWebRtcTransportStats } from '../utils/read-media-stats';
+import { VoiceMinigames } from './voice-minigames';
 import { defaultRouterOptions } from './voice-router-options';
 
 const voiceRuntimes = new Map<number, VoiceRuntime>();
@@ -85,6 +86,9 @@ class VoiceRuntime {
     externalStreams: {},
     activeSince: null
   };
+  public readonly minigames = new VoiceMinigames(() =>
+    this.state.users.map(({ userId }) => userId)
+  );
   private router?: Router<AppData>;
   private consumerTransports: TTransportMap = {};
   private producerTransports: TTransportMap = {};
@@ -283,6 +287,7 @@ class VoiceRuntime {
   };
 
   public destroy = async () => {
+    this.minigames.destroy();
     await this.router?.close();
 
     Object.values(this.consumerTransports).forEach((transport) => {
@@ -460,6 +465,7 @@ class VoiceRuntime {
     }
 
     this.state.users = this.state.users.filter((u) => u.userId !== userId);
+    this.minigames.leave(userId);
 
     this.cleanupUserResources(userId);
 

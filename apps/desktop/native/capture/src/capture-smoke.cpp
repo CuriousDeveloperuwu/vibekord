@@ -454,7 +454,7 @@ bool approvePortalAudio(const PortalSelection& selection) {
     const auto kind = selection.source() == PortalSelection::Source::Monitor ? "monitor" :
         selection.source() == PortalSelection::Source::Window ? "window" : "unknown";
     managedSwitchCommands = true;
-    std::cout << "managed\tportal-audio\t" << kind << '\t' << selection.appId() << '\n' << std::flush;
+    std::cout << "managed\tportal-audio\t" << kind << '\t' << selection.appId() << '\t' << selection.nodeId() << '\n' << std::flush;
     const auto deadline = Clock::now() + 40s;
     while (Clock::now() < deadline && !stopRequested(true)) {
         if (managedCommand) {

@@ -1,3 +1,4 @@
+import { VoiceMinigamesProvider } from '@/components/voice-minigames';
 import { usePushToTalkActive } from '@/features/app/hooks';
 import { useCurrentVoiceChannelId } from '@/features/server/channels/hooks';
 import { SoundType } from '@/features/server/types';
@@ -2181,7 +2182,11 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
               localScreenShareStream={localScreenShareStream}
               localVideoStream={localVideoStream}
             />
-            {children}
+            <VoiceMinigamesProvider
+              connected={connectionStatus === ConnectionStatus.CONNECTED}
+            >
+              {children}
+            </VoiceMinigamesProvider>
           </div>
         </VolumeControlProvider>
       </VoiceStatsContext.Provider>

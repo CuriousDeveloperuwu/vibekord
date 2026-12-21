@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
 #include <algorithm>
+#include <cstdint>
 #include <mutex>
 #include <set>
 #include <string>
@@ -35,7 +36,7 @@ public:
         if (method == "Start") startRequest_ = std::move(path);
     }
 
-    void response(const std::string& path, unsigned code, unsigned sourceType = 0, std::string appId = {}) {
+    void response(const std::string& path, unsigned code, unsigned sourceType = 0, std::string appId = {}, uint32_t nodeId = 0) {
         std::lock_guard<std::mutex> lock(mutex_);
         if (!requests_.erase(path) || result_ != Result::Waiting) return;
         // xdg-desktop-portal Request.Response: 0 success, 1 user cancelled,
@@ -43,7 +44,10 @@ public:
         if (code != 0) result_ = code == 1 ? Result::Cancelled : Result::Failed;
         else if (path == startRequest_) {
             source_ = sourceType == 1 ? Source::Monitor : sourceType == 2 ? Source::Window : Source::Unknown;
-            if (source_ == Source::Window) appId_ = std::move(appId);
+            if (source_ == Source::Window) {
+                appId_ = std::move(appId);
+                nodeId_ = nodeId;
+            }
         }
     }
 
@@ -63,6 +67,10 @@ public:
         std::lock_guard<std::mutex> lock(mutex_);
         return appId_;
     }
+    uint32_t nodeId() const {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return nodeId_;
+    }
     Result result() const {
         std::lock_guard<std::mutex> lock(mutex_);
         return result_;
@@ -72,6 +80,7 @@ private:
     std::string prefix_, session_, startRequest_, appId_;
     Source source_ = Source::Unknown;
     bool closed_ = false;
+    uint32_t nodeId_ = 0;
     std::set<std::string> requests_;
     Result result_ = Result::Waiting;
 };

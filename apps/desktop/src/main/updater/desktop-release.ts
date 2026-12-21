@@ -73,7 +73,24 @@ const getPackageName = (version: string, platform: string, arch: string) => {
   }
 };
 
-const assetVersion = (name: string, platform: string, arch: string) => {
+const assetVersion = (
+  name: string,
+  platform: string,
+  arch: string,
+  nativeArch: boolean
+) => {
+  if (nativeArch) {
+    if (platform !== 'linux' || arch !== 'x64') return;
+    const match =
+      /^vibekord-(\d+\.\d+\.\d+)(?:rc(\d+))?-1-x86_64\.pkg\.tar\.zst$/.exec(
+        name
+      );
+    if (!match) return;
+    const version = match[2] ? `${match[1]}-rc.${match[2]}` : match[1];
+    if (DESKTOP_VERSION.test(version)) return version;
+    return;
+  }
+
   const prefix = 'Vibekord-';
   if (!name.startsWith(prefix)) return;
   const reference = getPackageName('', platform, arch);
@@ -90,7 +107,8 @@ const selectDesktopReleaseInfo = (
   currentVersion: string,
   platform: string,
   arch: string,
-  includeCandidates: boolean
+  includeCandidates: boolean,
+  nativeArch = false
 ): TDesktopRelease | null => {
   const releases = releasesSchema.parse(payload);
   const current = DESKTOP_VERSION.exec(currentVersion);
@@ -108,7 +126,7 @@ const selectDesktopReleaseInfo = (
     // the desktop version.
     for (const asset of release.assets) {
       if (asset.state !== 'uploaded') continue;
-      const version = assetVersion(asset.name, platform, arch);
+      const version = assetVersion(asset.name, platform, arch, nativeArch);
       if (!version) continue;
       const parsed = DESKTOP_VERSION.exec(version);
       if (!parsed) continue;
@@ -117,7 +135,7 @@ const selectDesktopReleaseInfo = (
       if (!stable && (!parsed[4] || parsed[4] !== candidate?.[1])) continue;
       if (compareVersions(version, latest?.version ?? currentVersion) <= 0)
         continue;
-      const verified = validAsset(asset);
+      const verified = nativeArch ? undefined : validAsset(asset);
       latest = {
         version,
         tag: release.tag_name,
@@ -146,7 +164,8 @@ const selectDesktopRelease = (
 const checkDesktopRelease = async (
   version: string,
   includeCandidates: boolean,
-  signal: AbortSignal
+  signal: AbortSignal,
+  nativeArch: boolean
 ) => {
   const response = await fetch(
     `https://api.github.com/repos/${REPOSITORY}/releases?per_page=100`,
@@ -168,7 +187,8 @@ const checkDesktopRelease = async (
     version,
     process.platform,
     process.arch,
-    includeCandidates
+    includeCandidates,
+    nativeArch
   );
 };
 

@@ -1,4 +1,5 @@
 import { Protect } from '@/components/protect';
+import { CoinflipButton } from '@/components/voice-minigames';
 import { useIsCurrentVoiceChannelSelected } from '@/features/server/channels/hooks';
 import { useChannelCan } from '@/features/server/hooks';
 import { leaveVoice } from '@/features/server/voice/actions';
@@ -190,6 +191,7 @@ const ControlsBar = memo((props: TControlsBarProps) => {
             <div className="h-8 border-r-2 border-border" />
 
             <ReactionsButton />
+            <CoinflipButton />
           </Protect>
         )}
       </div>

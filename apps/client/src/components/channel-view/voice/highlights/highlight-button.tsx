@@ -13,31 +13,36 @@ import { captureConnectionGuard } from '@/lib/vibekord-connection';
 import { ChannelPermission, Permission, getTrpcError } from '@sharkord/shared';
 import {
   Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  DialogTrigger,
   IconButton,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
   type TIconButtonSize
 } from '@sharkord/ui';
-import { Scissors } from 'lucide-react';
+import { Scissors, X } from 'lucide-react';
 import {
   memo,
   useCallback,
   useEffect,
   useRef,
   useState,
-  type ChangeEvent,
   type RefObject,
   type SyntheticEvent
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { useFullscreenPortalContainer } from '../hooks/use-fullscreen';
+import { ClipEditor } from './clip-editor';
+import { clipFilename, normalizeClipTitle } from './clip-editor-model';
 import {
+  canStartHighlightRecorder,
   startHighlightRecorder,
   supportsHighlights,
   type THighlightRecorder
 } from './highlight-recorder';
+import type { TReplayRange, TReplaySnapshot } from './webm-replay';
 
 type TProps = {
   videoRef: RefObject<HTMLVideoElement | null>;
@@ -46,12 +51,20 @@ type TProps = {
   enabled: boolean;
   size: TIconButtonSize;
   className?: string;
+  onEditingChange: (editing: boolean) => void;
 };
-type TPreview = { blob: Blob; url: string; seconds: number };
 const stopEvent = (event: SyntheticEvent) => event.stopPropagation();
 
 export const HighlightButton = memo(
-  ({ videoRef, stream, audio, enabled, size, className }: TProps) => {
+  ({
+    videoRef,
+    stream,
+    audio,
+    enabled,
+    size,
+    className,
+    onEditingChange
+  }: TProps) => {
     const { t } = useTranslation('common');
     const container = useFullscreenPortalContainer();
     const channelId = useCurrentVoiceChannelId();
@@ -60,60 +73,82 @@ export const HighlightButton = memo(
     const channelCan = useChannelCan(channelId);
     const settings = usePublicServerSettings();
     const recorder = useRef<THighlightRecorder | undefined>(undefined);
-    const previewRef = useRef<TPreview | undefined>(undefined);
+    const snapshotRef = useRef<TReplaySnapshot | undefined>(undefined);
     const alive = useRef(false);
     const sendingRef = useRef(false);
+    const attemptedSnapshot = useRef(false);
     const [active, setActive] = useState(false);
     const [seconds, setSeconds] = useState(0);
-    const [endAgo, setEndAgo] = useState(0);
-    const [length, setLength] = useState(30);
-    const [preview, setPreview] = useState<TPreview>();
+    const [snapshot, setSnapshot] = useState<TReplaySnapshot>();
+    const [snapshotVersion, setSnapshotVersion] = useState(0);
+    const [open, setOpen] = useState(false);
     const [sending, setSending] = useState(false);
     const supported = supportsHighlights();
     const allowed = enabled && connected && !!channelId && !!stream;
     const canShare =
+      allowed &&
       !!channelId &&
       can(Permission.UPLOAD_FILES) &&
       can(Permission.SEND_MESSAGES) &&
       channelCan(ChannelPermission.VIEW_CHANNEL) &&
       channelCan(ChannelPermission.SEND_MESSAGES) &&
       !!settings?.storageUploadEnabled &&
-      (settings.storageMaxFilesPerMessage ?? 0) > 0 &&
-      (!preview ||
-        preview.blob.size <= (settings?.storageUploadMaxFileSize ?? 0));
+      (settings.storageMaxFilesPerMessage ?? 0) > 0;
+    const maxUploadBytes = settings?.storageUploadMaxFileSize ?? 0;
 
-    const clearPreview = useCallback(() => {
-      if (previewRef.current) URL.revokeObjectURL(previewRef.current.url);
-      previewRef.current = undefined;
-      if (alive.current) setPreview(undefined);
+    const clearSnapshot = useCallback(() => {
+      snapshotRef.current = undefined;
+      attemptedSnapshot.current = false;
+      if (alive.current) setSnapshot(undefined);
     }, []);
 
     useEffect(() => {
       alive.current = true;
       setActive(false);
       setSeconds(0);
-      setEndAgo(0);
-      setPreview(undefined);
+      setOpen(false);
+      clearSnapshot();
       return () => {
         alive.current = false;
         recorder.current?.stop();
         recorder.current = undefined;
-        clearPreview();
+        clearSnapshot();
       };
-    }, [stream, audio, allowed, channelId, clearPreview]);
+    }, [stream, audio, allowed, channelId, clearSnapshot]);
 
-    const toggle = useCallback(() => {
-      if (recorder.current) {
-        recorder.current.stop();
+    const start = useCallback(() => {
+      if (
+        recorder.current ||
+        !allowed ||
+        !supported ||
+        !stream ||
+        document.hidden
+      )
+        return;
+      if (!canStartHighlightRecorder()) {
+        toast.error(t('highlightBufferLimit'));
         return;
       }
-      if (!allowed || !supported || !videoRef.current || !stream) return;
+      const video = videoRef.current;
+      const track = stream.getVideoTracks()[0];
+      if (
+        !video ||
+        video.srcObject !== stream ||
+        !video.videoWidth ||
+        !video.videoHeight ||
+        video.readyState < 2 ||
+        !track ||
+        track.muted ||
+        track.readyState !== 'live'
+      ) {
+        toast.error(t('highlightNotReady'));
+        return;
+      }
       try {
-        clearPreview();
+        clearSnapshot();
         setSeconds(0);
-        setEndAgo(0);
         recorder.current = startHighlightRecorder({
-          video: videoRef.current,
+          video,
           videoStream: stream,
           audioStream: audio,
           onSeconds: (value) => {
@@ -124,6 +159,8 @@ export const HighlightButton = memo(
             if (!alive.current) return;
             setActive(false);
             setSeconds(0);
+            clearSnapshot();
+            if (reason === 'unavailable') setOpen(false);
             if (reason === 'error') toast.error(t('highlightFailed'));
           }
         });
@@ -131,89 +168,138 @@ export const HighlightButton = memo(
       } catch {
         toast.error(t('highlightFailed'));
       }
-    }, [allowed, supported, videoRef, stream, audio, t, clearPreview]);
+    }, [allowed, supported, videoRef, stream, audio, t, clearSnapshot]);
 
-    const changeEnd = useCallback(
-      (event: ChangeEvent<HTMLInputElement>) =>
-        setEndAgo(event.currentTarget.valueAsNumber),
-      []
-    );
-    const changeLength = useCallback(
-      (event: ChangeEvent<HTMLInputElement>) =>
-        setLength(event.currentTarget.valueAsNumber),
-      []
-    );
-    const makePreview = useCallback(() => {
-      const clip = recorder.current?.clip(
-        Math.min(endAgo, Math.max(0, seconds - 1)),
-        length
-      );
-      if (!clip) {
-        toast.error(t('highlightNotReady'));
+    // The existing MediaRecorder path is opt-in. Do not start a second
+    // encoder automatically for every watched stream. The snapshot/editor
+    // interface can be reused by an encoded-frame replay backend.
+    const toggle = useCallback(() => {
+      if (recorder.current) {
+        recorder.current.stop();
         return;
       }
-      clearPreview();
-      const next = {
-        blob: clip.blob,
-        url: URL.createObjectURL(clip.blob),
-        seconds: clip.durationMs / 1000
-      };
-      previewRef.current = next;
-      setPreview(next);
-    }, [endAgo, length, seconds, t, clearPreview]);
+      start();
+    }, [start]);
 
-    const save = useCallback(() => {
-      const current = previewRef.current;
-      if (!current) return;
-      const link = document.createElement('a');
-      link.href = current.url;
-      link.download = `Vibekord-highlight-${Date.now()}.webm`;
-      document.body.append(link);
-      link.click();
-      link.remove();
-    }, []);
-
-    const share = useCallback(async () => {
-      const current = previewRef.current;
-      if (!current || !channelId || !canShare || sendingRef.current) return;
-      sendingRef.current = true;
-      setSending(true);
-      const session = captureConnectionGuard();
+    const makeSnapshot = useCallback(() => {
+      if (snapshotRef.current || attemptedSnapshot.current || !recorder.current)
+        return;
+      attemptedSnapshot.current = true;
       try {
-        const trpc = getTRPCClient();
-        const upload = await uploadFile(
-          new File([current.blob], `Vibekord-highlight-${Date.now()}.webm`, {
-            type: 'video/webm'
-          })
-        );
-        if (!upload) return;
-        // Never publish a clip to a different room/server after an async upload.
-        if (
-          !alive.current ||
-          previewRef.current !== current ||
-          !session() ||
-          currentVoiceChannelIdSelector(store.getState()) !== channelId ||
-          getTRPCClient() !== trpc
-        )
+        const next = recorder.current.snapshot();
+        if (!next || next.durationMs < 1000) {
+          attemptedSnapshot.current = false;
           return;
-        await trpc.messages.send.mutate({
-          channelId,
-          content: '',
-          files: [upload.id]
-        });
-        toast.success(t('highlightShared'));
-      } catch (error) {
-        toast.error(getTrpcError(error, t('highlightShareFailed')));
-      } finally {
-        sendingRef.current = false;
-        if (alive.current) setSending(false);
+        }
+        snapshotRef.current = next;
+        setSnapshot(next);
+        setSnapshotVersion((version) => version + 1);
+      } catch {
+        toast.error(t('highlightPreviewFailed'));
       }
-    }, [channelId, canShare, t]);
+    }, [t]);
+
+    useEffect(() => {
+      if (open && active && seconds >= 1 && !snapshot) makeSnapshot();
+    }, [open, active, seconds, snapshot, makeSnapshot]);
+
+    const editing = open && !!snapshot;
+    useEffect(() => {
+      onEditingChange(editing);
+      return () => onEditingChange(false);
+    }, [editing, onEditingChange]);
+
+    const changeOpen = useCallback(
+      (next: boolean) => {
+        setOpen(next);
+        if (!next) clearSnapshot();
+      },
+      [clearSnapshot]
+    );
+    const close = useCallback(() => changeOpen(false), [changeOpen]);
+    const refresh = useCallback(() => {
+      clearSnapshot();
+      makeSnapshot();
+    }, [clearSnapshot, makeSnapshot]);
+
+    const save = useCallback(
+      (range: TReplayRange, title: string) => {
+        const current = snapshotRef.current;
+        if (!current) return;
+        const normalizedTitle = normalizeClipTitle(title);
+        const clip = current.exportClip(range, normalizedTitle);
+        if (!clip) {
+          toast.error(t('highlightNotReady'));
+          return;
+        }
+        const url = URL.createObjectURL(clip.blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = clipFilename(normalizedTitle, Date.now());
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      },
+      [t]
+    );
+
+    const share = useCallback(
+      async (range: TReplayRange, title: string) => {
+        const current = snapshotRef.current;
+        if (!current || !channelId || !canShare || sendingRef.current) return;
+        const clipTitle = normalizeClipTitle(title);
+        const clip = current.exportClip(range, clipTitle);
+        if (!clip) {
+          toast.error(t('highlightNotReady'));
+          return;
+        }
+        if (clip.blob.size > maxUploadBytes) {
+          toast.error(t('highlightTooLarge'));
+          return;
+        }
+        sendingRef.current = true;
+        setSending(true);
+        const session = captureConnectionGuard();
+        try {
+          const trpc = getTRPCClient();
+          const upload = await uploadFile(
+            new File([clip.blob], clipFilename(clipTitle, Date.now()), {
+              type: 'video/webm'
+            })
+          );
+          if (!upload) return;
+          // never publish to a different room/server after an async upload.
+          if (
+            !alive.current ||
+            snapshotRef.current !== current ||
+            !session() ||
+            currentVoiceChannelIdSelector(store.getState()) !== channelId ||
+            getTRPCClient() !== trpc
+          )
+            return;
+          // the attachment filename and WebM title carry the clip title. No
+          // caption is interpreted as a server command or user-supplied HTML.
+          await trpc.messages.send.mutate({
+            channelId,
+            content: '',
+            files: [upload.id]
+          });
+          toast.success(t('highlightShared'));
+        } catch (error) {
+          toast.error(getTrpcError(error, t('highlightShareFailed')));
+        } finally {
+          sendingRef.current = false;
+          if (alive.current) setSending(false);
+        }
+      },
+      [channelId, canShare, maxUploadBytes, t]
+    );
 
     if (!supported) return null;
     return (
-      <Popover>
-        <PopoverTrigger asChild>
+      <Dialog fullscreen open={open} onOpenChange={changeOpen}>
+        <DialogTrigger asChild>
           <IconButton
             icon={Scissors}
             size={size}
@@ -225,11 +311,10 @@ export const HighlightButton = memo(
             onClick={stopEvent}
             onDoubleClick={stopEvent}
           />
-        </PopoverTrigger>
-        <PopoverContent
+        </DialogTrigger>
+        <DialogContent
+          fullscreen
           container={container}
-          side="top"
-          className="w-80 space-y-3"
           onClick={stopEvent}
           onMouseDown={stopEvent}
           onMouseMove={stopEvent}
@@ -238,82 +323,60 @@ export const HighlightButton = memo(
           onWheel={stopEvent}
           onContextMenu={stopEvent}
         >
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-medium text-sm">{t('highlightClips')}</span>
-            <Button size="sm" onClick={toggle} disabled={!allowed && !active}>
-              {active ? t('highlightStop') : t('highlightEnable')}
-            </Button>
-          </div>
-          <p className="text-muted-foreground text-xs">
-            {active
-              ? t('highlightBuffered', { seconds })
-              : t('highlightConsent')}
-          </p>
-          {active && (
-            <>
-              <label className="block text-sm">
-                {t('highlightEndAgo', {
-                  seconds: Math.min(endAgo, Math.max(0, seconds - 1))
-                })}
-                <input
-                  type="range"
-                  className="w-full accent-primary"
-                  min={0}
-                  max={Math.max(0, seconds - 1)}
-                  value={Math.min(endAgo, Math.max(0, seconds - 1))}
-                  onChange={changeEnd}
-                />
-              </label>
-              <label className="block text-sm">
-                {t('highlightLength', { seconds: length })}
-                <input
-                  type="range"
-                  className="w-full accent-primary"
-                  min={1}
-                  max={30}
-                  value={length}
-                  onChange={changeLength}
-                />
-              </label>
-              <Button
-                size="sm"
-                onClick={makePreview}
-                disabled={seconds < 1 || sending}
-              >
-                {t('highlightPreview')}
-              </Button>
-            </>
-          )}
-          {preview && (
-            <>
-              <video
-                className="w-full rounded bg-black"
-                src={preview.url}
-                controls
-                playsInline
-                preload="metadata"
-              />
-              <p className="text-muted-foreground text-xs">
-                {t('highlightActualLength', {
-                  seconds: preview.seconds.toFixed(1)
-                })}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <Button size="sm" variant="outline" onClick={save}>
-                  {t('highlightSave')}
-                </Button>
+          <div className="mx-auto flex w-full max-w-[96rem] shrink-0 items-center justify-between gap-3">
+            <div className="min-w-0 space-y-1">
+              <DialogTitle>{t('highlightEditor')}</DialogTitle>
+              <DialogDescription>
+                {active
+                  ? t('highlightBuffered', { seconds })
+                  : t('highlightConsent')}
+              </DialogDescription>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              {snapshot && active && (
                 <Button
                   size="sm"
-                  disabled={!canShare || sending}
-                  onClick={share}
+                  variant="outline"
+                  onClick={refresh}
+                  disabled={sending}
                 >
-                  {t('highlightShare')}
+                  {t('highlightRefresh')}
                 </Button>
-              </div>
-            </>
+              )}
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={toggle}
+                disabled={(!allowed && !active) || sending}
+              >
+                {t(active ? 'highlightStop' : 'highlightEnable')}
+              </Button>
+              <Button
+                size="icon"
+                variant="ghost"
+                onClick={close}
+                aria-label={t('highlightClose')}
+              >
+                <X className="size-5" />
+              </Button>
+            </div>
+          </div>
+          {snapshot ? (
+            <ClipEditor
+              key={snapshotVersion}
+              snapshot={snapshot}
+              onSave={save}
+              onShare={share}
+              canShare={canShare}
+              sending={sending}
+            />
+          ) : (
+            <div className="flex flex-1 items-center justify-center p-8 text-center text-muted-foreground">
+              {t(active ? 'highlightNotReady' : 'highlightConsent')}
+            </div>
           )}
-        </PopoverContent>
-      </Popover>
+        </DialogContent>
+      </Dialog>
     );
   }
 );

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Vibekord
+Exec=vibekord %U
+Icon=com.vibekord.Vibekord
+Terminal=false
+Categories=Network;Chat;
+MimeType=x-scheme-handler/sharkord;
+StartupWMClass=Vibekord

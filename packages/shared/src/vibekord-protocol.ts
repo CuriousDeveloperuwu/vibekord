@@ -4,7 +4,8 @@ export const VIBEKORD_PROTOCOL_VERSION = 1;
 export const VIBEKORD_CAPABILITIES = [
   'native-whip-v1',
   'single-encoding-v1',
-  'voice-ice-restart-v1'
+  'voice-ice-restart-v1',
+  'voice-minigames-v1'
 ] as const;
 export type TVibekordCapability = (typeof VIBEKORD_CAPABILITIES)[number];
 export type TVibekordNegotiation = {

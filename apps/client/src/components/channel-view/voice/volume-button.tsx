@@ -14,7 +14,8 @@ import {
 } from '@sharkord/ui';
 import { Volume2, VolumeX } from 'lucide-react';
 import type { MouseEvent as ReactMouseEvent } from 'react';
-import { memo, useCallback } from 'react';
+import { memo, useCallback, type SyntheticEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useFullscreenPortalContainer } from './hooks/use-fullscreen';
 
 type TVolumeButtonProps = {
@@ -97,4 +98,59 @@ const VolumeButton = memo(
 
 VolumeButton.displayName = 'VolumeButton';
 
-export { VolumeButton };
+type TStreamVolumeSliderProps = Pick<TVolumeButtonProps, 'volumeKey' | 'size'>;
+
+// The stream card owns this inline row. Keep pointer/keyboard events away
+// from card zoom, drag, fullscreen and context-menu handlers.
+const stop = (event: SyntheticEvent) => event.stopPropagation();
+const StreamVolumeSlider = memo(
+  ({ volumeKey, size = 'sm' }: TStreamVolumeSliderProps) => {
+    const { t } = useTranslation('common');
+    const { setVolume, toggleMute } = useVolumeControl();
+    const volume = useVolume(volumeKey);
+    const muted = volume === 0;
+    const label = t(muted ? 'streamUnmute' : 'streamMute');
+    return (
+      <div
+        data-stream-volume
+        className="flex w-full min-w-0 items-center gap-1 border-t border-white/15 px-1 py-1 text-white"
+        onClick={stop}
+        onDoubleClick={stop}
+        onMouseDown={stop}
+        onMouseMove={stop}
+        onMouseUp={stop}
+        onPointerDown={stop}
+        onPointerUp={stop}
+        onWheel={stop}
+        onContextMenu={stop}
+      >
+        <IconButton
+          variant="ghost"
+          icon={muted ? VolumeX : Volume2}
+          size={size}
+          title={label}
+          aria-label={label}
+          onClick={() => toggleMute(volumeKey)}
+        />
+        <input
+          type="range"
+          aria-label={t('streamVolume')}
+          min={0}
+          max={MAX_STREAM_VOLUME}
+          step={1}
+          value={volume}
+          onChange={(event) =>
+            setVolume(volumeKey, event.currentTarget.valueAsNumber)
+          }
+          className="min-w-0 flex-1 cursor-pointer accent-primary"
+        />
+        <span className="w-9 shrink-0 text-right text-xs tabular-nums">
+          {volume}%
+        </span>
+      </div>
+    );
+  }
+);
+StreamVolumeSlider.displayName = 'StreamVolumeSlider';
+
+export { StreamVolumeSlider, VolumeButton };

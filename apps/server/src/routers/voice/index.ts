@@ -13,6 +13,7 @@ import {
   onUserVoiceReactionRoute,
   onVoiceAddExternalStreamRoute,
   onVoiceChannelStateUpdateRoute,
+  onVoiceMinigameRoute,
   onVoiceNewProducerRoute,
   onVoiceProducerClosedRoute,
   onVoiceRemoveExternalStreamRoute,
@@ -21,6 +22,7 @@ import {
 import { getProducersRoute } from './get-producers';
 import { joinVoiceRoute } from './join';
 import { leaveVoiceRoute } from './leave';
+import { voiceMinigameActionRoute } from './minigame-action';
 import { moveUserRoute } from './move';
 import { createNativeShareRoute, stopNativeShareRoute } from './native-share';
 import { produceRoute } from './produce';
@@ -38,6 +40,8 @@ export const voiceRouter = t.router({
   createNativeShare: createNativeShareRoute,
   stopNativeShare: stopNativeShareRoute,
   sendReaction: sendVoiceReactionRoute,
+  minigameAction: voiceMinigameActionRoute,
+  onMinigame: onVoiceMinigameRoute,
   createProducerTransport: createProducerTransportRoute,
   connectProducerTransport: connectProducerTransportRoute,
   createConsumerTransport: createConsumerTransportRoute,

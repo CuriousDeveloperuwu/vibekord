@@ -16,6 +16,7 @@ import {
   createUpdateStage,
   discardUpdateStage,
   installVerifiedUpdate,
+  isNativeArchInstall,
   supportsInAppInstall,
   type TStagedUpdate
 } from './install-verified-update';
@@ -224,7 +225,12 @@ const checkForUpdates = (channelChanged = false) => {
     percent: 0,
     manual: !supportsInAppInstall()
   });
-  void checkDesktopRelease(currentVersion, includeCandidates, controller.signal)
+  void checkDesktopRelease(
+    currentVersion,
+    includeCandidates,
+    controller.signal,
+    isNativeArchInstall()
+  )
     .then((release) => {
       if (pendingCheck !== controller || controller.signal.aborted) return;
       pendingCheck = undefined;

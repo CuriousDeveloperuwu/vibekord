@@ -61,6 +61,7 @@ jobs:
         working-directory: packages/e2e
         run: bun test:e2e
         env:
+          VIBEKORD_AUDIO_E2E: '1'
           SHARKORD_WEBRTC_PORT: '40200'
           SHARKORD_WEBRTC_ANNOUNCED_ADDRESS: '127.0.0.1'
 

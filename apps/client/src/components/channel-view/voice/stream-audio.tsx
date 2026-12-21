@@ -13,6 +13,7 @@ type TStreamAudioProps = {
   audioRef: RefObject<HTMLAudioElement | null>;
   stream: MediaStream | undefined;
   volumeKey: TVolumeKey;
+  mutedForPreview?: boolean;
   'data-user-id'?: number;
   'data-stream-id'?: number;
 };
@@ -20,11 +21,17 @@ type TStreamAudioProps = {
 // Only the component that actually renders the audio element owns its graph.
 // The video cards and the audio-only components otherwise share the same refs.
 const StreamAudio = memo(
-  ({ audioRef, stream, volumeKey, ...data }: TStreamAudioProps) => {
+  ({
+    audioRef,
+    stream,
+    volumeKey,
+    mutedForPreview = false,
+    ...data
+  }: TStreamAudioProps) => {
     const { ownVoiceState } = useVoice();
     const { devices } = useDevices();
     const volume = useVolume(volumeKey);
-    const muted = ownVoiceState.soundMuted;
+    const muted = ownVoiceState.soundMuted || mutedForPreview;
     const playbackRef =
       useRef<ReturnType<typeof createStreamAudioPlayback>>(undefined);
 

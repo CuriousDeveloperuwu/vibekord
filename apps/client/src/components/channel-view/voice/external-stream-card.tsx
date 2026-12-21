@@ -16,7 +16,6 @@ import { Avatar, AvatarFallback, AvatarImage, IconButton } from '@sharkord/ui';
 import { Headphones, Router, Video, ZoomIn, ZoomOut } from 'lucide-react';
 import { memo, useCallback, useState, type RefObject } from 'react';
 import { CardTheme } from './card-theme';
-import { FullscreenButton } from './fullscreen-button';
 import {
   cardBadgeClass,
   cardControlClass,
@@ -42,15 +41,13 @@ import type { TPresentationPreferences } from './stream-presentation/model';
 import { useStreamPresentation } from './stream-presentation/preferences';
 import { PresentationButton } from './stream-presentation/presentation-button';
 import { StreamPresentation } from './stream-presentation/stream-presentation';
-import { VolumeButton } from './volume-button';
+import { StreamVolumeSlider } from './volume-button';
 
 type TExternalStreamControlsProps = {
   isPinned: boolean;
-  isFullscreen: boolean;
   fullscreenElement?: HTMLElement;
   isZoomEnabled: boolean;
   handlePinToggle: () => void;
-  handleToggleFullscreen: () => void;
   handleToggleZoom: () => void;
   showPinControls: boolean;
   hasVideo: boolean;
@@ -69,11 +66,9 @@ type TExternalStreamControlsProps = {
 const ExternalStreamControls = memo(
   ({
     isPinned,
-    isFullscreen,
     fullscreenElement,
     isZoomEnabled,
     handlePinToggle,
-    handleToggleFullscreen,
     handleToggleZoom,
     showPinControls,
     hasVideo,
@@ -94,80 +89,79 @@ const ExternalStreamControls = memo(
       <div
         data-voice-overlay
         className={cn(
-          'absolute top-0 right-0 z-10 justify-end',
+          'absolute top-0 right-0 z-10 max-w-full justify-end',
           density.inset,
-          'hidden group-hover/external-stream-card:flex pointer-coarse:flex',
+          'hidden group-hover/external-stream-card:flex group-focus-within/external-stream-card:flex pointer-coarse:flex',
           'has-[[data-state=open]]:flex'
         )}
       >
-        <div className={cardControlsClass(isCompact)}>
+        <div
+          className={cn(
+            'flex max-w-full min-w-0 flex-col overflow-hidden rounded bg-black/70',
+            hasAudio && 'min-w-[min(9rem,100%)]'
+          )}
+        >
+          <div
+            className={cn(
+              cardControlsClass(isCompact),
+              'h-auto min-h-6 flex-wrap justify-end bg-transparent'
+            )}
+          >
+            {hasVideo && (
+              <PauseButton
+                streamId={streamId}
+                kind={StreamKind.EXTERNAL_VIDEO}
+                size={density.icon}
+                className={cardControlClass()}
+              />
+            )}
+            {showQualityControl && (
+              <QualityButton
+                streamId={streamId}
+                kind={StreamKind.EXTERNAL_VIDEO}
+                size={density.icon}
+                className={cardControlClass()}
+                portalContainer={fullscreenElement}
+              />
+            )}
+            {hasVideo && (
+              <PresentationButton
+                prefs={presentation}
+                update={updatePresentation}
+                fallback={presentationFallback}
+                cropActive={cropActive}
+                size={density.icon}
+                className={cardControlClass()}
+              />
+            )}
+            {hasVideo && (
+              <PictureInPictureButton
+                videoRef={videoRef}
+                size={density.icon}
+                className={cardControlClass()}
+              />
+            )}
+            {showPinControls && hasVideo && isPinned && (
+              <IconButton
+                variant={isZoomEnabled ? 'default' : 'ghost'}
+                icon={isZoomEnabled ? ZoomOut : ZoomIn}
+                onClick={handleToggleZoom}
+                title={isZoomEnabled ? 'Disable Zoom' : 'Enable Zoom'}
+                size={density.icon}
+                className={cardControlClass(isZoomEnabled)}
+              />
+            )}
+            {showPinControls && (
+              <PinButton
+                isPinned={isPinned}
+                handlePinToggle={handlePinToggle}
+                size={density.icon}
+                className={cardControlClass(isPinned)}
+              />
+            )}
+          </div>
           {hasAudio && (
-            <VolumeButton
-              volumeKey={volumeKey}
-              size={density.icon}
-              className={cardControlClass()}
-              portalContainer={fullscreenElement}
-            />
-          )}
-          {hasVideo && (
-            <PauseButton
-              streamId={streamId}
-              kind={StreamKind.EXTERNAL_VIDEO}
-              size={density.icon}
-              className={cardControlClass()}
-            />
-          )}
-          {showQualityControl && (
-            <QualityButton
-              streamId={streamId}
-              kind={StreamKind.EXTERNAL_VIDEO}
-              size={density.icon}
-              className={cardControlClass()}
-              portalContainer={fullscreenElement}
-            />
-          )}
-          {hasVideo && (
-            <PictureInPictureButton
-              videoRef={videoRef}
-              size={density.icon}
-              className={cardControlClass()}
-            />
-          )}
-          {hasVideo && (
-            <PresentationButton
-              prefs={presentation}
-              update={updatePresentation}
-              fallback={presentationFallback}
-              cropActive={cropActive}
-              size={density.icon}
-              className={cardControlClass()}
-            />
-          )}
-          {hasVideo && (
-            <FullscreenButton
-              isFullscreen={isFullscreen}
-              handleToggleFullscreen={handleToggleFullscreen}
-              size={density.icon}
-              className={cardControlClass(isFullscreen)}
-            />
-          )}
-          {showPinControls && hasVideo && isPinned && (
-            <IconButton
-              variant={isZoomEnabled ? 'default' : 'ghost'}
-              icon={isZoomEnabled ? ZoomOut : ZoomIn}
-              onClick={handleToggleZoom}
-              title={isZoomEnabled ? 'Disable Zoom' : 'Enable Zoom'}
-              size={density.icon}
-              className={cardControlClass(isZoomEnabled)}
-            />
-          )}
-          {showPinControls && (
-            <PinButton
-              isPinned={isPinned}
-              handlePinToggle={handlePinToggle}
-              size={density.icon}
-              className={cardControlClass(isPinned)}
-            />
+            <StreamVolumeSlider volumeKey={volumeKey} size={density.icon} />
           )}
         </div>
       </div>
@@ -245,7 +239,6 @@ const ExternalStreamCard = memo(
       isFullscreen,
       fullscreenElement,
       isOverlayVisible,
-      toggleFullscreen,
       handleDoubleClick
     } = useFullscreen(containerRef);
 
@@ -255,11 +248,6 @@ const ExternalStreamCard = memo(
       handleMouseUp();
       onMouseLeave();
     }, [handleMouseUp, onMouseLeave]);
-
-    const handleToggleFullscreen = useCallback(() => {
-      resetZoom();
-      toggleFullscreen();
-    }, [resetZoom, toggleFullscreen]);
 
     const handlePinToggle = useCallback(() => {
       if (isPinned) {
@@ -305,6 +293,7 @@ const ExternalStreamCard = memo(
     const card = (
       <div
         ref={containerRef}
+        tabIndex={0}
         className={cn(
           'relative bg-card',
           'flex items-center justify-center',
@@ -342,11 +331,9 @@ const ExternalStreamCard = memo(
 
         <ExternalStreamControls
           isPinned={isPinned}
-          isFullscreen={isFullscreen}
           fullscreenElement={fullscreenElement}
           isZoomEnabled={isZoomEnabled}
           handlePinToggle={handlePinToggle}
-          handleToggleFullscreen={handleToggleFullscreen}
           handleToggleZoom={handleToggleZoom}
           showPinControls={showPinControls}
           hasVideo={!!hasVideo}

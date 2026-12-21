@@ -275,17 +275,95 @@ for (const ptt of [false, true]) {
           );
           const shareVideo = shareCard.locator('video');
           await shareCard.hover();
-          await shareCard.getByTitle('Highlights', { exact: true }).click();
-          await receiver.getByRole('button', { name: 'Enable buffer' }).click();
-          const clipPreview = receiver.getByRole('button', {
-            name: 'Preview clip'
+          const streamVolume = shareCard.getByRole('slider', {
+            name: 'Stream volume'
           });
-          await expect(clipPreview).toBeEnabled({ timeout: 20000 });
-          await clipPreview.click();
+          await expect(streamVolume).toBeVisible();
+          await expect(
+            shareCard.getByTitle('Fullscreen', { exact: true })
+          ).toHaveCount(0);
+          await streamVolume.focus();
+          await streamVolume.press('Home');
+          await streamVolume.press('ArrowRight');
+          await expect(streamVolume).toHaveValue('1');
+          await shareCard.getByRole('button', { name: 'Mute stream' }).click();
+          await expect(streamVolume).toHaveValue('0');
+          await shareCard
+            .getByRole('button', { name: 'Unmute stream' })
+            .click();
+          await expect(streamVolume).toHaveValue('1');
+          await expect
+            .poll(() =>
+              shareVideo.evaluate((element) => {
+                const video = element as HTMLVideoElement;
+                return video.readyState >= 2 && video.videoWidth > 0;
+              })
+            )
+            .toBe(true);
+          await shareCard.getByTitle('Highlights', { exact: true }).click();
+          const clipEditor = receiver.getByRole('dialog', {
+            name: 'Create clip'
+          });
+          await clipEditor
+            .getByRole('button', { name: 'Enable buffer' })
+            .click();
+          await expect(
+            clipEditor.getByRole('button', { name: 'Stop buffer' })
+          ).toBeVisible({ timeout: 20000 });
+          const saveClip = clipEditor.getByRole('button', {
+            name: 'Save clip'
+          });
+          await expect(saveClip).toBeEnabled({ timeout: 20000 });
+          await expect(clipEditor.getByRole('slider')).toHaveCount(3);
+          await expect
+            .poll(() =>
+              clipEditor.locator('video').evaluate((element) => {
+                const video = element as HTMLVideoElement;
+                return (
+                  video.readyState >= 2 &&
+                  video.videoWidth > 0 &&
+                  video.videoHeight > 0 &&
+                  Number.isFinite(video.duration) &&
+                  video.duration <= 300
+                );
+              })
+            )
+            .toBe(true);
+          const videoBounds = await clipEditor
+            .locator('[data-clip-preview] video')
+            .boundingBox();
+          const dockBounds = await clipEditor
+            .locator('[data-clip-dock]')
+            .boundingBox();
+          expect(videoBounds?.height ?? 0).toBeGreaterThan(100);
+          expect(
+            (videoBounds?.y ?? 0) + (videoBounds?.height ?? 0)
+          ).toBeLessThanOrEqual(dockBounds?.y ?? 0);
+          const beforePlayback = await clipEditor
+            .locator('video')
+            .evaluate((element) => (element as HTMLVideoElement).currentTime);
+          await clipEditor
+            .getByRole('button', { name: 'Play selection' })
+            .click();
+          await expect
+            .poll(() =>
+              clipEditor
+                .locator('video')
+                .evaluate(
+                  (element) => (element as HTMLVideoElement).currentTime
+                )
+            )
+            .toBeGreaterThan(beforePlayback + 0.05);
+          await clipEditor
+            .getByRole('textbox', { name: /Clip title/ })
+            .fill('SFU replay test');
           const [clipDownload] = await Promise.all([
             receiver.waitForEvent('download'),
-            receiver.getByRole('button', { name: 'Save clip' }).click()
+            saveClip.click()
           ]);
+          expect(clipDownload.suggestedFilename()).toBe(
+            'Vibekord-SFU replay test.webm'
+          );
           await clipDownload.saveAs(path.join(directory, 'highlight.webm'));
           await shareVideo.evaluate((element) => {
             const stream = Reflect.get(element, 'srcObject') as {
@@ -296,10 +374,7 @@ for (const ptt of [false, true]) {
             if (!track) throw new Error('No video track');
             track.dispatchEvent(new Event('mute'));
           });
-          await expect(
-            receiver.getByRole('button', { name: 'Enable buffer' })
-          ).toBeVisible({ timeout: 6000 });
-          await receiver.keyboard.press('Escape');
+          await expect(clipEditor).toBeHidden({ timeout: 6000 });
           await shareCard.hover();
           const appearance = shareCard.getByTitle('Stream appearance');
           await appearance.click();

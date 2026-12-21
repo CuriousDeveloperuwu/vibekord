@@ -35,6 +35,21 @@ describe('Vibekord capability contract', () => {
     expect(offer?.capabilities).toEqual(['native-whip-v1']);
     expect(confirmVibekord(offer, createVibekordOffer())).toBeNull();
   });
+  test('minigames require mutual support, including mixed legacy peers', () => {
+    const old = negotiateVibekord({
+      ...createVibekordOffer(),
+      capabilities: [
+        'native-whip-v1',
+        'single-encoding-v1',
+        'voice-ice-restart-v1'
+      ]
+    });
+    expect(hasVibekordCapability(old, 'voice-minigames-v1')).toBe(false);
+    expect(
+      hasVibekordCapability(createVibekordOffer(), 'voice-minigames-v1')
+    ).toBe(true);
+    expect(confirmVibekord(old, createVibekordOffer())).toBeNull();
+  });
   test('no unsolicited ack', () => {
     expect(confirmVibekord(null, createVibekordOffer())).toBeNull();
     expect(confirmVibekord(createVibekordOffer(), undefined)).toBeNull();

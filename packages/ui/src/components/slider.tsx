@@ -7,6 +7,7 @@ interface SliderProps extends React.ComponentProps<
   typeof SliderPrimitive.Root
 > {
   rightSlot?: React.ReactNode;
+  thumbLabels?: string[];
 }
 
 function Slider({
@@ -16,6 +17,7 @@ function Slider({
   min = 0,
   max = 100,
   rightSlot,
+  thumbLabels,
   ...props
 }: SliderProps) {
   const _values = React.useMemo(
@@ -59,6 +61,7 @@ function Slider({
         <SliderPrimitive.Thumb
           data-slot="slider-thumb"
           key={index}
+          aria-label={thumbLabels?.[index]}
           className="border-primary ring-ring/50 block size-4 shrink-0 rounded-full border bg-white shadow-sm transition-[color,box-shadow] hover:ring-4 focus-visible:ring-4 focus-visible:outline-hidden disabled:pointer-events-none disabled:opacity-50"
         />
       ))}

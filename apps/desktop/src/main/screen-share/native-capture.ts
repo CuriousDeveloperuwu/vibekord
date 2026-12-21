@@ -31,6 +31,7 @@ import { i18n } from '../i18n';
 import { createObsLogger } from '../logs/logger';
 import { parseSourceSwitchReply } from './capture-control';
 import { parseCaptureGeometry } from './capture-geometry';
+import { isKdeDesktop } from './kde-portal-audio';
 import {
   createNativeBitratePolicy,
   nativeBitrateCeiling,
@@ -40,6 +41,7 @@ import { matchesNativeCapture } from './quick-stream-model';
 import { createSourceLoss } from './source-loss';
 import {
   listChromiumAudioProcesses,
+  listKdePortalAudioProcesses,
   listNativeAudioApplications,
   listPortalAudioProcesses,
   startNativeAudio,
@@ -688,7 +690,11 @@ const startNativeCapture = async (
     if (line.startsWith('managed\tpreview\t')) forwardPreview(line);
   });
   let portalRoutePending = false;
-  const routePortalAudio = async (kind: string, appId: string) => {
+  const routePortalAudio = async (
+    kind: string,
+    appId: string,
+    nodeId: number
+  ) => {
     if (
       portalRoutePending ||
       !portalAudio ||
@@ -711,7 +717,18 @@ const startNativeCapture = async (
       if (kind === 'monitor' && stillOwned()) {
         linked = startNativeAudio(audioOwner, 'system');
       } else if (kind === 'window') {
-        const exact = listPortalAudioProcesses(appId);
+        let exact = listPortalAudioProcesses(appId);
+        if (!appId && stillOwned() && nodeId && isKdeDesktop()) {
+          try {
+            exact = await listKdePortalAudioProcesses(nodeId, signal);
+            logger.info('KDE portal audio attribution', {
+              matched: exact.length === 1,
+              ambiguous: exact.length > 1
+            });
+          } catch {
+            logger.info('KDE portal audio attribution unavailable');
+          }
+        }
         let selected = exact.length === 1 ? exact[0] : undefined;
         if (!selected && stillOwned()) {
           const processes = listChromiumAudioProcesses().slice(0, 16);
@@ -792,11 +809,15 @@ const startNativeCapture = async (
 
       if (line === 'managed\t1') protocolReady = true;
       const portalScope =
-        /^managed\tportal-audio\t(monitor|window|unknown)\t([a-zA-Z0-9._-]{0,150})$/.exec(
+        /^managed\tportal-audio\t(monitor|window|unknown)\t([a-zA-Z0-9._-]{0,150})(?:\t([0-9]{1,10}))?$/.exec(
           line
         );
       if (protocolReady && portalScope && portalAudio && !current.stopping) {
-        routePortalAudio(portalScope[1]!, portalScope[2]!).catch(() =>
+        routePortalAudio(
+          portalScope[1]!,
+          portalScope[2]!,
+          Number(portalScope[3] ?? 0)
+        ).catch(() =>
           stopNativeCapture(owner, current.id).catch(() => undefined)
         );
       }

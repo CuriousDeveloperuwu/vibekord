@@ -44,8 +44,14 @@ const nsisDirectory = () => {
   return dir;
 };
 
+export const isNativeArchInstall = () =>
+  app.isPackaged &&
+  process.platform === 'linux' &&
+  existsSync(join(process.resourcesPath, 'arch-package'));
+
 export const supportsInAppInstall = () =>
   app.isPackaged &&
+  !isNativeArchInstall() &&
   (process.platform === 'linux' ? !!appImage() : !!nsisDirectory());
 
 const cacheRoot = () => join(app.getPath('userData'), 'verified-updates');

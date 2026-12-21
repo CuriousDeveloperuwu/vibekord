@@ -11,11 +11,14 @@ function Dialog({
   defaultOpen,
   onOpenChange,
   modal,
-  children
-}: React.ComponentProps<typeof DialogPrimitive.Root>) {
+  children,
+  fullscreen = false
+}: React.ComponentProps<typeof DialogPrimitive.Root> & {
+  fullscreen?: boolean;
+}) {
   const isMobile = useMediaQuery(MEDIA_QUERY.mobile);
 
-  if (isMobile) {
+  if (isMobile && !fullscreen) {
     return (
       <Drawer.Root
         open={open}
@@ -93,13 +96,17 @@ function DialogContent({
   className,
   children,
   close,
+  fullscreen = false,
+  container,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   close?: () => void;
+  fullscreen?: boolean;
+  container?: HTMLElement;
 }) {
   const isMobile = useMediaQuery(MEDIA_QUERY.mobile);
 
-  if (isMobile) {
+  if (isMobile && !fullscreen) {
     return (
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-50 bg-black/50" />
@@ -120,12 +127,14 @@ function DialogContent({
   }
 
   return (
-    <DialogPortal data-slot="dialog-portal">
+    <DialogPortal data-slot="dialog-portal" container={container}>
       <DialogOverlay />
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          'bg-background data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 fixed top-[50%] left-[50%] z-50 grid w-full max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border p-6 shadow-lg duration-200',
+          fullscreen
+            ? 'bg-background fixed inset-0 z-50 flex h-dvh w-full flex-col gap-4 overflow-y-auto p-4 outline-none sm:p-6'
+            : 'bg-background data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 fixed top-[50%] left-[50%] z-50 grid w-full max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border p-6 shadow-lg duration-200',
           className
         )}
         {...props}

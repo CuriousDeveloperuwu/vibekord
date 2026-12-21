@@ -1,0 +1,38 @@
+pkgname=vibekord
+_appversion=${VIBEKORD_DESKTOP_VERSION:?}
+pkgver=${_appversion/-rc./rc}
+pkgrel=1
+pkgdesc='Vibekord desktop client with native OBS capture'
+arch=('x86_64')
+url='https://github.com/CuriousDeveloperuwu/vibekord'
+license=('MIT' 'GPL-2.0-or-later')
+depends=('alsa-lib' 'at-spi2-core' 'dbus' 'glib2' 'glibc' 'gtk3' 'libcups'
+         'libdrm' 'libgcc' 'libglvnd' 'libnotify' 'libstdc++' 'libx11'
+         'libxcb' 'libxcomposite' 'libxdamage' 'libxext' 'libxfixes'
+         'libxkbcommon' 'libxrandr' 'libxss' 'mesa' 'nspr' 'nss'
+         'hicolor-icon-theme' 'desktop-file-utils' 'xdg-utils'
+         'curl' 'ffmpeg' 'libavcodec.so=63-64' 'libavdevice.so=63-64'
+         'libavfilter.so=12-64' 'libavformat.so=63-64' 'libavutil.so=61-64'
+         'libswresample.so=7-64' 'libswscale.so=10-64'
+         'jansson' 'libdatachannel>=0.24' 'libdatachannel<0.25' 'libpipewire' 'libpulse' 'libva' 'libvpl'
+         'pciutils' 'util-linux-libs' 'wayland' 'zlib' 'xdg-desktop-portal')
+optdepends=('pipewire: KDE Wayland application audio discovery via pw-dump'
+            'pipewire-pulse: PipeWire audio routing'
+            'xdg-desktop-portal-kde: screen sharing on KDE Plasma'
+            'xdg-desktop-portal-gnome: screen sharing on GNOME'
+            'xdg-desktop-portal-wlr: screen sharing on wlroots')
+options=('!strip' '!debug')
+PKGEXT='.pkg.tar.zst'
+
+package() {
+    install -d "$pkgdir/opt/vibekord" "$pkgdir/usr/bin"
+    cp -a --no-preserve=ownership "$startdir/linux-unpacked/." "$pkgdir/opt/vibekord/"
+    install -m644 /dev/null \
+        "$pkgdir/opt/vibekord/resources/arch-package"
+    ln -s /opt/vibekord/vibekord "$pkgdir/usr/bin/vibekord"
+    install -Dm644 "$startdir/com.vibekord.Vibekord.desktop" \
+        "$pkgdir/usr/share/applications/com.vibekord.Vibekord.desktop"
+    install -Dm644 "$startdir/icon.png" \
+        "$pkgdir/usr/share/icons/hicolor/512x512/apps/com.vibekord.Vibekord.png"
+    install -Dm644 "$startdir/LICENSE" "$pkgdir/usr/share/licenses/vibekord/LICENSE"
+}

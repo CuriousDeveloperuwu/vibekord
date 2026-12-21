@@ -40,6 +40,7 @@ public:
     Result result() const { return state_ ? state_->result() : Result::Waiting; }
     Source source() const { return state_ ? state_->source() : Source::Unknown; }
     std::string appId() const { return state_ ? state_->appId() : std::string{}; }
+    uint32_t nodeId() const { return state_ ? state_->nodeId() : 0; }
     bool closed() const { return state_ && state_->closed(); }
 private:
     static void destroyState(gpointer data) { delete static_cast<State*>(data); }
@@ -53,12 +54,13 @@ private:
         guint32 code = 0;
         g_variant_get_child(body, 0, "u", &code);
         using Variant = std::unique_ptr<GVariant, decltype(&g_variant_unref)>;
-        guint32 sourceType = 0;
+        guint32 sourceType = 0, nodeId = 0;
         std::string appId;
         Variant results(g_variant_get_child_value(body, 1), g_variant_unref);
         Variant streams(g_variant_lookup_value(results.get(), "streams", G_VARIANT_TYPE("a(ua{sv})")), g_variant_unref);
         if (code == 0 && streams && g_variant_n_children(streams.get()) == 1) {
             Variant stream(g_variant_get_child_value(streams.get(), 0), g_variant_unref);
+            g_variant_get_child(stream.get(), 0, "u", &nodeId);
             Variant properties(g_variant_get_child_value(stream.get(), 1), g_variant_unref);
             g_variant_lookup(properties.get(), "source_type", "u", &sourceType);
             // only an explicit application identifier on the selected stream is usable.
@@ -71,7 +73,7 @@ private:
                     appId = std::move(value);
             }
         }
-        try { (*static_cast<State*>(data))->response(path, code, sourceType, std::move(appId)); }
+        try { (*static_cast<State*>(data))->response(path, code, sourceType, std::move(appId), nodeId); }
         catch (...) {} // Never unwind through GLib.
     }
     static GDBusMessage* observe(GDBusConnection*, GDBusMessage* message,

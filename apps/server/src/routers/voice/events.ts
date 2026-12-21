@@ -1,5 +1,14 @@
-import { ServerEvents } from '@sharkord/shared';
+import {
+  hasVibekordCapability,
+  Permission,
+  ServerEvents,
+  type TVoiceGameEvent
+} from '@sharkord/shared';
 import { observable } from '@trpc/server/observable';
+import { z } from 'zod';
+import { getCurrentVoiceRuntime } from '../../helpers/get-current-voice-runtime';
+import { getConnectionNegotiation } from '../../helpers/vibekord-negotiation';
+import { invariant } from '../../utils/invariant';
 import type { TPubSubEvents } from '../../utils/pubsub';
 import { protectedProcedure } from '../../utils/trpc';
 
@@ -110,6 +119,29 @@ const onVoiceProducerClosedRoute = protectedProcedure.subscription(
   }
 );
 
+const onVoiceMinigameRoute = protectedProcedure
+  .input(z.object({ channelId: z.number().int().positive() }))
+  .subscription(async ({ ctx, input }) => {
+    const canPlay = await ctx.hasPermission(Permission.SEND_VOICE_REACTION);
+    const { runtime, channelId } = await getCurrentVoiceRuntime(ctx);
+    invariant(
+      hasVibekordCapability(
+        getConnectionNegotiation(ctx.getOwnWs()),
+        'voice-minigames-v1'
+      ) &&
+        channelId === input.channelId &&
+        runtime.getUser(ctx.user.id),
+      { code: 'FORBIDDEN', message: 'Voice minigame unavailable' }
+    );
+    return observable<TVoiceGameEvent>((emit) =>
+      runtime.minigames.subscribe(
+        ctx.user.id,
+        (event) => emit.next(event),
+        canPlay
+      )
+    );
+  });
+
 export {
   onUserJoinVoiceRoute,
   onUserLeaveVoiceRoute,
@@ -118,6 +150,7 @@ export {
   onUserVoiceReactionRoute,
   onVoiceAddExternalStreamRoute,
   onVoiceChannelStateUpdateRoute,
+  onVoiceMinigameRoute,
   onVoiceNewProducerRoute,
   onVoiceProducerClosedRoute,
   onVoiceRemoveExternalStreamRoute,

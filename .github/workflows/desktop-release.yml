@@ -156,6 +156,12 @@ jobs:
           (cd "$audit" && "$image" --appimage-extract >/dev/null)
           python apps/desktop/native/capture/verify-linux-package.py --staged-runtime apps/desktop/native/capture/runtime --root "$audit/squashfs-root" --appimage "$image"
 
+      - name: Build and verify native Arch package
+        if: runner.os == 'Linux'
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: bash apps/desktop/build/arch/build-package.sh apps/desktop/dist "$VERSION"
+
       - name: Verify Windows package layout
         if: runner.os == 'Windows'
         run: python apps/desktop/native/capture/verify-windows-package.py --staged-runtime apps/desktop/native/capture/runtime --with-installers
@@ -178,6 +184,7 @@ jobs:
           if-no-files-found: error
           path: |
             apps/desktop/dist/*.AppImage
+            apps/desktop/dist/*.pkg.tar.zst
             apps/desktop/dist/native-obs-sources.tar.gz
             apps/desktop/dist/native-obs-windows-sources.tar.gz
             apps/desktop/dist/*.exe

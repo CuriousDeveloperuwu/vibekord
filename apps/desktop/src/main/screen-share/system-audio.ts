@@ -10,6 +10,11 @@ import {
   type TChromiumAudioSelection,
   type TPipeWireNode
 } from './chromium-audio-processes';
+import {
+  matchKdeAudioProcess,
+  matchSteamAudioProcess,
+  resolveKdeWindowAppId
+} from './kde-portal-audio';
 
 // venmic is installed only on Linux, so keep its used surface available for all builds.
 type TPatchBay = {
@@ -220,6 +225,28 @@ const listPortalAudioProcesses = (appId: string) => {
   );
 };
 
+// A second, KDE-specific identity source for portals without app_id.
+const listKdePortalAudioProcesses = async (
+  nodeId: number,
+  signal: AbortSignal
+) => {
+  const appId = await resolveKdeWindowAppId(nodeId, signal);
+  const bay = loadPatchBay();
+  if (!appId || !bay || signal.aborted) return [];
+  const required = [
+    'application.process.binary',
+    'application.process.id',
+    'media.class'
+  ];
+  const nodes = [
+    ...bay.list(required),
+    ...bay.list([...required, 'application.id'])
+  ];
+  const exact = matchKdeAudioProcess(appId, nodes, getOwnAudioNodes());
+  if (exact.length) return exact;
+  return matchSteamAudioProcess(appId, listChromiumAudioProcesses(), signal);
+};
+
 const startNativeAudio = (id: string, selection: string) => {
   const bay = loadPatchBay();
   if (!bay) return false;
@@ -258,6 +285,7 @@ const startNativeAudio = (id: string, selection: string) => {
 
 export {
   listChromiumAudioProcesses,
+  listKdePortalAudioProcesses,
   listNativeAudioApplications,
   listPortalAudioProcesses,
   startNativeAudio,

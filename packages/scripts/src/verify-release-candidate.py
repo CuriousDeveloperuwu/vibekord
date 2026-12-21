@@ -86,14 +86,19 @@ def server_files(dist, version):
 def desktop_files(dist, version, platform):
     required = {f'Vibekord-{version}-{platform}-{suffix}'
                 for suffix in DESKTOP_TARGETS[platform]}
+    if platform == 'linux':
+        if not re.fullmatch(r'\d+\.\d+\.\d+(?:-rc\.[1-9]\d*)?', version):
+            raise ValueError('Invalid Arch desktop version')
+        required.add(f"vibekord-{version.replace('-rc.', 'rc')}-1-x86_64.pkg.tar.zst")
     # Only inspect the top-level files uploaded by the packaging workflow.
     # Unpacked directories are checked by the existing platform verifiers.
     artifacts = {}
     for path in dist.iterdir():
         if path.name == MANIFEST_NAME:
             raise ValueError('Stale candidate manifest; use a clean build directory')
-        if path.suffix.lower() not in DESKTOP_SUFFIXES and not (
-                path.name.startswith('latest') and path.suffix == '.yml'):
+        if (path.suffix.lower() not in DESKTOP_SUFFIXES
+                and not path.name.endswith('.pkg.tar.zst') and not (
+                path.name.startswith('latest') and path.suffix == '.yml')):
             continue
         artifacts[path.name] = fingerprint(path)
     if not required.issubset(artifacts):

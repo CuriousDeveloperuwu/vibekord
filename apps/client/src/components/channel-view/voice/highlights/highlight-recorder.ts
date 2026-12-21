@@ -1,6 +1,7 @@
+import { createReplaySlots } from './replay-slots';
 import { createWebmReplay } from './webm-replay';
 
-type TStopReason = 'stopped' | 'replaced' | 'unavailable' | 'error';
+type TStopReason = 'stopped' | 'unavailable' | 'error';
 type TOptions = {
   video: HTMLVideoElement;
   videoStream: MediaStream;
@@ -9,7 +10,8 @@ type TOptions = {
   onStop: (reason: TStopReason) => void;
 };
 
-let activeStop: ((reason: TStopReason) => void) | undefined;
+const replaySlots = createReplaySlots();
+export const canStartHighlightRecorder = replaySlots.hasCapacity;
 
 export const supportsHighlights = () =>
   typeof MediaRecorder !== 'undefined' &&
@@ -37,7 +39,8 @@ export const startHighlightRecorder = ({
   )
     throw new Error('Stream is not ready for clipping');
 
-  activeStop?.('replaced');
+  if (!canStartHighlightRecorder())
+    throw new Error('Replay buffer limit reached');
   const replay = createWebmReplay();
   const canvas = document.createElement('canvas');
   const scale = Math.min(1, 1920 / video.videoWidth, 1080 / video.videoHeight);
@@ -100,6 +103,7 @@ export const startHighlightRecorder = ({
   }
 
   let stopped = false;
+  let releaseSlot: (() => void) | undefined;
   let frame: number | undefined;
   let animation: number | undefined;
   let lastFrame = -Infinity;
@@ -110,7 +114,8 @@ export const startHighlightRecorder = ({
   const stop = (reason: TStopReason = 'stopped') => {
     if (stopped) return;
     stopped = true;
-    if (activeStop === stop) activeStop = undefined;
+    releaseSlot?.();
+    releaseSlot = undefined;
     if (frame !== undefined) video.cancelVideoFrameCallback?.(frame);
     if (animation !== undefined) cancelAnimationFrame(animation);
     document.removeEventListener('visibilitychange', hidden);
@@ -206,15 +211,16 @@ export const startHighlightRecorder = ({
   audio?.addEventListener('ended', lost);
   document.addEventListener('visibilitychange', hidden);
   try {
+    releaseSlot = replaySlots.acquire();
+    if (!releaseSlot) throw new Error('Replay buffer limit reached');
     recorder.start(1000);
   } catch (error) {
     stop('error');
     throw error;
   }
-  activeStop = stop;
   if (input.muted) onMute();
   schedule();
-  return { stop, clip: replay.clip };
+  return { stop, clip: replay.clip, snapshot: replay.snapshot };
 };
 
 export type THighlightRecorder = ReturnType<typeof startHighlightRecorder>;

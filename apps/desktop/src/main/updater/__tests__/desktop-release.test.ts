@@ -223,3 +223,32 @@ test('only an uploaded matching package with a bounded SHA-256 digest is eligibl
     )?.asset
   ).toBeUndefined();
 });
+
+test('Arch installs offer matching native updates without a downloadable installer', () => {
+  const appImage = release('0.2.0', 'Vibekord-0.2.0-linux-x86_64.AppImage');
+  const native = release('0.1.5', 'vibekord-0.1.5-1-x86_64.pkg.tar.zst');
+  const candidate = {
+    ...release('0.2.0-rc.11', 'vibekord-0.2.0rc11-1-x86_64.pkg.tar.zst'),
+    tag_name: 'v0.0.34-rc.11',
+    prerelease: true
+  };
+  const assets = [appImage, native, candidate];
+  expect(
+    selectDesktopReleaseInfo([appImage], '0.1.4', 'linux', 'x64', true, true)
+  ).toBeNull();
+  expect(
+    selectDesktopReleaseInfo(assets, '0.1.4', 'linux', 'x64', false, true)
+  ).toEqual({
+    version: '0.1.5',
+    tag: 'desktop-v0.1.5'
+  });
+  expect(
+    selectDesktopReleaseInfo(assets, '0.1.4', 'linux', 'x64', true, true)
+  ).toEqual({
+    version: '0.2.0-rc.11',
+    tag: 'v0.0.34-rc.11'
+  });
+  expect(
+    selectDesktopReleaseInfo([native, candidate], '0.1.4', 'linux', 'x64', true)
+  ).toBeNull();
+});

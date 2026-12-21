@@ -1,4 +1,5 @@
 import { UserAvatar } from '@/components/user-avatar';
+import { RpsMenu } from '@/components/voice-minigames';
 import { useStreamVolumeControl } from '@/components/voice-provider/hooks/use-stream-volume-control';
 import { MAX_STREAM_VOLUME } from '@/helpers/stream-volume';
 import {
@@ -125,6 +126,7 @@ const StreamContextMenu = (props: TStreamContextMenuProps) => {
             </span>
             <span className="text-xs text-muted-foreground">{volume}%</span>
           </div>
+          {props.type === 'user' && <RpsMenu userId={props.userId} />}
         </div>
       </ContextMenuContent>
     </ContextMenu>

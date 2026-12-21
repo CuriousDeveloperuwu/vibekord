@@ -40,12 +40,12 @@ const push = (
 test('parses split unknown-sized clusters without retaining the entire recording', () => {
   const replay = createWebmReplay();
   push(replay, init);
-  for (let i = 0; i <= 250; i++) push(replay, cluster(i * 1000, i % 2 === 0));
-  expect(replay.seconds).toBeLessThanOrEqual(180);
-  expect(replay.seconds).toBeGreaterThan(170);
+  for (let i = 0; i <= 420; i++) push(replay, cluster(i * 1000, i % 2 === 0));
+  expect(replay.seconds).toBeLessThanOrEqual(300);
+  expect(replay.seconds).toBeGreaterThan(290);
   const clip = replay.clip(20, 90);
   expect(clip).toBeDefined();
-  expect(clip!.durationMs).toBeLessThanOrEqual(30_000);
+  expect(clip!.durationMs).toBeLessThanOrEqual(60_000);
   expect(clip!.blob.type).toBe('video/webm');
 });
 
@@ -59,5 +59,55 @@ test('never begins at an interframe or accepts an out-of-history selection', () 
   push(replay, cluster(3000, false));
   push(replay, cluster(4000, true));
   expect(replay.clip(0, 30)).toBeDefined();
-  expect(replay.clip(180, 30)).toBeUndefined();
+  expect(replay.clip(300, 60)).toBeUndefined();
+});
+
+test('snapshot keeps a fixed timeline as the live buffer rolls forward or clears', async () => {
+  const replay = createWebmReplay();
+  push(replay, init);
+  for (let i = 0; i <= 420; i++) push(replay, cluster(i * 1000, i % 2 === 0));
+  const snapshot = replay.snapshot();
+  expect(snapshot).toBeDefined();
+  expect(snapshot!.durationMs).toBeGreaterThan(290_000);
+  expect(snapshot!.durationMs).toBeLessThanOrEqual(300_000);
+  const range = { startMs: 2000, endMs: 62_000 };
+  const selected = snapshot!.resolveRange(range);
+  expect(selected).toBeDefined();
+  const before = snapshot!.exportClip(selected!, 'Title / 世界');
+  expect(before).toBeDefined();
+  expect(before!.durationMs).toBeLessThanOrEqual(60_000);
+  expect(before!.durationMs).toBeGreaterThan(50_000);
+  for (let i = 421; i <= 750; i++) push(replay, cluster(i * 1000, i % 2 === 0));
+  replay.clear();
+  expect(replay.snapshot()).toBeUndefined();
+  const after = snapshot!.exportClip(selected!, 'Title / 世界');
+  expect(after!.durationMs).toBe(before!.durationMs);
+  expect(new Uint8Array(await after!.blob.arrayBuffer())).toEqual(
+    new Uint8Array(await before!.blob.arrayBuffer())
+  );
+  expect(
+    new TextDecoder()
+      .decode(await after!.blob.arrayBuffer())
+      .includes('Title / 世界')
+  ).toBe(true);
+});
+
+test('snapshot clamps an oversized export and rejects invalid or out-of-range trims', () => {
+  const replay = createWebmReplay();
+  push(replay, init);
+  for (let i = 0; i <= 160; i++) push(replay, cluster(i * 1000, i % 2 === 0));
+  const snapshot = replay.snapshot()!;
+  const selected = snapshot.resolveRange({ startMs: 0, endMs: 120_000 });
+  expect(selected).toBeDefined();
+  expect(selected!.startMs).toBeGreaterThan(59_000);
+  expect(selected!.endMs - selected!.startMs).toBeLessThanOrEqual(60_000);
+  expect(
+    snapshot.exportClip({ startMs: 0, endMs: 120_000 })!.durationMs
+  ).toBeLessThanOrEqual(60_000);
+  expect(snapshot.resolveRange({ startMs: -1, endMs: 2000 })).toBeUndefined();
+  expect(
+    snapshot.resolveRange({ startMs: 0, endMs: snapshot.durationMs + 1 })
+  ).toBeUndefined();
+  expect(snapshot.resolveRange({ startMs: NaN, endMs: 2000 })).toBeUndefined();
+  expect(snapshot.resolveRange({ startMs: 2000, endMs: 1999 })).toBeUndefined();
 });

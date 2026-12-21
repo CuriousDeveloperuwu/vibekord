@@ -12,7 +12,7 @@ and a maintainable self-hosted chat platform. The active branch is
 | Automated checks | The parity run passed 2,934 Bun tests and 58 headless Chromium E2E tests, with two configured skips. The separate plugin suite passed all 17 tests. |
 | Linux packaging | The Linux x64 AppImage was built, extracted and verified. Installed runtime, portal and hardware coverage still need target-system checks. |
 | Open regressions | Firefox cases fail at received mono audio, including a Sharkord-only reference case. A consumer-close warning can appear at the end of a stream even when teardown completes. |
-| Release readiness | [RC8](https://github.com/CuriousDeveloperuwu/vibekord/releases/tag/v0.0.34-rc.8) is the current experimental candidate. Platform runtime, full interoperability, stability, security and distribution reviews remain open. |
+| Release readiness | [RC10](https://github.com/CuriousDeveloperuwu/vibekord/releases/tag/v0.0.34-rc.10) is the current experimental candidate. Platform runtime, full interoperability, stability, security and distribution reviews remain open. |
 
 See the [upstream comparison](docs/upstream-parity-0.1.4.md) and
 [regression and candidate review](docs/regression-release-0088-0089.md).
@@ -32,6 +32,41 @@ validate compatible and mismatched clients separately. The desktop shell loads
 the connected server's web client. Test mixed rooms with explicit reference
 versions and retain valid upstream simulcast alongside Vibekord's
 single-encoding sender path.
+
+## RC10 release
+
+[RC10](https://github.com/CuriousDeveloperuwu/vibekord/releases/tag/v0.0.34-rc.10)
+is published from revision `53d9db34`. Server and bundled web are
+`0.0.34-rc.10`, and desktop is `0.1.4-rc.10`. Both release workflows
+passed and all 24 files matched the candidate manifests and GitHub
+checksums before publication.
+
+## RC11 candidate
+
+- Viewer stream controls include inline volume, pause, presentation, replay,
+  picture-in-picture and pin as supported. Voice-stage fullscreen and the
+  double-click shortcut remain available. The clip editor adds a seekable
+  snapshot, thumbnails, trim handles and titles. Up to five opt-in buffers
+  retain up to 300 seconds or 256 MiB each. Exports are keyframe-aligned WebM
+  clips of up to 60 seconds and use the existing attachment permissions.
+- Rock, paper, scissors and coinflip use the optional negotiated
+  `voice-minigames-v1` extension. The server verifies voice membership and
+  reaction permission, enforces cooldowns and resolves results. Challenges
+  expire after 30 seconds. The initiator's choice stays private until a
+  result. Upstream routes and events remain available without negotiation.
+- KDE Wayland attempts to associate the exact portal-selected KWin window
+  with a unique PipeWire application or Steam audio process. Ambiguous
+  selections retain the explicit application picker. A window never falls
+  back to monitor audio. The standalone OBS helper and desktop are updated
+  together. The upstream desktop bridge contract remains unchanged.
+- The x86_64 Arch package installs the desktop launcher, Sharkord URI
+  handler and the same staged OBS helper, modules and notices as the AppImage.
+  Its updater checks for matching native packages and honors the candidate
+  toggle. Users install the chosen package with `pacman -U`.
+- Hardware verification remains open for KDE/Proton portal selection and
+  source switches, capture and audio isolation on physical Windows and Linux
+  systems, hardware encoders, native package upgrades on CachyOS and
+  EndeavourOS, and replay resource use with five simultaneous buffers.
 
 ## RC9 follow-up: replay and capture recovery
 
@@ -58,28 +93,52 @@ single-encoding sender path.
   require source selection while preserving the original deadline. Windows
   recovery rechecks the replacement window's class and, for app capture, title
   before adopting it. The renderer reuses unchanged native loss snapshots.
+- KDE Wayland follow-up: the selected portal Start response supplies
+  its PipeWire node ID to the desktop supervisor. If the backend lacks a
+  direct app ID, inspect the exact selected KWin video node's compositor
+  ownership and `kwin-screencast-<desktopFileName>` name. Match only a
+  unique explicit PipeWire application ID or exact process name (Steam
+  desktop IDs may additionally match the exact SteamAppId of an enumerated
+  audio process). On missing or ambiguous identity retain the original app
+  choice; never broaden a window to system audio. `pw-dump` is a bounded,
+  optional local lookup; no graph/window names are logged. See KWin
+  [ScreenCastManager](https://github.com/KDE/kwin/blob/v6.5.0/src/plugins/screencast/screencastmanager.cpp)
+  and [ScreenCastStream](https://github.com/KDE/kwin/blob/v6.5.0/src/plugins/screencast/screencaststream.cpp).
+  Five focused identity/matching tests and the portable portal state test
+  passed; full native GIO/D-Bus test, packaged build and KDE/Proton hardware
+  verification remain open. No server update is required for this feature.
 - RC10 preparation passed 3,054 workspace tests, 13 native Linux tests, two
   Chromium SFU tests covering replay export and the source-loss overlay, and
   four mixed Sharkord/Vibekord Chromium scenarios. Desktop bridge v6 was tested
   with the current client, RC9 bridge v5 and upstream bridge v1. Formatting,
   types, lint and both client builds passed.
-- Real Windows window restart, Wayland portal source and audio switching,
-  native encoder continuity and upload limits for larger clips remain
-  platform checks. This follow-up adds no server media protocol or migration.
+- The release smoke tests booted the packaged Linux server and AppImage, and
+  ran the Windows helper with `--help` under Wine. A 1920×1080 clip of 29.7
+  seconds and 19 MB was exported as VP8/Opus WebM and sent to a voice channel
+  on a disposable server.
+- Physical Windows window restart, Wayland portal source and audio switching,
+  sustained native encoder continuity and upload quota boundaries remain open.
+  This follow-up adds no server media protocol or migration.
 
-## RC9 candidate review
+## RC9 release review
 
-RC9 is integrated on the published RC8 source revision and includes viewer
-highlights, verified desktop updates and unified desktop settings. A muted
-video track can stop delivering frame callbacks. The highlight recorder now
-starts its mute deadline from the track event and releases the recorder when
-it expires. The SFU regression covers this path after exporting a WebM clip.
+[RC9](https://github.com/CuriousDeveloperuwu/vibekord/releases/tag/v0.0.34-rc.9)
+is published from revision `e447a75e`. Server and bundled web are
+`0.0.34-rc.9`, and desktop is `0.1.4-rc.9`. The two release workflows
+passed and all 24 release files matched the verified candidate manifests and
+GitHub checksums before publication.
 
-The candidate passed 3,047 workspace tests, 13 native Linux tests, formatting,
-lint, types and both client builds. Linux Electron verification used two
-Vibekord server sessions and a Sharkord bridge v1 client. Physical capture,
-the extended media soak, Firefox audio and the full Windows/Linux installer
-and rollback matrix remain open for the experimental release series.
+RC9 includes viewer highlights, verified desktop updates and unified desktop
+settings. The highlight recorder starts its mute deadline from the video
+track event so it releases resources even if the track stops delivering
+frame callbacks. The Chromium SFU test exercises the deadline after
+exporting a WebM clip.
+
+Verification included 3,047 workspace tests, 13 native Linux tests, two
+opt-in Chromium SFU scenarios, four mixed Chromium media scenarios, and
+packaged Linux server and AppImage smoke tests. Physical capture, the
+extended media soak, Firefox audio, and full installer and signing audits
+remain open for the experimental release series.
 
 ## Unified desktop settings
 
@@ -292,6 +351,27 @@ tests, both Chromium SFU tests and four mixed Sharkord/Vibekord Chromium
 scenarios passed. The stubbed preload preserved upstream bridge methods.
 The opt-in clip export and a fragmented VP8/Opus WebM decoded successfully.
 The known consumer visibility warning can still appear during stream teardown.
+
+## RC10 follow-up: voice minigames
+
+- Rock/paper/scissors and coinflip use a new negotiated voice extension.
+  A challenge is private, expires after 30 seconds, can be withdrawn by
+  its initiator and is released on disconnect or voice-channel exit.
+  The server resolves the choices, sends one result to subscribed members
+  of that voice runtime and never transmits the initiator's choice early.
+- Coin results are server-generated; the initiator receives a 30-second
+  cooldown, other present members receive 15 seconds, with non-additive
+  replacements and a 15-second room floor. The server independently checks
+  voice membership and the voice reaction permission. Read-only participants
+  can see results. No migration or changes to the upstream event stream.
+- Only one RPS challenge may be active per room; a one-second initiation
+  floor and existing reaction route rate limiter limit invitation spam.
+  The monochrome overlay uses the supplied hand artwork. Results appear
+  immediately for RPS; the coin animates to the server's chosen face.
+- Focused validation: five state-machine tests and seven protocol tests
+  passed under Node with the Bun-test adapter. The route integration test,
+  full workspace formatting, types, lint, build and actual mixed-client
+  room/overlay tests still require a full checkout and Bun.
 
 ## Viewer highlights (RC8 follow-up)
 

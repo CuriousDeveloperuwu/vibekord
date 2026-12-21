@@ -274,6 +274,32 @@ for (const ptt of [false, true]) {
             '[class~="group/screen-share-card"]'
           );
           const shareVideo = shareCard.locator('video');
+          const shareTile = shareCard.locator(
+            'xpath=ancestor::*[@data-card-id][1]'
+          );
+          const participant = receiver
+            .locator('[data-card-id]')
+            .filter({
+              hasNot: shareCard
+            })
+            .first();
+          await shareVideo.click();
+          await expect(shareTile).toHaveAttribute('data-focused', 'true');
+          await participant.click({ position: { x: 16, y: 55 } });
+          await expect(participant).toHaveAttribute('data-focused', 'true');
+          await expect(
+            shareCard.locator('[data-voice-overlay]:visible')
+          ).toHaveCount(0);
+          await participant.click({ position: { x: 16, y: 55 } });
+          await expect(receiver.locator('[data-focused]')).toHaveCount(0);
+          await receiver
+            .getByRole('button', { name: 'Grid fullscreen' })
+            .click();
+          await expect
+            .poll(() => receiver.evaluate(() => !!document.fullscreenElement))
+            .toBe(true);
+          await shareVideo.click();
+          await expect(shareTile).toHaveAttribute('data-focused', 'true');
           await shareCard.hover();
           const streamVolume = shareCard.getByRole('slider', {
             name: 'Stream volume'
@@ -288,10 +314,14 @@ for (const ptt of [false, true]) {
           await expect(streamVolume).toHaveValue('1');
           await shareCard.getByRole('button', { name: 'Mute stream' }).click();
           await expect(streamVolume).toHaveValue('0');
+          await expect(shareTile).toHaveAttribute('data-focused', 'true');
           await shareCard
             .getByRole('button', { name: 'Unmute stream' })
             .click();
           await expect(streamVolume).toHaveValue('1');
+          await shareVideo.click();
+          await expect(receiver.locator('[data-focused]')).toHaveCount(0);
+          await receiver.evaluate(() => document.exitFullscreen());
           await expect
             .poll(() =>
               shareVideo.evaluate((element) => {
@@ -300,16 +330,16 @@ for (const ptt of [false, true]) {
               })
             )
             .toBe(true);
+          await shareCard.hover();
           await shareCard.getByTitle('Highlights', { exact: true }).click();
           const clipEditor = receiver.getByRole('dialog', {
             name: 'Create clip'
           });
-          await clipEditor
-            .getByRole('button', { name: 'Enable buffer' })
-            .click();
           await expect(
-            clipEditor.getByRole('button', { name: 'Stop buffer' })
-          ).toBeVisible({ timeout: 20000 });
+            clipEditor.getByRole('button', {
+              name: 'Disable clipping for this streamer'
+            })
+          ).toBeVisible();
           const saveClip = clipEditor.getByRole('button', {
             name: 'Save clip'
           });
@@ -401,6 +431,15 @@ for (const ptt of [false, true]) {
               );
             })
             .toBe(true);
+          await receiver
+            .getByRole('combobox', { name: /^Crop to/ })
+            .selectOption('9:16');
+          await expect
+            .poll(async () => {
+              const frame = await viewport.boundingBox();
+              return frame ? frame.width / frame.height : 0;
+            })
+            .toBeCloseTo(9 / 16, 2);
           await receiver
             .getByRole('button', { name: 'Reset', exact: true })
             .click();

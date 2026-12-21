@@ -614,6 +614,8 @@ const startNativeCapture = async (
   let feedbackTimer: ReturnType<typeof setTimeout> | undefined;
   let bitrateTimeout: ReturnType<typeof setTimeout> | undefined;
   const bitratePolicy = createNativeBitratePolicy(selectedBitrate);
+  let appliedBitrate = startingBitrate;
+  let bitrateAckTimedOut = false;
   const pollFeedback = async () => {
     try {
       const sample = await relay?.getFeedback();
@@ -623,7 +625,14 @@ const startNativeCapture = async (
       // only one native command may be in flight.
       const canChange =
         !current.switching && current.bitratePending === undefined;
-      const bitrate = bitratePolicy.observe(feedback, canChange);
+      // Old servers that explicitly do not implement feedback keep their
+      // previous configured-bitrate behavior; do not treat a timeout as consent to ramp.
+      const legacyFeedback = relay?.feedbackNotImplemented();
+      const bitrate = legacyFeedback
+        ? canChange && appliedBitrate !== startingBitrate
+          ? startingBitrate
+          : undefined
+        : bitratePolicy.observe(feedback, canChange);
       if (bitrate !== undefined) {
         logger.info('Native upload budget requested', {
           bitrateKbps: bitrate,
@@ -634,7 +643,14 @@ const startNativeCapture = async (
         });
         current.bitratePending = bitrate;
         bitrateTimeout = setTimeout(() => {
-          logger.warn('Native bitrate acknowledgement timed out');
+          logger.warn('Native bitrate acknowledgement timed out', {
+            bitrateKbps: bitrate
+          });
+          if (current.bitratePending === bitrate) {
+            current.bitratePending = undefined;
+            bitrateAckTimedOut = true;
+            bitratePolicy.reconcile(appliedBitrate);
+          }
         }, 3000);
         stdin.write(`bitrate\t${bitrate}\n`);
       }
@@ -791,14 +807,28 @@ const startNativeCapture = async (
           logger.info('Native capture source recovered');
         }
       }
-      if (line === 'managed\tbitrate-ready') bitrateControl = true;
+      const bitrateReady = /^managed\tbitrate-ready(?:\t(\d+))?$/.exec(line);
+      if (bitrateReady) {
+        bitrateControl = true;
+        const actual = bitrateReady[1]
+          ? Number(bitrateReady[1])
+          : startingBitrate;
+        appliedBitrate = Math.max(500, Math.min(startingBitrate, actual));
+        bitratePolicy.reconcile(appliedBitrate);
+      }
+      const bitrateAck = /^managed\tbitrate-updated(?:\t(\d+))?$/.exec(line);
       if (
-        line === 'managed\tbitrate-updated' &&
-        current.bitratePending !== undefined
+        bitrateAck &&
+        current.bitratePending !== undefined &&
+        (bitrateAck[1]
+          ? Number(bitrateAck[1]) === current.bitratePending
+          : !bitrateAckTimedOut)
       ) {
         clearTimeout(bitrateTimeout);
+        appliedBitrate = current.bitratePending;
+        bitrateAckTimedOut = false;
         logger.info('Native upload budget changed', {
-          bitrateKbps: current.bitratePending
+          bitrateKbps: appliedBitrate
         });
         current.bitratePending = undefined;
       }

@@ -4,7 +4,8 @@ import { getServerHost } from '@/helpers/get-file-url';
 import { playSound } from '@/helpers/sounds';
 import { pushVoiceDebugEvent } from '@/helpers/voice-debug';
 import { i18n } from '@/i18n';
-import { cleanup, connectToTRPC, getTRPCClient } from '@/lib/trpc';
+import { createReconnectLoop } from '@/lib/reconnect-loop';
+import { cleanup, closeClient, connectToTRPC, getTRPCClient } from '@/lib/trpc';
 import {
   captureConnectionGuard,
   finishVibekordJoin,
@@ -186,119 +187,106 @@ export const disconnectFromServer = () => {
   unsubscribeFromServer?.();
 };
 
-const RECONNECT_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 8_000];
-
-let reconnectAttempt = 0;
-let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let reconnectDisconnectInfo: TDisconnectInfo | undefined;
-
-export const cancelReconnect = () => {
-  if (reconnectTimer) {
-    clearTimeout(reconnectTimer);
-    reconnectTimer = null;
-  }
-
-  reconnectAttempt = 0;
-  reconnectDisconnectInfo = undefined;
-};
 
 const abandonReconnect = () => {
   const info = reconnectDisconnectInfo;
-
   cleanup();
   setDisconnectInfo(info);
   playSound(SoundType.SERVER_DISCONNECTED);
 };
 
-// a reconnected socket starts unauthenticated: the server only sets ctx.authenticated and
-// tracks the user in joinServer, and every subscription sits behind that. so recovering a
-// dropped connection means replaying the whole join, not just reopening the transport.
-export const reconnectToServer = (info: TDisconnectInfo) => {
-  if (reconnectTimer) return;
-
-  const state = store.getState();
-
-  if (reconnectAttempt === 0 && !connectedSelector(state)) {
-    setConnected(false);
-    cleanup();
-
-    return;
-  }
-
-  setConnected(false);
-
-  reconnectDisconnectInfo = info;
-
-  const delay = RECONNECT_DELAYS_MS[reconnectAttempt];
-
-  if (delay === undefined) {
-    abandonReconnect();
-    return;
-  }
-
-  if (reconnectAttempt === 0) {
-    playSound(SoundType.SERVER_RECONNECTING);
-  }
-
-  reconnectAttempt += 1;
-
-  pushVoiceDebugEvent('ws', 'reconnect scheduled', {
-    attempt: reconnectAttempt,
-    delay,
-    code: info.code,
-    reason: info.reason
-  });
-
-  store.dispatch(
-    serverSliceActions.setReconnect({
-      attempt: reconnectAttempt,
-      maxAttempts: RECONNECT_DELAYS_MS.length,
-      nextAttemptAt: Date.now() + delay
-    })
-  );
-
-  reconnectTimer = setTimeout(async () => {
-    reconnectTimer = null;
-
-    store.dispatch(
-      serverSliceActions.setReconnect({
-        attempt: reconnectAttempt,
-        maxAttempts: RECONNECT_DELAYS_MS.length,
-        nextAttemptAt: null
-      })
-    );
-
+// Each failed transport gets exactly one retry. A fresh socket must repeat
+// handshake and join before protected subscriptions/media can recover.
+const reconnectLoop = createReconnectLoop({
+  attempt: async (isCurrent) => {
     try {
-      // connect() opens the password dialog instead of joining when the server asks for one,
-      // so reconnecting stays true until setInitialData clears it
-      const connected = await connect();
-      if (!connected) return;
-      cancelReconnect();
-      playSound(SoundType.SERVER_RECONNECTED);
-
-      pushVoiceDebugEvent('ws', 'reconnected', {
-        voiceChannelId: currentVoiceChannelIdSelector(store.getState())
-      });
+      const completed = await connect();
+      if (!isCurrent()) return 'retry';
+      if (!completed) {
+        closeClient();
+        return 'retry';
+      }
+      // A password or version dialog is not a successful authenticated join.
+      return connectedSelector(store.getState()) ? 'connected' : 'interaction';
     } catch (error) {
+      if (!isCurrent()) return 'retry';
       logDebug('reconnect attempt failed', error);
-
       pushVoiceDebugEvent('error', 'reconnect attempt failed', {
         error: String(error)
       });
-
-      const isAuthFailure =
+      const terminal =
         error instanceof TRPCClientError &&
         (error.data?.code === 'UNAUTHORIZED' ||
           error.data?.code === 'FORBIDDEN');
-
-      if (isAuthFailure) {
-        abandonReconnect();
-        return;
-      }
-
-      reconnectToServer(info);
+      closeClient();
+      return terminal ? 'terminal' : 'retry';
     }
-  }, delay);
+  },
+  onTimeout: () => {
+    if (connectedSelector(store.getState())) return 'connected';
+    pushVoiceDebugEvent('ws', 'reconnect handshake timed out', {});
+    // This also invalidates the pending handshake/join so a late reply cannot
+    // attach stale subscriptions to the next socket.
+    closeClient();
+    return 'retry';
+  },
+  onScheduled: (attempt, maxAttempts, delay) => {
+    if (attempt === 1) playSound(SoundType.SERVER_RECONNECTING);
+    pushVoiceDebugEvent('ws', 'reconnect scheduled', {
+      attempt,
+      delay,
+      code: reconnectDisconnectInfo?.code,
+      reason: reconnectDisconnectInfo?.reason
+    });
+    store.dispatch(
+      serverSliceActions.setReconnect({
+        attempt,
+        maxAttempts,
+        nextAttemptAt: Date.now() + delay
+      })
+    );
+  },
+  onStarted: (attempt, maxAttempts) => {
+    store.dispatch(
+      serverSliceActions.setReconnect({
+        attempt,
+        maxAttempts,
+        nextAttemptAt: null
+      })
+    );
+  },
+  onSettled: (outcome) => {
+    if (outcome === 'exhausted' || outcome === 'terminal') {
+      abandonReconnect();
+      return;
+    }
+    cancelReconnect();
+    if (outcome === 'connected') {
+      playSound(SoundType.SERVER_RECONNECTED);
+      pushVoiceDebugEvent('ws', 'reconnected', {
+        voiceChannelId: currentVoiceChannelIdSelector(store.getState())
+      });
+    }
+  }
+});
+
+export const cancelReconnect = () => {
+  reconnectLoop.cancel();
+  reconnectDisconnectInfo = undefined;
+  store.dispatch(serverSliceActions.setReconnect(null));
+};
+
+export const reconnectToServer = (info: TDisconnectInfo) => {
+  if (!reconnectLoop.active && !connectedSelector(store.getState())) {
+    setConnected(false);
+    cleanup();
+    return;
+  }
+  reconnectDisconnectInfo = info;
+  // Publish retry ownership before AutoLogin can see a disconnected state.
+  reconnectLoop.start();
+  setConnected(false);
 };
 
 export const jumpToMessage = (target: TMessageJumpToTarget) => {

@@ -52,16 +52,9 @@ describe('voice stage visibility', () => {
     ]);
   });
   test('a hidden pin does not force the remaining cards into pinned layout', () => {
-    expect(
-      getVisiblePinnedCardId([active, other], paused.id, false)
-    ).toBeUndefined();
+    expect(getVisiblePinnedCardId([active, other], paused.id)).toBeUndefined();
   });
-  test('grid fullscreen temporarily ignores a valid pin', () => {
-    expect(
-      getVisiblePinnedCardId([active, other], active.id, true)
-    ).toBeUndefined();
-    expect(getVisiblePinnedCardId([active, other], active.id, false)).toBe(
-      active.id
-    );
+  test('a valid pin remains selected regardless of fullscreen layout', () => {
+    expect(getVisiblePinnedCardId([active, other], active.id)).toBe(active.id);
   });
 });

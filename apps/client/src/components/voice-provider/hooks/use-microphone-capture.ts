@@ -26,6 +26,7 @@ import {
   type RefObject,
   type SetStateAction
 } from 'react';
+import { setRtpPriority } from '../rtp-priority';
 
 type TUseMicrophoneCaptureParams = {
   devices: TDeviceSettings;
@@ -269,6 +270,7 @@ const useMicrophoneCapture = ({
           return false;
         }
         localAudioProducer.current = audioProducer;
+        setRtpPriority(audioProducer.rtpSender, 'high').catch(() => undefined);
         setLocalAudioStream(transmitStream);
 
         voiceLogger.info('mic: producer created', {

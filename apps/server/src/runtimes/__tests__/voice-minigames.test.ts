@@ -85,7 +85,7 @@ describe('voice minigames', () => {
     }
   });
 
-  test('rejects self, unavailable peers and concurrent challenge; withdrawal is sender-only', () => {
+  test('rejects self, unavailable peers and concurrent challenge; only either challenge participant may cancel', () => {
     const f = fixture();
     try {
       for (const targetId of [1, 3, 4, 999])
@@ -99,8 +99,9 @@ describe('voice minigames', () => {
       expect(
         f.game.act(2, { type: 'challenge', targetId: 1, move: 'rock' })
       ).toBe(false);
-      expect(f.game.act(2, { type: 'cancel', id })).toBe(false);
-      expect(f.game.act(1, { type: 'cancel', id })).toBe(true);
+      expect(f.game.act(3, { type: 'cancel', id })).toBe(false);
+      expect(f.game.act(2, { type: 'cancel', id })).toBe(true);
+      expect(f.game.act(1, { type: 'cancel', id })).toBe(false);
       expect(f.state(2).challenge).toBeNull();
       expect(f.results(2)).toEqual([]);
     } finally {

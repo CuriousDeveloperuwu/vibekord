@@ -1,3 +1,4 @@
+import { Dialog } from '@/components/dialogs/dialogs';
 import { useSettingsForm } from '@/components/server-screens/settings-shell/use-settings-form';
 import {
   setMessageSentSound,
@@ -17,6 +18,7 @@ import {
   useNotifyPlugins,
   useNotifyReplies
 } from '@/features/app/hooks';
+import { openDialog } from '@/features/dialogs/actions';
 import { assertNotificationsPermission } from '@/helpers/assert-notifications-permission';
 import { notify } from '@/lib/notifications';
 import { Button, Group, SettingsSection, Switch } from '@sharkord/ui';
@@ -35,6 +37,7 @@ type TNotificationsValues = {
 
 const Notifications = memo(() => {
   const { t } = useTranslation('settings');
+  const { t: tDialogs } = useTranslation('dialogs');
   const all = useNotifyAllMessages();
   const mentions = useNotifyMentionsOnly();
   const dms = useNotifyDms();
@@ -90,6 +93,11 @@ const Notifications = memo(() => {
     [onChange]
   );
 
+  const handleCustomizeSounds = useCallback(
+    () => openDialog(Dialog.SOUNDS),
+    []
+  );
+
   const handleSendTest = useCallback(async () => {
     const granted = await assertNotificationsPermission();
 
@@ -142,7 +150,15 @@ const Notifications = memo(() => {
         />
       </Group>
       <Group label={t('soundsLabel')} description={t('soundsDesc')}>
-        <Switch checked={values.sounds} onCheckedChange={handleSoundsChange} />
+        <div className="flex items-center gap-3">
+          <Button variant="outline" onClick={handleCustomizeSounds}>
+            {tDialogs('customSoundManage')}
+          </Button>
+          <Switch
+            checked={values.sounds}
+            onCheckedChange={handleSoundsChange}
+          />
+        </div>
       </Group>
       <Group
         label={t('messageSentSoundLabel')}

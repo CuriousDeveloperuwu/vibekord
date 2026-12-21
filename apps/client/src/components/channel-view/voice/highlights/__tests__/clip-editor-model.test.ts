@@ -5,7 +5,10 @@ import {
   moveTrim,
   normalizeClipTitle
 } from '../clip-editor-model';
-import { createReplaySlots, MAX_ACTIVE_HIGHLIGHTS } from '../replay-slots';
+import {
+  createReplaySlots,
+  HIGHLIGHT_WARNING_THRESHOLD
+} from '../replay-slots';
 
 test('initial clip is the last 30 seconds or the available history', () => {
   expect(initialTrim(300_000)).toEqual({ startMs: 270_000, endMs: 300_000 });
@@ -41,19 +44,20 @@ test('clip titles become safe filenames while preserving Unicode', () => {
   expect(normalizeClipTitle('a'.repeat(200)).length).toBe(80);
 });
 
-test('five recorders may hold slots and a sixth waits for a release', () => {
+test('warns when crossing five buffers without refusing additional recorders', () => {
   const slots = createReplaySlots();
-  const releases = Array.from({ length: MAX_ACTIVE_HIGHLIGHTS }, () =>
-    slots.acquire()
+  let warnings = 0;
+  const releases = Array.from({ length: 8 }, () =>
+    slots.acquire(() => warnings++)
   );
-  for (const release of releases) expect(release).toBeDefined();
-  expect(slots.hasCapacity()).toBe(false);
-  expect(slots.acquire()).toBeUndefined();
-  releases[2]!();
-  const replacement = slots.acquire();
-  expect(replacement).toBeDefined();
-  releases[2]!();
-  expect(slots.hasCapacity()).toBe(false);
-  replacement!();
-  expect(slots.hasCapacity()).toBe(true);
+  expect(slots.count).toBe(8);
+  expect(warnings).toBe(1);
+  releases.forEach((release) => {
+    release();
+    release();
+  });
+  expect(slots.count).toBe(0);
+  for (let i = 0; i < HIGHLIGHT_WARNING_THRESHOLD; i++)
+    slots.acquire(() => warnings++);
+  expect(warnings).toBe(2);
 });

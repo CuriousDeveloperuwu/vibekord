@@ -4,9 +4,17 @@ import {
   useCan,
   useChannelCan,
   useIsConnected,
-  usePublicServerSettings
+  usePublicServerSettings,
+  useServerId
 } from '@/features/server/hooks';
+import { useOwnUserId } from '@/features/server/users/hooks';
 import { store } from '@/features/store';
+import {
+  setClippingDisabled,
+  setStreamerClippingDisabled,
+  streamerPreferenceKey,
+  useLocalVoicePreferences
+} from '@/helpers/local-voice-preferences';
 import { uploadFile } from '@/helpers/upload-file';
 import { getTRPCClient } from '@/lib/trpc';
 import { captureConnectionGuard } from '@/lib/vibekord-connection';
@@ -37,7 +45,6 @@ import { useFullscreenPortalContainer } from '../hooks/use-fullscreen';
 import { ClipEditor } from './clip-editor';
 import { clipFilename, normalizeClipTitle } from './clip-editor-model';
 import {
-  canStartHighlightRecorder,
   startHighlightRecorder,
   supportsHighlights,
   type THighlightRecorder
@@ -46,6 +53,7 @@ import type { TReplayRange, TReplaySnapshot } from './webm-replay';
 
 type TProps = {
   videoRef: RefObject<HTMLVideoElement | null>;
+  streamerId: number;
   stream: MediaStream | undefined;
   audio: MediaStream | undefined;
   enabled: boolean;
@@ -58,6 +66,7 @@ const stopEvent = (event: SyntheticEvent) => event.stopPropagation();
 export const HighlightButton = memo(
   ({
     videoRef,
+    streamerId,
     stream,
     audio,
     enabled,
@@ -66,6 +75,13 @@ export const HighlightButton = memo(
     onEditingChange
   }: TProps) => {
     const { t } = useTranslation('common');
+    const ownId = useOwnUserId();
+    const serverId = useServerId();
+    const localPrefs = useLocalVoicePreferences();
+    const key = streamerPreferenceKey(serverId ?? '', ownId ?? 0, streamerId);
+    const streamerDisabled = localPrefs.disabledStreamers.includes(key);
+    const bufferingEnabled = !localPrefs.clippingDisabled && !streamerDisabled;
+    const failed = useRef(false);
     const container = useFullscreenPortalContainer();
     const channelId = useCurrentVoiceChannelId();
     const connected = useIsConnected();
@@ -84,7 +100,8 @@ export const HighlightButton = memo(
     const [open, setOpen] = useState(false);
     const [sending, setSending] = useState(false);
     const supported = supportsHighlights();
-    const allowed = enabled && connected && !!channelId && !!stream;
+    const allowed =
+      bufferingEnabled && enabled && connected && !!channelId && !!stream;
     const canShare =
       allowed &&
       !!channelId &&
@@ -106,7 +123,7 @@ export const HighlightButton = memo(
       alive.current = true;
       setActive(false);
       setSeconds(0);
-      setOpen(false);
+      failed.current = false;
       clearSnapshot();
       return () => {
         alive.current = false;
@@ -118,6 +135,7 @@ export const HighlightButton = memo(
 
     const start = useCallback(() => {
       if (
+        failed.current ||
         recorder.current ||
         !allowed ||
         !supported ||
@@ -125,10 +143,6 @@ export const HighlightButton = memo(
         document.hidden
       )
         return;
-      if (!canStartHighlightRecorder()) {
-        toast.error(t('highlightBufferLimit'));
-        return;
-      }
       const video = videoRef.current;
       const track = stream.getVideoTracks()[0];
       if (
@@ -141,7 +155,6 @@ export const HighlightButton = memo(
         track.muted ||
         track.readyState !== 'live'
       ) {
-        toast.error(t('highlightNotReady'));
         return;
       }
       try {
@@ -151,6 +164,10 @@ export const HighlightButton = memo(
           video,
           videoStream: stream,
           audioStream: audio,
+          onManyBuffers: () =>
+            toast.warning(t('highlightManyBuffers'), {
+              id: 'highlight-buffer-performance'
+            }),
           onSeconds: (value) => {
             if (alive.current) setSeconds(value);
           },
@@ -160,26 +177,33 @@ export const HighlightButton = memo(
             setActive(false);
             setSeconds(0);
             clearSnapshot();
-            if (reason === 'unavailable') setOpen(false);
-            if (reason === 'error') toast.error(t('highlightFailed'));
+            if (reason !== 'stopped') setOpen(false);
+            if (reason === 'error') {
+              failed.current = true;
+              toast.error(t('highlightFailed'));
+            }
           }
         });
         setActive(true);
       } catch {
+        failed.current = true;
         toast.error(t('highlightFailed'));
       }
     }, [allowed, supported, videoRef, stream, audio, t, clearSnapshot]);
 
-    // The existing MediaRecorder path is opt-in. Do not start a second
-    // encoder automatically for every watched stream. The snapshot/editor
-    // interface can be reused by an encoded-frame replay backend.
-    const toggle = useCallback(() => {
-      if (recorder.current) {
-        recorder.current.stop();
-        return;
-      }
+    // A stream may not have a decoded frame yet when the card mounts.
+    // Wait for readiness and recover after temporary mute/visibility changes.
+    useEffect(() => {
+      if (!allowed || !supported) return;
       start();
-    }, [start]);
+      const timer = setInterval(start, 1000);
+      return () => clearInterval(timer);
+    }, [allowed, supported, start]);
+
+    const toggle = useCallback(() => {
+      setStreamerClippingDisabled(key, !streamerDisabled);
+    }, [key, streamerDisabled]);
+    const enableGlobal = useCallback(() => setClippingDisabled(false), []);
 
     const makeSnapshot = useCallback(() => {
       if (snapshotRef.current || attemptedSnapshot.current || !recorder.current)
@@ -203,7 +227,12 @@ export const HighlightButton = memo(
       if (open && active && seconds >= 1 && !snapshot) makeSnapshot();
     }, [open, active, seconds, snapshot, makeSnapshot]);
 
-    const editing = open && !!snapshot;
+    const editing = open && bufferingEnabled && !!snapshot;
+    const emptyMessage = streamerDisabled
+      ? 'highlightStreamerDisabled'
+      : active
+        ? 'highlightNotReady'
+        : 'highlightConsent';
     useEffect(() => {
       onEditingChange(editing);
       return () => onEditingChange(false);
@@ -296,9 +325,13 @@ export const HighlightButton = memo(
       [channelId, canShare, maxUploadBytes, t]
     );
 
-    if (!supported) return null;
+    if (!supported && !localPrefs.clippingDisabled) return null;
     return (
-      <Dialog fullscreen open={open} onOpenChange={changeOpen}>
+      <Dialog
+        fullscreen={!localPrefs.clippingDisabled}
+        open={open}
+        onOpenChange={changeOpen}
+      >
         <DialogTrigger asChild>
           <IconButton
             icon={Scissors}
@@ -313,7 +346,7 @@ export const HighlightButton = memo(
           />
         </DialogTrigger>
         <DialogContent
-          fullscreen
+          fullscreen={!localPrefs.clippingDisabled}
           container={container}
           onClick={stopEvent}
           onMouseDown={stopEvent}
@@ -323,57 +356,82 @@ export const HighlightButton = memo(
           onWheel={stopEvent}
           onContextMenu={stopEvent}
         >
-          <div className="mx-auto flex w-full max-w-[96rem] shrink-0 items-center justify-between gap-3">
-            <div className="min-w-0 space-y-1">
-              <DialogTitle>{t('highlightEditor')}</DialogTitle>
+          {localPrefs.clippingDisabled ? (
+            <div className="space-y-4">
+              <DialogTitle>{t('highlightDisabledTitle')}</DialogTitle>
               <DialogDescription>
-                {active
-                  ? t('highlightBuffered', { seconds })
-                  : t('highlightConsent')}
+                {t('highlightDisabledPrompt')}
               </DialogDescription>
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              {snapshot && active && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={refresh}
-                  disabled={sending}
-                >
-                  {t('highlightRefresh')}
+              <div className="flex justify-end gap-2">
+                <Button variant="outline" onClick={close}>
+                  {t('highlightNo')}
                 </Button>
-              )}
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={toggle}
-                disabled={(!allowed && !active) || sending}
-              >
-                {t(active ? 'highlightStop' : 'highlightEnable')}
-              </Button>
-              <Button
-                size="icon"
-                variant="ghost"
-                onClick={close}
-                aria-label={t('highlightClose')}
-              >
-                <X className="size-5" />
-              </Button>
+                <Button onClick={enableGlobal}>{t('highlightYes')}</Button>
+              </div>
             </div>
-          </div>
-          {snapshot ? (
-            <ClipEditor
-              key={snapshotVersion}
-              snapshot={snapshot}
-              onSave={save}
-              onShare={share}
-              canShare={canShare}
-              sending={sending}
-            />
           ) : (
-            <div className="flex flex-1 items-center justify-center p-8 text-center text-muted-foreground">
-              {t(active ? 'highlightNotReady' : 'highlightConsent')}
-            </div>
+            <>
+              <div className="mx-auto flex w-full max-w-[96rem] shrink-0 items-center justify-between gap-3">
+                <div className="min-w-0 space-y-1">
+                  <DialogTitle>{t('highlightEditor')}</DialogTitle>
+                  <DialogDescription>
+                    {active
+                      ? t('highlightBuffered', { seconds })
+                      : t(
+                          streamerDisabled
+                            ? 'highlightStreamerDisabled'
+                            : 'highlightConsent'
+                        )}
+                  </DialogDescription>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  {snapshot && active && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={refresh}
+                      disabled={sending}
+                    >
+                      {t('highlightRefresh')}
+                    </Button>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={toggle}
+                    disabled={sending}
+                  >
+                    {t(
+                      streamerDisabled
+                        ? 'highlightEnableStreamer'
+                        : 'highlightDisableStreamer'
+                    )}
+                  </Button>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    onClick={close}
+                    aria-label={t('highlightClose')}
+                  >
+                    <X className="size-5" />
+                  </Button>
+                </div>
+              </div>
+              {snapshot ? (
+                <ClipEditor
+                  key={snapshotVersion}
+                  snapshot={snapshot}
+                  onSave={save}
+                  onShare={share}
+                  canShare={canShare}
+                  sending={sending}
+                />
+              ) : (
+                <div className="flex flex-1 items-center justify-center p-8 text-center text-muted-foreground">
+                  {t(emptyMessage)}
+                </div>
+              )}
+            </>
           )}
         </DialogContent>
       </Dialog>

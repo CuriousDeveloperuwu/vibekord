@@ -16,7 +16,7 @@ import { getFileUrl } from '@/helpers/get-file-url';
 import { cn } from '@/lib/utils';
 import { PluginSlot, StreamKind } from '@sharkord/shared';
 import { HeadphoneOff, MicOff, Monitor, Video } from 'lucide-react';
-import { memo, useCallback, useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CardTheme } from './card-theme';
 import {
@@ -25,16 +25,11 @@ import {
   cardControlsClass,
   cardDensity
 } from './helpers';
-import {
-  PinnedCardType,
-  type TPinnedCard
-} from './hooks/use-pin-card-controller';
 import { useStreamVisibility } from './hooks/use-stream-visibility';
 import { useVoiceRefs } from './hooks/use-voice-refs';
 import { PauseButton } from './pause-button';
 import { PausedStreamOverlay } from './paused-stream-overlay';
 import { PictureInPictureButton } from './picture-in-picture-button';
-import { PinButton } from './pin-button';
 import { QualityButton } from './quality-button';
 import { VoiceReactions } from './voice-reactions';
 import { VolumeButton } from './volume-button';
@@ -42,10 +37,6 @@ import { VolumeButton } from './volume-button';
 type TVoiceUserCardProps = {
   userId: number;
   channelId: number;
-  cardId: string;
-  onPin: (card: TPinnedCard) => void;
-  onUnpin: () => void;
-  showPinControls?: boolean;
   voiceUser: TVoiceUser;
   className?: string;
   isPinned?: boolean;
@@ -56,12 +47,8 @@ const VoiceUserCard = memo(
   ({
     userId,
     channelId,
-    cardId,
-    onPin,
-    onUnpin,
     className,
     isPinned = false,
-    showPinControls = true,
     voiceUser,
     isAnyCardPinned = false
   }: TVoiceUserCardProps) => {
@@ -91,14 +78,6 @@ const VoiceUserCard = memo(
     const micTitle = voiceUser.state.serverMuted
       ? t('mutedByModerator')
       : undefined;
-
-    const handlePinToggle = useCallback(() => {
-      if (isPinned) {
-        onUnpin?.();
-      } else {
-        onPin({ id: cardId, type: PinnedCardType.USER, userId: userId });
-      }
-    }, [isPinned, onPin, onUnpin, cardId, userId]);
 
     const pluginSlotProps = useMemo(
       () => ({ channelId, userId }),
@@ -167,8 +146,10 @@ const VoiceUserCard = memo(
 
           <div
             data-voice-overlay
+            data-voice-controls
             className={cn(
-              'absolute top-0 left-0 z-10 flex items-center gap-1',
+              isCompact && 'hidden!',
+              'pointer-events-none absolute top-0 left-0 z-10 flex items-center gap-1 [&>*]:pointer-events-auto',
               density.inset
             )}
           >
@@ -180,7 +161,9 @@ const VoiceUserCard = memo(
 
           <div
             data-voice-overlay
+            data-voice-controls
             className={cn(
+              isCompact && 'hidden!',
               'absolute top-0 right-0 z-10 justify-end',
               density.inset,
               'hidden group-hover/voice-user-card:flex pointer-coarse:flex',
@@ -188,45 +171,39 @@ const VoiceUserCard = memo(
             )}
           >
             <div className={cardControlsClass(isCompact)}>
-              {!isOwnUser && (
-                <VolumeButton
-                  volumeKey={volumeKey}
-                  size={density.icon}
-                  className={cardControlClass()}
-                />
-              )}
-              {hasVideoStream && !isOwnUser && (
-                <PauseButton
-                  streamId={userId}
-                  kind={StreamKind.VIDEO}
-                  size={density.icon}
-                  className={cardControlClass()}
-                />
-              )}
-              {showQualityControl && (
-                <QualityButton
-                  streamId={userId}
-                  kind={StreamKind.VIDEO}
-                  disabled={!isSimulcastConsumer(userId, StreamKind.VIDEO)}
-                  size={density.icon}
-                  className={cardControlClass()}
-                />
-              )}
-              {hasVideoStream && (
-                <PictureInPictureButton
-                  videoRef={videoRef}
-                  size={density.icon}
-                  className={cardControlClass()}
-                />
-              )}
-              {showPinControls && (
-                <PinButton
-                  isPinned={isPinned}
-                  handlePinToggle={handlePinToggle}
-                  size={density.icon}
-                  className={cardControlClass(isPinned)}
-                />
-              )}
+              <div className={isCompact ? 'hidden' : 'contents'}>
+                {!isOwnUser && (
+                  <VolumeButton
+                    volumeKey={volumeKey}
+                    size={density.icon}
+                    className={cardControlClass()}
+                  />
+                )}
+                {hasVideoStream && !isOwnUser && (
+                  <PauseButton
+                    streamId={userId}
+                    kind={StreamKind.VIDEO}
+                    size={density.icon}
+                    className={cardControlClass()}
+                  />
+                )}
+                {showQualityControl && (
+                  <QualityButton
+                    streamId={userId}
+                    kind={StreamKind.VIDEO}
+                    disabled={!isSimulcastConsumer(userId, StreamKind.VIDEO)}
+                    size={density.icon}
+                    className={cardControlClass()}
+                  />
+                )}
+                {hasVideoStream && (
+                  <PictureInPictureButton
+                    videoRef={videoRef}
+                    size={density.icon}
+                    className={cardControlClass()}
+                  />
+                )}
+              </div>
             </div>
           </div>
 

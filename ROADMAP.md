@@ -41,6 +41,50 @@ is published from revision `53d9db34`. Server and bundled web are
 passed and all 24 files matched the candidate manifests and GitHub
 checksums before publication.
 
+## RC12 candidate
+
+- Click a voice tile to focus it, click it again to return to the grid, or
+  click a different tile to switch focus. Keep the keyed video elements and
+  participant strip stable in stage fullscreen. Controls and portals do not
+  toggle focus. Pin and zoom buttons and the competing card double-click
+  fullscreen shortcut are removed. Compact tiles have no stream controls;
+  normal controls and the inline volume bar are centered.
+- Add only 9:16 portrait framing to the local crop presets, preserving the
+  automatic source geometry and saved target preference.
+- A single reconnect owner schedules up to five attempts after 2, 8, 12, 16
+  and 22 seconds (60 seconds of waits) with a 10-second handshake deadline.
+  Invalidate stale WebSocket callbacks and prevent auto-login racing recovery.
+  Confine the reconnect overlay to the server web view, exit voice fullscreen
+  on disconnection and leave the separate desktop server rail selectable.
+  The server-updated dialog requests a fresh same-origin HTML URL.
+- Coin/RPS results expire after three seconds in the voice-stage tile area.
+  Local hide-games preference suppresses results and invitations and
+  automatically cancels an incoming challenge using the existing cancel
+  action. Only the sender or recipient in the authorized voice runtime may
+  cancel; no change to negotiated wire shapes or permissions.
+- Supported viewed screen shares buffer by default with the existing
+  MediaRecorder path. No concurrent count limit; notify once when crossing
+  five active recorders. Retain the five-minute/256 MiB per-recorder and
+  60-second clip bounds, pause/deafen/visibility cleanup and local consent
+  boundaries. Per-server/viewer/streamer opt-outs and the renderer-wide
+  disable preference persist locally; the button offers reactivation. Other
+  viewers' clipping is unaffected. No encoded-frame ring buffer yet.
+- Existing notification sound events support local per-origin custom audio
+  files up to 2 MiB / 10 seconds, preview and reset. No remote uploads or
+  desktop bridge changes; unavailable files fall back to default sounds.
+- Dynamic-bitrate OBS encoders start conservatively and recover quickly on
+  healthy feedback up to the configured ceiling; fixed-bitrate encoders and
+  benchmarks preserve the selected rate. Respond earlier to shared-uplink
+  delay, reserve capacity for voice, reconcile missing bitrate ACKs and retain
+  configured-rate behavior if a legacy server explicitly lacks feedback.
+  Chromium uses relative RTP priority and a bounded queue-delay cap alongside
+  its existing single-encoding CPU guard; the browser's congestion controller
+  remains authoritative. No guarantee of QoS outside the local sender.
+- Native NVENC P3, QSV TU6 and AMF speed favor realtime frame pacing over
+  compression efficiency. Preserve codec/CBR/low-latency settings. Physical
+  60 fps, bitrate transitions, severe/repeated congestion, and real hardware
+  encoder support still require Windows/Linux measurements.
+
 ## RC11 release
 
 [RC11](https://github.com/CuriousDeveloperuwu/vibekord/releases/tag/v0.0.34-rc.11)

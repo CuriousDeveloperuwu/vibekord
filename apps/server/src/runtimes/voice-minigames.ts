@@ -186,7 +186,7 @@ class VoiceMinigames {
     const c = this.challenge;
     if (!c || action.id !== c.id) return false;
     if (action.type === 'cancel') {
-      if (userId !== c.from) return false;
+      if (userId !== c.from && userId !== c.to) return false;
       this.clearChallenge();
       this.publishState();
       return true;

@@ -14,7 +14,7 @@ import { Connect } from '@/screens/connect';
 import { Disconnected } from '@/screens/disconnected';
 import { LoadingApp } from '@/screens/loading-app';
 import { Spinner } from '@sharkord/ui';
-import { lazy, memo, Suspense } from 'react';
+import { lazy, memo, Suspense, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDocumentTitle } from './hooks/use-document-title';
 import { useOidcAutoRedirect } from './hooks/use-oidc-auto-redirect';
@@ -36,6 +36,12 @@ const Routing = memo(() => {
 
   useDocumentTitle();
   useOidcAutoRedirect();
+  useEffect(() => {
+    // Restore the desktop server rail if a server fails in voice fullscreen.
+    if (isReconnecting && document.fullscreenElement) {
+      document.exitFullscreen().catch(() => undefined);
+    }
+  }, [isReconnecting]);
 
   if (isAppLoading || isPluginsLoading) {
     return (
@@ -56,10 +62,9 @@ const Routing = memo(() => {
   }
 
   return (
-    <>
+    <div className="relative isolate h-full min-h-0 w-full">
       {isReconnecting && <ReconnectingOverlay />}
-
-      <div className="contents" inert={isReconnecting}>
+      <div className="size-full" inert={isReconnecting}>
         <Suspense
           fallback={
             <div
@@ -73,7 +78,7 @@ const Routing = memo(() => {
           <ServerView />
         </Suspense>
       </div>
-    </>
+    </div>
   );
 });
 

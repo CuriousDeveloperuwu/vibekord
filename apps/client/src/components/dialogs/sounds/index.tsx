@@ -1,25 +1,21 @@
 import type { TDialogBaseProps } from '@/components/dialogs/types';
-import { SoundType } from '@/features/server/types';
-import { getSoundTypes, playSound } from '@/helpers/sounds';
+import { getSoundTypes } from '@/helpers/sounds';
 import {
-  Button,
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
   Separator
 } from '@sharkord/ui';
-import { memo, useCallback } from 'react';
+import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 
-const soundRows: SoundType[] = getSoundTypes();
+import { SoundRow } from './sound-row';
+
+const soundRows = getSoundTypes();
 
 const SoundsDialog = memo(({ isOpen, close }: TDialogBaseProps) => {
   const { t } = useTranslation('dialogs');
-
-  const onPlay = useCallback((type: SoundType) => {
-    playSound(type);
-  }, []);
 
   return (
     <Dialog open={isOpen} onOpenChange={close}>
@@ -35,22 +31,13 @@ const SoundsDialog = memo(({ isOpen, close }: TDialogBaseProps) => {
           </DialogHeader>
 
           <div className="overflow-y-auto px-6 py-4">
+            <p className="mb-3 text-sm text-muted-foreground">
+              {t('customSoundHint')}
+            </p>
             <div className="space-y-3">
               {soundRows.map((sound, index) => (
                 <div key={sound}>
-                  <div className="flex items-center justify-between gap-4 py-2">
-                    <div className="min-w-0 break-all font-mono text-sm text-muted-foreground">
-                      {sound}
-                    </div>
-
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => onPlay(sound)}
-                    >
-                      {t('playSound')}
-                    </Button>
-                  </div>
+                  <SoundRow sound={sound} />
 
                   {index < soundRows.length - 1 && <Separator />}
                 </div>

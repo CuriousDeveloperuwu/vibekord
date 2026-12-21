@@ -268,3 +268,16 @@ describe('automatic source geometry', () => {
     ).toBe(823);
   });
 });
+
+test('portrait crop is centered and survives matching source geometry', () => {
+  const prefs = { ...defaultPresentation, ratio: '9:16' as const };
+  expect(getCrop({ width: 1920, height: 1080 }, prefs)).toEqual({
+    left: 656,
+    top: 0,
+    width: 608,
+    height: 1080
+  });
+  expect(isTargetCropActive({ width: 1080, height: 1920 }, prefs)).toBe(false);
+  expect(isTargetCropActive({ width: 1920, height: 1080 }, prefs)).toBe(true);
+  expect(normalizePresentation(prefs).ratio).toBe('9:16');
+});

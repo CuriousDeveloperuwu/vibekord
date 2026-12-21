@@ -1,6 +1,11 @@
-// A slow CPU-only safety valve above Chromium's own congestion controller.
-// Never infer bandwidth pressure from a static screen or change the negotiated
-// codec, bitrate ceiling, SVC/simulcast layout, or receiver layer preference.
+import {
+  createScreenUploadBudget,
+  readScreenUploadSample
+} from './screen-upload-budget';
+
+// CPU safety valve and queue-delay guard above Chromium's congestion controller.
+// Never infer bandwidth pressure from a static screen. Keep the configured
+// ceiling, negotiated codec, SVC/simulcast layout and receiver layer preference.
 const POLL_MS = 3000;
 const DOWN_SAMPLES = 3;
 const UP_SAMPLES = 8;
@@ -145,6 +150,7 @@ type TOptions = {
   isCurrent: () => boolean;
   onChange: (step: number, cap: number) => void;
   onError: (error: unknown) => void;
+  onBudgetChange?: (bps: number) => void;
 };
 
 // One non-overlapping timer per live screen producer. Stop is idempotent and
@@ -154,7 +160,8 @@ export const startAdaptiveScreenShare = ({
   contentHint,
   isCurrent,
   onChange,
-  onError
+  onError,
+  onBudgetChange
 }: TOptions) => {
   if (!sender || typeof sender.getStats !== 'function') return () => {};
   const motion = contentHint === 'motion';
@@ -164,6 +171,8 @@ export const startAdaptiveScreenShare = ({
   let track: MediaStreamTrack | null = null;
   let original: number | undefined;
   let applied: number | undefined;
+  let budget: ReturnType<typeof createScreenUploadBudget> | undefined;
+  let budgetRelinquished = false;
   const stop = () => {
     stopped = true;
     clearTimeout(timer);
@@ -189,7 +198,8 @@ export const startAdaptiveScreenShare = ({
         policy.resetEvidence();
         return;
       }
-      const sample = readAdaptiveSample(await sender.getStats());
+      const stats = await sender.getStats();
+      const sample = readAdaptiveSample(stats);
       if (
         !current() ||
         sender.track !== active ||
@@ -237,6 +247,28 @@ export const startAdaptiveScreenShare = ({
       if (cap !== applied) {
         stop();
         return;
+      }
+      // Share the existing sender writer so CPU adaptation cannot race a
+      // bitrate transaction. The user's original maximum remains the ceiling.
+      if (
+        !budgetRelinquished &&
+        typeof encoding.maxBitrate === 'number' &&
+        Number.isFinite(encoding.maxBitrate) &&
+        encoding.maxBitrate > 0
+      ) {
+        budget ??= createScreenUploadBudget(encoding.maxBitrate);
+        if (budget.cap !== encoding.maxBitrate) {
+          budgetRelinquished = true;
+        } else {
+          const bitrate = budget.observe(readScreenUploadSample(stats));
+          if (bitrate !== undefined) {
+            if (!current() || sender.track !== active) return;
+            encoding.maxBitrate = bitrate;
+            await sender.setParameters(parameters);
+            if (current()) onBudgetChange?.(bitrate);
+            return;
+          }
+        }
       }
       const next = policy.observe(sample);
       if (next === undefined || !sample) return;

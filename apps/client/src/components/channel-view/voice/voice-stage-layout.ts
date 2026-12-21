@@ -29,10 +29,9 @@ const getVisibleVoiceCards = <T extends TVoiceStageCard>(
 
 const getVisiblePinnedCardId = (
   cards: TVoiceStageCard[],
-  pinnedId: string | undefined,
-  gridFullscreen: boolean
+  pinnedId: string | undefined
 ): string | undefined => {
-  if (gridFullscreen || !cards.some((card) => card.id === pinnedId)) {
+  if (!cards.some((card) => card.id === pinnedId)) {
     return undefined;
   }
 

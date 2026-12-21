@@ -1,5 +1,12 @@
 export const presentationModes = ['off', 'nis', 'fsr', 'cas'] as const;
-export const cropRatios = ['original', '16:9', '21:9', '4:3', '1:1'] as const;
+export const cropRatios = [
+  'original',
+  '16:9',
+  '9:16',
+  '21:9',
+  '4:3',
+  '1:1'
+] as const;
 export type TPresentationMode = (typeof presentationModes)[number];
 export type TCropRatio = (typeof cropRatios)[number];
 
@@ -53,6 +60,7 @@ export const normalizePresentation = (
 
 const aspects: Record<Exclude<TCropRatio, 'original'>, number> = {
   '16:9': 16 / 9,
+  '9:16': 9 / 16,
   '21:9': 21 / 9,
   '4:3': 4 / 3,
   '1:1': 1

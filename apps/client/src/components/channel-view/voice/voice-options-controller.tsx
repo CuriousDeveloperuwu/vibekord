@@ -13,6 +13,10 @@ import {
   useShowUserBannersInVoice
 } from '@/features/server/voice/hooks';
 import {
+  setHideVoiceGames,
+  useLocalVoicePreferences
+} from '@/helpers/local-voice-preferences';
+import {
   Button,
   IconButton,
   Popover,
@@ -38,6 +42,7 @@ const VoiceOptionsController = memo((props: TVoiceOptionsControllerProps) => {
   const fullscreenContainer = useFullscreenPortalContainer();
   const { t } = useTranslation(['topbar', 'common']);
   const hideNonVideoParticipants = useHideNonVideoParticipants();
+  const { hideVoiceGames } = useLocalVoicePreferences();
   const hidePausedStreams = useHidePausedStreams();
   const showUserBanners = useShowUserBannersInVoice();
   const hideOwnScreenShare = useHideOwnScreenShare();
@@ -95,6 +100,20 @@ const VoiceOptionsController = memo((props: TVoiceOptionsControllerProps) => {
           <h4 className="font-medium text-sm cursor-default mb-3">
             {t('voiceOptions')}
           </h4>
+
+          <div className="flex items-center justify-between space-x-3">
+            <label
+              htmlFor={`${id}-hide-voice-games`}
+              className="text-sm cursor-pointer flex-1"
+            >
+              {t('common:hideVoiceGames')}
+            </label>
+            <Switch
+              id={`${id}-hide-voice-games`}
+              checked={hideVoiceGames}
+              onCheckedChange={setHideVoiceGames}
+            />
+          </div>
 
           <div className="flex items-center justify-between space-x-3">
             <span

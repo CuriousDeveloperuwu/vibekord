@@ -12,8 +12,8 @@ import { useStreamQualityData } from '@/hooks/use-stream-quality-data';
 import { cn } from '@/lib/utils';
 import { StreamKind } from '@sharkord/shared';
 import { IconButton } from '@sharkord/ui';
-import { Lock, Monitor, ZoomIn, ZoomOut } from 'lucide-react';
-import { memo, useCallback, useState } from 'react';
+import { Lock, Monitor } from 'lucide-react';
+import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CardTheme } from './card-theme';
 import {
@@ -23,19 +23,13 @@ import {
   cardDensity
 } from './helpers';
 import { HighlightButton } from './highlights/highlight-button';
-import { useFullscreen } from './hooks/use-fullscreen';
-import {
-  PinnedCardType,
-  type TPinnedCard
-} from './hooks/use-pin-card-controller';
-import { useScreenShareZoom } from './hooks/use-screen-share-zoom';
+import { useFullscreenPortalContainer } from './hooks/use-fullscreen';
 import { useStreamVisibility } from './hooks/use-stream-visibility';
 import { useVoiceRefs } from './hooks/use-voice-refs';
 import { OwnScreenShareInfo } from './own-screen-share-info';
 import { PauseButton } from './pause-button';
 import { PausedStreamOverlay } from './paused-stream-overlay';
 import { PictureInPictureButton } from './picture-in-picture-button';
-import { PinButton } from './pin-button';
 import { QualityButton } from './quality-button';
 import { SourceLossOverlay } from './source-loss-overlay';
 import { StreamAudio } from './stream-audio';
@@ -50,11 +44,7 @@ import { StreamVolumeSlider } from './volume-button';
 type TScreenShareCardProps = {
   userId: number;
   isPinned?: boolean;
-  cardId: string;
-  onPin: (card: TPinnedCard) => void;
-  onUnpin: () => void;
   className?: string;
-  showPinControls: boolean;
   isAnyCardPinned?: boolean;
   graceSeconds?: number;
 };
@@ -63,11 +53,7 @@ const ScreenShareCard = memo(
   ({
     userId,
     isPinned = false,
-    cardId,
-    onPin,
-    onUnpin,
     className,
-    showPinControls = true,
     isAnyCardPinned = false,
     graceSeconds
   }: TScreenShareCardProps) => {
@@ -123,45 +109,7 @@ const ScreenShareCard = memo(
       StreamKind.SCREEN
     );
 
-    const {
-      containerRef,
-      isZoomEnabled,
-      zoom,
-      position,
-      isDragging,
-      handleToggleZoom,
-      handleWheel,
-      handleMouseDown,
-      handleMouseMove,
-      handleMouseUp,
-      getCursor,
-      resetZoom
-    } = useScreenShareZoom();
-
-    const {
-      isFullscreen,
-      fullscreenElement,
-      isOverlayVisible,
-      handleDoubleClick
-    } = useFullscreen(containerRef);
-
-    const handlePinToggle = useCallback(() => {
-      if (isPinned) {
-        onUnpin?.();
-        resetZoom();
-      } else {
-        onPin({
-          id: cardId,
-          type: PinnedCardType.SCREEN_SHARE,
-          userId: userId
-        });
-      }
-    }, [isPinned, onPin, onUnpin, cardId, userId, resetZoom]);
-
-    const handleMouseLeave = useCallback(() => {
-      handleMouseUp();
-      onMouseLeave();
-    }, [handleMouseUp, onMouseLeave]);
+    const fullscreenElement = useFullscreenPortalContainer();
 
     if (
       user &&
@@ -188,27 +136,15 @@ const ScreenShareCard = memo(
 
     const card = (
       <div
-        ref={containerRef}
-        tabIndex={0}
         className={cn(
           'relative bg-black group/screen-share-card',
           'flex items-center justify-center',
           'size-full',
-          isFullscreen
-            ? 'rounded-none border-none'
-            : 'rounded overflow-hidden border border-border',
+          'rounded overflow-hidden border border-border',
           className
         )}
-        onWheel={handleWheel}
-        onMouseDown={handleMouseDown}
-        onMouseMove={handleMouseMove}
-        onMouseUp={handleMouseUp}
         onMouseEnter={onMouseEnter}
-        onMouseLeave={handleMouseLeave}
-        onDoubleClick={handleDoubleClick}
-        style={{
-          cursor: isFullscreen && !isOverlayVisible ? 'none' : getCursor()
-        }}
+        onMouseLeave={onMouseLeave}
       >
         <CardTheme />
         {isOwnUser && sourceLoss && (
@@ -227,9 +163,9 @@ const ScreenShareCard = memo(
             !isStreamPaused(userId, StreamKind.SCREEN)
           }
           onFallback={setPresentationFallback}
-          zoom={zoom}
-          position={position}
-          isDragging={isDragging}
+          zoom={1}
+          position={{ x: 0, y: 0 }}
+          isDragging={false}
         />
 
         {!isOwnUser && (
@@ -251,7 +187,9 @@ const ScreenShareCard = memo(
 
         <div
           data-voice-overlay
+          data-voice-controls
           className={cn(
+            isCompact && 'hidden!',
             'absolute top-0 right-0 z-10 max-w-full justify-end',
             density.inset,
             'hidden group-hover/screen-share-card:flex group-focus-within/screen-share-card:flex pointer-coarse:flex',
@@ -261,7 +199,8 @@ const ScreenShareCard = memo(
           <div
             className={cn(
               'flex max-w-full min-w-0 flex-col overflow-hidden rounded bg-black/70',
-              !isOwnUser &&
+              !isCompact &&
+                !isOwnUser &&
                 hasScreenShareAudioStream &&
                 'min-w-[min(9rem,100%)]'
             )}
@@ -269,85 +208,70 @@ const ScreenShareCard = memo(
             <div
               className={cn(
                 cardControlsClass(isCompact),
-                'h-auto min-h-6 flex-wrap justify-end bg-transparent'
+                'h-auto min-h-6 w-full flex-wrap justify-center bg-transparent'
               )}
             >
-              {isOwnUser && leagueFollowActive && (
-                <IconButton
-                  icon={Lock}
-                  onClick={disableLeagueFollow}
-                  title="Stop following League and keep current window"
-                  size={density.icon}
-                  className={cardControlClass()}
-                />
-              )}
-              {!isOwnUser && (
-                <PauseButton
-                  streamId={userId}
-                  kind={StreamKind.SCREEN}
-                  size={density.icon}
-                  className={cardControlClass()}
-                />
-              )}
-              {!isOwnUser && webRtcSimulcastEnabled && (
-                <QualityButton
-                  streamId={userId}
-                  kind={StreamKind.SCREEN}
-                  disabled={!isSimulcastScreenConsumer}
-                  size={density.icon}
-                  className={cardControlClass()}
-                  portalContainer={fullscreenElement}
-                />
-              )}
-              {!isOwnUser && hasScreenShareStream && !isUnplayable && (
-                <PresentationButton
-                  prefs={presentation}
-                  update={updatePresentation}
-                  fallback={presentationFallback}
-                  cropActive={cropActive}
-                  sourceGeometryKnown={!!contentSize}
-                  size={density.icon}
-                  className={cardControlClass()}
-                />
-              )}
-              {!isOwnUser && hasScreenShareStream && !isUnplayable && (
-                <HighlightButton
+              <div className={isCompact ? 'hidden' : 'contents'}>
+                {isOwnUser && leagueFollowActive && (
+                  <IconButton
+                    icon={Lock}
+                    onClick={disableLeagueFollow}
+                    title="Stop following League and keep current window"
+                    size={density.icon}
+                    className={cardControlClass()}
+                  />
+                )}
+                {!isOwnUser && (
+                  <PauseButton
+                    streamId={userId}
+                    kind={StreamKind.SCREEN}
+                    size={density.icon}
+                    className={cardControlClass()}
+                  />
+                )}
+                {!isOwnUser && webRtcSimulcastEnabled && (
+                  <QualityButton
+                    streamId={userId}
+                    kind={StreamKind.SCREEN}
+                    disabled={!isSimulcastScreenConsumer}
+                    size={density.icon}
+                    className={cardControlClass()}
+                    portalContainer={fullscreenElement}
+                  />
+                )}
+                {!isOwnUser && hasScreenShareStream && !isUnplayable && (
+                  <PresentationButton
+                    prefs={presentation}
+                    update={updatePresentation}
+                    fallback={presentationFallback}
+                    cropActive={cropActive}
+                    sourceGeometryKnown={!!contentSize}
+                    size={density.icon}
+                    className={cardControlClass()}
+                  />
+                )}
+                {!isOwnUser && hasScreenShareStream && !isUnplayable && (
+                  <HighlightButton
+                    videoRef={screenShareRef}
+                    streamerId={userId}
+                    stream={screenShareStream}
+                    audio={screenShareAudioStream}
+                    onEditingChange={setHighlightEditing}
+                    enabled={
+                      !soundMuted && !isStreamPaused(userId, StreamKind.SCREEN)
+                    }
+                    size={density.icon}
+                    className={cardControlClass()}
+                  />
+                )}
+                <PictureInPictureButton
                   videoRef={screenShareRef}
-                  stream={screenShareStream}
-                  audio={screenShareAudioStream}
-                  onEditingChange={setHighlightEditing}
-                  enabled={
-                    !soundMuted && !isStreamPaused(userId, StreamKind.SCREEN)
-                  }
                   size={density.icon}
                   className={cardControlClass()}
                 />
-              )}
-              <PictureInPictureButton
-                videoRef={screenShareRef}
-                size={density.icon}
-                className={cardControlClass()}
-              />
-              {showPinControls && isPinned && (
-                <IconButton
-                  variant={isZoomEnabled ? 'default' : 'ghost'}
-                  icon={isZoomEnabled ? ZoomOut : ZoomIn}
-                  onClick={handleToggleZoom}
-                  title={isZoomEnabled ? 'Disable Zoom' : 'Enable Zoom'}
-                  size={density.icon}
-                  className={cardControlClass(isZoomEnabled)}
-                />
-              )}
-              {showPinControls && (
-                <PinButton
-                  isPinned={isPinned}
-                  handlePinToggle={handlePinToggle}
-                  size={density.icon}
-                  className={cardControlClass(isPinned)}
-                />
-              )}
+              </div>
             </div>
-            {!isOwnUser && hasScreenShareAudioStream && (
+            {!isCompact && !isOwnUser && hasScreenShareAudioStream && (
               <StreamVolumeSlider volumeKey={volumeKey} size={density.icon} />
             )}
           </div>
@@ -356,6 +280,7 @@ const ScreenShareCard = memo(
         <div
           data-voice-overlay
           className={cn(
+            isCompact && 'hidden!',
             'absolute bottom-0 left-0 right-0',
             density.inset,
             'hidden group-hover/screen-share-card:flex pointer-coarse:flex'
@@ -378,11 +303,6 @@ const ScreenShareCard = memo(
                   mimeType={getConsumerCodec(userId, StreamKind.SCREEN)}
                   qualityLabel={qualityLabel}
                 />
-              )}
-              {isZoomEnabled && zoom > 1 && (
-                <span className="text-white/70 text-xs ml-2 leading-none">
-                  {Math.round(zoom * 100)}%
-                </span>
               )}
             </p>
           </div>

@@ -4,6 +4,14 @@ import {
 } from '@/features/app/selectors';
 import { SoundType } from '@/features/server/types';
 import { store } from '@/features/store';
+import {
+  customSoundGain,
+  getCustomSound,
+  inspectSoundDuration,
+  saveCustomSound,
+  validSoundDuration,
+  validSoundSize
+} from './custom-sounds';
 
 let audioCtx: AudioContext;
 let hasAudioContext = false;
@@ -501,20 +509,61 @@ const sfxRemoteUserStoppedScreenshare = () => {
 
 const getSoundTypes = () => ALL_SOUND_TYPES;
 
-const playSound = async (type: SoundType) => {
+const setCustomSound = async (type: SoundType, file: File) => {
+  if (!validSoundSize(file.size)) throw new Error('Invalid sound size');
+  const duration = await inspectSoundDuration(file);
+  if (!validSoundDuration(duration)) throw new Error('Invalid sound duration');
+  const ctx = getAudioContext();
+  if (!ctx) throw new Error('Audio unavailable');
+  const data = await file.arrayBuffer();
+  const buffer = await ctx.decodeAudioData(data);
+  if (!validSoundDuration(buffer.duration) || buffer.numberOfChannels > 2) {
+    throw new Error('Invalid sound format');
+  }
+  await saveCustomSound(type, { name: file.name, blob: file });
+};
+
+const playCustomSound = async (ctx: AudioContext, type: SoundType) => {
+  const sound = await getCustomSound(type);
+  if (!sound || !validSoundSize(sound.blob.size)) return false;
+  const data = await sound.blob.arrayBuffer();
+  const buffer = await ctx.decodeAudioData(data);
+  if (!validSoundDuration(buffer.duration) || buffer.numberOfChannels > 2) {
+    return false;
+  }
+  const source = ctx.createBufferSource();
+  const gain = ctx.createGain();
+  source.buffer = buffer;
+  gain.gain.value = customSoundGain(buffer);
+  source.connect(gain).connect(ctx.destination);
+  source.onended = () => {
+    source.disconnect();
+    gain.disconnect();
+  };
+  source.start();
+  return true;
+};
+
+const playSound = async (type: SoundType, preview = false) => {
   const state = store.getState();
   const notificationSounds = notificationSoundsSelector(state);
   const messageSentSound = messageSentSoundSelector(state);
 
-  if (!notificationSounds) return;
+  if (!preview && !notificationSounds) return;
 
-  if (type === SoundType.MESSAGE_SENT && !messageSentSound) return;
+  if (!preview && type === SoundType.MESSAGE_SENT && !messageSentSound) return;
 
   try {
     const ctx = await ensureAudioContextRunning();
 
     if (!ctx) {
       return;
+    }
+
+    try {
+      if (await playCustomSound(ctx, type)) return;
+    } catch {
+      // Fall back to the built-in notification if storage or decoding fails.
     }
 
     switch (type) {
@@ -572,4 +621,4 @@ const playSound = async (type: SoundType) => {
   }
 };
 
-export { getSoundTypes, playSound };
+export { getSoundTypes, playSound, setCustomSound };

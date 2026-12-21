@@ -10,6 +10,7 @@ import { playSound } from '@/helpers/sounds';
 import { useNativePreview } from './hooks/use-native-preview';
 import { createPacketHealth } from './packet-health';
 import { readMediaStats } from './read-media-stats';
+import { setRtpPriority } from './rtp-priority';
 
 import { recordBrowserDiagnostic } from '@/helpers/browser-diagnostics';
 import { voiceLogger } from '@/helpers/browser-logger';
@@ -686,6 +687,9 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
           throw new Error('Voice transport replaced');
         }
         localVideoProducer.current = createdWebcamProducer;
+        setRtpPriority(createdWebcamProducer.rtpSender, 'low').catch(
+          () => undefined
+        );
         setLocalVideoStream(stream);
         pendingStream = undefined;
         createdWebcamProducer.on('transportclose', () => {
@@ -1247,6 +1251,8 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
                     contentHint: screenSettings.screenContentHint
                   });
                 },
+                onBudgetChange: (bps) =>
+                  voiceLogger.info('screen: upload budget', { bps }),
                 onError: (error) => {
                   voiceLogger.warn('screen: adaptive quality unavailable', {
                     error: String(error)
@@ -1255,12 +1261,19 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
               });
               adaptiveProducer.observer.on('close', stopAdaptive);
             };
+            const prioritize = setRtpPriority(
+              adaptiveProducer.rtpSender,
+              'low'
+            );
             if (screenSettings.screenContentHint === 'motion') {
-              // Serialize the initial setParameters with the adaptive writer.
-              void preferScreenShareFrameRate(
-                adaptiveProducer.rtpSender,
-                screenSettings.screenContentHint
-              )
+              // Serialize the initial priority and frame-rate settings with the adaptive writer.
+              prioritize
+                .then(() =>
+                  preferScreenShareFrameRate(
+                    adaptiveProducer.rtpSender,
+                    screenSettings.screenContentHint
+                  )
+                )
                 .then((applied) => {
                   voiceLogger.info('screen: motion framerate preference', {
                     applied
@@ -1273,7 +1286,7 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
                 })
                 .then(startAdaptive);
             } else {
-              startAdaptive();
+              prioritize.then(startAdaptive).catch(() => undefined);
             }
           }
 
@@ -1353,6 +1366,9 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
               throw new Error('Screen share cancelled');
             }
             localScreenShareAudioProducer.current = createdAudioProducer;
+            setRtpPriority(createdAudioProducer.rtpSender, 'medium').catch(
+              () => undefined
+            );
 
             voiceLogger.info('screen audio: producer created', {
               producerId: localScreenShareAudioProducer.current?.id

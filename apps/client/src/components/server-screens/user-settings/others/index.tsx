@@ -27,6 +27,10 @@ import {
   useVoiceChatFollowsVoice
 } from '@/features/app/hooks';
 import {
+  setClippingDisabled,
+  useLocalVoicePreferences
+} from '@/helpers/local-voice-preferences';
+import {
   Group,
   MEDIA_QUERY,
   SettingsSection,
@@ -52,6 +56,8 @@ type TOthersValues = {
 
 const Others = memo(() => {
   const { t } = useTranslation('settings');
+  const { t: tCommon } = useTranslation('common');
+  const { clippingDisabled } = useLocalVoicePreferences();
   const autoJoinLastChannel = useAutoJoinLastChannel();
   const voiceChatFollowsVoice = useVoiceChatFollowsVoice();
   const closeVoiceChatOnLeave = useCloseVoiceChatOnLeave();
@@ -266,6 +272,16 @@ const Others = memo(() => {
           />
         </Group>
       )}
+
+      <Group
+        label={tCommon('highlightDisableGlobal')}
+        description={tCommon('highlightDisableGlobalHint')}
+      >
+        <Switch
+          checked={clippingDisabled}
+          onCheckedChange={setClippingDisabled}
+        />
+      </Group>
 
       <Group label={t('languageLabel')} description={t('languageDesc')}>
         <LanguageSwitcher />

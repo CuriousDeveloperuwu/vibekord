@@ -8,10 +8,10 @@ type TOptions = {
   audioStream?: MediaStream;
   onSeconds: (seconds: number) => void;
   onStop: (reason: TStopReason) => void;
+  onManyBuffers?: () => void;
 };
 
 const replaySlots = createReplaySlots();
-export const canStartHighlightRecorder = replaySlots.hasCapacity;
 
 export const supportsHighlights = () =>
   typeof MediaRecorder !== 'undefined' &&
@@ -24,7 +24,8 @@ export const startHighlightRecorder = ({
   videoStream,
   audioStream,
   onSeconds,
-  onStop
+  onStop,
+  onManyBuffers
 }: TOptions) => {
   const input = videoStream.getVideoTracks()[0];
   const audio = audioStream?.getAudioTracks()[0];
@@ -39,8 +40,6 @@ export const startHighlightRecorder = ({
   )
     throw new Error('Stream is not ready for clipping');
 
-  if (!canStartHighlightRecorder())
-    throw new Error('Replay buffer limit reached');
   const replay = createWebmReplay();
   const canvas = document.createElement('canvas');
   const scale = Math.min(1, 1920 / video.videoWidth, 1080 / video.videoHeight);
@@ -211,9 +210,8 @@ export const startHighlightRecorder = ({
   audio?.addEventListener('ended', lost);
   document.addEventListener('visibilitychange', hidden);
   try {
-    releaseSlot = replaySlots.acquire();
-    if (!releaseSlot) throw new Error('Replay buffer limit reached');
     recorder.start(1000);
+    releaseSlot = replaySlots.acquire(onManyBuffers);
   } catch (error) {
     stop('error');
     throw error;

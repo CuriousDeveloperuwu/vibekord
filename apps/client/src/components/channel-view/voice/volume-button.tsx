@@ -124,14 +124,16 @@ const StreamVolumeSlider = memo(
         onWheel={stop}
         onContextMenu={stop}
       >
-        <IconButton
-          variant="ghost"
-          icon={muted ? VolumeX : Volume2}
-          size={size}
-          title={label}
-          aria-label={label}
-          onClick={() => toggleMute(volumeKey)}
-        />
+        <div className="flex w-9 shrink-0 justify-center">
+          <IconButton
+            variant="ghost"
+            icon={muted ? VolumeX : Volume2}
+            size={size}
+            title={label}
+            aria-label={label}
+            onClick={() => toggleMute(volumeKey)}
+          />
+        </div>
         <input
           type="range"
           aria-label={t('streamVolume')}

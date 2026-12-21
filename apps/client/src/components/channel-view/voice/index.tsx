@@ -1,3 +1,4 @@
+import { VoiceGameResult } from '@/components/voice-minigames';
 import { getScreenShareGraceSeconds } from '@/components/voice-provider/screen-share-grace';
 import { useCurrentVoiceChannelId } from '@/features/server/channels/hooks';
 import { useVoiceUsersByChannelId } from '@/features/server/hooks';
@@ -10,13 +11,16 @@ import {
   useVoiceChannelExternalStreamsList
 } from '@/features/server/voice/hooks';
 import { StreamKind } from '@sharkord/shared';
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ControlsBar } from './controls-bar';
 import { ExternalStreamCard } from './external-stream-card';
 import './fullscreen-overlay.css';
 import { useFullscreen } from './hooks/use-fullscreen';
-import { usePinCardController } from './hooks/use-pin-card-controller';
+import {
+  PinnedCardType,
+  usePinCardController
+} from './hooks/use-pin-card-controller';
 import { ScreenShareCard } from './screen-share-card';
 import { VoiceGrid } from './voice-grid';
 import {
@@ -149,19 +153,38 @@ const VoiceChannel = memo(({ channelId }: TChannelProps) => {
     graceNow
   ]);
 
-  const visiblePinnedId = getVisiblePinnedCardId(
-    visibleCards,
-    pinnedCard?.id,
-    isGridFullscreen
+  const visiblePinnedId = getVisiblePinnedCardId(visibleCards, pinnedCard?.id);
+  const toggleFocus = useCallback(
+    (id: string) => {
+      if (visiblePinnedId === id) {
+        unpinCard();
+        return;
+      }
+      const card = visibleCards.find((entry) => entry.id === id);
+      if (!card) return;
+      if (card.type === 'external') {
+        pinCard({
+          id,
+          type: PinnedCardType.EXTERNAL_STREAM,
+          userId: card.stream.streamId
+        });
+      } else {
+        pinCard({
+          id,
+          type:
+            card.type === 'screen'
+              ? PinnedCardType.SCREEN_SHARE
+              : PinnedCardType.USER,
+          userId: card.user.id
+        });
+      }
+    },
+    [visiblePinnedId, visibleCards, pinCard, unpinCard]
   );
   const cards = visibleCards.map((card) => {
     const pinProps = {
-      cardId: card.id,
       isPinned: visiblePinnedId === card.id,
-      isAnyCardPinned: visiblePinnedId !== undefined,
-      onPin: pinCard,
-      onUnpin: unpinCard,
-      showPinControls: !isGridFullscreen
+      isAnyCardPinned: visiblePinnedId !== undefined
     };
 
     if (card.type === 'external') {
@@ -223,22 +246,26 @@ const VoiceChannel = memo(({ channelId }: TChannelProps) => {
       data-grid-idle={(isFullscreen && !isOverlayVisible) || undefined}
       className="flex flex-col min-h-0 w-full flex-1 relative bg-background overflow-hidden group/voice-stage"
     >
-      {cards.length > 0 ? (
-        <VoiceGrid
-          pinnedCardId={visiblePinnedId}
-          className={isGridFullscreen ? 'flex-1 gap-0.5 p-0' : 'flex-1'}
-        >
-          {cards}
-        </VoiceGrid>
-      ) : (
-        <div className="flex flex-1 min-h-0 items-center justify-center p-4 text-center text-sm text-muted-foreground">
-          {t(
-            hiddenPausedCount > 0
-              ? 'allPausedStreamsHidden'
-              : 'noVisibleVoiceTiles'
-          )}
-        </div>
-      )}
+      <div className="relative isolate flex min-h-0 min-w-0 flex-1 overflow-hidden">
+        {cards.length > 0 ? (
+          <VoiceGrid
+            pinnedCardId={visiblePinnedId}
+            onToggleFocus={toggleFocus}
+            className={isGridFullscreen ? 'flex-1 gap-0.5 p-0' : 'flex-1'}
+          >
+            {cards}
+          </VoiceGrid>
+        ) : (
+          <div className="flex flex-1 min-h-0 items-center justify-center p-4 text-center text-sm text-muted-foreground">
+            {t(
+              hiddenPausedCount > 0
+                ? 'allPausedStreamsHidden'
+                : 'noVisibleVoiceTiles'
+            )}
+          </div>
+        )}
+        <VoiceGameResult channelId={channelId} />
+      </div>
       <ControlsBar
         channelId={channelId}
         isGridFullscreen={isGridFullscreen}

@@ -402,6 +402,7 @@ const createWhipRelay = async (
     }
   };
   let feedbackUnsupported = false;
+  let feedbackNotImplemented = false;
   const getFeedback = async (): Promise<unknown> => {
     if (closing || !resource || feedbackUnsupported) return;
     const url = new URL(resource.href);
@@ -418,8 +419,10 @@ const createWhipRelay = async (
         2500
       );
       const probeMs = Math.round(performance.now() - started);
-      if ([401, 403, 404, 405, 501].includes(reply.status))
+      if ([401, 403, 404, 405, 501].includes(reply.status)) {
         feedbackUnsupported = true;
+        feedbackNotImplemented = [404, 405, 501].includes(reply.status);
+      }
       if (
         closing ||
         reply.status !== 200 ||
@@ -463,7 +466,15 @@ const createWhipRelay = async (
   server.on('error', () => {
     void close().catch(() => undefined);
   });
-  return { port, token, close, getFeedback, probeIdle, setSourceGeometry };
+  return {
+    port,
+    token,
+    close,
+    getFeedback,
+    probeIdle,
+    setSourceGeometry,
+    feedbackNotImplemented: () => feedbackNotImplemented
+  };
 };
 
 export { createWhipRelay, getResource, getWhipEndpoint };

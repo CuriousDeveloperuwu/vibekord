@@ -9,6 +9,8 @@ import {
   useMemo,
   useRef,
   useState,
+  type KeyboardEvent,
+  type MouseEvent,
   type ReactNode
 } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -17,12 +19,13 @@ type TVoiceGridProps = {
   children: ReactNode[];
   pinnedCardId?: string;
   className?: string;
+  onToggleFocus: (id: string) => void;
 };
 
 const OPTIMAL_CELL_ASPECT_RATIO = 1.5;
 
 const VoiceGrid = memo(
-  ({ children, pinnedCardId, className }: TVoiceGridProps) => {
+  ({ children, pinnedCardId, className, onToggleFocus }: TVoiceGridProps) => {
     const containerRef = useRef<HTMLDivElement>(null);
     const [containerSize, setContainerSize] = useState<{
       width: number;
@@ -51,6 +54,39 @@ const VoiceGrid = memo(
 
       return () => resizeObserver.disconnect();
     }, []);
+
+    const handleTileClick = useCallback(
+      (event: MouseEvent<HTMLDivElement>) => {
+        const target = event.target;
+        if (
+          !(target instanceof Element) ||
+          !event.currentTarget.contains(target) ||
+          target.closest(
+            'button, input, select, textarea, a, [role="button"], [role="menuitem"], [role="dialog"], [contenteditable], [data-voice-controls]'
+          ) ||
+          event.defaultPrevented ||
+          event.button !== 0
+        )
+          return;
+        const id = event.currentTarget.dataset.cardId;
+        if (id) onToggleFocus(id);
+      },
+      [onToggleFocus]
+    );
+
+    const handleTileKey = useCallback(
+      (event: KeyboardEvent<HTMLDivElement>) => {
+        if (
+          event.target !== event.currentTarget ||
+          (event.key !== 'Enter' && event.key !== ' ')
+        )
+          return;
+        event.preventDefault();
+        const id = event.currentTarget.dataset.cardId;
+        if (id) onToggleFocus(id);
+      },
+      [onToggleFocus]
+    );
 
     const calculateOptimalGrid = (
       totalCards: number,
@@ -149,8 +185,16 @@ const VoiceGrid = memo(
           return (
             <div
               key={isValidElement(card) ? card.key : index}
+              data-card-id={
+                isValidElement(card) ? (card.key ?? undefined) : undefined
+              }
+              data-focused={isPinned || undefined}
+              role="group"
+              tabIndex={0}
+              onClick={handleTileClick}
+              onKeyDown={handleTileKey}
               className={cn(
-                'min-h-0 min-w-0',
+                'min-h-0 min-w-0 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary',
                 isPinned && 'sticky left-0 z-10',
                 hasPinnedCard && !isPinned && !showParticipants && 'hidden'
               )}

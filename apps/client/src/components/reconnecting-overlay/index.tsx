@@ -19,10 +19,9 @@ const ReconnectingOverlay = memo(() => {
 
   return (
     <div
-      role="alertdialog"
-      aria-modal="true"
+      role="status"
       aria-live="polite"
-      className="fixed inset-0 z-40 flex items-center justify-center bg-background/40 px-4 backdrop-blur-sm"
+      className="absolute inset-0 z-40 flex items-center justify-center bg-background/40 px-4 backdrop-blur-sm"
     >
       <div className="flex w-full max-w-sm flex-col items-center gap-4 rounded-lg border border-border bg-background/95 p-6 text-center shadow-lg">
         <div className="flex size-12 items-center justify-center rounded-full bg-yellow-500/15">

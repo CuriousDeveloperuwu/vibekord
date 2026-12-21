@@ -22,6 +22,7 @@
 #include "portal-selection.h"
 #endif
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <charconv>
@@ -579,7 +580,11 @@ void runWhipSmoke(obs_encoder_t* encoder, obs_source_t* source, const char* toke
         managedSwitchCommands = !withAudio || managedPortalAudio;
 #endif
         managedBitrateCommands = (obs_encoder_get_caps(encoder) & OBS_ENCODER_CAP_DYN_BITRATE) != 0;
-        if (managedBitrateCommands) std::cout << "managed\tbitrate-ready\n" << std::flush;
+        if (managedBitrateCommands) {
+            std::unique_ptr<obs_data_t, decltype(&obs_data_release)> encoderSettings(
+                obs_encoder_get_settings(encoder), obs_data_release);
+            std::cout << "managed\tbitrate-ready\t" << obs_data_get_int(encoderSettings.get(), "bitrate") << '\n' << std::flush;
+        }
         if (managedSwitchCommands) std::cout << "managed\tsource-switch-ready\n" << std::flush;
     }
     std::cout << (managed ? "managed\tstreaming\n" :
@@ -625,7 +630,7 @@ void runWhipSmoke(obs_encoder_t* encoder, obs_source_t* source, const char* toke
                 obs_data_set_int(settings.get(), "bitrate", bitrate);
                 obs_data_set_int(settings.get(), "max_bitrate", bitrate);
                 obs_encoder_update(encoder, settings.get());
-                std::cout << "managed\tbitrate-updated\n" << std::flush;
+                std::cout << "managed\tbitrate-updated\t" << bitrate << '\n' << std::flush;
             } else {
                 if (!managedSwitchCommands) throw ManagedCancelled{};
                 const auto request = managed_switch::parse(line);
@@ -822,7 +827,7 @@ VideoEncoder createHardwareEncoder(const HardwareEncoder& candidate, uint32_t bi
         obs_data_set_int(settings.get(), "bf", 0);
         obs_data_set_bool(settings.get(), "lookahead", false);
         obs_data_set_bool(settings.get(), "repeat_headers", h264);
-        obs_data_set_string(settings.get(), "preset", "p5");
+        obs_data_set_string(settings.get(), "preset", "p3");
         obs_data_set_string(settings.get(), "profile", h264 ? "baseline" : "main");
         break;
     case EncoderBackend::Qsv:
@@ -831,6 +836,7 @@ VideoEncoder createHardwareEncoder(const HardwareEncoder& candidate, uint32_t bi
         obs_data_set_int(settings.get(), "max_bitrate", bitrate);
         obs_data_set_int(settings.get(), "bframes", 0);
         obs_data_set_string(settings.get(), "latency", "low");
+        obs_data_set_string(settings.get(), "target_usage", "TU6");
         obs_data_set_bool(settings.get(), "repeat_headers", h264);
         obs_data_set_string(settings.get(), "profile", h264 ? "baseline" : "main");
         break;
@@ -838,7 +844,7 @@ VideoEncoder createHardwareEncoder(const HardwareEncoder& candidate, uint32_t bi
         obs_data_set_int(settings.get(), "bf", 0);
         obs_data_set_bool(settings.get(), "repeat_headers", h264);
         obs_data_set_string(settings.get(), "profile", h264 ? "constrained_baseline" : "main");
-        obs_data_set_string(settings.get(), "preset", "balanced");
+        obs_data_set_string(settings.get(), "preset", "speed");
         break;
     case EncoderBackend::Vaapi:
         obs_data_set_int(settings.get(), "bf", 0);
@@ -964,7 +970,13 @@ void runManagedEncoder(std::string_view codec, obs_source_t* source, const char*
         if (!registered || codec != registered || !(obs_get_encoder_caps(candidate.id) & OBS_ENCODER_CAP_PASS_TEXTURE)) continue;
         VideoEncoder encoder(nullptr, obs_encoder_release);
         try {
-            encoder = createHardwareEncoder(candidate, bitrate);
+            // Only dynamic WHIP encoders start conservatively. Fixed-bitrate
+            // hardware and local benchmarks retain the configured rate.
+            const bool dynamic = token && (obs_get_encoder_caps(candidate.id) & OBS_ENCODER_CAP_DYN_BITRATE);
+            const uint32_t startingBitrate = dynamic
+                ? std::min(bitrate, std::max(500u, std::min(6000u, (bitrate * 65u + 50u) / 100u)))
+                : bitrate;
+            encoder = createHardwareEncoder(candidate, startingBitrate);
             // Initialize the actual encoder once without starting a dummy
             // stream. OBS 33 reuses an initialized encoder when the real
             // output starts (including video/audio pairing and first IDR).

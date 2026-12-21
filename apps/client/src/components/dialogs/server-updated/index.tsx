@@ -1,3 +1,4 @@
+import { serverRefreshUrl } from '@/lib/refresh-url';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -15,7 +16,7 @@ const ServerUpdatedDialog = memo(({ isOpen }: TDialogBaseProps) => {
   const { t } = useTranslation('dialogs');
 
   const handleRefresh = useCallback(() => {
-    window.location.reload();
+    window.location.replace(serverRefreshUrl(window.location.href));
   }, []);
 
   return (

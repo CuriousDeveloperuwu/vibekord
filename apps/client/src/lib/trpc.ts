@@ -26,11 +26,13 @@ import {
 } from '@sharkord/shared';
 import { createTRPCProxyClient, createWSClient, wsLink } from '@trpc/client';
 import type { inferRouterOutputs } from '@trpc/server';
+import { createRequestGeneration } from './request-generation';
 import { resetVibekordConnection } from './vibekord-connection';
 
 let wsClient: ReturnType<typeof createWSClient> | null = null;
 let trpc: ReturnType<typeof createTRPCProxyClient<AppRouter>> | null = null;
 let currentHost: string | null = null;
+const clientGeneration = createRequestGeneration();
 let isCleaningUp = false;
 
 // Firefox fires WebSocket onClose during page refresh; Chrome does not. When navigating away,
@@ -44,15 +46,18 @@ const isTerminalClose = (code: number) =>
   code === DisconnectCode.KICKED || code === DisconnectCode.BANNED;
 
 const initializeTRPC = (host: string) => {
+  const generation = clientGeneration.advance();
   const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
 
   wsClient = createWSClient({
     url: `${protocol}://${host}`,
     onOpen: () => {
+      if (!clientGeneration.isCurrent(generation)) return;
       pushVoiceDebugEvent('ws', 'websocket open', { host });
       recordBrowserDiagnostic('info', 'websocket open');
     },
     onError: (event) => {
+      if (!clientGeneration.isCurrent(generation)) return;
       pushVoiceDebugEvent('error', 'websocket error', { type: event?.type });
       recordBrowserDiagnostic('error', 'websocket error');
     },
@@ -83,7 +88,12 @@ const initializeTRPC = (host: string) => {
           isCleaningUp
         }
       );
-      if (isNavigatingAway || isCleaningUp) return;
+      if (
+        !clientGeneration.isCurrent(generation) ||
+        isNavigatingAway ||
+        isCleaningUp
+      )
+        return;
 
       if (isTerminalClose(info.code)) {
         cleanup();
@@ -125,6 +135,7 @@ const connectToTRPC = (host: string) => {
     return trpc;
   }
 
+  if (wsClient) closeClient();
   return initializeTRPC(host);
 };
 
@@ -137,14 +148,15 @@ const getTRPCClient = () => {
 };
 
 const closeClient = () => {
-  resetVibekordConnection();
-  if (wsClient) {
-    wsClient.close();
-    wsClient = null;
-  }
-
+  // Invalidate before closing: tRPC can synchronously or asynchronously report
+  // a close for this client during teardown, even after a new client exists.
+  clientGeneration.advance();
+  const previous = wsClient;
+  wsClient = null;
   trpc = null;
   currentHost = null;
+  resetVibekordConnection();
+  previous?.close();
 };
 
 const cleanup = () => {
@@ -182,4 +194,4 @@ const cleanup = () => {
 
 export type TRouterOutputs = inferRouterOutputs<AppRouter>;
 
-export { cleanup, connectToTRPC, getTRPCClient, type AppRouter };
+export { cleanup, closeClient, connectToTRPC, getTRPCClient, type AppRouter };

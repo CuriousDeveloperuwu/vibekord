@@ -5,7 +5,13 @@ import {
   useIsConnected
 } from '@/features/server/hooks';
 import { isOidcAutoRedirectSuppressed, startOidcLogin } from '@/helpers/oidc';
-import { getLocalStorageItem, LocalStorageKey } from '@/helpers/storage';
+import {
+  getLocalStorageItem,
+  getSessionStorageItem,
+  LocalStorageKey,
+  SessionStorageKey
+} from '@/helpers/storage';
+import { SERVER_REFRESH_PARAM } from '@/lib/refresh-url';
 import { useEffect, useRef } from 'react';
 import { isHandlingOidcCallback, shouldAutoRedirectToOidc } from '../helpers';
 
@@ -20,13 +26,19 @@ const useOidcAutoRedirect = () => {
   useEffect(() => {
     if (redirectAttempted.current) return;
 
+    const query = new URLSearchParams(window.location.search);
+    const resumingSession =
+      query.has(SERVER_REFRESH_PARAM) &&
+      !!getSessionStorageItem(SessionStorageKey.TOKEN);
     const shouldRedirect = shouldAutoRedirectToOidc({
       isAppLoading,
       isPluginsLoading,
       isConnected,
       hasDisconnectInfo: !!disconnectInfo,
       isLocalLoginDisabled: !!info?.oidcDisableLocalLogin,
-      hasSavedToken: !!getLocalStorageItem(LocalStorageKey.AUTO_LOGIN_TOKEN),
+      hasSavedToken:
+        resumingSession ||
+        !!getLocalStorageItem(LocalStorageKey.AUTO_LOGIN_TOKEN),
       isHandlingCallback: isHandlingOidcCallback(
         window.location.search,
         window.location.hash

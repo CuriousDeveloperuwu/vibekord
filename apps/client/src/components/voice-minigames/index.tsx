@@ -2,6 +2,7 @@ import { useFullscreenPortalContainer } from '@/components/channel-view/voice/ho
 import { UserAvatar } from '@/components/user-avatar';
 import { useCurrentVoiceChannelId } from '@/features/server/channels/hooks';
 import { useOwnUserId, useUserById } from '@/features/server/users/hooks';
+import { useLocalVoicePreferences } from '@/helpers/local-voice-preferences';
 import { getTRPCClient } from '@/lib/trpc';
 import { useVibekordConnection } from '@/lib/vibekord-connection';
 import {
@@ -33,9 +34,14 @@ import rock from './assets/stein.webp';
 import './minigames.css';
 
 const images: Record<TRpsMove, string> = { scissors, rock, paper };
+const COIN_SPIN_MS = 1500;
+const RESULT_DURATION_MS = 3000;
 type TState = TVoiceGameState & { receivedAt: number };
 type TGames = {
   state: TState | null;
+  channelId: number | undefined;
+  result?: TVoiceGameResult;
+  closeResult: (id: string) => void;
   pending: boolean;
   send: (action: TVoiceGameAction) => Promise<void>;
 };
@@ -74,7 +80,7 @@ const Player = ({
     <div className={`vk-game-player ${!won && !draw ? 'vk-game-loser' : ''}`}>
       <UserAvatar
         userId={userId}
-        className="size-12"
+        className="vk-game-avatar"
         showStatusBadge={false}
         showUserPopover={false}
       />
@@ -105,25 +111,31 @@ const ResultOverlay = ({
   close
 }: {
   result: TVoiceGameResult;
-  close: () => void;
+  close: (id: string) => void;
 }) => {
   const { t } = useTranslation('common');
   const winner = useUserById(result.type === 'rps' ? result.winner : null);
   const flipper = useUserById(result.type === 'coin' ? result.userId : null);
-  const [revealed, setRevealed] = useState(result.type === 'rps');
+  const [revealed, setRevealed] = useState(
+    () =>
+      result.type === 'rps' ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+  const dismiss = useCallback(() => close(result.id), [close, result.id]);
   useEffect(() => {
-    const reveal = setTimeout(() => setRevealed(true), 2450);
-    const dismissal = setTimeout(close, result.type === 'rps' ? 5000 : 6500);
+    if (result.type !== 'coin') return;
+    const reveal = setTimeout(() => setRevealed(true), COIN_SPIN_MS);
+    return () => clearTimeout(reveal);
+  }, [result.type]);
+  useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') close();
+      if (event.key === 'Escape') dismiss();
     };
     document.addEventListener('keydown', onKey);
     return () => {
-      clearTimeout(reveal);
-      clearTimeout(dismissal);
       document.removeEventListener('keydown', onKey);
     };
-  }, [result, close]);
+  }, [dismiss]);
 
   const first =
     result.type === 'rps' && result.winner === result.second.userId
@@ -142,7 +154,7 @@ const ResultOverlay = ({
     <div
       className="vk-game-overlay"
       role="dialog"
-      aria-modal="true"
+      style={{ '--vk-coin-duration': `${COIN_SPIN_MS}ms` } as CSSProperties}
       aria-label={t(
         result.type === 'rps' ? 'voiceGames.rps' : 'voiceGames.coinflip'
       )}
@@ -151,7 +163,7 @@ const ResultOverlay = ({
         variant="ghost"
         size="icon"
         className="vk-game-close"
-        onClick={close}
+        onClick={dismiss}
         aria-label={t('voiceGames.close')}
       >
         <X />
@@ -287,6 +299,11 @@ export const VoiceMinigamesProvider = ({
 }) => {
   const { t } = useTranslation('common');
   const currentChannelId = useCurrentVoiceChannelId();
+  const ownId = useOwnUserId();
+  const { hideVoiceGames } = useLocalVoicePreferences();
+  const hiddenRef = useRef(hideVoiceGames);
+  hiddenRef.current = hideVoiceGames;
+  const declinedChallenge = useRef<string | undefined>(undefined);
   const negotiated = useVibekordConnection();
   const channelId =
     connected && hasVibekordCapability(negotiated, 'voice-minigames-v1')
@@ -310,6 +327,7 @@ export const VoiceMinigamesProvider = ({
     setPending(false);
     setState(null);
     setResults(null);
+    declinedChallenge.current = undefined;
     if (channelId === undefined) return;
     const trpc = getTRPCClient();
     const sub = trpc.voice.onMinigame.subscribe(
@@ -319,7 +337,7 @@ export const VoiceMinigamesProvider = ({
           if (generation.current !== ownGeneration) return;
           if (event.type === 'state')
             setState({ ...event, receivedAt: performance.now(), channelId });
-          else
+          else if (!hiddenRef.current)
             setResults((previous) => {
               const items =
                 previous?.channelId === channelId ? previous.items : [];
@@ -345,7 +363,7 @@ export const VoiceMinigamesProvider = ({
     };
   }, [channelId]);
   const send = useCallback(
-    async (action: TVoiceGameAction) => {
+    async (action: TVoiceGameAction, silent = false) => {
       if (pendingRef.current || channelId === undefined) return;
       const ownGeneration = generation.current;
       pendingRef.current = true;
@@ -357,7 +375,7 @@ export const VoiceMinigamesProvider = ({
           action
         });
       } catch {
-        if (generation.current === ownGeneration)
+        if (!silent && generation.current === ownGeneration)
           toast.error(t('voiceGames.unavailable'));
       } finally {
         if (generation.current === ownGeneration) {
@@ -368,30 +386,80 @@ export const VoiceMinigamesProvider = ({
     },
     [channelId, t]
   );
-  const close = useCallback(
-    () =>
+  const closeResult = useCallback(
+    (id: string) =>
       setResults((previous) =>
-        previous ? { ...previous, items: previous.items.slice(1) } : null
+        previous?.items[0]?.id === id
+          ? { ...previous, items: previous.items.slice(1) }
+          : previous
       ),
     []
   );
   const currentState = state?.channelId === channelId ? state : null;
+  useEffect(() => {
+    if (!hideVoiceGames) {
+      declinedChallenge.current = undefined;
+      return;
+    }
+    setResults(null);
+  }, [hideVoiceGames]);
+
+  const incoming = currentState?.challenge;
+  useEffect(() => {
+    if (
+      !hideVoiceGames ||
+      !incoming ||
+      incoming.to !== ownId ||
+      pending ||
+      declinedChallenge.current === incoming.id
+    )
+      return;
+    declinedChallenge.current = incoming.id;
+    send({ type: 'cancel', id: incoming.id }, true);
+  }, [hideVoiceGames, incoming, ownId, pending, send]);
   const result =
-    results && results.channelId === channelId ? results.items[0] : undefined;
+    !hideVoiceGames && results && results.channelId === channelId
+      ? results.items[0]
+      : undefined;
+  const resultId = result?.id;
+  // Own the result deadline here: switching tiles, tabs or fullscreen must
+  // not restart it. Even results in a currently hidden grid expire.
+  useEffect(() => {
+    if (!resultId) return;
+    const timer = setTimeout(() => closeResult(resultId), RESULT_DURATION_MS);
+    return () => clearTimeout(timer);
+  }, [closeResult, resultId]);
+
   return (
-    <GamesContext.Provider value={{ state: currentState, pending, send }}>
+    <GamesContext.Provider
+      value={{
+        state: hideVoiceGames ? null : currentState,
+        channelId,
+        result,
+        closeResult,
+        pending,
+        send
+      }}
+    >
       {children}
-      {channelId !== undefined &&
-        createPortal(
-          <>
-            <ChallengeNotice />
-            {result && (
-              <ResultOverlay key={result.id} result={result} close={close} />
-            )}
-          </>,
-          fullscreen ?? document.body
-        )}
+      {!hideVoiceGames &&
+        channelId !== undefined &&
+        createPortal(<ChallengeNotice />, fullscreen ?? document.body)}
     </GamesContext.Provider>
+  );
+};
+
+// Render only inside the actual, currently viewed voice room's grid. The
+// sidebar, chat, voice controls and any other channel stay interactive.
+export const VoiceGameResult = ({ channelId }: { channelId: number }) => {
+  const games = useGames();
+  if (!games || games.channelId !== channelId || !games.result) return null;
+  return (
+    <ResultOverlay
+      key={games.result.id}
+      result={games.result}
+      close={games.closeResult}
+    />
   );
 };
 

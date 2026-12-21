@@ -1,13 +1,15 @@
-export const MAX_ACTIVE_HIGHLIGHTS = 5;
+export const HIGHLIGHT_WARNING_THRESHOLD = 5;
 
 export const createReplaySlots = () => {
   const active = new Set<symbol>();
   return {
-    hasCapacity: () => active.size < MAX_ACTIVE_HIGHLIGHTS,
-    acquire() {
-      if (active.size >= MAX_ACTIVE_HIGHLIGHTS) return;
+    get count() {
+      return active.size;
+    },
+    acquire(onWarning?: () => void) {
       const slot = Symbol('replay');
       active.add(slot);
+      if (active.size === HIGHLIGHT_WARNING_THRESHOLD) onWarning?.();
       return () => {
         active.delete(slot);
       };

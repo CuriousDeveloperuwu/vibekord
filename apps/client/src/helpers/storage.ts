@@ -10,6 +10,7 @@ export enum LocalStorageKey {
   VOICE_CHAT_SHOW_USER_BANNERS = 'sharkord-voice-chat-show-user-banners',
   VOLUME_SETTINGS = 'sharkord-volume-settings',
   STREAM_QUALITY_SETTINGS = 'sharkord-stream-quality-settings',
+  LOCAL_VOICE_PREFERENCES = 'vibekord-local-voice-preferences-v1',
   STREAM_PRESENTATION = 'vibekord-stream-presentation-v1',
   RECENT_EMOJIS = 'sharkord-recent-emojis',
   DEBUG = 'sharkord-debug',

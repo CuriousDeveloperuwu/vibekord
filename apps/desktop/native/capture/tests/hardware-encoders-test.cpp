@@ -25,6 +25,14 @@ int main()
     if (!validBackendSelection("auto") || validBackendSelection("software") ||
         validBackendSelection("NVENC") || validBackendSelection("") ||
         matchesBackend(EncoderBackend::Nvenc, "software")) return 5;
+    // The live default must not change without an explicit choice.
+    if (parseNvencTuning("") != NvencTuning::Quality ||
+        parseNvencTuning("LOW-LATENCY") != NvencTuning::Quality ||
+        parseNvencTuning("low-latency") != NvencTuning::LowLatency ||
+        std::string_view(nvencTuningSettings(NvencTuning::Quality).multipass) != "qres" ||
+        std::string_view(nvencTuningSettings(NvencTuning::Quality).tune) != "hq" ||
+        std::string_view(nvencTuningSettings(NvencTuning::LowLatency).multipass) != "disabled" ||
+        std::string_view(nvencTuningSettings(NvencTuning::LowLatency).tune) != "ll") return 6;
     try {
         (void)hardwareEncoders("vp9");
         return 2;

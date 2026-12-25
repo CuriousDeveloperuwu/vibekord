@@ -522,3 +522,21 @@ capture and WASAPI behavior must be checked on a real Windows desktop.
   absent on Windows 10 and display-only sources.
 - Verify H.264 and AV1, remote frame rate, audio/video sync, stop/restart,
   cancellation during both dialogs, and Linux/Wayland regression tests.
+
+## Comparing NVENC tunings
+
+libobs uses the `hq` tuning and a quarter-resolution first pass by default. The
+helper can compare that with the `ll` tuning and a single pass. It encodes a
+synthetic pattern locally, without capturing or sending anything:
+
+```sh
+vibekord-capture --compare-nvenc 1080p60 h264 8000
+```
+
+Three rounds alternate `quality` and `low-latency`. Each line reports the frame
+rate, the mean and maximum time from the composed frame to its packet, and lagged
+and skipped frames. Run it once idle and once while a game loads the GPU.
+
+Set `VIBEKORD_NVENC_TUNING=low-latency` in the desktop app's environment to use
+the second tuning for real streams. Any other value keeps the default. Compare the
+picture during fast motion as well, since the tuning gives up some quality.

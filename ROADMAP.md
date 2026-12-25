@@ -422,6 +422,16 @@ See the [streaming benchmark procedure](docs/streaming-audit-0059.md),
 
 ## Performance follow-up
 
+RC1 of 0.0.35 adds voice recovery, encoder-measured OBS statistics and a direct
+replay source. Mixed Vibekord and Sharkord clients were interrupted for up to 45
+seconds against both servers. Still open:
+
+- Run `--compare-nvenc` on NVIDIA hardware, idle and under game load, before
+  changing the default tuning. Confirm the live OBS statistics on Windows and Linux.
+- Measure the replay buffer with GPU decoding. An encoded-frame ring buffer would
+  avoid the second encode, but needs regular keyframes and an H.264 clip format.
+- Test voice recovery in Firefox and across real network changes.
+
 The [performance review](docs/performance-review-rc8-followup.md#umsetzung)
 records the work on managed OBS preview backpressure, UDP queue pressure,
 startup bitrate feedback, shared media statistics, clip buffering, WebGL pixel

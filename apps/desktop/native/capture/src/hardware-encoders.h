@@ -40,6 +40,27 @@ inline constexpr const char* backendName(EncoderBackend backend)
     return "unknown";
 }
 
+// libobs defaults to the "hq" tuning with a quarter-resolution first pass.
+// "low-latency" trades some rate-control precision for less encoder work.
+// It stays opt-in until --compare-nvenc results from real GPUs justify it.
+enum class NvencTuning { Quality, LowLatency };
+struct NvencTuningSettings {
+    const char* name;
+    const char* tune;
+    const char* multipass;
+};
+
+inline constexpr NvencTuningSettings nvencTuningSettings(NvencTuning tuning)
+{
+    if (tuning == NvencTuning::LowLatency) return {"low-latency", "ll", "disabled"};
+    return {"quality", "hq", "qres"};
+}
+
+inline constexpr NvencTuning parseNvencTuning(std::string_view value)
+{
+    return value == "low-latency" ? NvencTuning::LowLatency : NvencTuning::Quality;
+}
+
 inline constexpr std::array<EncoderBackend, 4> hardwareBackends{
     EncoderBackend::Nvenc, EncoderBackend::Qsv, EncoderBackend::Vaapi, EncoderBackend::Amf
 };

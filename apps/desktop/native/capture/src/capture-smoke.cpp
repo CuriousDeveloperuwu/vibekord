@@ -11,6 +11,7 @@
 #include <obs.h>
 #include <obs-output.h>
 #include <obs-encoder.h>
+#include <util/platform.h>
 #include <graphics/vec2.h>
 #include <graphics/vec4.h>
 #ifdef _WIN32
@@ -28,6 +29,7 @@
 #include <charconv>
 #include <csignal>
 #include <cstdint>
+#include <cstdlib>
 #include <iostream>
 #include <memory>
 #include <optional>
@@ -191,16 +193,37 @@ private:
     FrameStats& stats_;
 };
 
+// Time from the composed frame to its encoded packet. Only for diagnostics.
+struct EncoderLatency {
+    std::atomic<uint64_t> packets{0};
+    std::atomic<uint64_t> totalUs{0};
+    std::atomic<uint64_t> maxUs{0};
+
+    void observe(int64_t frameUs)
+    {
+        const auto nowUs = static_cast<int64_t>(os_gettime_ns() / 1000);
+        if (frameUs <= 0 || nowUs < frameUs) return;
+        const auto latency = static_cast<uint64_t>(nowUs - frameUs);
+        packets.fetch_add(1, std::memory_order_relaxed);
+        totalUs.fetch_add(latency, std::memory_order_relaxed);
+        // one encoder thread writes, so no exchange loop is needed
+        if (latency > maxUs.load(std::memory_order_relaxed))
+            maxUs.store(latency, std::memory_order_relaxed);
+    }
+};
+
 // OBS retains the same encoder for WHIP and the optional local packet sink.
 struct PacketSink {
     obs_output_t* output;
     std::shared_ptr<PreviewPackets> preview;
+    std::shared_ptr<EncoderLatency> latency;
     std::atomic<uint64_t> bytes{0};
 };
 
 // Only the helper control thread creates outputs. The callback owns its
 // reference separately so encoder teardown cannot outlive the queue.
 std::shared_ptr<PreviewPackets> nextPreviewSink;
+std::shared_ptr<EncoderLatency> nextLatencySink;
 
 void registerPacketSink()
 {
@@ -209,7 +232,8 @@ void registerPacketSink()
     info.flags = OBS_OUTPUT_VIDEO | OBS_OUTPUT_ENCODED;
     info.get_name = [](void*) { return "Vibekord diagnostic packet sink"; };
     info.create = [](obs_data_t*, obs_output_t* output) -> void* {
-        return new (std::nothrow) PacketSink{output, std::exchange(nextPreviewSink, {})};
+        return new (std::nothrow) PacketSink{output, std::exchange(nextPreviewSink, {}),
+            std::exchange(nextLatencySink, {})};
     };
     info.destroy = [](void* data) { delete static_cast<PacketSink*>(data); };
     info.start = [](void* data) {
@@ -225,6 +249,7 @@ void registerPacketSink()
         if (packet && packet->type == OBS_ENCODER_VIDEO) {
             auto& sink = *static_cast<PacketSink*>(data);
             sink.bytes.fetch_add(packet->size, std::memory_order_relaxed);
+            if (sink.latency) sink.latency->observe(packet->sys_dts_usec);
             if (sink.preview && packet->timebase_den > 0) {
                 try {
                     const auto timestamp = static_cast<int64_t>(
@@ -603,7 +628,9 @@ void runWhipSmoke(obs_encoder_t* encoder, obs_source_t* source, const char* toke
     const auto initialAttempted = obs_get_total_frames();
     const auto initialLagged = obs_get_lagged_frames();
     bool audioSamplesLogged = false;
-    auto reportAt = started + 5s;
+    // managed progress feeds the live FPS display
+    const auto reportInterval = managed ? 1s : 5s;
+    auto reportAt = started + reportInterval;
     auto sampleAt = started + 1s;
     uint32_t reportedWidth = 0, reportedHeight = 0;
     auto geometryAt = started;
@@ -773,7 +800,7 @@ void runWhipSmoke(obs_encoder_t* encoder, obs_source_t* source, const char* toke
                 }
             }
             std::cout << std::flush;
-            reportAt = now + 5s;
+            reportAt = now + reportInterval;
         }
     }
     const auto elapsed = std::chrono::duration<double>(Clock::now() - started).count();
@@ -808,7 +835,14 @@ void runWhipSmoke(obs_encoder_t* encoder, obs_source_t* source, const char* toke
 
 using VideoEncoder = std::unique_ptr<obs_encoder_t, decltype(&obs_encoder_release)>;
 
-VideoEncoder createHardwareEncoder(const HardwareEncoder& candidate, uint32_t bitrate)
+NvencTuning configuredNvencTuning()
+{
+    const char* value = std::getenv("VIBEKORD_NVENC_TUNING");
+    return parseNvencTuning(value ? value : "");
+}
+
+VideoEncoder createHardwareEncoder(const HardwareEncoder& candidate, uint32_t bitrate,
+    NvencTuning tuning = configuredNvencTuning())
 {
     const char* codec = obs_get_encoder_codec(candidate.id);
     if (!codec || !(obs_get_encoder_caps(candidate.id) & OBS_ENCODER_CAP_PASS_TEXTURE)) {
@@ -828,6 +862,8 @@ VideoEncoder createHardwareEncoder(const HardwareEncoder& candidate, uint32_t bi
         obs_data_set_bool(settings.get(), "lookahead", false);
         obs_data_set_bool(settings.get(), "repeat_headers", h264);
         obs_data_set_string(settings.get(), "preset", "p3");
+        obs_data_set_string(settings.get(), "tune", nvencTuningSettings(tuning).tune);
+        obs_data_set_string(settings.get(), "multipass", nvencTuningSettings(tuning).multipass);
         obs_data_set_string(settings.get(), "profile", h264 ? "baseline" : "main");
         break;
     case EncoderBackend::Qsv:
@@ -861,11 +897,14 @@ VideoEncoder createHardwareEncoder(const HardwareEncoder& candidate, uint32_t bi
 
 // Exercise the real encoder with the selected source and requested settings,
 // before using the single-use WHIP token. No payload leaves this process.
-int probeHardwareEncoder(const HardwareEncoder& candidate, uint32_t bitrate, bool managed = true, bool previewTest = false)
+int probeHardwareEncoder(const HardwareEncoder& candidate, uint32_t bitrate, bool managed = true, bool previewTest = false,
+    NvencTuning tuning = configuredNvencTuning(), const std::shared_ptr<EncoderLatency>& latency = {})
 {
-    auto encoder = createHardwareEncoder(candidate, bitrate);
+    auto encoder = createHardwareEncoder(candidate, bitrate, tuning);
+    nextLatencySink = latency;
     std::unique_ptr<obs_output_t, decltype(&releaseOutput)> output(
         obs_output_create("vibekord_packet_smoke", "Vibekord encoder probe", nullptr, nullptr), releaseOutput);
+    nextLatencySink.reset();
     if (!output) throw std::runtime_error("Cannot create local encoder probe");
     obs_output_set_video_encoder(output.get(), encoder.get());
     if (!obs_output_start(output.get())) throw std::runtime_error("Hardware encoder initialization failed");
@@ -1307,6 +1346,43 @@ void runHardwareProbe(std::string_view codec, uint32_t bitrate, bool previewTest
         }
         std::cout << "hardware-probe\t" << codec << '\t' << backendName(backend)
                   << '\t' << status << '\n' << std::flush;
+    }
+    checkStop();
+}
+
+void runNvencComparison(std::string_view codec, uint32_t bitrate)
+{
+    StopSignals signals;
+    DestroyQueue destroyQueue;
+    std::unique_ptr<obs_scene_t, decltype(&removeScene)> scene(
+        obs_scene_create("Vibekord NVENC comparison"), removeScene);
+    if (!scene) throw std::runtime_error("Cannot create NVENC comparison scene");
+    registerBenchmarkPattern();
+    std::unique_ptr<obs_source_t, decltype(&obs_source_release)> pattern(
+        obs_source_create_private("vibekord_encoder_pattern", "Benchmark pattern", nullptr), obs_source_release);
+    if (!pattern || !obs_scene_add(scene.get(), pattern.get()))
+        throw std::runtime_error("Cannot create benchmark motion pattern");
+    SceneOutput output(scene.get());
+    registerPacketSink();
+    const auto candidate = hardwareEncoders(codec)[0];
+    // Alternate, so background load and clock ramps affect both alike.
+    for (int round = 1; round <= 3; ++round) {
+        for (const auto tuning : {NvencTuning::Quality, NvencTuning::LowLatency}) {
+            const auto lagged = obs_get_lagged_frames();
+            const auto skipped = video_output_get_skipped_frames(obs_get_video());
+            auto latency = std::make_shared<EncoderLatency>();
+            const auto fps = probeHardwareEncoder(candidate, bitrate, false, false, tuning, latency);
+            const auto packets = latency->packets.load();
+            if (!packets) throw std::runtime_error("NVENC comparison received no packets");
+            std::cout << "nvenc-compare\t" << round << '\t' << nvencTuningSettings(tuning).name
+                      << "\tfps\t" << fps
+                      << "\tmean-ms\t" << static_cast<double>(latency->totalUs.load()) / packets / 1000
+                      << "\tmax-ms\t" << static_cast<double>(latency->maxUs.load()) / 1000
+                      << "\tlagged\t" << obs_get_lagged_frames() - lagged
+                      << "\tskipped\t" << video_output_get_skipped_frames(obs_get_video()) - skipped
+                      << '\n' << std::flush;
+            obs_wait_for_destroy_queue();
+        }
     }
     checkStop();
 }

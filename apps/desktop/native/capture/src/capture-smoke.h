@@ -11,3 +11,6 @@ void runCaptureSmoke(const char* encoderId = nullptr, const char* whipToken = nu
 
 // Local synthetic black frames; no capture source, audio or network output.
 void runHardwareProbe(std::string_view codec, uint32_t bitrate, bool previewTest);
+
+// Alternates both NVENC tunings on the same synthetic motion, for real GPUs.
+void runNvencComparison(std::string_view codec, uint32_t bitrate);

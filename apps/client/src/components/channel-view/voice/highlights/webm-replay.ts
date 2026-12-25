@@ -21,13 +21,21 @@ const LEVEL_ONE = new Set([
   0x1941a469,
   0x1043a770
 ]);
+const TRACK_ENTRY = 0xae;
+const TRACK_VIDEO = 0xe0;
+const PIXEL_WIDTH = 0xb0;
+const PIXEL_HEIGHT = 0xba;
+// including the display size, which would otherwise stretch the picture
+const SIZE_FIELDS = new Set([PIXEL_WIDTH, PIXEL_HEIGHT, 0x54b0, 0x54ba]);
 const MAX_PENDING = 16 * 1024 * 1024;
 const MAX_BUFFER = 256 * 1024 * 1024;
 export const REPLAY_HISTORY_MS = 300_000;
 export const MAX_CLIP_MS = 60_000;
 
 type THeader = { id: number; start: number; data: number; end: number | null };
+type TFrameSize = { width: number; height: number };
 type TCluster = {
+  videoSize?: TFrameSize;
   tick: number;
   lastTick: number;
   key: boolean;
@@ -162,6 +170,59 @@ const parseVideoTrack = (data: Uint8Array) => {
   throw new Error('WebM recording has no video track');
 };
 
+// A stream may start small and grow, or adapt later. The recording keeps the
+// size of its first frame in the header, so a clip states its own size instead.
+const withVideoSize = (
+  tracks: Uint8Array<ArrayBuffer>,
+  size: TFrameSize | undefined
+): Uint8Array<ArrayBuffer> => {
+  if (!size) return tracks;
+  const root = header(tracks, 0);
+  if (!root || root.end === null) return tracks;
+
+  const entries = children(payload(tracks, root)).map((entry) => {
+    const data = payload(payload(tracks, root), entry);
+    if (entry.id !== TRACK_ENTRY) return element(entry.id, data);
+
+    const fields = children(data).map((field) => {
+      const value = payload(data, field);
+      if (field.id !== TRACK_VIDEO) return element(field.id, value);
+
+      const kept = children(value)
+        .filter(({ id }) => !SIZE_FIELDS.has(id))
+        .map(({ id, ...rest }) => element(id, payload(value, { id, ...rest })));
+
+      return element(
+        TRACK_VIDEO,
+        concat([
+          element(PIXEL_WIDTH, unsigned(size.width)),
+          element(PIXEL_HEIGHT, unsigned(size.height)),
+          ...kept
+        ])
+      );
+    });
+
+    return element(TRACK_ENTRY, concat(fields));
+  });
+
+  return element(TRACKS, concat(entries));
+};
+
+// Only VP8 keyframes carry the frame size, behind a fixed start code.
+const parseVp8Size = (frame: Uint8Array): TFrameSize | undefined => {
+  if (
+    frame.length < 10 ||
+    frame[0]! & 1 ||
+    frame[3] !== 0x9d ||
+    frame[4] !== 0x01 ||
+    frame[5] !== 0x2a
+  )
+    return;
+  const width = (frame[6]! | (frame[7]! << 8)) & 0x3fff;
+  const height = (frame[8]! | (frame[9]! << 8)) & 0x3fff;
+  return width && height ? { width, height } : undefined;
+};
+
 const parseBlock = (data: Uint8Array) => {
   const track = vint(data, 0);
   if (!track || track.value === null || data.length < track.length + 3)
@@ -171,7 +232,12 @@ const parseBlock = (data: Uint8Array) => {
     data.byteOffset,
     data.byteLength
   ).getInt16(track.length);
-  return { track: track.value, time, key: !!(data[track.length + 2]! & 0x80) };
+  return {
+    track: track.value,
+    time,
+    key: !!(data[track.length + 2]! & 0x80),
+    frame: data.subarray(track.length + 3)
+  };
 };
 
 const parseCluster = (
@@ -185,6 +251,7 @@ const parseCluster = (
   let lastTick = tick;
   let firstVideoKey: boolean | undefined;
   let keyTick: number | undefined;
+  let videoSize: TFrameSize | undefined;
   const bytes: Uint8Array<ArrayBuffer>[] = [];
   for (const field of fields) {
     if (field.id !== SIMPLE_BLOCK && field.id !== BLOCK_GROUP) continue;
@@ -204,7 +271,10 @@ const parseCluster = (
       firstVideoKey = blockGroup
         ? !group.some((f) => f.id === REFERENCE)
         : parsed.key;
-      if (firstVideoKey) keyTick = absolute;
+      if (firstVideoKey) {
+        keyTick = absolute;
+        videoSize = parseVp8Size(parsed.frame);
+      }
     }
     // Copy only blocks, never stale Position/PrevSize/CRC/seek data.
     bytes.push(data.subarray(field.start, field.end!));
@@ -214,6 +284,7 @@ const parseCluster = (
     lastTick,
     key: firstVideoKey === true,
     keyTick,
+    videoSize,
     bytes,
     size: data.length
   };
@@ -234,13 +305,14 @@ const toStored = ({ bytes, ...cluster }: TCluster): TStoredCluster => ({
 // reference these blobs rather than rebuilding the entire five-minute buffer.
 const buildWebm = (
   ebml: Uint8Array<ArrayBuffer>,
-  tracks: Uint8Array<ArrayBuffer>,
+  recordedTracks: Uint8Array<ArrayBuffer>,
   scale: number,
   videoTrack: number,
   selected: TStoredCluster[],
   title?: string
 ): TReplayClip => {
   const first = selected[0]!;
+  const tracks = withVideoSize(recordedTracks, first.videoSize);
   const durationMs =
     ((selected.at(-1)!.lastTick - first.tick) * scale) / 1_000_000 + 100;
   const infoParts = [

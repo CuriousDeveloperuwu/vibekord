@@ -1,4 +1,5 @@
 import { createReplaySlots } from './replay-slots';
+import { createReplayVideoSource } from './replay-video-source';
 import { createWebmReplay } from './webm-replay';
 
 type TStopReason = 'stopped' | 'unavailable' | 'error';
@@ -11,6 +12,7 @@ type TOptions = {
   onManyBuffers?: () => void;
 };
 
+const SOURCE_CHECK_INTERVAL_MS = 1000;
 const replaySlots = createReplaySlots();
 
 export const supportsHighlights = () =>
@@ -41,39 +43,11 @@ export const startHighlightRecorder = ({
     throw new Error('Stream is not ready for clipping');
 
   const replay = createWebmReplay();
-  const canvas = document.createElement('canvas');
-  const scale = Math.min(1, 1920 / video.videoWidth, 1080 / video.videoHeight);
-  canvas.width = Math.max(2, Math.floor((video.videoWidth * scale) / 2) * 2);
-  canvas.height = Math.max(2, Math.floor((video.videoHeight * scale) / 2) * 2);
-  const context = canvas.getContext('2d', { alpha: false });
-  if (!context) throw new Error('Clip canvas unavailable');
-  const draw = () => {
-    const width = video.videoWidth,
-      height = video.videoHeight;
-    if (!width || !height) return;
-    const ratio = Math.min(canvas.width / width, canvas.height / height);
-    const w = width * ratio,
-      h = height * ratio;
-    if (w < canvas.width || h < canvas.height) {
-      context.fillStyle = '#000';
-      context.fillRect(0, 0, canvas.width, canvas.height);
-    }
-    context.drawImage(
-      video,
-      (canvas.width - w) / 2,
-      (canvas.height - h) / 2,
-      w,
-      h
-    );
-  };
-  draw();
-  const canvasStream = canvas.captureStream(60);
-  const canvasTrack = canvasStream.getVideoTracks()[0];
-  if (!canvasTrack) throw new Error('Clip video track unavailable');
+  const source = createReplayVideoSource(video, input, () => stop('error'));
   // Use only the selected remote stream's audio, never voice chat, system
   // playback, microphone, volume graph, or another participant's stream.
   const stream = new MediaStream([
-    canvasTrack,
+    source.track,
     ...(audio && audio.readyState === 'live' ? [audio] : [])
   ]);
   let recorder: MediaRecorder;
@@ -96,16 +70,13 @@ export const startHighlightRecorder = ({
       delete options.videoKeyFrameIntervalDuration;
       recorder = new MediaRecorder(stream, options);
     } catch (error) {
-      canvasTrack.stop();
+      source.stop();
       throw error;
     }
   }
 
   let stopped = false;
   let releaseSlot: (() => void) | undefined;
-  let frame: number | undefined;
-  let animation: number | undefined;
-  let lastFrame = -Infinity;
   let muteTimeout: ReturnType<typeof setTimeout> | undefined;
   let queue = Promise.resolve();
   let queuedBytes = 0;
@@ -115,8 +86,7 @@ export const startHighlightRecorder = ({
     stopped = true;
     releaseSlot?.();
     releaseSlot = undefined;
-    if (frame !== undefined) video.cancelVideoFrameCallback?.(frame);
-    if (animation !== undefined) cancelAnimationFrame(animation);
+    clearInterval(sourceCheck);
     document.removeEventListener('visibilitychange', hidden);
     input.removeEventListener('ended', lost);
     input.removeEventListener('mute', onMute);
@@ -131,7 +101,7 @@ export const startHighlightRecorder = ({
     } catch {
       /* already stopped */
     }
-    canvasTrack.stop();
+    source.stop();
     replay.clear();
     onStop(reason);
   };
@@ -147,37 +117,10 @@ export const startHighlightRecorder = ({
   const hidden = () => {
     if (document.hidden) lost();
   };
-  const schedule = () => {
-    if (stopped) return;
-    if (typeof video.requestVideoFrameCallback === 'function')
-      frame = video.requestVideoFrameCallback(tick);
-    else animation = requestAnimationFrame(tick);
-  };
-  const tick = (now: number) => {
-    if (stopped) return;
-    if (
-      video.srcObject !== videoStream ||
-      input.readyState !== 'live' ||
-      document.hidden
-    ) {
-      lost();
-      return;
-    }
-    if (
-      !input.muted &&
-      now - lastFrame >= 1000 / 60 - 2 &&
-      video.readyState >= 2
-    ) {
-      try {
-        draw();
-        lastFrame = now;
-      } catch {
-        stop('error');
-        return;
-      }
-    }
-    schedule();
-  };
+  // the element may be reused for another stream without ending this track
+  const sourceCheck = setInterval(() => {
+    if (video.srcObject !== videoStream || input.readyState !== 'live') lost();
+  }, SOURCE_CHECK_INTERVAL_MS);
   recorder.ondataavailable = ({ data }) => {
     if (stopped || !data.size) return;
     queuedBytes += data.size;
@@ -217,7 +160,6 @@ export const startHighlightRecorder = ({
     throw error;
   }
   if (input.muted) onMute();
-  schedule();
   return { stop, clip: replay.clip, snapshot: replay.snapshot };
 };
 

@@ -111,3 +111,59 @@ test('snapshot clamps an oversized export and rejects invalid or out-of-range tr
   expect(snapshot.resolveRange({ startMs: NaN, endMs: 2000 })).toBeUndefined();
   expect(snapshot.resolveRange({ startMs: 2000, endMs: 1999 })).toBeUndefined();
 });
+
+test('a clip states the size of its own first frame', async () => {
+  const vp8Key = (width: number, height: number) =>
+    bytes(
+      0x10,
+      0,
+      0,
+      0x9d,
+      0x01,
+      0x2a,
+      width & 255,
+      width >> 8,
+      height & 255,
+      height >> 8
+    );
+  const video = el(
+    [0xe0],
+    join(
+      el([0xb0], int(480)),
+      el([0xba], int(270)),
+      el([0x54, 0xb0], int(480)),
+      el([0x54, 0xba], int(270)),
+      el([0x9a], bytes(2))
+    )
+  );
+  const sizedInit = join(
+    el([0x1a, 0x45, 0xdf, 0xa3], bytes()),
+    bytes(0x18, 0x53, 0x80, 0x67, 0xff),
+    el([0x15, 0x49, 0xa9, 0x66], el([0x2a, 0xd7, 0xb1], int(1_000_000))),
+    el(
+      [0x16, 0x54, 0xae, 0x6b],
+      el([0xae], join(el([0xd7], bytes(1)), el([0x83], bytes(1)), video))
+    )
+  );
+  const sizedCluster = (at: number, width: number, height: number) =>
+    join(
+      bytes(0x1f, 0x43, 0xb6, 0x75, 0xff),
+      el([0xe7], int(at)),
+      el([0xa3], join(bytes(0x81, 0, 0, 0x80), vp8Key(width, height)))
+    );
+  const replay = createWebmReplay();
+  push(replay, sizedInit);
+  push(replay, sizedCluster(0, 480, 270));
+  push(replay, sizedCluster(1000, 1280, 720));
+  push(replay, sizedCluster(2000, 1280, 720));
+  push(replay, sizedCluster(3000, 1280, 720));
+
+  const hex = async (clip: { blob: Blob } | undefined) =>
+    Buffer.from(await clip!.blob.arrayBuffer()).toString('hex');
+  // PixelWidth, PixelHeight and the untouched interlacing flag
+  const expected = (width: string, height: string) =>
+    `e08bb082${width}ba82${height}9a8102`;
+
+  expect(await hex(replay.clip(0, 60))).toContain(expected('01e0', '010e'));
+  expect(await hex(replay.clip(0, 1.2))).toContain(expected('0500', '02d0'));
+});

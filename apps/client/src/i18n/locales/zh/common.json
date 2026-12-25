@@ -190,8 +190,6 @@
   "commandResponse": "响应",
   "commandArgRequired": "必填",
   "commandArgOptional": "可选",
-  "commandArgYes": "是",
-  "commandArgNo": "否",
   "commandArgMissing": "/{{commandName}} 需要为 {{argName}} 提供一个值。",
   "mutedByModerator": "你已被管理员禁言。",
   "cannotPlayStreamCodec": "你的浏览器无法播放此直播使用的视频编解码器。请尝试桌面应用或基于 Chromium 的浏览器。",
@@ -279,5 +277,15 @@
   "sourceLossLeague": "等待 League 客户端",
   "sourceLossWait": "等待",
   "sourceLossStop": "停止直播",
-  "sourceLossPortal": "选择新来源以继续。"
+  "sourceLossPortal": "选择新来源以继续。",
+  "pluginUnavailable": "此插件当前不可用",
+  "commandRemove": "移除命令",
+  "needsAttention": "需要关注",
+  "pickerNone": "无",
+  "pickerSearch": "搜索...",
+  "pickerEmpty": "无结果",
+  "pickerUnknown": "未知",
+  "copy": "复制",
+  "download": "下载",
+  "recoveryCodeCopied": "代码已复制到剪贴板"
 }

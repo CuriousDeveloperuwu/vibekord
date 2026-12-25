@@ -1,3 +1,7 @@
+import {
+  PluginMenu,
+  type TPluginMenu
+} from '@/components/context-menus/plugin-menu';
 import { useUserById } from '@/features/server/users/hooks';
 import {
   MEDIA_QUERY,
@@ -13,10 +17,11 @@ type TUserPopoverProps = {
   userId: number;
   voiceChannelId?: number;
   children: React.ReactNode;
+  menu?: TPluginMenu;
 };
 
 const UserPopover = memo((props: TUserPopoverProps) => {
-  const { userId, voiceChannelId, children } = props;
+  const { userId, voiceChannelId, children, menu } = props;
   const user = useUserById(userId);
   const isWideScreen = useMediaQuery(MEDIA_QUERY.md);
 
@@ -24,7 +29,9 @@ const UserPopover = memo((props: TUserPopoverProps) => {
 
   return (
     <Popover>
-      <PopoverTrigger asChild>{children}</PopoverTrigger>
+      <PluginMenu menu={menu}>
+        <PopoverTrigger asChild>{children}</PopoverTrigger>
+      </PluginMenu>
       <PopoverContent
         className="w-80 p-0"
         align="start"

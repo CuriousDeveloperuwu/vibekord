@@ -7,6 +7,7 @@ import path from 'path';
 import { config } from '../config';
 import { BACKUPS_PATH } from '../helpers/paths';
 import { logger } from '../logger';
+import { ensureSearchIndex } from './search-index';
 
 type TForeignKeyViolation = {
   table: string;
@@ -50,6 +51,29 @@ const reportForeignKeyViolations = (sqlite: Database) => {
   }
 };
 
+// 0045_search_trigram of the 0.0.34 release candidates is stamped later than the upstream
+// migrations 0045 to 0053, so while its row is there drizzle skips all of them without a
+// word. its tables are now managed by ensureSearchIndex
+const LEGACY_SEARCH_MIGRATION_AT = 1797808357981;
+
+type TMigrationRow = { hash: string; created_at: number };
+
+const forgetLegacySearchMigration = (
+  sqlite: Database
+): TMigrationRow | null => {
+  const isTracked = sqlite
+    .query("SELECT 1 FROM sqlite_master WHERE name = '__drizzle_migrations'")
+    .get();
+
+  if (!isTracked) return null;
+
+  return sqlite
+    .query(
+      'DELETE FROM __drizzle_migrations WHERE created_at = ? RETURNING hash, created_at'
+    )
+    .get(LEGACY_SEARCH_MIGRATION_AT) as TMigrationRow | null;
+};
+
 // drizzle's migrate() takes no logger and no callback, so the only way to name what it ran
 // is to apply its own rule first: it runs every journal entry stamped later than the newest
 // row in its migrations table (sqlite-core/dialect.js). read before the run, because after a
@@ -77,9 +101,9 @@ const getPendingMigrationTags = async (
   try {
     const lastApplied = sqlite
       .query(
-        'SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 1'
+        'SELECT created_at FROM __drizzle_migrations WHERE created_at <> ? ORDER BY created_at DESC LIMIT 1'
       )
-      .get() as { created_at: number } | null;
+      .get(LEGACY_SEARCH_MIGRATION_AT) as { created_at: number } | null;
 
     appliedThrough = Number(lastApplied?.created_at ?? 0);
   } catch {
@@ -156,6 +180,9 @@ const migrateDatabase = async (
     }
   }
 
+  // after the backup, so the snapshot still boots with the version that wrote it
+  const legacyMigration = forgetLegacySearchMigration(sqlite);
+
   sqlite.run('PRAGMA foreign_keys = OFF;');
 
   // finally, not a trailing statement: a migration that throws would otherwise leave the
@@ -163,6 +190,13 @@ const migrateDatabase = async (
   try {
     await migrate(db, { migrationsFolder });
   } catch (error) {
+    if (legacyMigration) {
+      sqlite.run(
+        'INSERT INTO __drizzle_migrations (hash, created_at) VALUES (?, ?)',
+        [legacyMigration.hash, legacyMigration.created_at]
+      );
+    }
+
     // drizzle runs the batch in one transaction and rolls back, so the database is
     // untouched and the old server version still boots against it
     logger.error(
@@ -185,6 +219,8 @@ const migrateDatabase = async (
   for (const tag of pendingTags) {
     logger.info(`Migration ${tag} ran`);
   }
+
+  ensureSearchIndex(sqlite);
 
   reportForeignKeyViolations(sqlite);
 };

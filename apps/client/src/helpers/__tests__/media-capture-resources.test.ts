@@ -65,7 +65,8 @@ const settings = {
   microphoneId: undefined as string | undefined,
   autoGainControl: true,
   echoCancellation: false,
-  noiseSuppression: NoiseSuppression.DEEPFILTERNET
+  noiseSuppression: NoiseSuppression.DEEPFILTERNET,
+  stereoInput: false
 };
 
 test('same mono capture policy for all noise suppression modes', () => {
@@ -82,6 +83,14 @@ test('same mono capture policy for all noise suppression modes', () => {
       }
     );
   }
+});
+
+test('requests two channels only for stereo input', () => {
+  const constraints = getMicrophoneCaptureConstraints({
+    ...settings,
+    stereoInput: true
+  });
+  assert.equal(constraints.channelCount, 2);
 });
 
 test('default device stays unconstrained; explicit devices remain exact', () => {

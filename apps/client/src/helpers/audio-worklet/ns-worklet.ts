@@ -22,8 +22,16 @@ const createNsChain = (
   stream: MediaStream,
   scope: TMicrophoneDspScope,
   capture?: TCaptureDspSettings,
-  gate?: TGateConfig
+  gate?: TGateConfig,
+  stereo?: boolean
 ): Promise<TNsChain> =>
-  createDeepFilterNetChain(stream, noiseSuppression, scope, capture, gate);
+  createDeepFilterNetChain(
+    stream,
+    noiseSuppression,
+    scope,
+    capture,
+    gate,
+    stereo
+  );
 
 export { createNsChain };

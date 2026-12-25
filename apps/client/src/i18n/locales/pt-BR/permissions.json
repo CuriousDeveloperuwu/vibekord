@@ -1,7 +1,6 @@
 {
   "noPermissions": "Sem permissões",
   "headers": {
-    "server": "Permissões",
     "channel": "Permissões do Canal"
   },
   "server": {
@@ -30,7 +29,9 @@
     "MANAGE_PLUGIN_PERMISSIONS": "Gerenciar permissões de plugins",
     "USE_PLUGINS": "Usar plugins",
     "VIEW_USER_SENSITIVE_DATA": "Ver dados sensíveis de usuários",
-    "VIEW_METRICS": "Ver métricas"
+    "VIEW_METRICS": "Ver métricas",
+    "MANAGE_RATE_LIMITS": "Gerenciar limites de requisições",
+    "RESET_USER_PASSWORDS": "Redefinir senhas de usuários"
   },
   "serverDescriptions": {
     "SEND_MESSAGES": "Concede a habilidade de enviar mensagens em canais.",
@@ -55,10 +56,12 @@
     "MANAGE_INVITES": "Concede a habilidade de criar, editar e excluir convites do servidor.",
     "MANAGE_UPDATES": "Concede a habilidade de realizar atualizações.",
     "MANAGE_PLUGINS": "Concede a habilidade de gerenciar plugins.",
-    "MANAGE_PLUGIN_PERMISSIONS": "Concede a habilidade de escolher quais cargos podem usar cada comando e ação de um plugin. Quem tiver essa permissão pode conceder essas capacidades a si mesmo.",
+    "MANAGE_PLUGIN_PERMISSIONS": "Permite escolher quais cargos recebem permissões, componentes da interface e notificações dos plugins. Quem tem esta permissão pode conceder acesso a si mesmo.",
     "USE_PLUGINS": "Concede a habilidade de usar plugins, como executar comandos de plugin ou ver elementos de UI adicionados por plugins.",
     "VIEW_USER_SENSITIVE_DATA": "Concede a habilidade de visualizar dados sensíveis de usuários, como identidade, endereço IP e localização.",
-    "VIEW_METRICS": "Concede a habilidade de ver métricas do servidor como uso de CPU, memória e voz."
+    "VIEW_METRICS": "Concede a habilidade de ver métricas do servidor como uso de CPU, memória e voz.",
+    "MANAGE_RATE_LIMITS": "Concede a habilidade de ver e alterar os limites de requisições do servidor.",
+    "RESET_USER_PASSWORDS": "Concede a habilidade de gerar um código de redefinição de senha para um usuário que perdeu o acesso. Só funciona em usuários que não têm permissões além das suas, nunca em donos. Requer Gerenciar usuários para acessar a visão de moderação."
   },
   "channel": {
     "VIEW_CHANNEL": "Ver Canal",
@@ -75,5 +78,14 @@
     "SPEAK": "Permite ao usuário falar em canais de voz.",
     "SHARE_SCREEN": "Permite ao usuário compartilhar sua tela.",
     "WEBCAM": "Permite ao usuário ativar sua webcam."
+  },
+  "searchPlaceholder": "Pesquisar permissões...",
+  "noSearchResults": "Nenhuma permissão corresponde à pesquisa",
+  "groups": {
+    "messages": "Mensagens",
+    "voice": "Voz e vídeo",
+    "members": "Membros",
+    "plugins": "Plugins",
+    "administration": "Administração"
   }
 }

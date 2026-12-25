@@ -11,7 +11,7 @@ changed by this patch. The goal is to reproduce and locate bottlenecks before
   WebRTC peers. It reports negotiated codec, encode/decode FPS and encoder
   information, not real screen capture, SFU or game performance.
 - In a diagnostic build (`VITE_VIBEKORD_BENCHMARK=1`), open the received
-  stream and go to **User Settings → Devices → Screen Sharing → Benchmark**.
+  stream and go to **User Settings → Screen Sharing → Benchmark**.
   The benchmark uses a 15 s warmup, 60 s measurement, one-second RTP samples
   and video frame callbacks from the preview in settings. Use its
   JSON export; the selected target profile and bitrate are entered by the

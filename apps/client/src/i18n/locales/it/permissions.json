@@ -1,7 +1,6 @@
 {
   "noPermissions": "Nessun permesso",
   "headers": {
-    "server": "Permessi",
     "channel": "Permessi canale"
   },
   "server": {
@@ -30,7 +29,9 @@
     "MANAGE_PLUGIN_PERMISSIONS": "Gestisci permessi dei plugin",
     "USE_PLUGINS": "Usare plugin",
     "VIEW_USER_SENSITIVE_DATA": "Vedere dati sensibili utente",
-    "VIEW_METRICS": "Vedere metriche"
+    "VIEW_METRICS": "Vedere metriche",
+    "MANAGE_RATE_LIMITS": "Gestire limiti di richieste",
+    "RESET_USER_PASSWORDS": "Reimpostare le password degli utenti"
   },
   "serverDescriptions": {
     "SEND_MESSAGES": "Concede la possibilita di inviare messaggi nei canali.",
@@ -55,10 +56,12 @@
     "MANAGE_INVITES": "Concede la possibilita di creare, modificare ed eliminare inviti al server.",
     "MANAGE_UPDATES": "Concede la possibilita di eseguire aggiornamenti.",
     "MANAGE_PLUGINS": "Concede la possibilita di gestire i plugin.",
-    "MANAGE_PLUGIN_PERMISSIONS": "Consente di scegliere quali ruoli possono usare ogni comando e azione di un plugin. Chi lo possiede può concedere tali capacità a se stesso.",
+    "MANAGE_PLUGIN_PERMISSIONS": "Consente di scegliere quali ruoli ricevono permessi, componenti dell’interfaccia e notifiche dei plugin. Chi dispone di questo permesso può concedersi l’accesso.",
     "USE_PLUGINS": "Concede la possibilita di usare i plugin, ad esempio eseguendo comandi plugin o visualizzando elementi UI aggiunti dai plugin.",
     "VIEW_USER_SENSITIVE_DATA": "Concede la possibilita di visualizzare dati sensibili utente come identita, indirizzo IP e posizione.",
-    "VIEW_METRICS": "Concede la possibilita di vedere le metriche del server come l'uso di CPU, memoria e voce."
+    "VIEW_METRICS": "Concede la possibilita di vedere le metriche del server come l'uso di CPU, memoria e voce.",
+    "MANAGE_RATE_LIMITS": "Concede la possibilita di vedere e modificare i limiti di richieste del server.",
+    "RESET_USER_PASSWORDS": "Concede la possibilità di generare un codice di reimpostazione password per un utente che non riesce ad accedere. Funziona solo su utenti che non hanno permessi oltre ai tuoi, mai sui proprietari. Richiede Gestire utenti per accedere alla vista di moderazione."
   },
   "channel": {
     "VIEW_CHANNEL": "Visualizzare canale",
@@ -75,5 +78,14 @@
     "SPEAK": "Consente all'utente di parlare nei canali vocali.",
     "SHARE_SCREEN": "Consente all'utente di condividere il proprio schermo.",
     "WEBCAM": "Consente all'utente di abilitare la propria webcam."
+  },
+  "searchPlaceholder": "Cerca permessi...",
+  "noSearchResults": "Nessun permesso corrisponde alla ricerca",
+  "groups": {
+    "messages": "Messaggi",
+    "voice": "Voce e video",
+    "members": "Membri",
+    "plugins": "Plugin",
+    "administration": "Amministrazione"
   }
 }

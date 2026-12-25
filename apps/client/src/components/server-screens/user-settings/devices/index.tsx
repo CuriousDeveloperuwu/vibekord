@@ -1,17 +1,16 @@
-import { StreamBenchmarkPopover } from '@/components/channel-view/voice/stream-benchmark-popover';
 import { useDevices } from '@/components/devices-provider/hooks/use-devices';
 import { HotkeyBindGroup } from '@/components/hotkey-input/hotkey-bind-group';
 import { MicrophoneDiagnostics } from '@/components/microphone-diagnostics';
-import { Protect } from '@/components/protect';
 import { ResolutionFpsControl } from '@/components/resolution-fps-control';
-import { ScreenShareSettings } from '@/components/screen-share-settings';
 import { useSettingsForm } from '@/components/server-screens/settings-shell/use-settings-form';
 import { getVoiceControlsBridge } from '@/components/voice-provider/controls-bridge';
 import { useHotkeysEnabled } from '@/features/app/hooks';
 import { useCurrentVoiceChannelId } from '@/features/server/channels/hooks';
-import { useChannelCan } from '@/features/server/hooks';
 import { useOwnVoiceState } from '@/features/server/voice/hooks';
-import { MICROPHONE_GATE_DEFAULT_THRESHOLD_DB } from '@/helpers/audio-gate';
+import {
+  AUDIO_BITRATES_KBPS,
+  MICROPHONE_GATE_DEFAULT_THRESHOLD_DB
+} from '@/helpers/audio-gate';
 import { testMicDspStatus } from '@/helpers/audio-worklet/microphone-dsp-status';
 import {
   getNoiseGateWorkletAvailabilitySnapshot,
@@ -19,14 +18,9 @@ import {
 } from '@/helpers/audio-worklet/noise-gate-worklet';
 import { voiceEffectsStore } from '@/helpers/audio-worklet/voice-effects';
 import { getDesktopApi } from '@/helpers/desktop-api';
-import { isDesktopApp } from '@/helpers/is-desktop-app';
 import { CoreHotkeyAction } from '@/lib/hotkeys/actions';
 import { NoiseSuppression, Resolution, type TDeviceSettings } from '@/types';
-import {
-  ChannelPermission,
-  Permission,
-  type TMicrophoneCalibration
-} from '@sharkord/shared';
+import type { TMicrophoneCalibration } from '@sharkord/shared';
 import {
   Alert,
   AlertDescription,
@@ -62,7 +56,6 @@ import { useMicrophoneTest } from './hooks/use-microphone-test';
 import { useWebcamTest } from './hooks/use-webcam-test';
 import { MicModeGroup } from './mic-mode-group';
 import { MicrophoneTestLevelBar } from './microphone-test-level-bar';
-import { NativeSharePopover } from './native-share-popover';
 import { SupressionHelp } from './supression-help';
 import {
   MicrophoneMonitorSwitch,
@@ -74,7 +67,6 @@ const DEFAULT_NAME = 'default';
 const Devices = memo(() => {
   const { t } = useTranslation('settings');
   const currentVoiceChannelId = useCurrentVoiceChannelId();
-  const channelCan = useChannelCan(currentVoiceChannelId);
   const ownVoiceState = useOwnVoiceState();
   const hotkeysEnabled = useHotkeysEnabled();
   const {
@@ -189,7 +181,8 @@ const Devices = memo(() => {
     noiseSuppression: values.noiseSuppression,
     noiseGateEnabled: !!values.noiseGateEnabled,
     noiseGateThresholdDb:
-      values.noiseGateThresholdDb ?? MICROPHONE_GATE_DEFAULT_THRESHOLD_DB
+      values.noiseGateThresholdDb ?? MICROPHONE_GATE_DEFAULT_THRESHOLD_DB,
+    stereoInput: !!values.stereoInput
   });
   const {
     testVideoRef,
@@ -313,7 +306,24 @@ const Devices = memo(() => {
     };
   }, []);
 
+  const handleStereoInputChange = useCallback(
+    (checked: boolean) => onChange('stereoInput', checked),
+    [onChange]
+  );
+
+  const handleMicrophoneBitrateChange = useCallback(
+    (value: string) => onChange('microphoneBitrate', Number(value)),
+    [onChange]
+  );
+
   const hasMicrophones = inputDevices.length > 0;
+
+  const isStereoCollapsed =
+    !!values.stereoInput &&
+    (!!values.echoCancellation ||
+      !!values.autoGainControl ||
+      values.noiseSuppression !== NoiseSuppression.NONE);
+
   const hasDefaultPlaybackOption = playbackDevices.some(
     (device) => device?.deviceId === DEFAULT_NAME
   );
@@ -461,6 +471,47 @@ const Devices = memo(() => {
               )}
             </>
           )}
+
+          <Group label={t('stereoInputLabel')}>
+            <Switch
+              checked={!!values.stereoInput}
+              onCheckedChange={handleStereoInputChange}
+            />
+          </Group>
+          {values.stereoInput && (
+            <p className="text-xs text-muted-foreground">
+              {t('stereoInputSingleMicHint')}
+            </p>
+          )}
+
+          {isStereoCollapsed && (
+            <p className="text-xs text-muted-foreground">
+              {t('stereoInputCollapsedHint')}
+            </p>
+          )}
+
+          <Group
+            label={t('microphoneBitrateLabel')}
+            description={t('microphoneBitrateDesc')}
+          >
+            <Select
+              value={String(values.microphoneBitrate)}
+              onValueChange={handleMicrophoneBitrateChange}
+            >
+              <SelectTrigger className="w-full max-w-92">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {AUDIO_BITRATES_KBPS.map((bitrate) => (
+                    <SelectItem key={bitrate} value={String(bitrate)}>
+                      {bitrate} kbps
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </Group>
         </Group>
 
         {hotkeysEnabled && <MicModeGroup />}
@@ -655,47 +706,6 @@ const Devices = memo(() => {
               </p>
             )}
           </div>
-        </Group>
-      </div>
-
-      <Separator />
-
-      <div className="space-y-6">
-        <Group label={t('screenSharingLabel')}>
-          {!isDesktopApp() && (
-            <Alert variant="default">
-              <Info />
-              <AlertDescription>
-                {t('screenSharingDesktopAppHint')}
-              </AlertDescription>
-            </Alert>
-          )}
-          <ScreenShareSettings
-            values={values}
-            onChange={onChange}
-            readOnly={!!globalMedia}
-          />
-
-          {currentVoiceChannelId && (
-            <div className="flex flex-wrap gap-2">
-              <Protect permission={Permission.SHARE_SCREEN}>
-                <NativeSharePopover
-                  key={currentVoiceChannelId}
-                  disabled={!channelCan(ChannelPermission.SHARE_SCREEN)}
-                />
-              </Protect>
-              {import.meta.env.VITE_VIBEKORD_BENCHMARK === '1' && (
-                <StreamBenchmarkPopover
-                  key={currentVoiceChannelId}
-                  channelId={currentVoiceChannelId}
-                />
-              )}
-            </div>
-          )}
-
-          <span className="text-sm text-muted-foreground">
-            {t('screenSharingNote')}
-          </span>
         </Group>
       </div>
     </SettingsSection>

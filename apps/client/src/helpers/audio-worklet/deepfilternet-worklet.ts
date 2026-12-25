@@ -43,8 +43,10 @@ const createDeepFilterNetChain = async (
   requested: NoiseSuppression,
   scope: TMicrophoneDspScope,
   initialCapture?: TCaptureDspSettings,
-  initialGate?: TGateConfig
+  initialGate?: TGateConfig,
+  stereo = false
 ) => {
+  const channels = stereo ? 2 : 1;
   let preferred = engineFor(requested);
   const status = microphoneDspStore(scope).begin(preferred);
   const rawTrack = stream.getAudioTracks()[0];
@@ -121,7 +123,11 @@ const createDeepFilterNetChain = async (
     ctx = context;
     const source = context.createMediaStreamSource(stream);
     const destination = context.createMediaStreamDestination();
-    destination.channelCount = 1;
+    destination.channelCount = channels;
+    // the speech models are mono, so they get a mix of both inputs
+    const engineInput = context.createGain();
+    engineInput.channelCount = 1;
+    engineInput.channelCountMode = 'explicit';
     outputTrack = destination.stream.getAudioTracks()[0];
     if (!outputTrack) throw new Error('No processed microphone track');
     let clipping = false;
@@ -135,7 +141,8 @@ const createDeepFilterNetChain = async (
       (available) => {
         adaptiveGainAvailable = available;
         if (adaptiveGain) schedule(activate);
-      }
+      },
+      channels
     );
     disposeEffects = effects.dispose;
     const bypassGate = () => {
@@ -206,12 +213,14 @@ const createDeepFilterNetChain = async (
       disposeActive = () => {
         try {
           source.disconnect();
+          engineInput.disconnect();
         } finally {
           dispose?.();
         }
       };
       try {
-        if (node) source.connect(node).connect(effects.input);
+        if (node)
+          source.connect(engineInput).connect(node).connect(effects.input);
         else source.connect(effects.input);
         active = engine;
         reportActive();
@@ -445,7 +454,7 @@ const createDeepFilterNetChain = async (
     });
     if (initialGate && getNoiseGateWorkletAvailabilitySnapshot().available) {
       try {
-        gate = await createNoiseGateWorkletNode(context, initialGate);
+        gate = await createNoiseGateWorkletNode(context, initialGate, channels);
         gate.onprocessorerror = () => {
           markNoiseGateWorkletUnavailable('Noise gate processor failed.');
           if (!finished) bypassGate();

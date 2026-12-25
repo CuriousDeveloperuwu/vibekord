@@ -186,5 +186,18 @@
   "automaticShareAudioNote": "分享显示器时使用系统音频；分享窗口或游戏时仅使用对应应用的音频。无法验证音频范围时，仅分享画面。",
   "automaticShareAudioUpgrade": "请更新桌面应用以使用自动音频路由。",
   "automaticShareAudioBrowser": "如果浏览器支持，标签页和显示器可以分享音频。由于无法验证原生窗口的音频范围，窗口仅分享画面。",
-  "automaticShareAudioPortal": "Wayland 上的原生 OBS 暂时无法验证音频范围，仅分享画面。"
+  "automaticShareAudioPortal": "Wayland 上的原生 OBS 暂时无法验证音频范围，仅分享画面。",
+  "pluginVersionsTitle": "{{name}} 的版本",
+  "pluginVersionsDesc": "选择要安装的版本。为其他 SDK 构建的版本无法在此服务器上运行。",
+  "pluginVersionLatest": "最新",
+  "pluginVersionInstalled": "已安装",
+  "pluginDowngradeTitle": "较旧版本",
+  "pluginDowngradeDesc": "此版本比已安装的版本旧，可能缺少你依赖的修复或功能。",
+  "pluginMajorDowngradeTitle": "回退到较早的主版本",
+  "pluginMajorDowngradeDesc": "不建议回退到较早的主版本。新版本可能已迁移插件数据，旧版本可能无法读取这些数据或无法正常工作。继续之前请先备份插件数据。",
+  "pluginAcceptRisk": "我了解风险",
+  "pluginVersionInstallBtn": "安装 v{{version}}",
+  "pluginVersionPick": "选择一个版本",
+  "resetCodeTitle": "密码重置码",
+  "resetCodeDesc": "请私下将此代码分享给 {{name}}。对方可以在 {{time}} 之前在登录界面的“忘记密码？”中使用一次。"
 }

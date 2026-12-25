@@ -10,10 +10,15 @@ export const getMicrophoneCaptureConstraints = ({
   microphoneId,
   autoGainControl,
   echoCancellation,
-  noiseSuppression
+  noiseSuppression,
+  stereoInput
 }: Pick<
   TDeviceSettings,
-  'microphoneId' | 'autoGainControl' | 'echoCancellation' | 'noiseSuppression'
+  | 'microphoneId'
+  | 'autoGainControl'
+  | 'echoCancellation'
+  | 'noiseSuppression'
+  | 'stereoInput'
 >): MediaTrackConstraints => ({
   deviceId:
     microphoneId && microphoneId !== 'default'
@@ -23,7 +28,7 @@ export const getMicrophoneCaptureConstraints = ({
   echoCancellation,
   noiseSuppression: noiseSuppression === NoiseSuppression.STANDARD,
   sampleRate: { ideal: MICROPHONE_SAMPLE_RATE },
-  channelCount: 1
+  channelCount: stereoInput ? 2 : 1
 });
 
 export const createMicrophoneAudioContext = (): AudioContext => {

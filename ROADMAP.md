@@ -8,7 +8,7 @@ and a maintainable self-hosted chat platform. The active branch is
 
 | Area | Evidence and limits |
 | --- | --- |
-| Upstream parity | Desktop 0.1.4 and web/server 0.0.34 source baseline. The documented Chromium smoke test passed voice and screen sharing with audio in both directions across Sharkord and Vibekord servers. |
+| Upstream parity | Desktop 0.1.5 and web/server 0.0.35 source baseline, see the [0.0.35 RC1 notes](docs/v0.0.35-rc.1.md). The Chromium smoke test documented for 0.1.4 passed voice and screen sharing with audio in both directions across Sharkord and Vibekord servers. |
 | Automated checks | The parity run passed 2,934 Bun tests and 58 headless Chromium E2E tests, with two configured skips. The separate plugin suite passed all 17 tests. |
 | Linux packaging | The Linux x64 AppImage was built, extracted and verified. Installed runtime, portal and hardware coverage still need target-system checks. |
 | Open regressions | Firefox cases fail at received mono audio, including a Sharkord-only reference case. A consumer-close warning can appear at the end of a stream even when teardown completes. |

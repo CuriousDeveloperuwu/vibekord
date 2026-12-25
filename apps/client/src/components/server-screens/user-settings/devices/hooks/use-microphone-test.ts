@@ -38,6 +38,7 @@ type TUseMicrophoneTestParams = {
   noiseSuppression: NoiseSuppression;
   noiseGateEnabled: boolean;
   noiseGateThresholdDb: number;
+  stereoInput: boolean;
 };
 
 type TRequestPermissionOptions = {
@@ -81,7 +82,8 @@ const useMicrophoneTest = ({
   echoCancellation,
   noiseSuppression,
   noiseGateEnabled,
-  noiseGateThresholdDb
+  noiseGateThresholdDb,
+  stereoInput
 }: TUseMicrophoneTestParams) => {
   const [permissionState, setPermissionState] =
     useState<TPermissionState>('unknown');
@@ -120,9 +122,16 @@ const useMicrophoneTest = ({
         microphoneId,
         autoGainControl,
         echoCancellation,
-        noiseSuppression
+        noiseSuppression,
+        stereoInput
       }),
-    [microphoneId, autoGainControl, echoCancellation, noiseSuppression]
+    [
+      microphoneId,
+      autoGainControl,
+      echoCancellation,
+      noiseSuppression,
+      stereoInput
+    ]
   );
 
   const cleanup = useCallback(() => {
@@ -226,10 +235,14 @@ const useMicrophoneTest = ({
           return false;
         }
 
-        const chain = await createNsChain(noiseSuppression, stream, 'test', {
-          autoGainControl,
-          echoCancellation
-        });
+        const chain = await createNsChain(
+          noiseSuppression,
+          stream,
+          'test',
+          { autoGainControl, echoCancellation },
+          undefined,
+          stereoInput
+        );
         localNsContexts = chain.contexts;
         localNsTrack = chain.outputTrack;
         const processedStream = new MediaStream([chain.outputTrack]);
@@ -300,7 +313,8 @@ const useMicrophoneTest = ({
                 enabled: noiseGateEnabledRef.current,
                 thresholdDb: noiseGateThresholdDbRef.current,
                 holdMs: MICROPHONE_GATE_CLOSE_HOLD_MS
-              }
+              },
+              stereoInput ? 2 : 1
             );
             localNoiseGateWorkletNode = noiseGateWorkletNode;
           } catch (error) {
@@ -423,7 +437,8 @@ const useMicrophoneTest = ({
       noiseSuppression,
       playbackId,
       setAudioLevelFromDecibels,
-      startAnalyserMeter
+      startAnalyserMeter,
+      stereoInput
     ]
   );
 

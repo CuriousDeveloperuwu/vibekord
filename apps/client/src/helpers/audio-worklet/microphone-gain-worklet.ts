@@ -9,13 +9,16 @@ const { ensureLoaded } = createWorkletLoader({
   errorLabel: 'microphone gain'
 });
 
-export const createMicrophoneGainWorklet = async (context: AudioContext) => {
+export const createMicrophoneGainWorklet = async (
+  context: AudioContext,
+  channels: number
+) => {
   await ensureLoaded(context);
 
   return new AudioWorkletNode(context, 'vibekord-microphone-gain', {
-    channelCount: 1,
+    channelCount: channels,
     channelCountMode: 'explicit',
     numberOfInputs: 2,
-    outputChannelCount: [1]
+    outputChannelCount: [channels]
   });
 };

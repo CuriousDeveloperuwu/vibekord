@@ -1,4 +1,9 @@
-import { MICROPHONE_GATE_DEFAULT_THRESHOLD_DB } from '@/helpers/audio-gate';
+import {
+  AUDIO_BITRATES_KBPS,
+  DEFAULT_AUDIO_BITRATE_KBPS,
+  DEFAULT_MICROPHONE_BITRATE_KBPS,
+  MICROPHONE_GATE_DEFAULT_THRESHOLD_DB
+} from '@/helpers/audio-gate';
 import { voiceLogger } from '@/helpers/browser-logger';
 import {
   getRestrictOwnAudioSupport,
@@ -16,6 +21,7 @@ import {
   Resolution,
   ScreenContentHint,
   ScreenCursor,
+  ScreenDegradationPreference,
   VideoCodec,
   type TDeviceSettings
 } from '@/types';
@@ -35,6 +41,7 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
+import { pickLocalDeviceSettings } from './local-device-settings';
 
 const getDefaultDeviceSettings = (): TDeviceSettings => ({
   microphoneId: undefined,
@@ -47,6 +54,8 @@ const getDefaultDeviceSettings = (): TDeviceSettings => ({
   autoGainControl: true,
   noiseGateEnabled: false,
   noiseGateThresholdDb: MICROPHONE_GATE_DEFAULT_THRESHOLD_DB,
+  stereoInput: false,
+  microphoneBitrate: DEFAULT_MICROPHONE_BITRATE_KBPS,
   shareSystemAudio: true,
   restrictOwnAudio: getRestrictOwnAudioSupport(),
   suppressLocalAudioPlayback: false,
@@ -56,9 +65,14 @@ const getDefaultDeviceSettings = (): TDeviceSettings => ({
   screenFramerate: 30,
   screenCodec: isDesktopApp() ? VideoCodec.H264 : VideoCodec.AUTO,
   screenBitrate: DEFAULT_BITRATE,
+  screenAudioBitrate: DEFAULT_AUDIO_BITRATE_KBPS,
   screenCursor: ScreenCursor.ALWAYS,
-  screenContentHint: ScreenContentHint.DETAIL
+  screenContentHint: ScreenContentHint.DETAIL,
+  screenDegradationPreference: ScreenDegradationPreference.AUTO
 });
+
+const getValidAudioBitrate = (bitrate: number | undefined, fallback: number) =>
+  bitrate && AUDIO_BITRATES_KBPS.includes(bitrate) ? bitrate : fallback;
 
 const resolveDeviceId = (
   savedId: string | undefined,
@@ -115,7 +129,7 @@ export type TDevicesProvider = {
   inputDevices: (MediaDeviceInfo | undefined)[];
   playbackDevices: (MediaDeviceInfo | undefined)[];
   videoDevices: (MediaDeviceInfo | undefined)[];
-  saveDevices: (newDevices: TDeviceSettings) => void;
+  saveDevices: (changes: Partial<TDeviceSettings>) => void;
   loadDevices: () => Promise<void>;
 };
 
@@ -240,10 +254,13 @@ const DevicesProvider = memo(({ children }: TDevicesProviderProps) => {
   }, [loadDevices, preferredMic, preferredPlayback, preferredCamera]);
 
   const saveDevices = useCallback(
-    (newDevices: TDeviceSettings) => {
-      // A compatible desktop owns all media preferences. Preserve browser-only
-      // local settings; a remote renderer must not write desktop preferences.
-      const next = globalMedia ? devicesRef.current : newDevices;
+    (changes: Partial<TDeviceSettings>) => {
+      // A compatible desktop owns the shared media preferences. Only the settings
+      // it does not know about are written here.
+      const next = {
+        ...devicesRef.current,
+        ...(globalMedia ? pickLocalDeviceSettings(changes) : changes)
+      };
       devicesRef.current = next;
       setDevices(next);
       setLocalStorageItemAsJSON<TDeviceSettings>(
@@ -292,7 +309,15 @@ const DevicesProvider = memo(({ children }: TDevicesProviderProps) => {
           ...defaultDeviceSettings,
           ...savedSettings,
           noiseSuppression,
-          restrictOwnAudio
+          restrictOwnAudio,
+          microphoneBitrate: getValidAudioBitrate(
+            savedSettings.microphoneBitrate,
+            DEFAULT_MICROPHONE_BITRATE_KBPS
+          ),
+          screenAudioBitrate: getValidAudioBitrate(
+            savedSettings.screenAudioBitrate,
+            DEFAULT_AUDIO_BITRATE_KBPS
+          )
         };
       } else {
         base = defaultDeviceSettings;

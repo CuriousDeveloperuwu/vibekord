@@ -27,10 +27,15 @@ import { releaseStalePictureInPicture } from '@/helpers/picture-in-picture';
 import { registerVoiceDebugSource } from '@/helpers/voice-debug';
 import { useScreenShareSupport } from '@/hooks/use-screen-share-support';
 import { getTRPCClient } from '@/lib/trpc';
-import { VideoCodec, type TStreamQuality } from '@/types';
+import {
+  ScreenDegradationPreference,
+  VideoCodec,
+  type TStreamQuality
+} from '@/types';
 import {
   clampStreamBitrate,
   DEFAULT_BITRATE,
+  getErrorMessage,
   getResWidthHeight,
   StreamKind,
   type ConsumerType,
@@ -83,6 +88,7 @@ import {
   type TRemoteQualityLayers,
   type TStreamQualitySettings
 } from './helpers';
+import { useJoinVoice } from './hooks/use-join-voice';
 import { useLocalStreams } from './hooks/use-local-streams';
 import { useMicrophoneCapture } from './hooks/use-microphone-capture';
 import { useRemoteStreams } from './hooks/use-remote-streams';
@@ -100,7 +106,6 @@ import { limitScreenCapture } from './screen-capture-limits';
 import { preferScreenShareFrameRate } from './screen-share-degradation';
 import { maintainScreenShare } from './screen-share-recovery';
 import { VoiceStatsContext } from './stats-context';
-import { VolumeControlProvider } from './volume-control-context';
 
 type AudioVideoRefs = {
   videoRef: React.RefObject<HTMLVideoElement | null>;
@@ -162,10 +167,7 @@ export type TVoiceProvider = {
     kind: TPausableStreamKind,
     visible: boolean
   ) => Promise<void>;
-  init: (
-    routerRtpCapabilities: RtpCapabilities,
-    channelId: number
-  ) => Promise<void>;
+  join: (channelId: number) => Promise<boolean>;
 } & Pick<
   ReturnType<typeof useLocalStreams>,
   | 'localAudioStream'
@@ -205,7 +207,7 @@ const VoiceProviderContext = createContext<TVoiceProvider>({
   disableLeagueFollow: () => {},
   setStreamPaused: () => Promise.resolve(),
   setStreamVisible: () => Promise.resolve(),
-  init: () => Promise.resolve(),
+  join: () => Promise.resolve(false),
   toggleMic: () => Promise.resolve(),
   toggleSound: () => Promise.resolve(),
   toggleWebcam: () => Promise.resolve(),
@@ -1230,6 +1232,29 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
             producerId: localScreenShareProducer.current?.id
           });
 
+          const { screenDegradationPreference } = screenSettings;
+          const screenRtpSender = localScreenShareProducer.current?.rtpSender;
+
+          if (
+            screenRtpSender &&
+            screenDegradationPreference !== ScreenDegradationPreference.AUTO
+          ) {
+            try {
+              const parameters = screenRtpSender.getParameters();
+
+              await screenRtpSender.setParameters({
+                ...parameters,
+                degradationPreference: screenDegradationPreference
+              });
+            } catch (error) {
+              // firefox and safari reject or ignore it, the browser default then applies
+              voiceLogger.warn('screen: degradation preference not applied', {
+                preference: screenDegradationPreference,
+                error: getErrorMessage(error)
+              });
+            }
+          }
+
           setScreenShareProducer(localScreenShareProducer.current);
 
           const adaptiveProducer = localScreenShareProducer.current;
@@ -1265,7 +1290,11 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
               adaptiveProducer.rtpSender,
               'low'
             );
-            if (screenSettings.screenContentHint === 'motion') {
+            // an explicit choice in the settings wins over the motion default
+            if (
+              screenSettings.screenContentHint === 'motion' &&
+              screenDegradationPreference === ScreenDegradationPreference.AUTO
+            ) {
               // Serialize the initial priority and frame-rate settings with the adaptive writer.
               prioritize
                 .then(() =>
@@ -1352,7 +1381,7 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
                 opusFec: true,
                 opusDtx: false,
                 opusMaxPlaybackRate: 48000,
-                opusMaxAverageBitrate: 128000
+                opusMaxAverageBitrate: screenSettings.screenAudioBitrate * 1000
               },
               appData: { kind: StreamKind.SCREEN_AUDIO }
             });
@@ -1860,6 +1889,8 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
     getVoiceSessionIdentity
   });
 
+  const join = useJoinVoice(init);
+
   useVoiceHotkeys({
     toggleMic,
     toggleSound,
@@ -1886,6 +1917,7 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
 
   useEffect(() => {
     setVoiceControlsBridge({
+      join,
       setMicMuted: setMicMutedForBridge,
       setSoundMuted: setSoundMutedForBridge
     });
@@ -1893,7 +1925,7 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
     return () => {
       clearVoiceControlsBridge();
     };
-  }, [setMicMutedForBridge, setSoundMutedForBridge]);
+  }, [join, setMicMutedForBridge, setSoundMutedForBridge]);
 
   useVoiceEvents({
     consume,
@@ -2128,7 +2160,7 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
       disableLeagueFollow,
       setStreamPaused,
       setStreamVisible,
-      init,
+      join,
 
       toggleMic,
       toggleSound,
@@ -2163,7 +2195,7 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
       disableLeagueFollow,
       setStreamPaused,
       setStreamVisible,
-      init,
+      join,
 
       toggleMic,
       toggleSound,
@@ -2190,21 +2222,19 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
   return (
     <VoiceProviderContext.Provider value={contextValue}>
       <VoiceStatsContext.Provider value={statsContextValue}>
-        <VolumeControlProvider>
-          <div className="relative">
-            <FloatingPinnedCard
-              remoteUserStreams={remoteUserStreams}
-              externalStreams={externalStreams}
-              localScreenShareStream={localScreenShareStream}
-              localVideoStream={localVideoStream}
-            />
-            <VoiceMinigamesProvider
-              connected={connectionStatus === ConnectionStatus.CONNECTED}
-            >
-              {children}
-            </VoiceMinigamesProvider>
-          </div>
-        </VolumeControlProvider>
+        <div className="relative">
+          <FloatingPinnedCard
+            remoteUserStreams={remoteUserStreams}
+            externalStreams={externalStreams}
+            localScreenShareStream={localScreenShareStream}
+            localVideoStream={localVideoStream}
+          />
+          <VoiceMinigamesProvider
+            connected={connectionStatus === ConnectionStatus.CONNECTED}
+          >
+            {children}
+          </VoiceMinigamesProvider>
+        </div>
       </VoiceStatsContext.Provider>
     </VoiceProviderContext.Provider>
   );

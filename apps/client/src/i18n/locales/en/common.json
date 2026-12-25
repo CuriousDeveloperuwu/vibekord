@@ -190,8 +190,6 @@
   "commandResponse": "Response",
   "commandArgRequired": "required",
   "commandArgOptional": "optional",
-  "commandArgYes": "Yes",
-  "commandArgNo": "No",
   "commandArgMissing": "/{{commandName}} needs a value for {{argName}}.",
   "mutedByModerator": "You were muted by a moderator.",
   "cannotPlayStreamCodec": "Your browser can't play the video codec this stream uses. Try the desktop app or a Chromium based browser.",
@@ -279,5 +277,15 @@
   "sourceLossLeague": "Waiting for League client",
   "sourceLossWait": "Wait",
   "sourceLossStop": "Stop Stream",
-  "sourceLossPortal": "Select a new source to resume."
+  "sourceLossPortal": "Select a new source to resume.",
+  "pluginUnavailable": "This plugin is not available right now",
+  "commandRemove": "Remove command",
+  "needsAttention": "Needs attention",
+  "pickerNone": "None",
+  "pickerSearch": "Search...",
+  "pickerEmpty": "No results",
+  "pickerUnknown": "Unknown",
+  "copy": "Copy",
+  "download": "Download",
+  "recoveryCodeCopied": "Code copied to clipboard"
 }

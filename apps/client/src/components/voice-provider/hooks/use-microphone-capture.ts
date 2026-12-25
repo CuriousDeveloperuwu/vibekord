@@ -174,7 +174,8 @@ const useMicrophoneCapture = ({
           microphoneId: devices.microphoneId,
           autoGainControl: devices.autoGainControl,
           echoCancellation: devices.echoCancellation,
-          noiseSuppression: devices.noiseSuppression
+          noiseSuppression: devices.noiseSuppression,
+          stereoInput: devices.stereoInput
         }),
         video: false
       };
@@ -210,7 +211,8 @@ const useMicrophoneCapture = ({
             enabled: initialDsp.gateEnabled,
             thresholdDb: clampMicrophoneDecibels(initialDsp.gateThresholdDb),
             holdMs: MICROPHONE_GATE_CLOSE_HOLD_MS
-          }
+          },
+          devices.stereoInput
         );
         if (isStale() || rawMicrophoneStreamRef.current !== rawStream) {
           releaseCaptureResources({
@@ -255,11 +257,11 @@ const useMicrophoneCapture = ({
         const audioProducer = await transport.produce({
           track: transmitTrack,
           codecOptions: {
-            opusStereo: false,
+            opusStereo: devices.stereoInput,
             opusFec: true,
             opusDtx: true,
             opusMaxPlaybackRate: 48000,
-            opusMaxAverageBitrate: 64000
+            opusMaxAverageBitrate: devices.microphoneBitrate * 1000
           },
           appData: { kind: StreamKind.AUDIO }
         });
@@ -338,7 +340,9 @@ const useMicrophoneCapture = ({
     devices.microphoneId,
     devices.autoGainControl,
     devices.echoCancellation,
-    devices.noiseSuppression
+    devices.noiseSuppression,
+    devices.stereoInput,
+    devices.microphoneBitrate
   ]);
 
   return { startMicStream, cleanupMicProcessingResources, setPushToTalkHeld };

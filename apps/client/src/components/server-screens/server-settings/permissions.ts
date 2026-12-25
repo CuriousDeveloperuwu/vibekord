@@ -2,6 +2,7 @@ import { Permission } from '@sharkord/shared';
 
 export const SERVER_SETTINGS_PERMISSIONS = [
   Permission.MANAGE_SETTINGS,
+  Permission.MANAGE_RATE_LIMITS,
   Permission.MANAGE_ROLES,
   Permission.MANAGE_EMOJIS,
   Permission.MANAGE_STORAGE,

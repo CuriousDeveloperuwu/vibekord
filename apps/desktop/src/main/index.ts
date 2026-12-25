@@ -104,6 +104,7 @@ const start = () => {
 
   const views = createServerViews(win, shellView, {
     onChange: () => controller.notify(),
+    onIconChange: (serverId) => controller.refresh(serverId),
     onNotificationClick: (serverId) => {
       showWindow();
       controller.select(serverId);

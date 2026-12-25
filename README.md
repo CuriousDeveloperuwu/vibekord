@@ -21,7 +21,7 @@ Vibekord keeps Sharkord's lightweight, self-hosted communication platform while 
 
 ### Feature comparison
 
-This comparison uses Sharkord Desktop 0.1.4 and web/server 0.0.34 as the
+This comparison uses Sharkord Desktop 0.1.5 and web/server 0.0.35 as the
 baseline. **Shared** means both projects offer the feature. **Extended** means
 Vibekord adds to a shared feature. **Vibekord only**, **Replaced**,
 **Disabled** and **Changed** describe the remaining differences. See the [parity report](docs/upstream-parity-0.1.4.md)
@@ -79,7 +79,7 @@ Chromium is available for browser and desktop sharing. Compatible desktop builds
 External OBS Studio can publish to the built-in WHIP endpoint as your own screen share in the current voice channel:
 
 1. Join a voice channel with server-wide and channel-level screen sharing permission.
-2. Go to **User Settings → Devices → Screen Sharing → External OBS / WHIP** and prepare a share.
+2. Go to **User Settings → Screen Sharing → External OBS / WHIP** and prepare a share.
 3. Put the WHIP URL and one-time bearer token in **Settings → Stream → WHIP** in OBS. Generate a fresh token before reconnecting.
 4. Start with one H.264 video stream and optional Opus audio. Stop in OBS or from the Vibekord controls. Leaving voice ends the share.
 

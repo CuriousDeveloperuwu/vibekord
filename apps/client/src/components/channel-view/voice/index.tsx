@@ -1,3 +1,4 @@
+import { PluginSlotRenderer } from '@/components/plugin-slot-renderer';
 import { VoiceGameResult } from '@/components/voice-minigames';
 import { getScreenShareGraceSeconds } from '@/components/voice-provider/screen-share-grace';
 import { useCurrentVoiceChannelId } from '@/features/server/channels/hooks';
@@ -10,7 +11,7 @@ import {
   useVoice,
   useVoiceChannelExternalStreamsList
 } from '@/features/server/voice/hooks';
-import { StreamKind } from '@sharkord/shared';
+import { PluginSlot, StreamKind } from '@sharkord/shared';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ControlsBar } from './controls-bar';
@@ -220,13 +221,24 @@ const VoiceChannel = memo(({ channelId }: TChannelProps) => {
     );
   });
 
+  const pluginProps = useMemo(() => ({ channelId }), [channelId]);
+  const overlay = (
+    <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col items-center">
+      <PluginSlotRenderer
+        slotId={PluginSlot.VOICE_OVERLAY}
+        props={pluginProps}
+      />
+    </div>
+  );
+
   if (
     voiceUsers.length === 0 &&
     externalStreams.length === 0 &&
     !isGridFullscreen
   ) {
     return (
-      <div className="flex-1 flex items-center justify-center">
+      <div className="relative flex-1 flex items-center justify-center">
+        {overlay}
         <div className="text-center">
           <p className="text-muted-foreground text-lg mb-2">
             No one in the voice channel
@@ -246,6 +258,7 @@ const VoiceChannel = memo(({ channelId }: TChannelProps) => {
       data-grid-idle={(isFullscreen && !isOverlayVisible) || undefined}
       className="flex flex-col min-h-0 w-full flex-1 relative bg-background overflow-hidden group/voice-stage"
     >
+      {overlay}
       <div className="relative isolate flex min-h-0 min-w-0 flex-1 overflow-hidden">
         {cards.length > 0 ? (
           <VoiceGrid

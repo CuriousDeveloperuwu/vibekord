@@ -16,20 +16,29 @@ class MicrophoneGainProcessor extends AudioWorkletProcessor {
   }
 
   process(inputs, outputs, { enabled }) {
-    const signal = inputs[0]?.[0];
-    const raw = inputs[1]?.[0];
-    const output = outputs[0]?.[0];
+    const signals = inputs[0] ?? [];
+    const raws = inputs[1] ?? [];
+    const channels = outputs[0] ?? [];
+    const output = channels[0];
     if (!output) return true;
 
     const adaptive = enabled[0];
     let power = 0;
     let peak = 0;
     let inputClipped = false;
-    for (let i = 0; i < output.length; i++) {
-      const sample = signal?.[i] ?? 0;
-      power += sample * sample;
-      if (adaptive) peak = Math.max(peak, Math.abs(sample));
-      if (Math.abs(raw?.[i] ?? 0) >= 0.999) inputClipped = true;
+    // the loudest channel drives one gain, so the stereo image does not move
+    for (const signal of signals) {
+      let channelPower = 0;
+      for (let i = 0; i < signal.length; i++) {
+        channelPower += signal[i] * signal[i];
+        if (adaptive) peak = Math.max(peak, Math.abs(signal[i]));
+      }
+      power = Math.max(power, channelPower);
+    }
+    for (const raw of raws) {
+      for (let i = 0; i < raw.length; i++) {
+        if (Math.abs(raw[i]) >= 0.999) inputClipped = true;
+      }
     }
     const duration = output.length / sampleRate;
     this.clipFrames = inputClipped ? Math.round(sampleRate * 0.75) : Math.max(0, this.clipFrames - output.length);
@@ -46,10 +55,11 @@ class MicrophoneGainProcessor extends AudioWorkletProcessor {
     this.quietFrames = speech ? 0 : Math.min(sampleRate, this.quietFrames + output.length);
     if (!adaptive) {
       // keep the level estimate warm for live enable without processing the output
-      if (signal && signal.length === output.length) output.set(signal);
-      else {
-        for (let i = 0; i < output.length; i++) output[i] = signal?.[i] ?? 0;
-      }
+      channels.forEach((target, channel) => {
+        const signal = signals[channel] ?? signals[0];
+        if (signal) target.set(signal);
+        else target.fill(0);
+      });
       this.gain = 1;
       return true;
     }
@@ -65,7 +75,10 @@ class MicrophoneGainProcessor extends AudioWorkletProcessor {
     const nextGain = this.gain + (1 - Math.exp(-duration / seconds)) * (target - this.gain);
     for (let i = 0; i < output.length; i++) {
       const gain = this.gain + (nextGain - this.gain) * ((i + 1) / output.length);
-      output[i] = (signal?.[i] ?? 0) * gain;
+      for (let channel = 0; channel < channels.length; channel++) {
+        const signal = signals[channel] ?? signals[0];
+        channels[channel][i] = (signal?.[i] ?? 0) * gain;
+      }
     }
     this.gain = nextGain;
     return true;

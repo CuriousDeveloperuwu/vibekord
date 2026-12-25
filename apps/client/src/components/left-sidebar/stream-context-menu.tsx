@@ -1,3 +1,7 @@
+import {
+  PluginMenuItems,
+  type TPluginMenu
+} from '@/components/context-menus/plugin-menu';
 import { UserAvatar } from '@/components/user-avatar';
 import { RpsMenu } from '@/components/voice-minigames';
 import { useStreamVolumeControl } from '@/components/voice-provider/hooks/use-stream-volume-control';
@@ -16,6 +20,7 @@ import { useTranslation } from 'react-i18next';
 
 type TUserContextMenuProps = {
   type: 'user' | 'screen';
+  menu?: TPluginMenu;
   userId: number;
   name: string;
 };
@@ -128,6 +133,9 @@ const StreamContextMenu = (props: TStreamContextMenuProps) => {
           </div>
           {props.type === 'user' && <RpsMenu userId={props.userId} />}
         </div>
+        {props.type === 'user' && props.menu && (
+          <PluginMenuItems menu={props.menu} />
+        )}
       </ContextMenuContent>
     </ContextMenu>
   );

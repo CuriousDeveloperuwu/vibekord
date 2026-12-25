@@ -22,6 +22,7 @@ type TServerGeneralValues = {
   password: string;
   onlyAskForPasswordOnFirstJoin: boolean;
   allowNewUsers: boolean;
+  allowRecoveryCodes: boolean;
   directMessagesEnabled: boolean;
   enablePlugins: boolean;
   enableSearch: boolean;
@@ -37,6 +38,7 @@ const INITIAL_VALUES: TServerGeneralValues = {
   password: '',
   onlyAskForPasswordOnFirstJoin: false,
   allowNewUsers: false,
+  allowRecoveryCodes: true,
   directMessagesEnabled: true,
   enablePlugins: false,
   enableSearch: true,
@@ -58,6 +60,7 @@ const General = memo(() => {
         password: values.password || null,
         onlyAskForPasswordOnFirstJoin: values.onlyAskForPasswordOnFirstJoin,
         allowNewUsers: values.allowNewUsers,
+        allowRecoveryCodes: values.allowRecoveryCodes,
         directMessagesEnabled: values.directMessagesEnabled,
         enablePlugins: values.enablePlugins,
         enableSearch: values.enableSearch,
@@ -90,6 +93,7 @@ const General = memo(() => {
       onlyAskForPasswordOnFirstJoin:
         settings.onlyAskForPasswordOnFirstJoin ?? false,
       allowNewUsers: settings.allowNewUsers ?? false,
+      allowRecoveryCodes: settings.allowRecoveryCodes ?? true,
       directMessagesEnabled: settings.directMessagesEnabled ?? true,
       enablePlugins: settings.enablePlugins ?? false,
       enableSearch: settings.enableSearch ?? true,
@@ -110,6 +114,11 @@ const General = memo(() => {
 
   const handleAllowNewUsersChange = useCallback(
     (checked: boolean) => onChange('allowNewUsers', checked),
+    [onChange]
+  );
+
+  const handleAllowRecoveryCodesChange = useCallback(
+    (checked: boolean) => onChange('allowRecoveryCodes', checked),
     [onChange]
   );
 
@@ -193,6 +202,16 @@ const General = memo(() => {
         <Switch
           checked={values.allowNewUsers}
           onCheckedChange={handleAllowNewUsersChange}
+        />
+      </Group>
+
+      <Group
+        label={t('allowRecoveryCodesLabel')}
+        description={t('allowRecoveryCodesDesc')}
+      >
+        <Switch
+          checked={values.allowRecoveryCodes}
+          onCheckedChange={handleAllowRecoveryCodesChange}
         />
       </Group>
 

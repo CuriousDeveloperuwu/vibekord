@@ -51,8 +51,6 @@
   "couldNotOpenDM": "Doğrudan mesaj açılamadı",
   "noDMsYet": "Henüz doğrudan mesaj yok",
   "startNewConversation": "Yeni konuşma başlat",
-  "searchUser": "Kullanıcı ara",
-  "noUsersAvailable": "Kullanılabilir kullanıcı yok",
   "andMore": "Ve {{count}} tane daha...",
   "externalStream": "Harici Yayın",
   "externalStreamPlugin": "Harici Yayın ({{pluginId}})",
@@ -85,5 +83,9 @@
   "failedLoadThreads": "Konular yüklenemedi",
   "loadMoreThreads": "Daha fazla yükle",
   "closeConversation": "Konuşmayı kapat",
-  "couldNotCloseDM": "Doğrudan mesaj kapatılamadı"
+  "couldNotCloseDM": "Doğrudan mesaj kapatılamadı",
+  "dmSearch": "Ara",
+  "dmNothingFound": "Sonuç bulunamadı",
+  "dmPlugins": "Eklentiler",
+  "dmUsers": "Kullanıcılar"
 }

@@ -36,9 +36,15 @@ import {
   setPluginCapabilityAccess,
   setPluginCommands
 } from './plugins/actions';
+import { dispatchClientEvent } from './plugins/client-events';
+import { dismissUnloadedPluginToasts } from './plugins/plugin-toast';
 import { connectedSelector, infoSelector } from './selectors';
 import { serverSliceActions } from './slice';
-import { SoundType, type TDisconnectInfo } from './types';
+import {
+  SoundType,
+  type TActivePluginPage,
+  type TDisconnectInfo
+} from './types';
 
 let unsubscribeFromServer: (() => void) | null = null;
 
@@ -47,6 +53,7 @@ export const setConnected = (status: boolean) => {
 };
 
 export const resetServerState = () => {
+  dismissUnloadedPluginToasts([]);
   store.dispatch(serverSliceActions.resetState());
 };
 
@@ -68,15 +75,8 @@ export const setInfo = (info: TServerInfo | undefined) => {
   store.dispatch(serverSliceActions.setInfo(info));
 };
 
-export const setActiveFullscreenPluginId = (
-  pluginId: string | undefined,
-  pageId?: string
-) => {
-  store.dispatch(
-    serverSliceActions.setActiveFullscreenPluginId(
-      pluginId ? { pluginId, pageId } : undefined
-    )
-  );
+export const setActivePluginPage = (page: TActivePluginPage | undefined) => {
+  store.dispatch(serverSliceActions.setActivePluginPage(page));
 };
 
 export const connect = async () => {
@@ -232,7 +232,10 @@ const reconnectLoop = createReconnectLoop({
     return 'retry';
   },
   onScheduled: (attempt, maxAttempts, delay) => {
-    if (attempt === 1) playSound(SoundType.SERVER_RECONNECTING);
+    if (attempt === 1) {
+      playSound(SoundType.SERVER_RECONNECTING);
+      dispatchClientEvent('connection:lost', {});
+    }
     pushVoiceDebugEvent('ws', 'reconnect scheduled', {
       attempt,
       delay,
@@ -264,6 +267,7 @@ const reconnectLoop = createReconnectLoop({
     cancelReconnect();
     if (outcome === 'connected') {
       playSound(SoundType.SERVER_RECONNECTED);
+      dispatchClientEvent('connection:restored', {});
       pushVoiceDebugEvent('ws', 'reconnected', {
         voiceChannelId: currentVoiceChannelIdSelector(store.getState())
       });

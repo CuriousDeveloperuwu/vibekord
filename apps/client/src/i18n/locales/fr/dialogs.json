@@ -186,5 +186,18 @@
   "automaticShareAudioNote": "Un écran partage le son du système ; une fenêtre ou un jeu partage uniquement le son de son application. Si la portée audio ne peut pas être vérifiée, seule la vidéo est partagée.",
   "automaticShareAudioUpgrade": "Mettez à jour l’application de bureau pour utiliser le routage audio automatique.",
   "automaticShareAudioBrowser": "Les onglets et les écrans peuvent inclure le son si le navigateur le propose. Les fenêtres natives partagent uniquement la vidéo car la portée audio ne peut pas être vérifiée.",
-  "automaticShareAudioPortal": "OBS natif sous Wayland ne peut pas encore vérifier la portée audio. Seule la vidéo est partagée."
+  "automaticShareAudioPortal": "OBS natif sous Wayland ne peut pas encore vérifier la portée audio. Seule la vidéo est partagée.",
+  "pluginVersionsTitle": "Versions de {{name}}",
+  "pluginVersionsDesc": "Choisissez la version à installer. Les versions conçues pour un autre SDK ne peuvent pas fonctionner sur ce serveur.",
+  "pluginVersionLatest": "Dernière",
+  "pluginVersionInstalled": "Installée",
+  "pluginDowngradeTitle": "Version antérieure",
+  "pluginDowngradeDesc": "Cette version est plus ancienne que celle installée et peut ne pas inclure des correctifs ou fonctionnalités dont vous dépendez.",
+  "pluginMajorDowngradeTitle": "Retour à une version majeure antérieure",
+  "pluginMajorDowngradeDesc": "Revenir à une version majeure antérieure est déconseillé. Les versions plus récentes ont pu migrer les données du plugin, et l'ancienne version risque de ne pas pouvoir les lire ou de dysfonctionner. Sauvegardez les données du plugin avant de continuer.",
+  "pluginAcceptRisk": "Je comprends le risque",
+  "pluginVersionInstallBtn": "Installer v{{version}}",
+  "pluginVersionPick": "Choisissez une version",
+  "resetCodeTitle": "Code de réinitialisation du mot de passe",
+  "resetCodeDesc": "Partagez ce code en privé avec {{name}}. Il pourra l'utiliser une fois via « Mot de passe oublié ? » sur l'écran de connexion jusqu'à {{time}}."
 }

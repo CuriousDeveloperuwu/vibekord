@@ -186,5 +186,18 @@
   "automaticShareAudioNote": "Monitör sistem sesini, pencere veya oyun yalnızca kendi uygulamasının sesini paylaşır. Ses kapsamı doğrulanamıyorsa yalnızca video paylaşılır.",
   "automaticShareAudioUpgrade": "Otomatik ses yönlendirme için masaüstü uygulamasını güncelleyin.",
   "automaticShareAudioBrowser": "Tarayıcı izin verirse sekmeler ve monitörler ses içerebilir. Yerel pencereler yalnızca video paylaşır, çünkü ses kapsamı doğrulanamaz.",
-  "automaticShareAudioPortal": "Wayland üzerindeki yerel OBS henüz ses kapsamını doğrulayamıyor. Yalnızca video paylaşılır."
+  "automaticShareAudioPortal": "Wayland üzerindeki yerel OBS henüz ses kapsamını doğrulayamıyor. Yalnızca video paylaşılır.",
+  "pluginVersionsTitle": "{{name}} sürümleri",
+  "pluginVersionsDesc": "Yüklenecek sürümü seçin. Başka bir SDK için derlenmiş sürümler bu sunucuda çalışmaz.",
+  "pluginVersionLatest": "En yeni",
+  "pluginVersionInstalled": "Yüklü",
+  "pluginDowngradeTitle": "Eski sürüm",
+  "pluginDowngradeDesc": "Bu sürüm yüklü olandan eskidir ve güvendiğiniz düzeltmeleri veya özellikleri içermeyebilir.",
+  "pluginMajorDowngradeTitle": "Önceki ana sürüme dönüş",
+  "pluginMajorDowngradeDesc": "Önceki bir ana sürüme dönmeniz önerilmez. Yeni sürümler eklentinin verilerini taşımış olabilir; eski sürüm bu verileri okuyamayabilir veya bozulabilir. Devam etmeden önce eklentinin verilerini yedekleyin.",
+  "pluginAcceptRisk": "Riski anlıyorum",
+  "pluginVersionInstallBtn": "v{{version}} sürümünü yükle",
+  "pluginVersionPick": "Bir sürüm seçin",
+  "resetCodeTitle": "Şifre Sıfırlama Kodu",
+  "resetCodeDesc": "Bu kodu {{name}} ile özel olarak paylaşın. Giriş ekranındaki \"Şifrenizi mi unuttunuz?\" bölümünde {{time}} saatine kadar bir kez kullanılabilir."
 }

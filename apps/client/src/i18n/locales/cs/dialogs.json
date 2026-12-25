@@ -186,5 +186,18 @@
   "automaticShareAudioNote": "Monitor sdílí systémový zvuk; okno nebo hra pouze zvuk příslušné aplikace. Pokud rozsah nelze ověřit, sdílí se pouze obraz.",
   "automaticShareAudioUpgrade": "Aktualizujte desktopovou aplikaci pro automatické směrování zvuku.",
   "automaticShareAudioBrowser": "Prohlížeč umožňuje sdílet zvuk karty nebo monitoru, pokud ho nabízí. Zvuk samostatných oken nelze bezpečně ověřit, proto se sdílí pouze obraz.",
-  "automaticShareAudioPortal": "OBS na Waylandu zatím nemůže ověřit rozsah zvuku. Sdílí se pouze obraz."
+  "automaticShareAudioPortal": "OBS na Waylandu zatím nemůže ověřit rozsah zvuku. Sdílí se pouze obraz.",
+  "pluginVersionsTitle": "Verze pluginu {{name}}",
+  "pluginVersionsDesc": "Vyberte verzi k instalaci. Verze vytvořené pro jiné SDK na tomto serveru nefungují.",
+  "pluginVersionLatest": "Nejnovější",
+  "pluginVersionInstalled": "Nainstalováno",
+  "pluginDowngradeTitle": "Starší verze",
+  "pluginDowngradeDesc": "Tato verze je starší než nainstalovaná a mohou v ní chybět opravy nebo funkce, na které spoléháte.",
+  "pluginMajorDowngradeTitle": "Návrat k starší hlavní verzi",
+  "pluginMajorDowngradeDesc": "Návrat k starší hlavní verzi nedoporučujeme. Novější verze mohly data pluginu migrovat a starší verze je nemusí umět přečíst nebo může přestat fungovat. Před pokračováním data pluginu zálohujte.",
+  "pluginAcceptRisk": "Rozumím riziku",
+  "pluginVersionInstallBtn": "Nainstalovat v{{version}}",
+  "pluginVersionPick": "Vyberte verzi",
+  "resetCodeTitle": "Kód pro obnovení hesla",
+  "resetCodeDesc": "Sdílejte tento kód soukromě s {{name}}. Může ho jednou použít v části „Zapomněli jste heslo?“ na přihlašovací obrazovce do {{time}}."
 }

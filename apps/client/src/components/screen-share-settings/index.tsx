@@ -1,5 +1,6 @@
 import { ResolutionFpsControl } from '@/components/resolution-fps-control';
 import { usePublicServerSettings } from '@/features/server/hooks';
+import { AUDIO_BITRATES_KBPS } from '@/helpers/audio-gate';
 import {
   getRestrictOwnAudioSupport,
   getSuppressLocalAudioPlaybackSupport
@@ -8,6 +9,7 @@ import {
   Resolution,
   ScreenContentHint,
   ScreenCursor,
+  ScreenDegradationPreference,
   VideoCodec,
   type TDeviceSettings
 } from '@/types';
@@ -107,8 +109,22 @@ const ScreenShareSettings = memo(
       [onChange]
     );
 
+    const handleDegradationPreferenceChange = useCallback(
+      (value: string) =>
+        onChange(
+          'screenDegradationPreference',
+          value as ScreenDegradationPreference
+        ),
+      [onChange]
+    );
+
     const handleBitrateChange = useCallback(
       (value: number) => onChange('screenBitrate', value),
+      [onChange]
+    );
+
+    const handleAudioBitrateChange = useCallback(
+      (value: string) => onChange('screenAudioBitrate', Number(value)),
       [onChange]
     );
 
@@ -120,6 +136,67 @@ const ScreenShareSettings = memo(
     const handleSuppressLocalAudioPlaybackChange = useCallback(
       (checked: boolean) => onChange('suppressLocalAudioPlayback', checked),
       [onChange]
+    );
+
+    // unknown to the desktop media preferences, so they stay editable next to them
+    const localSettings = (
+      <>
+        <Group label={t('screenAudioBitrateLabel')}>
+          <Select
+            value={String(values.screenAudioBitrate)}
+            onValueChange={handleAudioBitrateChange}
+          >
+            <SelectTrigger className="w-40">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                {AUDIO_BITRATES_KBPS.map((audioBitrate) => (
+                  <SelectItem key={audioBitrate} value={String(audioBitrate)}>
+                    {audioBitrate} kbps
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </Group>
+        <Group
+          label={t('screenDegradationPreferenceLabel')}
+          description={t('screenDegradationPreferenceDesc')}
+        >
+          <Select
+            value={
+              values.screenDegradationPreference ??
+              ScreenDegradationPreference.AUTO
+            }
+            onValueChange={handleDegradationPreferenceChange}
+          >
+            <SelectTrigger className="w-48">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                <SelectItem value={ScreenDegradationPreference.AUTO}>
+                  {t('screenDegradationPreferenceAuto')}
+                </SelectItem>
+                <SelectItem value={ScreenDegradationPreference.BALANCED}>
+                  {t('screenDegradationPreferenceBalanced')}
+                </SelectItem>
+                <SelectItem
+                  value={ScreenDegradationPreference.MAINTAIN_FRAMERATE}
+                >
+                  {t('screenDegradationPreferenceFramerate')}
+                </SelectItem>
+                <SelectItem
+                  value={ScreenDegradationPreference.MAINTAIN_RESOLUTION}
+                >
+                  {t('screenDegradationPreferenceResolution')}
+                </SelectItem>
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </Group>
+      </>
     );
 
     if (readOnly)
@@ -135,6 +212,7 @@ const ScreenShareSettings = memo(
             t={t}
             values={{ ...values, screenBitrate: bitrate }}
           />
+          {localSettings}
         </>
       );
 
@@ -249,6 +327,8 @@ const ScreenShareSettings = memo(
             values={{ ...values, screenBitrate: bitrate }}
           />
         )}
+
+        {!native && localSettings}
 
         {!native && (
           <>

@@ -186,5 +186,18 @@
   "automaticShareAudioNote": "Um monitor compartilha o áudio do sistema; uma janela ou jogo compartilha apenas o áudio do aplicativo correspondente. Se o escopo do áudio não puder ser verificado, somente o vídeo será compartilhado.",
   "automaticShareAudioUpgrade": "Atualize o aplicativo de desktop para usar o roteamento automático de áudio.",
   "automaticShareAudioBrowser": "Abas e monitores podem incluir áudio se o navegador oferecer essa opção. Janelas nativas compartilham apenas o vídeo, pois o escopo do áudio não pode ser verificado.",
-  "automaticShareAudioPortal": "O OBS nativo no Wayland ainda não consegue verificar o escopo do áudio. Somente o vídeo será compartilhado."
+  "automaticShareAudioPortal": "O OBS nativo no Wayland ainda não consegue verificar o escopo do áudio. Somente o vídeo será compartilhado.",
+  "pluginVersionsTitle": "Versões de {{name}}",
+  "pluginVersionsDesc": "Escolha a versão a instalar. Versões feitas para outro SDK não funcionam neste servidor.",
+  "pluginVersionLatest": "Mais recente",
+  "pluginVersionInstalled": "Instalada",
+  "pluginDowngradeTitle": "Versão anterior",
+  "pluginDowngradeDesc": "Esta versão é anterior à instalada e pode não ter correções ou recursos dos quais você depende.",
+  "pluginMajorDowngradeTitle": "Retorno a uma versão principal anterior",
+  "pluginMajorDowngradeDesc": "Voltar a uma versão principal anterior não é recomendado. Versões mais recentes podem ter migrado os dados do plugin, e a versão anterior pode não conseguir lê-los ou parar de funcionar. Faça backup dos dados do plugin antes de continuar.",
+  "pluginAcceptRisk": "Entendo o risco",
+  "pluginVersionInstallBtn": "Instalar v{{version}}",
+  "pluginVersionPick": "Selecione uma versão",
+  "resetCodeTitle": "Código de redefinição de senha",
+  "resetCodeDesc": "Compartilhe este código em particular com {{name}}. Ele poderá usá-lo uma vez em \"Esqueceu a senha?\" na tela de login até {{time}}."
 }

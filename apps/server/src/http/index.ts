@@ -42,6 +42,7 @@ import { runPluginRoute } from './plugin-route';
 import { pluginUploadRouteHandler } from './plugin-upload';
 import { pluginsComponentsRouteHandler } from './plugins-components';
 import { publicRouteHandler } from './public';
+import { resetPasswordRouteHandler } from './reset-password';
 import { uploadFileRouteHandler } from './upload';
 
 // parsed once per request and handed to every handler, so nothing below re-parses the url
@@ -107,6 +108,7 @@ const routeHandlers: Partial<
       '/upload': uploadFileRouteHandler,
       '/plugin-upload': pluginUploadRouteHandler,
       '/login': loginRouteHandler,
+      '/reset-password': resetPasswordRouteHandler,
       '/oidc/exchange': oidcExchangeRouteHandler,
       '/oidc/backchannel-logout': oidcBackchannelLogoutRouteHandler,
       [NATIVE_SHARE_PATH]: nativeSharePost

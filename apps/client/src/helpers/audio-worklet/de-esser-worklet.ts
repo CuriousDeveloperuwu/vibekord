@@ -9,12 +9,15 @@ const { ensureLoaded } = createWorkletLoader({
   errorLabel: 'de-esser'
 });
 
-export const createDeEsserWorklet = async (context: AudioContext) => {
+export const createDeEsserWorklet = async (
+  context: AudioContext,
+  channels: number
+) => {
   await ensureLoaded(context);
 
   return new AudioWorkletNode(context, 'vibekord-de-esser', {
-    channelCount: 1,
+    channelCount: channels,
     channelCountMode: 'explicit',
-    outputChannelCount: [1]
+    outputChannelCount: [channels]
   });
 };

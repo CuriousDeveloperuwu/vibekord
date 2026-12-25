@@ -190,8 +190,6 @@
   "commandResponse": "Yanıt",
   "commandArgRequired": "zorunlu",
   "commandArgOptional": "isteğe bağlı",
-  "commandArgYes": "Evet",
-  "commandArgNo": "Hayır",
   "commandArgMissing": "/{{commandName}} komutu için {{argName}} değeri gerekli.",
   "mutedByModerator": "Bir moderatör tarafından susturuldunuz.",
   "cannotPlayStreamCodec": "Tarayıcınız bu yayının video codec'ini oynatamıyor. Masaüstü uygulamasını veya Chromium tabanlı bir tarayıcı deneyin.",
@@ -279,5 +277,15 @@
   "sourceLossLeague": "League istemcisi bekleniyor",
   "sourceLossWait": "Bekle",
   "sourceLossStop": "Yayını durdur",
-  "sourceLossPortal": "Devam etmek için yeni bir kaynak seçin."
+  "sourceLossPortal": "Devam etmek için yeni bir kaynak seçin.",
+  "pluginUnavailable": "Bu eklenti şu anda kullanılamıyor",
+  "commandRemove": "Komutu kaldır",
+  "needsAttention": "İlgilenilmesi gerekiyor",
+  "pickerNone": "Yok",
+  "pickerSearch": "Ara...",
+  "pickerEmpty": "Sonuç yok",
+  "pickerUnknown": "Bilinmiyor",
+  "copy": "Kopyala",
+  "download": "İndir",
+  "recoveryCodeCopied": "Kod panoya kopyalandı"
 }

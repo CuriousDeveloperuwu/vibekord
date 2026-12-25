@@ -21,6 +21,7 @@ type TSettingsShellProps = {
   switchLabel?: string;
   switchSettings?: () => void;
   embedded?: boolean;
+  initialEntryId?: string;
 };
 
 const NO_ENTRIES: TSettingsEntry[] = [];
@@ -33,10 +34,13 @@ const SettingsShell = memo(
     switchLabel,
     switchSettings,
     embedded,
-    pluginEntries = NO_ENTRIES
+    pluginEntries = NO_ENTRIES,
+    initialEntryId
   }: TSettingsShellProps) => {
     const { t } = useTranslation('settings');
-    const [selectedId, setSelectedId] = useState(() => entries[0]?.id ?? '');
+    const [selectedId, setSelectedId] = useState(
+      () => initialEntryId ?? entries[0]?.id ?? ''
+    );
     const [form, setForm] = useState<TSettingsFormHandle | null>(null);
     const { isOpen: isModViewOpen } = useModViewOpen();
     const { isOpen: isDialogOpen } = useDialogInfo();
@@ -52,6 +56,14 @@ const SettingsShell = memo(
 
       return () => desktopApi?.setServerSettingsDirty?.(false);
     }, [embedded, dirty]);
+
+    // sync selected entry with initialEntryId
+    useEffect(() => {
+      if (!initialEntryId) return;
+
+      setForm(null);
+      setSelectedId(initialEntryId);
+    }, [initialEntryId]);
 
     const allEntries = useMemo(
       () => [...entries, ...pluginEntries],

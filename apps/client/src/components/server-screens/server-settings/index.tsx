@@ -1,4 +1,5 @@
 import { useAdminPlugins } from '@/features/server/admin/hooks';
+import { useServerAlerts } from '@/features/server/alerts/hooks';
 import { useCan, usePluginsEnabled } from '@/features/server/hooks';
 import { Permission } from '@sharkord/shared';
 import { type TSettingsEntry } from '@sharkord/ui';
@@ -39,6 +40,7 @@ const ServerSettings = memo((props: TServerSettingsProps) => {
   const { close, switchSettings, embedded } = props;
   const { t } = useTranslation('settings');
   const can = useCan();
+  const alerts = useServerAlerts();
   const pluginsEnabled = usePluginsEnabled();
   const canManagePlugins = can(Permission.MANAGE_PLUGINS);
   const {
@@ -82,7 +84,7 @@ const ServerSettings = memo((props: TServerSettingsProps) => {
         label: t('rateLimitsTab'),
         icon: Gauge,
         content: <RateLimits />,
-        permission: Permission.MANAGE_SETTINGS
+        permission: Permission.MANAGE_RATE_LIMITS
       },
       {
         id: 'users',
@@ -129,8 +131,14 @@ const ServerSettings = memo((props: TServerSettingsProps) => {
 
     return all
       .filter((entry) => can(entry.permission))
-      .map(({ id, label, icon, content }) => ({ id, label, icon, content }));
-  }, [t, can, plugins, pluginsLoading, refetchPlugins]);
+      .map(({ id, label, icon, content }) => ({
+        id,
+        label,
+        icon,
+        content,
+        alert: id in alerts ? t('common:needsAttention') : undefined
+      }));
+  }, [t, can, alerts, plugins, pluginsLoading, refetchPlugins]);
 
   // an enabled plugin that failed to load still gets an entry, its view is where the reason lives
   const pluginEntries = useMemo<TSettingsEntry[]>(() => {

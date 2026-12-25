@@ -89,7 +89,8 @@ const { ensureLoaded: ensureNoiseGateWorkletLoaded } = createWorkletLoader({
 
 const createNoiseGateWorkletNode = async (
   audioContext: AudioContext,
-  config: TNoiseGateWorkletConfig
+  config: TNoiseGateWorkletConfig,
+  channels = 1
 ) => {
   await ensureNoiseGateWorkletLoaded(audioContext);
 
@@ -97,9 +98,9 @@ const createNoiseGateWorkletNode = async (
     audioContext,
     MICROPHONE_NOISE_GATE_WORKLET_NAME,
     {
-      channelCount: 1,
+      channelCount: channels,
       channelCountMode: 'explicit',
-      outputChannelCount: [1]
+      outputChannelCount: [channels]
     }
   );
 

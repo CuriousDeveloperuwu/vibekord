@@ -8,13 +8,12 @@ import { captureConnectionGuard } from '@/lib/vibekord-connection';
 import {
   parseMessageComponentsExport,
   parsePluginPages,
+  parsePluginSlots,
   parsePluginTabs,
   PLUGIN_NOTIFICATION_DATA_MAX_LENGTH,
-  PluginSlot,
   type TCommandsMapByPlugin,
   type TPluginCapabilityAccessRule,
   type TPluginComponentsMap,
-  type TPluginComponentsMapBySlotId,
   type TPluginEphemeralResponse,
   type TPluginMessageComponentsByPlugin,
   type TPluginMetadata,
@@ -26,6 +25,7 @@ import { toast } from 'sonner';
 import { canReceivePluginNotificationsSelector } from '../selectors';
 import { serverSliceActions } from '../slice';
 import { takePluginNotificationSlot } from './plugin-notification-rate-limit';
+import { dismissUnloadedPluginToasts } from './plugin-toast';
 import {
   pluginMetadataByIdSelector,
   pluginVersionByIdSelector
@@ -36,9 +36,6 @@ export const setPluginsMetadata = (pluginsMetadata: TPluginMetadata[]) =>
 
 export const setPluginCommands = (commands: TCommandsMapByPlugin) =>
   store.dispatch(serverSliceActions.setPluginCommands(commands));
-
-export const setPluginComponents = (components: TPluginComponentsMap) =>
-  store.dispatch(serverSliceActions.setPluginComponents(components));
 
 export const setPluginCapabilityAccess = (
   rules: TPluginCapabilityAccessRule[]
@@ -138,7 +135,6 @@ export const processPluginComponents = async (
   const pagesMap: TPluginPagesMap = {};
 
   const loadPlugin = async (pluginId: string) => {
-    const slots: TPluginComponentsMapBySlotId = {};
     const version = pluginVersionByIdSelector(store.getState(), pluginId);
     const moduleUrl = getPluginBundleUrl(pluginId, version);
 
@@ -151,17 +147,9 @@ export const processPluginComponents = async (
 
     logDebug('Loaded plugin module:', { pluginId, mod });
 
-    for (const slotId of Object.values(PluginSlot)) {
-      const components = mod?.components?.[slotId];
+    const slots = parsePluginSlots(mod);
 
-      if (components) {
-        slots[slotId] = components;
-
-        logDebug(`Loaded components for plugin ${pluginId} slot ${slotId}:`, {
-          components
-        });
-      }
-    }
+    logDebug(`Loaded slots for plugin ${pluginId}:`, slots);
 
     tabsMap[pluginId] = parsePluginTabsAndWarn(pluginId, mod?.tabs);
 
@@ -193,14 +181,14 @@ export const processPluginComponents = async (
     toast.error(i18n.t('common:failedLoadPluginUi', { pluginId }));
   });
 
+  dismissUnloadedPluginToasts(pluginIds);
   setPluginTabs(tabsMap);
+
   store.dispatch(serverSliceActions.setPluginPages(pagesMap));
   store.dispatch(
     serverSliceActions.setPluginMessageComponents(messageComponentsMap)
   );
-
-  setPluginComponents(componentsMap);
-  return componentsMap;
+  store.dispatch(serverSliceActions.setPluginComponents(componentsMap));
 };
 
 export const sendPluginNotification = (

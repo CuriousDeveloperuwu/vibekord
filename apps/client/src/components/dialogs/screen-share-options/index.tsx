@@ -166,7 +166,7 @@ const ScreenShareOptionsDialog = memo(
           {engine === 'obs' && (
             <details className="rounded-md border">
               <summary className="cursor-pointer px-3 py-2 text-sm font-medium">
-                {t('settings:screenSharingLabel')}
+                {t('settings:screenSharingTitle')}
               </summary>
               <div className="space-y-3 border-t px-3 py-3">
                 <ScreenShareSettings

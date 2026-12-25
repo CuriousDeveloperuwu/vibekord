@@ -13,6 +13,7 @@ const createVolumeStore = (
   let volumes = initial;
   const previous = new Map<string, number>();
   const listeners = new Map<string, Set<TListener>>();
+  const anyListeners = new Set<TListener>();
 
   const getVolume = (key: string) =>
     resolveVolume(volumes, key, ownedKeys, muteScreenByDefault);
@@ -27,6 +28,7 @@ const createVolumeStore = (
     onChange(volumes);
     if (before !== normalized)
       listeners.get(key)?.forEach((notify) => notify());
+    anyListeners.forEach((notify) => notify());
   };
 
   return {
@@ -45,6 +47,15 @@ const createVolumeStore = (
       return () => {
         subscribers.delete(notify);
         if (!subscribers.size) listeners.delete(key);
+      };
+    },
+    // for plugins, which read volumes of arbitrary users while rendering
+    getVolumes: () => volumes,
+    subscribeToAny: (notify: TListener) => {
+      anyListeners.add(notify);
+
+      return () => {
+        anyListeners.delete(notify);
       };
     },
     setDefaults: (nextOwnedKeys: Set<string>, nextMuteScreen: boolean) => {

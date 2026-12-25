@@ -190,8 +190,6 @@
   "commandResponse": "Réponse",
   "commandArgRequired": "obligatoire",
   "commandArgOptional": "facultatif",
-  "commandArgYes": "Oui",
-  "commandArgNo": "Non",
   "commandArgMissing": "/{{commandName}} a besoin d'une valeur pour {{argName}}.",
   "mutedByModerator": "Un modérateur vous a rendu muet.",
   "cannotPlayStreamCodec": "Votre navigateur ne peut pas lire le codec vidéo de ce stream. Essayez l'application de bureau ou un navigateur basé sur Chromium.",
@@ -279,5 +277,15 @@
   "sourceLossLeague": "En attente du client League",
   "sourceLossWait": "Attendre",
   "sourceLossStop": "Arrêter le stream",
-  "sourceLossPortal": "Sélectionnez une nouvelle source pour reprendre."
+  "sourceLossPortal": "Sélectionnez une nouvelle source pour reprendre.",
+  "pluginUnavailable": "Ce plugin n'est pas disponible pour le moment",
+  "commandRemove": "Retirer la commande",
+  "needsAttention": "Nécessite votre attention",
+  "pickerNone": "Aucun",
+  "pickerSearch": "Rechercher...",
+  "pickerEmpty": "Aucun résultat",
+  "pickerUnknown": "Inconnu",
+  "copy": "Copier",
+  "download": "Télécharger",
+  "recoveryCodeCopied": "Code copié dans le presse-papiers"
 }

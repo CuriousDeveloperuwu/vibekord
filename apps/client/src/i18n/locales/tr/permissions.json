@@ -1,7 +1,6 @@
 {
   "noPermissions": "İzin yok",
   "headers": {
-    "server": "İzinler",
     "channel": "Kanal İzinleri"
   },
   "server": {
@@ -30,7 +29,9 @@
     "MANAGE_PLUGIN_PERMISSIONS": "Eklenti izinlerini yönetme",
     "USE_PLUGINS": "Eklentileri kullanma",
     "VIEW_USER_SENSITIVE_DATA": "Kullanıcıların hassas verilerini görüntüleme",
-    "VIEW_METRICS": "Metrikleri görüntüleme"
+    "VIEW_METRICS": "Metrikleri görüntüleme",
+    "MANAGE_RATE_LIMITS": "Hız sınırlarını yönetme",
+    "RESET_USER_PASSWORDS": "Kullanıcı şifrelerini sıfırlama"
   },
   "serverDescriptions": {
     "SEND_MESSAGES": "Kanallarda mesaj gönderme yetkisi verir.",
@@ -55,10 +56,12 @@
     "MANAGE_INVITES": "Sunucu davetlerini oluşturma, düzenleme ve silme yetkisi verir.",
     "MANAGE_UPDATES": "Güncelleme yapma yetkisi verir.",
     "MANAGE_PLUGINS": "Eklentileri yönetme yetkisi verir.",
-    "MANAGE_PLUGIN_PERMISSIONS": "Hangi rollerin her eklenti komutunu ve eylemini kullanabileceğini seçme yetkisi verir. Bu yetkiye sahip olan herkes bu yetkileri kendine verebilir.",
+    "MANAGE_PLUGIN_PERMISSIONS": "Hangi rollerin eklenti izinlerine, arayüz bileşenlerine ve bildirimlerine erişebileceğini belirler. Bu izne sahip olanlar kendilerine de erişim verebilir.",
     "USE_PLUGINS": "Eklenti komutlarını çalıştırma veya eklentilerin eklediği arayüz öğelerini görme gibi eklentileri kullanma yetkisi verir.",
     "VIEW_USER_SENSITIVE_DATA": "Kimlik, IP adresi ve konum gibi kullanıcıların hassas verilerini görüntüleme yetkisi verir.",
-    "VIEW_METRICS": "CPU, bellek ve ses kullanımı gibi sunucu metriklerini görüntüleme yetkisi verir."
+    "VIEW_METRICS": "CPU, bellek ve ses kullanımı gibi sunucu metriklerini görüntüleme yetkisi verir.",
+    "MANAGE_RATE_LIMITS": "Sunucu hız sınırlarını görüntüleme ve değiştirme yetkisi verir.",
+    "RESET_USER_PASSWORDS": "Hesabına erişemeyen bir kullanıcı için şifre sıfırlama kodu oluşturma yetkisi verir. Yalnızca sizinkilerden fazla izni olmayan kullanıcılarda çalışır, sahiplerde asla çalışmaz. Moderasyon görünümüne erişmek için Kullanıcıları yönetme izni gerekir."
   },
   "channel": {
     "VIEW_CHANNEL": "Kanalı Görüntüle",
@@ -75,5 +78,14 @@
     "SPEAK": "Kullanıcının sesli kanallarda konuşmasına izin verir.",
     "SHARE_SCREEN": "Kullanıcının ekranını paylaşmasına izin verir.",
     "WEBCAM": "Kullanıcının web kamerasını açmasına izin verir."
+  },
+  "searchPlaceholder": "İzinlerde ara...",
+  "noSearchResults": "Aramanızla eşleşen izin yok",
+  "groups": {
+    "messages": "Mesajlar",
+    "voice": "Ses ve video",
+    "members": "Üyeler",
+    "plugins": "Eklentiler",
+    "administration": "Yönetim"
   }
 }

@@ -186,5 +186,18 @@
   "automaticShareAudioNote": "A monitor shares system audio; a window or game shares only its application audio. If the audio scope cannot be verified, only video is shared.",
   "automaticShareAudioUpgrade": "Update the desktop app to use automatic audio routing.",
   "automaticShareAudioBrowser": "Tabs and monitors can include audio if the browser offers it. Native windows share video only because their audio scope cannot be verified.",
-  "automaticShareAudioPortal": "Native OBS on Wayland cannot yet verify the audio scope. Only video is shared."
+  "automaticShareAudioPortal": "Native OBS on Wayland cannot yet verify the audio scope. Only video is shared.",
+  "pluginVersionsTitle": "Versions of {{name}}",
+  "pluginVersionsDesc": "Pick the version to install. Versions built for another SDK can't run on this server.",
+  "pluginVersionLatest": "Latest",
+  "pluginVersionInstalled": "Installed",
+  "pluginDowngradeTitle": "Older version",
+  "pluginDowngradeDesc": "This version is older than the one installed and may lack fixes or features you rely on.",
+  "pluginMajorDowngradeTitle": "Major version downgrade",
+  "pluginMajorDowngradeDesc": "Going back a major version is not recommended. Newer versions may have migrated the plugin's data, and the older version may not be able to read it or may break. Back up the plugin's data before continuing.",
+  "pluginAcceptRisk": "I understand the risk",
+  "pluginVersionInstallBtn": "Install v{{version}}",
+  "pluginVersionPick": "Select a version",
+  "resetCodeTitle": "Password Reset Code",
+  "resetCodeDesc": "Share this code privately with {{name}}. They can use it once under \"Forgot password?\" on the login screen until {{time}}."
 }

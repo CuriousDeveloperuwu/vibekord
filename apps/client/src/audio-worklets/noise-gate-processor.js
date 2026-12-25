@@ -12,7 +12,8 @@ class NoiseGateProcessor extends AudioWorkletProcessor {
     this.talkFrames = 0;
     this.speechBlocks = 0;
     this.recentDb = -70;
-    this.delay = new Float32Array(Math.max(1, Math.round(sampleRate * GATE_LOOKAHEAD_MS / 1000)));
+    this.delayLength = Math.max(1, Math.round(sampleRate * GATE_LOOKAHEAD_MS / 1000));
+    this.delays = [new Float32Array(this.delayLength)];
     this.cursor = 0;
 
     this.port.onmessage = ({ data }) => {
@@ -25,7 +26,7 @@ class NoiseGateProcessor extends AudioWorkletProcessor {
       }
       if (typeof data.enabled === 'boolean' && this.enabled !== data.enabled) {
         this.enabled = data.enabled;
-        this.delay.fill(0);
+        this.clearDelays();
         this.gain = 0;
         this.talkFrames = 0;
         this.speechBlocks = 0;
@@ -34,26 +35,43 @@ class NoiseGateProcessor extends AudioWorkletProcessor {
     };
   }
 
+  clearDelays() {
+    for (const delay of this.delays) delay.fill(0);
+  }
+
   process(inputs, outputs) {
-    const input = inputs[0]?.[0];
-    const output = outputs[0]?.[0];
+    const signals = inputs[0] ?? [];
+    const channels = outputs[0] ?? [];
+    const output = channels[0];
     if (!output) return true;
-    if (!input) {
-      this.delay.fill(0);
-      output.fill(0);
+    if (!signals.length) {
+      this.clearDelays();
+      for (const channel of channels) channel.fill(0);
       return true;
     }
     if (!this.enabled) {
-      output.set(input);
+      channels.forEach((channel, index) => channel.set(signals[index] ?? signals[0]));
       return true;
     }
 
-    let power = 0;
+    while (this.delays.length < channels.length) {
+      this.delays.push(new Float32Array(this.delayLength));
+    }
+
+    // the loudest channel opens the gate for all of them
+    let input = signals[0];
+    let power = -1;
+    for (const signal of signals) {
+      let channelPower = 0;
+      for (let i = 0; i < signal.length; i++) channelPower += signal[i] * signal[i];
+      if (channelPower > power) {
+        power = channelPower;
+        input = signal;
+      }
+    }
     let crossings = 0;
-    for (let i = 0; i < input.length; i++) {
-      const sample = input[i];
-      power += sample * sample;
-      if (i > 0 && (sample < 0) !== (input[i - 1] < 0)) crossings++;
+    for (let i = 1; i < input.length; i++) {
+      if ((input[i] < 0) !== (input[i - 1] < 0)) crossings++;
     }
     const duration = input.length / sampleRate;
     const db = 10 * Math.log10(Math.max(1e-14, power / input.length));
@@ -77,9 +95,12 @@ class NoiseGateProcessor extends AudioWorkletProcessor {
     const step = 1000 / ((open ? GATE_OPEN_MS : GATE_CLOSE_MS) * sampleRate);
     for (let i = 0; i < output.length; i++) {
       this.gain = open ? Math.min(1, this.gain + step) : Math.max(0, this.gain - step);
-      output[i] = this.delay[this.cursor] * this.gain;
-      this.delay[this.cursor] = input[i];
-      this.cursor = (this.cursor + 1) % this.delay.length;
+      for (let channel = 0; channel < channels.length; channel++) {
+        const delay = this.delays[channel];
+        channels[channel][i] = delay[this.cursor] * this.gain;
+        delay[this.cursor] = (signals[channel] ?? signals[0])[i];
+      }
+      this.cursor = (this.cursor + 1) % this.delayLength;
     }
     return true;
   }

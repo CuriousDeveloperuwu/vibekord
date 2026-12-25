@@ -60,7 +60,8 @@ export const createVoiceEffects = (
   ctx: AudioContext,
   stream: MediaStream,
   onClipping: (clipping: boolean) => void,
-  onGainAvailability: (available: boolean) => void
+  onGainAvailability: (available: boolean) => void,
+  channels: number
 ) => {
   const input = ctx.createGain();
   const output = ctx.createGain();
@@ -112,7 +113,7 @@ export const createVoiceEffects = (
     const s = voiceEffectsStore.getSnapshot();
     if (s.deEsserDb > 0 && !deEsserRequested) {
       deEsserRequested = true;
-      createDeEsserWorklet(ctx)
+      createDeEsserWorklet(ctx, channels)
         .then((node) => {
           if (disposed) return;
           deEsser = node;
@@ -190,7 +191,7 @@ export const createVoiceEffects = (
     microphoneGain?.port.close();
     microphoneGain = undefined;
   };
-  createMicrophoneGainWorklet(ctx)
+  createMicrophoneGainWorklet(ctx, channels)
     .then((node) => {
       if (disposed) {
         node.port.close();

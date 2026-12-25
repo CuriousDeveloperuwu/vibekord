@@ -51,8 +51,6 @@
   "couldNotOpenDM": "Não foi possível abrir a mensagem direta",
   "noDMsYet": "Nenhuma mensagem direta ainda",
   "startNewConversation": "Iniciar nova conversa",
-  "searchUser": "Buscar usuário",
-  "noUsersAvailable": "Nenhum usuário disponível",
   "andMore": "E mais {{count}}...",
   "externalStream": "Transmissão Externa",
   "externalStreamPlugin": "Transmissão Externa ({{pluginId}})",
@@ -85,5 +83,9 @@
   "failedLoadThreads": "Falha ao carregar os tópicos",
   "loadMoreThreads": "Carregar mais",
   "closeConversation": "Fechar conversa",
-  "couldNotCloseDM": "Não foi possível fechar a mensagem direta"
+  "couldNotCloseDM": "Não foi possível fechar a mensagem direta",
+  "dmSearch": "Buscar",
+  "dmNothingFound": "Nada encontrado",
+  "dmPlugins": "Plugins",
+  "dmUsers": "Usuários"
 }

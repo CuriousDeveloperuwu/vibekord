@@ -1,9 +1,12 @@
+import { PluginSlotRenderer } from '@/components/plugin-slot-renderer';
 import { openDialog, requestConfirmation } from '@/features/dialogs/actions';
 import { openServerScreen } from '@/features/server-screens/actions';
 import { disconnectFromServer } from '@/features/server/actions';
+import { useHasServerAlerts } from '@/features/server/alerts/hooks';
 import { getDesktopApi } from '@/helpers/desktop-api';
-import { Permission, TestId } from '@sharkord/shared';
+import { Permission, PluginSlot, TestId } from '@sharkord/shared';
 import {
+  AlertDot,
   Button,
   DropdownMenu,
   DropdownMenuContent,
@@ -22,7 +25,8 @@ import { SERVER_SETTINGS_PERMISSIONS } from '../server-screens/server-settings/p
 import { ServerListMenuItem } from './server-list-menu-item';
 
 const ServerDropdownMenu = memo(() => {
-  const { t } = useTranslation('sidebar');
+  const { t } = useTranslation(['sidebar', 'common']);
+  const hasAlerts = useHasServerAlerts();
   const handleServerSettings = useCallback(() => {
     const desktopApi = getDesktopApi();
     if (desktopApi?.openServerSettings) {
@@ -54,8 +58,15 @@ const ServerDropdownMenu = memo(() => {
           data-testid={TestId.SERVER_MENU_TRIGGER}
           variant="ghost"
           size="icon"
+          className="relative"
         >
           <Menu className="h-4 w-4 text-muted-foreground" />
+          {hasAlerts && (
+            <AlertDot
+              label={t('common:needsAttention')}
+              className="absolute top-1.5 right-1.5"
+            />
+          )}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent>
@@ -75,9 +86,16 @@ const ServerDropdownMenu = memo(() => {
             onClick={handleServerSettings}
           >
             {t('serverSettings')}
+            {hasAlerts && (
+              <AlertDot
+                label={t('common:needsAttention')}
+                className="ml-auto"
+              />
+            )}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
         </Protect>
+        <PluginSlotRenderer slotId={PluginSlot.SERVER_DROPDOWN} />
         <ServerListMenuItem />
         <DropdownMenuItem
           data-testid={TestId.SERVER_MENU_DISCONNECT}

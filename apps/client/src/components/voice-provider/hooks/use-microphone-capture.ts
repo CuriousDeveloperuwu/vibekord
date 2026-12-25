@@ -319,7 +319,19 @@ const useMicrophoneCapture = ({
             .catch(() => undefined);
         };
         rawAudioTrack.onended = lost;
-        audioProducer.on('transportclose', lost);
+        // The connection was lost, not the microphone. Keep the user's mute
+        // choice: voice reconciliation starts the capture on the new transport.
+        audioProducer.on('transportclose', () => {
+          if (
+            micCaptureGenerationRef.current !== generation ||
+            localAudioProducer.current !== audioProducer
+          )
+            return;
+          voiceLogger.warn('mic: transport closed, waiting for a new one');
+          localAudioProducer.current = undefined;
+          cleanupMicProcessingResources();
+          setLocalAudioStream(undefined);
+        });
         return true;
       } else {
         throw new Error('Failed to obtain audio track from microphone');

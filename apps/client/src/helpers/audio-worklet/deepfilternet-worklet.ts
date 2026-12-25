@@ -403,7 +403,17 @@ const createDeepFilterNetChain = async (
       }
       fallbackReason = undefined;
       if (target === 'browser') {
-        await activateBrowser(token);
+        try {
+          await activateBrowser(token);
+        } catch (error) {
+          if (!current(token)) return;
+          // Not every browser and device offers this processing. Another
+          // engine is better than a call without a microphone.
+          console.warn('Browser noise suppression unavailable:', error);
+          fallbackReason = 'initialization';
+          await configureBrowser(token, false, capture);
+          await activateRnnoise(token);
+        }
         return;
       }
       try {

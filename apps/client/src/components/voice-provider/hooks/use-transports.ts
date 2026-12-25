@@ -20,16 +20,31 @@ import {
   type RtpCapabilities,
   type Transport
 } from 'mediasoup-client/types';
-import { useCallback, useRef } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   getInitialStreamPaused,
   getStoredStreamQuality,
   savePausedStreamToStorage
 } from '../helpers';
+import {
+  CONSUME_RETRY_DELAYS_MS,
+  createRetryGate,
+  createTransportWatch,
+  isTransportHealthy,
+  REBUILD_DELAYS_MS,
+  withTimeout
+} from '../media-recovery';
 import { createScreenPauseChoices } from '../screen-pause-policy';
 import { createSendIceRecovery } from '../send-ice-recovery';
 import { logScreenReceiverStats } from './screen-receiver-diagnostics';
 import { monitorVideoDiagnostics } from './video-diagnostics';
+
+const REBUILD_TIMEOUT_MS = 10_000;
+// Catches a stream whose announcement never arrived.
+const MISSING_STREAMS_CHECK_MS = 30_000;
+
+const getConsumeKey = (remoteId: number, kind: StreamKind) =>
+  `${remoteId}-${kind}`;
 
 type TUseTransportParams = {
   addRemoteUserStream: (
@@ -94,7 +109,18 @@ const useTransports = ({
     };
   }>({});
   const consumerCodecs = useRef<Map<string, string>>(new Map());
-  const consumeOperationsInProgress = useRef<Set<string>>(new Set());
+  // Keyed operations belong to one transport, so an operation left over from a
+  // replaced transport cannot block or release its successor.
+  const consumeOperationsInProgress = useRef<Map<string, Transport<AppData>>>(
+    new Map()
+  );
+  const consumeAgain = useRef<Set<string>>(new Set());
+  const failedConsumes = useRef<Map<string, [number, StreamKind]>>(new Map());
+  const unplayableStreams = useRef<Set<string>>(new Set());
+  const endedConsumers = useRef<WeakSet<Consumer<AppData>>>(new WeakSet());
+  const interruptedScreens = useRef<Set<number>>(new Set());
+  const receiveTransportLost = useRef(false);
+  const lastMissingStreamsCheck = useRef(-Infinity);
   const screenPauseChoices = useRef(createScreenPauseChoices());
   const setScreenPauseChoice = useCallback(
     (remoteId: number, paused: boolean) => {
@@ -105,174 +131,200 @@ const useTransports = ({
 
   const sessionGeneration = useRef(0);
   const sendDevice = useRef<Device | undefined>(undefined);
-  const lastSendRebuild = useRef(-Infinity);
+  const sendRebuildGate = useRef(createRetryGate(REBUILD_DELAYS_MS));
+  const receiveRebuildGate = useRef(createRetryGate(REBUILD_DELAYS_MS));
+  const consumeRetryGate = useRef(createRetryGate(CONSUME_RETRY_DELAYS_MS));
+  const receiveWatch = useRef(createTransportWatch());
+  const [isMediaHealthy, setIsMediaHealthy] = useState(true);
 
-  const createProducerTransport = useCallback(async (device: Device) => {
-    const generation = sessionGeneration.current;
-    sendDevice.current = device;
-    voiceLogger.info('producer transport: creating');
-
-    const trpc = getTRPCClient();
-
-    try {
-      const params = await trpc.voice.createProducerTransport.mutate();
-
-      voiceLogger.info('producer transport: created', {
-        transportId: params.id,
-        iceCandidates: params.iceCandidates.length
-      });
-
-      if (generation !== sessionGeneration.current)
-        throw new Error('Voice session replaced');
-      const transport = device.createSendTransport(params);
-      producerTransport.current = transport;
-      const isCurrent = () =>
-        generation === sessionGeneration.current &&
-        producerTransport.current === transport &&
-        !transport.closed;
-      const recovery = supportsVibekord('voice-ice-restart-v1')
-        ? createSendIceRecovery({
-            current: isCurrent,
-            restart: async () => {
-              const iceParameters = await trpc.voice.restartProducerIce.mutate({
-                transportId: transport.id
-              });
-              if (isCurrent()) await transport.restartIce({ iceParameters });
-            },
-            close: () => {
-              transport.close();
-              if (producerTransport.current === transport)
-                producerTransport.current = undefined;
-            },
-            log: (attempt) =>
-              voiceLogger.warn('producer transport: ice recovery', { attempt })
-          })
-        : undefined;
-      transport.observer.once('close', () => recovery?.dispose());
-
-      transport.on('connect', async ({ dtlsParameters }, callback, errback) => {
-        voiceLogger.info('producer transport: dtls connect requested', {
-          role: dtlsParameters.role
-        });
-
-        try {
-          if (!isCurrent()) throw new Error('Voice transport replaced');
-          await trpc.voice.connectProducerTransport.mutate({
-            transportId: transport.id,
-            dtlsParameters
-          });
-
-          callback();
-        } catch (error) {
-          errback(error as Error);
-          voiceLogger.error('producer transport: dtls connect failed', error);
-        }
-      });
-
-      transport.on('connectionstatechange', (state) => {
-        voiceLogger.info('producer transport: connection state changed', {
-          transportId: params.id,
-          state
-        });
-
-        if (producerTransport.current !== transport) return;
-        recovery?.update(state);
-        if (state === 'failed' && !recovery) {
-          voiceLogger.error(
-            'producer transport: ice failed, closing',
-            new Error(`connection state ${state}`)
-          );
-          transport.close();
-          if (producerTransport.current === transport)
-            producerTransport.current = undefined;
-        } else if (state === 'closed') {
-          voiceLogger.info('producer transport: closed', {
-            transportId: params.id
-          });
-          producerTransport.current = undefined;
-        }
-      });
-
-      transport.on('icecandidateerror', (error) => {
-        voiceLogger.warn('producer transport: ice candidate error', {
-          transportId: params.id,
-          address: error.address,
-          port: error.port,
-          errorCode: error.errorCode,
-          errorText: error.errorText
-        });
-      });
-
-      transport.on(
-        'produce',
-        async ({ rtpParameters, appData }, callback, errback) => {
-          voiceLogger.info('producer transport: producing track', {
-            kind: (appData as { kind: StreamKind }).kind,
-            codec: rtpParameters.codecs[0]?.mimeType,
-            encodings: rtpParameters.encodings?.length ?? 0
-          });
-
-          const { kind, qualityLayers } = appData as {
-            kind: TProducibleStreamKind;
-            qualityLayers?: TStreamQualityLayer[];
-          };
-
-          if (!isCurrent()) {
-            errback(new Error('Voice transport replaced'));
-            return;
-          }
-
-          try {
-            const producerId = await trpc.voice.produce.mutate({
-              transportId: transport.id,
-              kind,
-              rtpParameters,
-              qualityLayers
-            });
-
-            voiceLogger.info('producer transport: track produced', {
-              transportId: params.id,
-              kind,
-              producerId
-            });
-
-            if (!isCurrent()) throw new Error('Voice transport replaced');
-            callback({ id: producerId });
-          } catch (error) {
-            if (error instanceof TRPCClientError) {
-              if (error.data.code === 'FORBIDDEN') {
-                voiceLogger.warn('producer transport: produce denied', {
-                  kind
-                });
-                errback(
-                  new Error(
-                    `You don't have permission to ${kind} in this channel`
-                  )
-                );
-
-                return;
-              }
-            }
-
-            voiceLogger.error('producer transport: produce failed', error, {
-              kind
-            });
-            errback(error as Error);
-          }
-        }
-      );
-    } catch (error) {
-      voiceLogger.error('producer transport: create failed', error);
-      throw error;
-    }
+  const updateMediaHealth = useCallback(() => {
+    setIsMediaHealthy(
+      isTransportHealthy(producerTransport.current) &&
+        isTransportHealthy(consumerTransport.current)
+    );
   }, []);
 
-  const createConsumerTransport = useCallback(async (device: Device) => {
-    voiceLogger.info('consumer transport: creating');
+  const createProducerTransport = useCallback(
+    async (device: Device) => {
+      const generation = sessionGeneration.current;
+      sendDevice.current = device;
+      voiceLogger.info('producer transport: creating');
 
-    const trpc = getTRPCClient();
+      const trpc = getTRPCClient();
 
-    try {
+      try {
+        const params = await trpc.voice.createProducerTransport.mutate();
+
+        voiceLogger.info('producer transport: created', {
+          transportId: params.id,
+          iceCandidates: params.iceCandidates.length
+        });
+
+        if (generation !== sessionGeneration.current)
+          throw new Error('Voice session replaced');
+        const transport = device.createSendTransport(params);
+        producerTransport.current = transport;
+        const isCurrent = () =>
+          generation === sessionGeneration.current &&
+          producerTransport.current === transport &&
+          !transport.closed;
+        const recovery = supportsVibekord('voice-ice-restart-v1')
+          ? createSendIceRecovery({
+              current: isCurrent,
+              restart: async () => {
+                const iceParameters =
+                  await trpc.voice.restartProducerIce.mutate({
+                    transportId: transport.id
+                  });
+                if (isCurrent()) await transport.restartIce({ iceParameters });
+              },
+              close: () => {
+                transport.close();
+                if (producerTransport.current === transport)
+                  producerTransport.current = undefined;
+              },
+              log: (attempt) =>
+                voiceLogger.warn('producer transport: ice recovery', {
+                  attempt
+                })
+            })
+          : undefined;
+        transport.observer.once('close', () => recovery?.dispose());
+
+        transport.on(
+          'connect',
+          async ({ dtlsParameters }, callback, errback) => {
+            voiceLogger.info('producer transport: dtls connect requested', {
+              role: dtlsParameters.role
+            });
+
+            try {
+              if (!isCurrent()) throw new Error('Voice transport replaced');
+              await trpc.voice.connectProducerTransport.mutate({
+                transportId: transport.id,
+                dtlsParameters
+              });
+
+              callback();
+            } catch (error) {
+              errback(error as Error);
+              voiceLogger.error(
+                'producer transport: dtls connect failed',
+                error
+              );
+            }
+          }
+        );
+
+        transport.on('connectionstatechange', (state) => {
+          voiceLogger.info('producer transport: connection state changed', {
+            transportId: params.id,
+            state
+          });
+
+          if (producerTransport.current !== transport) return;
+          recovery?.update(state);
+          if (state === 'connected') sendRebuildGate.current.reset();
+          if (state === 'failed' && !recovery) {
+            voiceLogger.error(
+              'producer transport: ice failed, closing',
+              new Error(`connection state ${state}`)
+            );
+            transport.close();
+            if (producerTransport.current === transport)
+              producerTransport.current = undefined;
+          } else if (state === 'closed') {
+            voiceLogger.info('producer transport: closed', {
+              transportId: params.id
+            });
+            producerTransport.current = undefined;
+          }
+          updateMediaHealth();
+        });
+
+        transport.on('icecandidateerror', (error) => {
+          voiceLogger.warn('producer transport: ice candidate error', {
+            transportId: params.id,
+            address: error.address,
+            port: error.port,
+            errorCode: error.errorCode,
+            errorText: error.errorText
+          });
+        });
+
+        transport.on(
+          'produce',
+          async ({ rtpParameters, appData }, callback, errback) => {
+            voiceLogger.info('producer transport: producing track', {
+              kind: (appData as { kind: StreamKind }).kind,
+              codec: rtpParameters.codecs[0]?.mimeType,
+              encodings: rtpParameters.encodings?.length ?? 0
+            });
+
+            const { kind, qualityLayers } = appData as {
+              kind: TProducibleStreamKind;
+              qualityLayers?: TStreamQualityLayer[];
+            };
+
+            if (!isCurrent()) {
+              errback(new Error('Voice transport replaced'));
+              return;
+            }
+
+            try {
+              const producerId = await trpc.voice.produce.mutate({
+                transportId: transport.id,
+                kind,
+                rtpParameters,
+                qualityLayers
+              });
+
+              voiceLogger.info('producer transport: track produced', {
+                transportId: params.id,
+                kind,
+                producerId
+              });
+
+              if (!isCurrent()) throw new Error('Voice transport replaced');
+              callback({ id: producerId });
+            } catch (error) {
+              if (error instanceof TRPCClientError) {
+                if (error.data.code === 'FORBIDDEN') {
+                  voiceLogger.warn('producer transport: produce denied', {
+                    kind
+                  });
+                  errback(
+                    new Error(
+                      `You don't have permission to ${kind} in this channel`
+                    )
+                  );
+
+                  return;
+                }
+              }
+
+              voiceLogger.error('producer transport: produce failed', error, {
+                kind
+              });
+              errback(error as Error);
+            }
+          }
+        );
+      } catch (error) {
+        voiceLogger.error('producer transport: create failed', error);
+        throw error;
+      }
+    },
+    [updateMediaHealth]
+  );
+
+  const createConsumerTransport = useCallback(
+    async (device: Device) => {
+      const generation = sessionGeneration.current;
+      voiceLogger.info('consumer transport: creating');
+
+      const trpc = getTRPCClient();
+
       const params = await trpc.voice.createConsumerTransport.mutate();
 
       voiceLogger.info('consumer transport: created', {
@@ -280,58 +332,48 @@ const useTransports = ({
         iceCandidates: params.iceCandidates.length
       });
 
-      consumerTransport.current = device.createRecvTransport(params);
+      if (generation !== sessionGeneration.current)
+        throw new Error('Voice session replaced');
 
-      consumerTransport.current.on(
-        'connect',
-        async ({ dtlsParameters }, callback, errback) => {
-          voiceLogger.info('consumer transport: dtls connect requested', {
-            role: dtlsParameters.role
-          });
+      const transport = device.createRecvTransport(params);
+      const previous = consumerTransport.current;
 
-          try {
-            await trpc.voice.connectConsumerTransport.mutate({
-              dtlsParameters
-            });
+      consumerTransport.current = transport;
+      receiveTransportLost.current = false;
+      if (previous && !previous.closed) previous.close();
 
-            callback();
-          } catch (error) {
-            errback(error as Error);
-            voiceLogger.error('consumer transport: dtls connect failed', error);
-          }
+      transport.on('connect', async ({ dtlsParameters }, callback, errback) => {
+        voiceLogger.info('consumer transport: dtls connect requested', {
+          role: dtlsParameters.role
+        });
+
+        try {
+          if (consumerTransport.current !== transport)
+            throw new Error('Voice transport replaced');
+          await trpc.voice.connectConsumerTransport.mutate({ dtlsParameters });
+
+          callback();
+        } catch (error) {
+          errback(error as Error);
+          voiceLogger.error('consumer transport: dtls connect failed', error);
+          // the server has no usable peer for this transport anymore
+          if (consumerTransport.current === transport)
+            receiveTransportLost.current = true;
         }
-      );
+      });
 
-      consumerTransport.current.on('connectionstatechange', (state) => {
+      transport.on('connectionstatechange', (state) => {
         voiceLogger.info('consumer transport: connection state changed', {
           transportId: params.id,
           state
         });
 
-        if (state === 'failed') {
-          voiceLogger.error(
-            'consumer transport: ice failed, closing',
-            new Error(`connection state ${state}`)
-          );
-
-          Object.values(consumers.current).forEach((userConsumers) => {
-            Object.values(userConsumers).forEach((consumer) => {
-              consumer.close();
-            });
-          });
-          consumers.current = {};
-
-          consumerTransport.current?.close();
-          consumerTransport.current = undefined;
-        } else if (state === 'closed') {
-          voiceLogger.info('consumer transport: closed', {
-            transportId: params.id
-          });
-          consumerTransport.current = undefined;
-        }
+        if (consumerTransport.current !== transport) return;
+        if (state === 'connected') receiveRebuildGate.current.reset();
+        updateMediaHealth();
       });
 
-      consumerTransport.current.on('icecandidateerror', (error) => {
+      transport.on('icecandidateerror', (error) => {
         voiceLogger.warn('consumer transport: ice candidate error', {
           transportId: params.id,
           address: error.address,
@@ -340,10 +382,18 @@ const useTransports = ({
           errorText: error.errorText
         });
       });
-    } catch (error) {
-      voiceLogger.error('consumer transport: create failed', error);
-    }
-  }, []);
+    },
+    [updateMediaHealth]
+  );
+
+  const consumeRef = useRef<
+    | ((
+        remoteId: number,
+        kind: StreamKind,
+        rtpCapabilities: RtpCapabilities
+      ) => Promise<void>)
+    | undefined
+  >(undefined);
 
   const consume = useCallback(
     async (
@@ -351,7 +401,10 @@ const useTransports = ({
       kind: StreamKind,
       rtpCapabilities: RtpCapabilities
     ) => {
-      if (!consumerTransport.current) {
+      const transport = consumerTransport.current;
+
+      // the rebuilt transport picks up every current producer
+      if (!transport || transport.closed) {
         voiceLogger.warn('consumer: skipped, no consumer transport', {
           remoteId,
           kind
@@ -359,17 +412,22 @@ const useTransports = ({
         return;
       }
 
-      const operationKey = `${remoteId}-${kind}`;
+      const operationKey = getConsumeKey(remoteId, kind);
 
-      if (consumeOperationsInProgress.current.has(operationKey)) {
-        voiceLogger.warn('consumer: skipped, consume already in progress', {
+      if (consumeOperationsInProgress.current.get(operationKey) === transport) {
+        voiceLogger.info('consumer: queued, consume already in progress', {
           remoteId,
           kind
         });
+        // the running operation may still refer to a replaced producer
+        consumeAgain.current.add(operationKey);
         return;
       }
 
-      consumeOperationsInProgress.current.add(operationKey);
+      consumeOperationsInProgress.current.set(operationKey, transport);
+      consumeAgain.current.delete(operationKey);
+      failedConsumes.current.delete(operationKey);
+      unplayableStreams.current.delete(operationKey);
 
       setRemoteStreamUnplayable(remoteId, kind, false);
 
@@ -388,7 +446,8 @@ const useTransports = ({
           paused = screenPauseChoices.current.begin(
             remoteId,
             pauseNewStreamsByDefault,
-            !!previous && !previous.closed
+            interruptedScreens.current.delete(remoteId) ||
+              (!!previous && !previous.closed)
           );
           savePausedStreamToStorage(remoteId, kind, paused);
         } else {
@@ -427,6 +486,9 @@ const useTransports = ({
           )
         });
 
+        if (consumerTransport.current !== transport || transport.closed)
+          throw new Error('Voice transport replaced');
+
         if (!consumers.current[remoteId]) {
           consumers.current[remoteId] = {};
         }
@@ -443,7 +505,6 @@ const useTransports = ({
           delete consumers.current[remoteId][consumerKind];
         }
 
-        const transport = consumerTransport.current;
         const newConsumer = await transport.consume({
           id: consumerId,
           producerId: producerId,
@@ -478,6 +539,9 @@ const useTransports = ({
         cleanupEvents.forEach((event) => {
           // @ts-expect-error - YOLO
           newConsumer?.on(event, () => {
+            const current = consumers.current[remoteId]?.[consumerKind];
+            if (current && current !== newConsumer) return;
+
             voiceLogger.info('consumer: cleanup event', {
               event,
               remoteId,
@@ -614,10 +678,27 @@ const useTransports = ({
               ?.filter((codec) => codec.kind === 'video')
               .map(({ mimeType, parameters }) => ({ mimeType, parameters }))
           });
+          unplayableStreams.current.add(operationKey);
           setRemoteStreamUnplayable(remoteId, kind, true);
+        } else if (consumerTransport.current === transport) {
+          const missing =
+            error instanceof TRPCClientError &&
+            error.data?.code === 'NOT_FOUND';
+
+          if (missing && error.message.includes('transport')) {
+            receiveTransportLost.current = true;
+          } else if (!missing) {
+            failedConsumes.current.set(operationKey, [remoteId, kind]);
+          }
         }
       } finally {
-        consumeOperationsInProgress.current.delete(operationKey);
+        if (
+          consumeOperationsInProgress.current.get(operationKey) === transport
+        ) {
+          consumeOperationsInProgress.current.delete(operationKey);
+          if (consumeAgain.current.delete(operationKey))
+            void consumeRef.current?.(remoteId, kind, rtpCapabilities);
+        }
       }
     },
     [
@@ -632,6 +713,8 @@ const useTransports = ({
       isStreamHidden
     ]
   );
+
+  consumeRef.current = consume;
 
   const consumeExistingProducers = useCallback(
     async (
@@ -661,9 +744,12 @@ const useTransports = ({
           remoteExternalStreamIds
         });
 
-        for (const remoteId of remoteAudioIds) {
-          await consume(remoteId, StreamKind.AUDIO, rtpCapabilities);
-        }
+        // voices first and at once, so a large call is audible immediately
+        await Promise.all(
+          remoteAudioIds.map((remoteId) =>
+            consume(remoteId, StreamKind.AUDIO, rtpCapabilities)
+          )
+        );
 
         for (const remoteId of remoteVideoIds) {
           await consume(remoteId, StreamKind.VIDEO, rtpCapabilities);
@@ -705,25 +791,164 @@ const useTransports = ({
     []
   );
 
+  const isConsuming = useCallback((remoteId: number, kind: StreamKind) => {
+    const consumer = consumers.current[remoteId]?.[kind];
+
+    return (
+      !!consumer && !consumer.closed && !endedConsumers.current.has(consumer)
+    );
+  }, []);
+
+  // Returns false for a late event about a producer that was already replaced.
+  const markProducerClosed = useCallback(
+    (remoteId: number, kind: StreamKind, producerId: string | undefined) => {
+      const consumer = consumers.current[remoteId]?.[kind];
+
+      if (!consumer) return true;
+      if (producerId && consumer.producerId !== producerId) return false;
+
+      endedConsumers.current.add(consumer);
+      return true;
+    },
+    []
+  );
+
+  const markUserLeft = useCallback((remoteId: number) => {
+    Object.values(consumers.current[remoteId] ?? {}).forEach((consumer) =>
+      endedConsumers.current.add(consumer)
+    );
+  }, []);
+
+  const consumeMissingStreams = useCallback(
+    async (rtpCapabilities: RtpCapabilities) => {
+      const failed = [...failedConsumes.current.values()];
+      const producers = await getTRPCClient().voice.getProducers.query();
+      const expected: [number[], StreamKind][] = [
+        [producers.remoteAudioIds, StreamKind.AUDIO],
+        [producers.remoteVideoIds, StreamKind.VIDEO],
+        [producers.remoteScreenIds, StreamKind.SCREEN],
+        [producers.remoteScreenAudioIds, StreamKind.SCREEN_AUDIO]
+      ];
+
+      failedConsumes.current.clear();
+
+      for (const [remoteIds, kind] of expected) {
+        for (const remoteId of remoteIds) {
+          const key = getConsumeKey(remoteId, kind);
+
+          if (
+            isConsuming(remoteId, kind) ||
+            unplayableStreams.current.has(key) ||
+            consumeOperationsInProgress.current.has(key)
+          )
+            continue;
+
+          voiceLogger.warn('consumer: retrying missing stream', {
+            remoteId,
+            kind
+          });
+          await consume(remoteId, kind, rtpCapabilities);
+        }
+      }
+
+      // External streams do not announce which of their tracks exist.
+      for (const [remoteId, kind] of failed) {
+        if (
+          (kind === StreamKind.EXTERNAL_AUDIO ||
+            kind === StreamKind.EXTERNAL_VIDEO) &&
+          producers.remoteExternalStreamIds.includes(remoteId) &&
+          !isConsuming(remoteId, kind)
+        )
+          await consume(remoteId, kind, rtpCapabilities);
+      }
+    },
+    [consume, isConsuming]
+  );
+
+  // Hearing others must never depend on a single request or on one unbroken
+  // network path: rebuild a lost transport and fetch whatever is missing.
+  const reconcileReceiving = useCallback(
+    async (rtpCapabilities: RtpCapabilities) => {
+      const device = sendDevice.current;
+
+      if (!device) return;
+
+      const transport = consumerTransport.current;
+
+      if (
+        receiveTransportLost.current ||
+        receiveWatch.current.needsRebuild(transport)
+      ) {
+        if (!receiveRebuildGate.current.take()) return;
+
+        voiceLogger.warn('consumer transport: rebuilding');
+
+        Object.entries(consumers.current).forEach(([remoteId, kinds]) => {
+          const screen = kinds[StreamKind.SCREEN];
+          if (screen && !endedConsumers.current.has(screen))
+            interruptedScreens.current.add(Number(remoteId));
+        });
+
+        await withTimeout(createConsumerTransport(device), REBUILD_TIMEOUT_MS);
+        failedConsumes.current.clear();
+        lastMissingStreamsCheck.current = performance.now();
+        await consumeExistingProducers(rtpCapabilities);
+        updateMediaHealth();
+        return;
+      }
+
+      const checkDue =
+        performance.now() - lastMissingStreamsCheck.current >=
+        MISSING_STREAMS_CHECK_MS;
+
+      if (failedConsumes.current.size === 0) consumeRetryGate.current.reset();
+      if (
+        !checkDue &&
+        (failedConsumes.current.size === 0 || !consumeRetryGate.current.take())
+      )
+        return;
+
+      lastMissingStreamsCheck.current = performance.now();
+      await withTimeout(
+        consumeMissingStreams(rtpCapabilities),
+        REBUILD_TIMEOUT_MS
+      );
+    },
+    [
+      createConsumerTransport,
+      consumeExistingProducers,
+      consumeMissingStreams,
+      updateMediaHealth
+    ]
+  );
+
+  // Returns true once a fresh, empty send transport exists. The caller restores
+  // the microphone; stopped camera and screen captures are not resumed.
   const reconcileSending = useCallback(async () => {
     const device = sendDevice.current;
     if (
       !device ||
-      !supportsVibekord('voice-ice-restart-v1') ||
       (producerTransport.current && !producerTransport.current.closed) ||
-      performance.now() - lastSendRebuild.current < 15000
+      !sendRebuildGate.current.take()
     )
-      return;
-    lastSendRebuild.current = performance.now();
-    // Creates a fresh, empty send transport only. Do not silently resume
-    // stopped camera/screen capture or unmute after exhausted recovery.
-    await createProducerTransport(device);
-  }, [createProducerTransport]);
+      return false;
+    await withTimeout(createProducerTransport(device), REBUILD_TIMEOUT_MS);
+    updateMediaHealth();
+    return true;
+  }, [createProducerTransport, updateMediaHealth]);
 
   const cleanupTransports = useCallback(() => {
     sessionGeneration.current++;
     sendDevice.current = undefined;
-    lastSendRebuild.current = -Infinity;
+    sendRebuildGate.current.reset();
+    receiveRebuildGate.current.reset();
+    consumeRetryGate.current.reset();
+    failedConsumes.current.clear();
+    unplayableStreams.current.clear();
+    consumeAgain.current.clear();
+    interruptedScreens.current.clear();
+    receiveTransportLost.current = false;
+    lastMissingStreamsCheck.current = -Infinity;
     voiceLogger.info('session: cleaning up transports');
 
     Object.values(consumers.current).forEach((userConsumers) => {
@@ -766,6 +991,11 @@ const useTransports = ({
     consume,
     consumeExistingProducers,
     reconcileSending,
+    reconcileReceiving,
+    markProducerClosed,
+    markUserLeft,
+    isMediaHealthy,
+    updateMediaHealth,
     cleanupTransports,
     setScreenPauseChoice,
     getConsumerCodec

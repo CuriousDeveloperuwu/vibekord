@@ -125,6 +125,8 @@ type TRefsKey = number | `external:${number}`;
 
 export type { AudioVideoRefs };
 
+const MEDIA_RECONCILE_INTERVAL_MS = 2000;
+
 enum ConnectionStatus {
   DISCONNECTED = 'disconnected',
   CONNECTING = 'connecting',
@@ -509,6 +511,11 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
     consume,
     consumeExistingProducers,
     reconcileSending,
+    reconcileReceiving,
+    markProducerClosed,
+    markUserLeft,
+    isMediaHealthy,
+    updateMediaHealth,
     cleanupTransports,
     setScreenPauseChoice,
     getConsumerCodec
@@ -1765,6 +1772,14 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
     cleanupTransports
   ]);
 
+  const reportMicrophoneFailure = useCallback(() => {
+    updateOwnVoiceState({ micMuted: true });
+    void getTRPCClient()
+      .voice.updateState.mutate({ micMuted: true })
+      .catch(() => undefined);
+    toast.error(t('failedUpdateMicrophoneState'));
+  }, [t]);
+
   const init = useCallback(
     async (
       incomingRouterRtpCapabilities: RtpCapabilities,
@@ -1812,7 +1827,10 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
         sendRtpCapabilities.current = device.sendRtpCapabilities;
 
         await createProducerTransport(device);
-        await createConsumerTransport(device);
+        // a failed receive transport is rebuilt once the session is active
+        await createConsumerTransport(device).catch((error) =>
+          voiceLogger.error('consumer transport: create failed', error)
+        );
 
         // start the microphone before consuming so firefox has an active
         // getUserMedia capture when the recv transport gathers candidates
@@ -1823,19 +1841,14 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
           joiningTransport?.closed
         )
           return;
-        if (!microphoneStarted) {
-          updateOwnVoiceState({ micMuted: true });
-          void getTRPCClient()
-            .voice.updateState.mutate({ micMuted: true })
-            .catch(() => undefined);
-          toast.error(t('failedUpdateMicrophoneState'));
-        }
+        if (!microphoneStarted) reportMicrophoneFailure();
 
         deviceRtpCapabilities.current = recvRtpCapabilities;
 
         await consumeExistingProducers(recvRtpCapabilities);
 
         startMonitoring(producerTransport.current, consumerTransport.current);
+        updateMediaHealth();
         setConnectionStatus(ConnectionStatus.CONNECTED);
         setLoading(false);
         playSound(SoundType.OWN_USER_JOINED_VOICE_CHANNEL);
@@ -1850,7 +1863,8 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
       }
     },
     [
-      t,
+      reportMicrophoneFailure,
+      updateMediaHealth,
       cleanup,
       createProducerTransport,
       createConsumerTransport,
@@ -1935,6 +1949,8 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
     setRemoteStreamUnplayable,
     clearRemoteUserStreamsForUser,
     stopClosedOwnStreamRef,
+    markProducerClosed,
+    markUserLeft,
     rtpCapabilitiesRef: deviceRtpCapabilities,
     isVoiceSessionActive:
       connectionStatus === ConnectionStatus.CONNECTING ||
@@ -2012,19 +2028,36 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
     const reconcile = async () => {
       if (pending) return;
       pending = true;
-      const previous = producerTransport.current;
-      try {
-        await reconcileSending();
-        if (!cancelled && previous !== producerTransport.current) {
-          startMonitoring(producerTransport.current, consumerTransport.current);
-        }
-      } catch {
-        voiceLogger.warn('producer transport: reconciliation unavailable');
-      } finally {
-        pending = false;
-      }
+      const send = producerTransport.current;
+      const receive = consumerTransport.current;
+      const steps = await Promise.allSettled([
+        reconcileSending().then(async (rebuilt) => {
+          if (!rebuilt || cancelled) return;
+          const transport = producerTransport.current;
+          if (
+            !(await startMicStream()) &&
+            !cancelled &&
+            transport &&
+            !transport.closed &&
+            transport === producerTransport.current
+          )
+            reportMicrophoneFailure();
+        }),
+        deviceRtpCapabilities.current
+          ? reconcileReceiving(deviceRtpCapabilities.current)
+          : undefined
+      ]);
+      pending = false;
+      if (cancelled) return;
+      if (steps.some(({ status }) => status === 'rejected'))
+        voiceLogger.warn('session: media reconciliation unavailable');
+      if (
+        send !== producerTransport.current ||
+        receive !== consumerTransport.current
+      )
+        startMonitoring(producerTransport.current, consumerTransport.current);
     };
-    const timer = setInterval(reconcile, 5000);
+    const timer = setInterval(reconcile, MEDIA_RECONCILE_INTERVAL_MS);
     return () => {
       cancelled = true;
       clearInterval(timer);
@@ -2035,8 +2068,17 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
     producerTransport,
     consumerTransport,
     reconcileSending,
+    reconcileReceiving,
+    startMicStream,
+    reportMicrophoneFailure,
     startMonitoring
   ]);
+
+  // The session outlives its media path. Show when nobody can actually be heard.
+  const shownConnectionStatus =
+    connectionStatus === ConnectionStatus.CONNECTED && !isMediaHealthy
+      ? ConnectionStatus.CONNECTING
+      : connectionStatus;
 
   const previousConnectionStatus = useRef(connectionStatus);
 
@@ -2143,7 +2185,7 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
   const contextValue = useMemo<TVoiceProvider>(
     () => ({
       loading,
-      connectionStatus,
+      connectionStatus: shownConnectionStatus,
       audioVideoRefsMap: audioVideoRefsMap.current,
       isScreenShareSupported,
       getOrCreateRefs,
@@ -2179,7 +2221,7 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
     }),
     [
       loading,
-      connectionStatus,
+      shownConnectionStatus,
       isScreenShareSupported,
       getOrCreateRefs,
       getConsumerCodec,

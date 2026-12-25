@@ -34,6 +34,12 @@ type TEvents = {
   stopClosedOwnStreamRef: RefObject<
     (kind: StreamKind, producerId: string) => void
   >;
+  markProducerClosed: (
+    remoteId: number,
+    kind: StreamKind,
+    producerId: string | undefined
+  ) => boolean;
+  markUserLeft: (remoteId: number) => void;
   rtpCapabilitiesRef: RefObject<RtpCapabilities | null | undefined>;
   isVoiceSessionActive: boolean;
 };
@@ -46,6 +52,8 @@ const useVoiceEvents = ({
   setRemoteStreamUnplayable,
   clearRemoteUserStreamsForUser,
   stopClosedOwnStreamRef,
+  markProducerClosed,
+  markUserLeft,
   rtpCapabilitiesRef,
   isVoiceSessionActive
 }: TEvents) => {
@@ -143,7 +151,18 @@ const useVoiceEvents = ({
           try {
             if (isOwnProducerEvent(remoteId, ownUserId, kind)) {
               stopClosedOwnStreamRef.current(kind, producerId);
-            } else if (
+              return;
+            }
+
+            if (!markProducerClosed(remoteId, kind, producerId)) {
+              voiceLogger.info('events: ignoring replaced producer', {
+                remoteId,
+                kind
+              });
+              return;
+            }
+
+            if (
               kind === StreamKind.EXTERNAL_VIDEO ||
               kind === StreamKind.EXTERNAL_AUDIO
             ) {
@@ -176,6 +195,7 @@ const useVoiceEvents = ({
         voiceLogger.info('events: user left voice', { userId, channelId });
 
         try {
+          markUserLeft(userId);
           clearRemoteUserStreamsForUser(userId);
         } catch (error) {
           voiceLogger.error('events: clearing streams for user failed', error, {
@@ -239,6 +259,8 @@ const useVoiceEvents = ({
     setRemoteStreamUnplayable,
     clearRemoteUserStreamsForUser,
     stopClosedOwnStreamRef,
+    markProducerClosed,
+    markUserLeft,
     rtpCapabilitiesRef,
     isVoiceSessionActive,
     isConnected

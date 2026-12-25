@@ -6,6 +6,7 @@ import {
   isNativeCaptureSettingsProfile,
   NATIVE_CAPTURE_CANCELLED,
   NATIVE_CAPTURE_PROFILES,
+  type TNativeCaptureStats,
   type TNativePreviewPacket
 } from '@sharkord/shared';
 import { app, dialog } from 'electron';
@@ -37,6 +38,10 @@ import {
   nativeBitrateCeiling,
   parseNativeFeedback
 } from './native-bitrate-policy';
+import {
+  createNativeProgressMeter,
+  parseNativeProgress
+} from './native-progress';
 import { matchesNativeCapture } from './quick-stream-model';
 import { createSourceLoss } from './source-loss';
 import {
@@ -329,6 +334,8 @@ type TNativeCaptureTarget = {
   leagueRoot?: string;
 };
 
+// the helper reports every second, just under five keeps the log cadence
+const PROGRESS_LOG_INTERVAL_MS = 4500;
 const LOCAL_CAPTURE = Symbol('local OBS capture');
 
 const startNativeCapture = async (
@@ -345,7 +352,8 @@ const startNativeCapture = async (
   pickTarget?: (
     signal: AbortSignal
   ) => Promise<TNativeCaptureTarget | undefined>,
-  onClosed?: (captureId: string) => void
+  onClosed?: (captureId: string) => void,
+  onStats?: (stats: TNativeCaptureStats) => void
 ) => {
   const diagnosticId = randomUUID();
   const logger = createObsLogger('native-capture', diagnosticId);
@@ -600,8 +608,8 @@ const startNativeCapture = async (
   );
   let startPhase = 'helper startup';
   let failureReason: string | undefined;
-  let previousProgress:
-    { elapsedMs: number; frames: number; bytes: number } | undefined;
+  const progressMeter = createNativeProgressMeter();
+  let progressLoggedAt = 0;
   let protocolReady = false;
   let streaming = false;
   let contentSize: { width: number; height: number } | undefined;
@@ -996,37 +1004,20 @@ const startNativeCapture = async (
         });
       }
       if (protocolReady && streaming) {
-        const sample =
-          /^managed\tprogress\t(\d{1,15})\t(\d{1,15})\t(\d{1,15})\t(\d{1,15})\t(\d{1,15})$/.exec(
-            line
-          );
-        if (sample) {
-          const [
-            elapsedMs,
-            encodedFrames,
-            sentBytes,
-            attemptedFrames,
-            laggedFrames
-          ] = sample.slice(1).map(Number);
-          const elapsed = elapsedMs - (previousProgress?.elapsedMs ?? 0);
-          const frames = encodedFrames - (previousProgress?.frames ?? 0);
-          const bytes = sentBytes - (previousProgress?.bytes ?? 0);
-          previousProgress = {
-            elapsedMs,
-            frames: encodedFrames,
-            bytes: sentBytes
-          };
-          logger.info('native capture progress', {
-            elapsedMs,
-            encodedFps:
-              elapsed > 0 ? Math.round((frames * 1000) / elapsed) : undefined,
-            sentKbps:
-              elapsed > 0 ? Math.round((bytes * 8) / elapsed) : undefined,
-            encodedFrames,
-            sentBytes,
-            attemptedFrames,
-            laggedFrames
-          });
+        const sample = parseNativeProgress(line);
+        const rates = sample && progressMeter.observe(sample);
+        if (sample && rates) {
+          if (!current.stopping && capture === current)
+            onStats?.({
+              captureId: current.id,
+              codec,
+              encoder: backend,
+              ...rates
+            });
+          if (sample.elapsedMs - progressLoggedAt >= PROGRESS_LOG_INTERVAL_MS) {
+            progressLoggedAt = sample.elapsedMs;
+            logger.info('native capture progress', { ...sample, ...rates });
+          }
         }
       }
       if (

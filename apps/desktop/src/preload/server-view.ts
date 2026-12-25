@@ -10,6 +10,7 @@ import {
   type TDesktopEntry,
   type TDesktopHotkeyError,
   type TDesktopHotkeyPhase,
+  type TNativeCaptureStats,
   type TNativePreviewPacket,
   type TNotificationTarget
 } from '@sharkord/shared';
@@ -64,6 +65,14 @@ const bridge: TDesktopBridge = {
     ipcRenderer.on(BridgeChannel.NATIVE_PREVIEW_PACKET, receive);
     return () =>
       ipcRenderer.removeListener(BridgeChannel.NATIVE_PREVIEW_PACKET, receive);
+  },
+  onNativeCaptureStats: (listener) => {
+    if (mediaBridgeVersion < PREVIEW_DESKTOP_BRIDGE_VERSION) return () => {};
+    const receive = (_event: IpcRendererEvent, stats: TNativeCaptureStats) =>
+      listener(stats);
+    ipcRenderer.on(BridgeChannel.NATIVE_CAPTURE_STATS, receive);
+    return () =>
+      ipcRenderer.removeListener(BridgeChannel.NATIVE_CAPTURE_STATS, receive);
   },
   nativeCaptureAvailable: () =>
     ipcRenderer.invoke(BridgeChannel.NATIVE_CAPTURE_AVAILABLE),

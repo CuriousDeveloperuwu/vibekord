@@ -15,6 +15,7 @@ import { ArrowDown, ArrowUp, Mic, Sigma, Stethoscope } from 'lucide-react';
 import { memo, useCallback, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatRate } from './helpers';
+import { NativeShareStatsSection } from './native-share-stats';
 import { StatsEmpty, StatsRow, StatsSection } from './parts';
 import { ScreenShareStatsSection } from './screen-share-stats';
 
@@ -114,6 +115,7 @@ const StatsContent = memo(() => {
           </StatsSection>
         )}
         {screenShare && <ScreenShareStatsSection screenShare={screenShare} />}
+        <NativeShareStatsSection />
         <StatsSection title={t('sessionTotals')} icon={Sigma}>
           <StatsRow label={t('outgoing')} value={filesize(totalBytesSent)} />
           <StatsRow

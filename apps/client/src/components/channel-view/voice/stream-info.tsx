@@ -1,9 +1,11 @@
 import { memo, type RefObject } from 'react';
 import { useVideoStats } from './hooks/use-video-stats';
+import { getStreamInfoText } from './stream-info-text';
 
 type TStreamInfoProps = {
   videoRef: RefObject<HTMLVideoElement | null>;
   preferPresentedFrames?: boolean;
+  encodedFrameRate?: number;
   mimeType: string | undefined;
   qualityLabel: string | null | undefined;
 };
@@ -12,40 +14,23 @@ const StreamInfo = memo(
   ({
     videoRef,
     preferPresentedFrames,
+    encodedFrameRate,
     mimeType,
     qualityLabel
   }: TStreamInfoProps) => {
-    const videoStats = useVideoStats(videoRef, true, preferPresentedFrames);
+    const video = useVideoStats(videoRef, true, preferPresentedFrames);
+    const text = getStreamInfoText({
+      mimeType,
+      video,
+      encodedFrameRate,
+      qualityLabel
+    });
 
-    let codec: string | undefined;
-
-    if (mimeType) {
-      const [, subtype] = mimeType.split('/');
-
-      codec = subtype ?? mimeType;
-    }
-
-    const parts: string[] = [];
-
-    if (codec) parts.push(codec);
-
-    if (videoStats) {
-      let resolution = `${videoStats.width}x${videoStats.height}`;
-
-      if (videoStats.frameRate > 0) {
-        resolution += ` ${videoStats.frameRate}fps`;
-      }
-
-      parts.push(resolution);
-    }
-
-    if (qualityLabel) parts.push(`(${qualityLabel})`);
-
-    if (parts.length === 0) return null;
+    if (!text) return null;
 
     return (
       <span className="text-muted-foreground text-xs ml-2 leading-none">
-        {parts.join(' ')}
+        {text}
       </span>
     );
   }

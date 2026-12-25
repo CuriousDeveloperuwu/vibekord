@@ -8,6 +8,15 @@ export type TNativePreviewPacket = {
   data: Uint8Array;
 };
 
+// Measured at the encoder, independent of the local preview.
+export type TNativeCaptureStats = {
+  captureId: string;
+  codec: 'h264' | 'av1';
+  encoder?: string;
+  encodedFps: number;
+  sentKbps: number;
+};
+
 export type TDesktopUnreadState = {
   count: number;
   mentioned: boolean;
@@ -161,6 +170,9 @@ export type TDesktopBridge = {
   ) => Promise<boolean>;
   onNativePreviewPacket?: (
     listener: (packet: TNativePreviewPacket) => void
+  ) => () => void;
+  onNativeCaptureStats?: (
+    listener: (stats: TNativeCaptureStats) => void
   ) => () => void;
   startNativeCapture?: (token: string) => Promise<void>;
   startNativeCaptureWithProfile?: (

@@ -1,3 +1,4 @@
+import { useNativeCaptureStats } from '@/components/voice-provider/hooks/use-native-capture-stats';
 import { useVoiceStats } from '@/components/voice-provider/stats-context';
 import { memo, type RefObject } from 'react';
 import { StreamInfo } from './stream-info';
@@ -11,12 +12,14 @@ type TOwnScreenShareInfoProps = {
 const OwnScreenShareInfo = memo(
   ({ videoRef, isNativePreview, qualityLabel }: TOwnScreenShareInfoProps) => {
     const { screenShare } = useVoiceStats();
+    const nativeStats = useNativeCaptureStats();
 
     return (
       <StreamInfo
         videoRef={videoRef}
         preferPresentedFrames={isNativePreview}
-        mimeType={screenShare?.codec}
+        encodedFrameRate={nativeStats?.encodedFps}
+        mimeType={nativeStats?.codec.toUpperCase() ?? screenShare?.codec}
         qualityLabel={qualityLabel}
       />
     );

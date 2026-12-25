@@ -1082,6 +1082,21 @@ const createServerViews = (
               requestedAudio === 'auto' || requestedAudio === 'system'
             );
           }
+          const frame = event.senderFrame;
+          const sendToVoice = (channel: BridgeChannel, payload: unknown) => {
+            if (
+              !frame ||
+              frame.detached ||
+              view.webContents.isDestroyed() ||
+              frame !== view.webContents.mainFrame ||
+              activeId !== server.id ||
+              !voiceServerIds.has(server.id) ||
+              connectionStates.get(server.id) !== 'connected' ||
+              !isSameOrigin(server.url, frame.url)
+            )
+              return;
+            frame.send(channel, payload);
+          };
           const captureId = await startNativeCapture(
             captureOwner,
             server.url,
@@ -1092,22 +1107,11 @@ const createServerViews = (
             requestedAudio,
             attempt?.signal,
             getNativeEncoderBackend(),
-            (packet) => {
-              const frame = event.senderFrame;
-              if (
-                !frame ||
-                frame.detached ||
-                view.webContents.isDestroyed() ||
-                frame !== view.webContents.mainFrame ||
-                activeId !== server.id ||
-                !voiceServerIds.has(server.id) ||
-                connectionStates.get(server.id) !== 'connected' ||
-                !isSameOrigin(server.url, frame.url)
-              )
-                return;
-              frame.send(BridgeChannel.NATIVE_PREVIEW_PACKET, packet);
-            },
-            pickTarget
+            (packet) =>
+              sendToVoice(BridgeChannel.NATIVE_PREVIEW_PACKET, packet),
+            pickTarget,
+            undefined,
+            (stats) => sendToVoice(BridgeChannel.NATIVE_CAPTURE_STATS, stats)
           );
           // Legacy bridge callers still receive void. Quick callers get an opaque local ID.
           if (attempt) {

@@ -26,7 +26,7 @@ const zWindowMs = z
   .min(RATE_LIMIT_MIN_WINDOW_MS)
   .max(RATE_LIMIT_MAX_WINDOW_MS);
 
-const zRateLimit = z.object({
+export const zRateLimit = z.object({
   maxRequests: z.number().int().min(1).max(RATE_LIMIT_MAX_REQUESTS),
   windowMs: zWindowMs
 });

@@ -1,8 +1,9 @@
 import {
   OWNER_ROLE_ID,
+  Permission,
+  PLUGIN_PAGES_CAPABILITY,
   PluginCapabilityMode,
   PluginCapabilityType,
-  type Permission,
   type TJoinedRole,
   type TPluginAccessPolicy,
   type TPluginCapabilityAccess,
@@ -15,6 +16,7 @@ import {
 import {
   getRoleIdsByUserIds,
   getRoles,
+  getUserIdsWithPermission,
   getUserRoleIds,
   userCan
 } from '../db/queries/roles';
@@ -162,6 +164,31 @@ const getUserIdsWithPluginPermission = async (
   return userIds.filter((userId) =>
     isCapabilityGranted(
       PluginCapabilityType.PERMISSION,
+      access,
+      roleIdsByUserId.get(userId) ?? []
+    )
+  );
+};
+
+const getUserIdsWithPluginPages = async (
+  userIds: number[],
+  pluginId: string
+): Promise<number[]> => {
+  if (userIds.length === 0) return [];
+
+  const [pluginUserIds, access, roleIdsByUserId] = await Promise.all([
+    getUserIdsWithPermission(userIds, Permission.USE_PLUGINS),
+    resolveCapabilityAccess(
+      pluginId,
+      PluginCapabilityType.COMPONENT,
+      PLUGIN_PAGES_CAPABILITY
+    ),
+    getRoleIdsByUserIds(userIds)
+  ]);
+
+  return pluginUserIds.filter((userId) =>
+    isCapabilityGranted(
+      PluginCapabilityType.COMPONENT,
       access,
       roleIdsByUserId.get(userId) ?? []
     )
@@ -326,5 +353,6 @@ export {
   getCapabilityAccessRules,
   getCapabilityDefaults,
   getDefaultCapabilityAccess,
+  getUserIdsWithPluginPages,
   getUserIdsWithPluginPermission
 };

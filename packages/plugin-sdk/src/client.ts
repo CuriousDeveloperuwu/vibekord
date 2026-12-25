@@ -52,6 +52,7 @@ import type {
 } from '@sharkord/shared';
 // deep import: the barrel is tree shakeable now that the package declares
 // itself side effect free, and this does not rely on the bundler honouring it
+import { getRetryAfterMs } from '@sharkord/shared/src/helpers/get-retry-after-ms';
 import { PluginCapabilityType } from '@sharkord/shared/src/plugins/capabilities';
 import { ChannelType } from '@sharkord/shared/src/statics/channel-type';
 import {
@@ -117,6 +118,15 @@ const useUserData = <C extends TPluginContract = TPluginContract>() =>
  */
 const useSettings = <C extends TPluginContract = TPluginContract>() =>
   store.hooks.useSettings() as TContractSettings<C>;
+
+/**
+ * Whether the page the component belongs to is on screen, for a `keepAlive` page
+ * to pause while it is hidden. Always `true` outside a page.
+ *
+ * It is about the page inside Sharkord. For a window in the background there is
+ * `document.visibilityState`.
+ */
+const usePageVisible = () => store.hooks.usePageVisible();
 
 /** react to changes in the current user's access to a declared plugin permission */
 const usePermission = (key: string) =>
@@ -274,6 +284,13 @@ const RolePicker = (props: TPluginRolePickerProps) =>
 const useStoreSelector = <T>(selector: (state: TPluginStoreState) => T): T =>
   useSyncExternalStore(store.subscribe, () => selector(store.getState()));
 
+/**
+ * The address of a user's profile picture for an `img`, `undefined` for a user
+ * without one. Re-renders when the picture or its access token changes.
+ */
+const useUserAvatarUrl = (userId: number) =>
+  useStoreSelector(() => actions.getUserAvatarUrl(userId));
+
 /** checks a visible channel's permissions as they change. global permissions still apply. */
 const useChannelPermission = (
   channelId: number | undefined,
@@ -307,6 +324,7 @@ export {
   ChannelPicker,
   ChannelType,
   createCallAction,
+  getRetryAfterMs,
   Permission,
   RolePicker,
   useAudio,
@@ -320,12 +338,14 @@ export {
   useHotkeyBinding,
   useNotificationClick,
   useNotify,
+  usePageVisible,
   usePermission,
   usePush,
   UserPicker,
   useSettings,
   useStoreSelector,
   useToast,
+  useUserAvatarUrl,
   useUserData,
   useVoiceControls,
   useVoiceDevices

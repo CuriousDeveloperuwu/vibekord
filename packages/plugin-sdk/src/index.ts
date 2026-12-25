@@ -46,6 +46,7 @@ import type {
   TPluginTab,
   TPluginTabs,
   TPublicServerSettings,
+  TRateLimit,
   TStreamQualityLayer,
   TVoiceProducerInfo,
   TVoiceUserState
@@ -306,6 +307,8 @@ export type ServerEvent =
   | 'emoji:created'
   | 'emoji:updated'
   | 'emoji:deleted'
+  | 'page:opened'
+  | 'page:closed'
   | 'server:settings_updated';
 
 /** What each event hands its handler. */
@@ -513,6 +516,20 @@ export interface EventPayloads {
     emojiId: number;
     name: string;
   };
+  /**
+   * A user opened one of this plugin's pages. Once per user, a second tab on the
+   * same page is not another opening. The client names the page, so check
+   * `pageId` before you use it as more than a key you know.
+   */
+  'page:opened': {
+    pageId: string;
+    userId: number;
+  };
+  /** the last connection of a user showing the page left it or was lost */
+  'page:closed': {
+    pageId: string;
+    userId: number;
+  };
   /** fires on every settings save, even one that only changed private fields */
   'server:settings_updated': TPublicServerSettings;
   'voice:runtime_initialized': {
@@ -694,6 +711,13 @@ export interface PluginContext<C extends TPluginContract = TPluginContract> {
         description?: string;
         /** Set to false to omit the payload from the server activity log. */
         logPayload?: boolean;
+        /**
+         * How often one user may call this action. Every action is already held
+         * to the limit the admin set for the server, on its own count, and this
+         * one is checked as well, so it can only be stricter. The caller learns
+         * how long to wait from `getRetryAfterMs(error)`.
+         */
+        rateLimit?: TRateLimit;
         /**
          * Checks the payload before `executes` runs, and hands `executes` what it
          * returns, so a schema's `parse` fits as is. Throw to refuse the call:
@@ -1059,6 +1083,21 @@ export interface PluginContext<C extends TPluginContract = TPluginContract> {
      * included. Throws for a permission you have not registered.
      */
     toPermission(permission: string, data: TContractPush<C>): Promise<void>;
+    /**
+     * Everyone `pages.viewers` lists who may still open the page. It reaches
+     * all connections of those users, so say in `data` which page it is for.
+     */
+    toPage(pageId: string, data: TContractPush<C>): Promise<void>;
+  };
+
+  /** Who is looking at the pages this plugin exports. */
+  pages: {
+    /**
+     * The ids of the users whose main view shows the page right now, each once.
+     * A `keepAlive` page that is hidden does not count. After a reload the list
+     * already holds whoever had the page open, without a `page:opened`.
+     */
+    viewers(pageId: string): number[];
   };
 
   /**

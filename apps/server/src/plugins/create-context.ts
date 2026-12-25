@@ -69,6 +69,7 @@ import {
 import {
   pushToAllPluginClients,
   pushToChannelPluginClients,
+  pushToPagePluginClients,
   pushToPermissionPluginClients,
   pushToPluginClients,
   pushToVoiceChannelPluginClients
@@ -120,6 +121,7 @@ import {
   updatePluginRole
 } from './actions/write-plugin-roles';
 import { eventBus } from './event-bus';
+import { getPageViewers } from './page-viewers';
 import type { ScopedLogger } from './plugin-logger';
 
 type TContextDependencies = {
@@ -436,6 +438,9 @@ const createContext = (deps: TContextDependencies): PluginContext => {
       unfollow: async (parentMessageId, userId) =>
         setPluginThreadFollow(pluginId, parentMessageId, userId, false)
     },
+    pages: {
+      viewers: (pageId: string) => getPageViewers(pluginId, pageId)
+    },
     push: {
       toUser: (userId: number, data: unknown) =>
         pushToPluginClients(pluginId, [userId], data),
@@ -446,6 +451,8 @@ const createContext = (deps: TContextDependencies): PluginContext => {
         pushToChannelPluginClients(pluginId, channelId, data),
       toPermission: async (permission: string, data: unknown) =>
         pushToPermissionPluginClients(pluginId, permission, data),
+      toPage: async (pageId: string, data: unknown) =>
+        pushToPagePluginClients(pluginId, pageId, data),
       toVoiceChannel: (channelId: number, data: unknown) =>
         pushToVoiceChannelPluginClients(pluginId, channelId, data)
     },

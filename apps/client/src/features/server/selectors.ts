@@ -828,6 +828,7 @@ export type TSidebarPluginPage = {
   pageId: string;
   label: string;
   icon?: TPluginPage['icon'];
+  keepAlive?: boolean;
 };
 
 const DEFAULT_SIDEBAR_PAGES: TSidebarPluginPage[] = [];
@@ -850,11 +851,12 @@ export const sidebarPluginPagesSelector = createSelector(
     const pages = Object.entries(pluginPages)
       .filter(([pluginId]) => isVisible(pluginId))
       .flatMap(([pluginId, entries]) =>
-        entries.map(({ id, label, icon }) => ({
+        entries.map(({ id, label, icon, keepAlive }) => ({
           pluginId,
           pageId: id,
           label,
-          icon
+          icon,
+          keepAlive
         }))
       );
 

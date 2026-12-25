@@ -24,6 +24,7 @@ import { getWsInfo } from '../helpers/get-ws-info';
 import { removeUserFromVoice } from '../helpers/remove-user-from-voice';
 import { logger } from '../logger';
 import { eventBus } from '../plugins/event-bus';
+import { setViewedPage } from '../plugins/page-viewers';
 import { enqueueActivityLog } from '../queues/activity-log';
 import { appRouter } from '../routers';
 import { VoiceRuntime } from '../runtimes/voice';
@@ -232,6 +233,7 @@ const handleSocketClose = async (ws: WebSocket) => {
     }
 
     untrackUserSocket(userId, ws);
+    setViewedPage(ws, userId, null);
 
     const hasOtherSessions = userSockets.has(userId);
     const voiceRuntime = VoiceRuntime.findRuntimeByUserId(userId);

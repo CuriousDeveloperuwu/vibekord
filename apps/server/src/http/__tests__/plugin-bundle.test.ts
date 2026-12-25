@@ -35,6 +35,71 @@ describe('/plugin-bundle', () => {
     expect(text).toContain('export {}');
   });
 
+  describe('client assets', () => {
+    const assetsPath = path.join(PLUGINS_PATH, 'plugin-b', 'client', 'assets');
+    const get = (filePath: string) =>
+      fetch(`${testsBaseUrl}/plugin-bundle/plugin-b/client/assets/${filePath}`);
+
+    beforeAll(async () => {
+      await fs.mkdir(path.join(assetsPath, 'cards'), { recursive: true });
+
+      for (const file of [
+        'logo-B3xK9f2Q.png',
+        'cards/ace.1f9c03ab.svg',
+        'logo.png',
+        'my-component.js'
+      ]) {
+        await fs.writeFile(path.join(assetsPath, file), 'content');
+      }
+    });
+
+    test('should serve a hashed file for good, without a login', async () => {
+      const response = await get('logo-B3xK9f2Q.png');
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get('Content-Type')).toBe('image/png');
+      expect(response.headers.get('Cache-Control')).toBe(
+        'public, max-age=31536000, immutable'
+      );
+      expect((await get('cards/ace.1f9c03ab.svg')).status).toBe(200);
+    });
+
+    test('should say in the plugin log which files are not served', async () => {
+      await pluginManager.load('plugin-b');
+
+      const logs = pluginManager
+        .getLogs('plugin-b')
+        .filter(({ message }) => message.includes('is not served'))
+        .map(({ message }) => message.split(' ')[0]);
+
+      expect([...new Set(logs)].sort()).toEqual([
+        'client/assets/logo.png',
+        'client/assets/my-component.js'
+      ]);
+    });
+
+    test('should not serve a name without a hash', async () => {
+      expect((await get('logo.png')).status).toBe(404);
+      expect((await get('my-component.js')).status).toBe(404);
+    });
+
+    test('should not leave the assets folder', async () => {
+      await fs.writeFile(
+        path.join(PLUGINS_PATH, 'plugin-b', 'server', 'data-B3xK9f2Q.json'),
+        '{}'
+      );
+
+      for (const escape of [
+        '..%2f..%2fserver%2fdata-B3xK9f2Q.json',
+        '%2e%2e/%2e%2e/server/data-B3xK9f2Q.json',
+        '..%5c..%5cserver%5cdata-B3xK9f2Q.json',
+        '%2fdata-B3xK9f2Q.json'
+      ]) {
+        expect((await get(escape)).status).toBe(404);
+      }
+    });
+  });
+
   test('should not serve the server entry file', async () => {
     const response = await fetch(
       `${testsBaseUrl}/plugin-bundle/plugin-b/server/index.js`

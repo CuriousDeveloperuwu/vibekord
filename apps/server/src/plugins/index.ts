@@ -9,11 +9,15 @@ import type {
 } from '@sharkord/plugin-sdk';
 import {
   assertSdkVersionCompatibility,
+  CLIENT_ASSETS_DIR,
   getErrorMessage,
+  isPluginAssetPath,
   Permission,
+  PLUGIN_PAGES_CAPABILITY,
   PluginCapabilityType,
   ServerEvents,
   zPluginManifest,
+  zRateLimit,
   type RegisteredCommand,
   type TCommandsMapByPlugin,
   type TInvokerContext,
@@ -45,6 +49,7 @@ import {
 import { logger } from '../logger';
 import { ensureDir } from '../utils/fs';
 import { pubsub } from '../utils/pubsub';
+import { resolveAccessPolicy } from './access-policy';
 import { closePluginVoiceConsumers } from './actions/consume-voice-producer';
 import { closePluginWebRtcTransports } from './actions/create-plugin-webrtc-transport';
 import { PluginApiRegistry } from './api-registry';
@@ -75,6 +80,19 @@ import { PluginTasks } from './plugin-tasks';
 import { PluginRegistry } from './registry';
 
 const PLUGIN_WATCH_DEBOUNCE_MS = 2_000;
+
+// SDK v2 guarded pages through the slot they replaced
+const LEGACY_PAGES_SLOT = 'full_screen';
+
+const renameLegacySlots = (requirements: TPluginSlotRequirements = {}) => {
+  const { [LEGACY_PAGES_SLOT]: legacy, ...rest } =
+    requirements as TPluginSlotRequirements &
+      Partial<Record<typeof LEGACY_PAGES_SLOT, Permission>>;
+
+  if (!legacy) return requirements;
+
+  return { [PLUGIN_PAGES_CAPABILITY]: legacy, ...rest };
+};
 
 class PluginManager {
   private loadedPlugins = new Map<string, PluginModule>();
@@ -137,6 +155,9 @@ class PluginManager {
   );
 
   public isEnabled = (pluginId: string) => this.stateStore.isEnabled(pluginId);
+
+  public getAction = (pluginId: string, name: string) =>
+    this.actionRegistry.get(pluginId, name);
 
   public getLogs = (pluginId: string) => this.pluginLogger.getLogs(pluginId);
 
@@ -645,6 +666,21 @@ class PluginManager {
     );
   };
 
+  private registerAction = (
+    pluginId: string,
+    action: ActionDefinition<unknown>
+  ) => {
+    this.permissionRegistry.validatePolicy(pluginId, action);
+
+    const { name, rateLimit } = action;
+
+    if (rateLimit !== undefined && !zRateLimit.safeParse(rateLimit).success) {
+      throw new Error(`action '${name}' has an invalid rateLimit.`);
+    }
+
+    this.actionRegistry.register(pluginId, action);
+  };
+
   private registerCommand = (
     pluginId: string,
     command: CommandDefinition<unknown>
@@ -717,22 +753,28 @@ class PluginManager {
         pluginPath,
         dataPath,
         setUiEnabled: (enabled, requirements) =>
-          this.setUiEnabled(pluginId, enabled, requirements),
+          this.setUiEnabled(pluginId, enabled, renameLegacySlots(requirements)),
         registerPermissions: (definitions) =>
           this.permissionRegistry.register(pluginId, definitions),
-        registerAction: (action) => {
-          this.permissionRegistry.validatePolicy(pluginId, action);
+        registerAction: (action) =>
+          this.registerAction(
+            pluginId,
+            resolveAccessPolicy(
+              manifest.sdkVersion,
+              action.name,
+              action
+            ) as ActionDefinition<unknown>
+          ),
+        registerCommand: (input) => {
+          const command = resolveAccessPolicy(
+            manifest.sdkVersion,
+            input.name,
+            input
+          );
 
-          this.actionRegistry.register(pluginId, {
-            ...action
-          } as ActionDefinition<unknown>);
-        },
-        registerCommand: (command) => {
           this.permissionRegistry.validatePolicy(pluginId, command);
 
-          this.registerCommand(pluginId, {
-            ...command
-          } as CommandDefinition<unknown>);
+          this.registerCommand(pluginId, command as CommandDefinition<unknown>);
         },
         registerDirectMessageHandler: (handler) =>
           this.registerDirectMessageHandler(pluginId, handler),
@@ -759,7 +801,13 @@ class PluginManager {
           this.hooksManager.register('beforeChannelDelete', pluginId, handler),
         registerBeforeMessageDelete: (handler) =>
           this.hooksManager.register('beforeMessageDelete', pluginId, handler),
-        registerHttpRoute: (method, routePath, handler, options = {}) => {
+        registerHttpRoute: (method, routePath, handler, input = {}) => {
+          const options = resolveAccessPolicy(
+            manifest.sdkVersion,
+            `${method} ${routePath}`,
+            input
+          );
+
           this.permissionRegistry.validatePolicy(pluginId, options);
 
           this.httpRouteRegistry.register(
@@ -767,7 +815,7 @@ class PluginManager {
             method,
             routePath,
             handler,
-            { ...options }
+            options
           );
         }
       });
@@ -817,6 +865,8 @@ class PluginManager {
         return;
       }
 
+      await this.logUnservedAssets(pluginId);
+
       tasks.activate();
       this.apiRegistry.activate(pluginId);
       this.setLoadError(pluginId, undefined);
@@ -839,6 +889,34 @@ class PluginManager {
 
       this.forget(pluginId);
       this.invalidateDynamicImportCache(pluginPath);
+    }
+  };
+
+  // a request for one of these is answered with a 404, which does not say why
+  private logUnservedAssets = async (pluginId: string) => {
+    const assetsPath = path.join(getPluginPath(pluginId), CLIENT_ASSETS_DIR);
+
+    if (!(await fs.exists(assetsPath))) return;
+
+    const entries = await fs.readdir(assetsPath, {
+      recursive: true,
+      withFileTypes: true
+    });
+
+    for (const entry of entries) {
+      if (!entry.isFile()) continue;
+
+      const filePath = path
+        .relative(assetsPath, path.join(entry.parentPath, entry.name))
+        .replaceAll(path.sep, '/');
+
+      if (isPluginAssetPath(filePath)) continue;
+
+      this.pluginLogger.log(
+        pluginId,
+        'error',
+        `${CLIENT_ASSETS_DIR}/${filePath} is not served: the name needs a content hash, such as logo-B3xK9f2Q.png.`
+      );
     }
   };
 

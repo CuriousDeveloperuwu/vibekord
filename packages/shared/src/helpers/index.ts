@@ -4,6 +4,7 @@ export * from './extract-urls';
 export * from './get-error-message';
 export * from './get-mediasoup-kind';
 export * from './get-random-string';
+export * from './get-retry-after-ms';
 export * from './has-mention';
 export * from './linkify-html';
 export * from './message-sanitizer';

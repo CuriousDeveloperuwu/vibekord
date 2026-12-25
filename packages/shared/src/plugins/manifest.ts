@@ -2,8 +2,9 @@ import z from 'zod';
 import { zHttpUrl, zPluginId } from './primitives';
 
 /**
- * The SDK contract this server speaks. A plugin declares the same number as
- * `sdkVersion` in its manifest, and one that does not match is refused at load
+ * The SDK contract this server speaks. A plugin declares the number it was built
+ * against as `sdkVersion` in its manifest. Everything from
+ * `MIN_PLUGIN_SDK_VERSION` up to this one loads, anything else is refused at load
  * rather than failing later against an API that moved.
  *
  * Deprecated features that MUST be removed in future SDK versions are tracked
@@ -12,17 +13,47 @@ import { zHttpUrl, zPluginId } from './primitives';
  * here. Do NOT remove this comment. Clear the list below when all deprecated
  * features have been removed.
  *
- * Deprecated features:
+ * Deprecated features, all of them kept for SDK v2 plugins:
+ * - `requires` on actions, commands and http routes, read as
+ *   `requiresNativePermission`
+ * - the `full_screen` slot, shown as a page, and its key in `ctx.ui.enable()`
+ * - the `usePlaybackDeviceId` client hook
  */
 export const PLUGIN_SDK_VERSION = 3;
+
+/** the oldest SDK contract that still loads */
+export const MIN_PLUGIN_SDK_VERSION = 2;
 
 export const PLUGIN_MIGRATIONS_URL =
   'https://sharkord.com/docs/plugins/migrations';
 
 /** where the host looks for a plugin's `onLoad` */
 export const SERVER_ENTRY_FILE = 'server/index.js';
-/** the only file of a plugin the browser can fetch, so bundle the UI into it */
+/** what the browser imports. it can also fetch `CLIENT_ASSETS_DIR`, and nothing else */
 export const CLIENT_ENTRY_FILE = 'client/index.js';
+/**
+ * Images, sounds, fonts and code the UI loads on demand. Served to anyone, signed
+ * in or not, and cached for a year, so a file name has to carry a content hash
+ * such as `logo-B3xK9f2Q.png`. A name without one is not served.
+ */
+export const CLIENT_ASSETS_DIR = 'client/assets';
+
+// the hash is the last part of the name, 8 characters or more, the way vite, esbuild and
+// webpack write it. it needs a digit or an upper case letter, or `my-component.js` would pass
+const HASHED_FILE_NAME =
+  /^[\w.-]*[.-](?=[\w-]*[0-9A-Z])[\w-]{8,}\.[a-z0-9]+(?:\.map)?$/;
+const ASSET_DIRECTORY = /^\w[\w.-]*$/;
+
+/** whether `filePath`, relative to `CLIENT_ASSETS_DIR`, may be served */
+export const isPluginAssetPath = (filePath: string) => {
+  const directories = filePath.split('/');
+  const fileName = directories.pop() ?? '';
+
+  return (
+    HASHED_FILE_NAME.test(fileName) &&
+    directories.every((directory) => ASSET_DIRECTORY.test(directory))
+  );
+};
 
 export const zPluginManifest = z.object({
   id: zPluginId,
@@ -63,8 +94,11 @@ export type TPluginMetadata = {
   settings: Record<string, unknown>;
 };
 
+export const isSdkVersionSupported = (sdkVersion: number) =>
+  sdkVersion >= MIN_PLUGIN_SDK_VERSION && sdkVersion <= PLUGIN_SDK_VERSION;
+
 export const assertSdkVersionCompatibility = (sdkVersion: number) => {
-  if (sdkVersion === PLUGIN_SDK_VERSION) return;
+  if (isSdkVersionSupported(sdkVersion)) return;
 
   if (sdkVersion > PLUGIN_SDK_VERSION) {
     throw new Error(
@@ -73,7 +107,7 @@ export const assertSdkVersionCompatibility = (sdkVersion: number) => {
   }
 
   throw new Error(
-    `This plugin was built for SDK v${sdkVersion}, but this server runs SDK v${PLUGIN_SDK_VERSION}. The plugin needs to be updated, see ${PLUGIN_MIGRATIONS_URL}.`
+    `This plugin was built for SDK v${sdkVersion}, but this server supports SDK v${MIN_PLUGIN_SDK_VERSION} to v${PLUGIN_SDK_VERSION}. The plugin needs to be updated, see ${PLUGIN_MIGRATIONS_URL}.`
   );
 };
 

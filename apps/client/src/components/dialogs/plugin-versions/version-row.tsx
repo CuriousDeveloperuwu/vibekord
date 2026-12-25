@@ -1,6 +1,7 @@
 import { useDateLocale } from '@/hooks/use-date-locale';
 import { cn } from '@/lib/utils';
 import {
+  isSdkVersionSupported,
   PLUGIN_SDK_VERSION,
   type TMarketplacePluginVersion
 } from '@sharkord/shared';
@@ -27,7 +28,7 @@ const VersionRow = memo(
   }: TVersionRowProps) => {
     const { t } = useTranslation('dialogs');
     const dateLocale = useDateLocale();
-    const isCompatible = release.sdkVersion === PLUGIN_SDK_VERSION;
+    const isCompatible = isSdkVersionSupported(release.sdkVersion);
 
     const handleClick = useCallback(() => {
       onSelect(release.version);

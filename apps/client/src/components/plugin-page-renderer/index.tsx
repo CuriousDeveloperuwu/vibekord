@@ -1,8 +1,4 @@
-import {
-  useActivePluginPage,
-  useCan,
-  useHiddenPluginComponents
-} from '@/features/server/hooks';
+import { useCan, useHiddenPluginComponents } from '@/features/server/hooks';
 import { usePluginPage } from '@/features/server/plugins/hooks';
 import {
   Permission,
@@ -15,16 +11,16 @@ import { PluginComponentFrame } from '../plugin-slot-renderer/plugin-component-f
 type TPluginPageRendererProps = {
   pluginId: string;
   pageId: string;
+  params?: TPluginPageParams;
 };
 
 const NO_PARAMS: TPluginPageParams = {};
 
 const PluginPageRenderer = memo(
-  ({ pluginId, pageId }: TPluginPageRendererProps) => {
+  ({ pluginId, pageId, params = NO_PARAMS }: TPluginPageRendererProps) => {
     const page = usePluginPage(pluginId, pageId);
     const hiddenComponents = useHiddenPluginComponents();
     const can = useCan();
-    const activePluginPage = useActivePluginPage();
 
     const isHidden = hiddenComponents.includes(
       `${pluginId}:${PLUGIN_PAGES_CAPABILITY}`
@@ -33,7 +29,6 @@ const PluginPageRenderer = memo(
     if (!page || isHidden || !can(Permission.USE_PLUGINS)) return null;
 
     const { component: Component } = page;
-    const params = activePluginPage?.params ?? NO_PARAMS;
 
     return (
       <PluginComponentFrame pluginId={pluginId} slotId={`page:${pageId}`}>

@@ -246,6 +246,12 @@ export type TPluginActions = TPluginNavigationActions &
     ) => Promise<void>;
     onPush: (pluginId: string, handler: (data: unknown) => void) => () => void;
     /**
+     * The address of a user's profile picture, `undefined` for a user without
+     * one. It can carry an access token that expires, so ask again rather than
+     * storing it. In a component use the `useUserAvatarUrl` hook.
+     */
+    getUserAvatarUrl: (userId: number) => string | undefined;
+    /**
      * Shows a system notification from the plugin. Nothing shows when the user
      * turned plugin notifications off, when one of their roles may not receive
      * this plugin's notifications, or when the plugin sends too many at once.
@@ -607,6 +613,10 @@ export type TPluginHooks = {
   useHotkeyBinding: (id: string) => TPluginHotkeyBinding;
   useNotify: () => (notification: TPluginNotification) => void;
   useNotificationClick: (handler: (data: unknown) => void) => void;
+  /** whether the page the component belongs to is the one on screen. */
+  usePageVisible: () => boolean;
+  /** @deprecated kept for SDK v2 plugins, use `useVoiceDevices().playbackId` */
+  usePlaybackDeviceId: () => string | undefined;
 };
 
 type TPluginPickerBaseProps<T> = {

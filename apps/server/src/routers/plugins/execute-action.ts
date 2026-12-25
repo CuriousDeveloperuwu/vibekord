@@ -13,11 +13,30 @@ import { enqueueActivityLog } from '../../queues/activity-log';
 import { invariant } from '../../utils/invariant';
 import { protectedProcedure } from '../../utils/trpc';
 
+const zActionTarget = z.object({
+  pluginId: zPluginId,
+  actionName: z.string()
+});
+
+// a busy action must not use up the allowance of every other one. anything that is not
+// registered stays in the bucket of the route
+const getActionRateLimitBucket = (rawInput: unknown) => {
+  const { data: target } = zActionTarget.safeParse(rawInput);
+
+  if (!target) return undefined;
+
+  const { pluginId, actionName } = target;
+  const action = pluginManager.getAction(pluginId, actionName);
+
+  if (!action) return undefined;
+
+  return { key: `${pluginId}:${actionName}`, limit: action.rateLimit };
+};
+
 const executeActionRoute = protectedProcedure
+  .meta({ getRateLimitBucket: getActionRateLimitBucket })
   .input(
-    z.object({
-      pluginId: zPluginId,
-      actionName: z.string(),
+    zActionTarget.extend({
       payload: z.unknown().optional(),
       channelId: z.number().optional()
     })

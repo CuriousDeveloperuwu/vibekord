@@ -47,9 +47,10 @@ class FixedWindowRateLimiter {
     this.maxEntries = maxEntries;
   }
 
-  public consume = (key: string): TRateLimitResult => {
-    const { maxRequests, windowMs } = this.getLimit();
-
+  public consume = (
+    key: string,
+    { maxRequests, windowMs }: TRateLimit = this.getLimit()
+  ): TRateLimitResult => {
     if (isRateLimitingBypassed()) {
       return {
         allowed: true,

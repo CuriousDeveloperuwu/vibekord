@@ -439,7 +439,33 @@ const NavigationPage = () => {
   );
 };
 
+const BoardPage = () => {
+  const { actions, hooks } = window.__SHARKORD_STORE__;
+  const [count, setCount] = React.useState(0);
+  const [viewers, setViewers] = React.useState([]);
+  const visible = hooks.usePageVisible();
+
+  hooks.usePush((data) => {
+    if (data.viewers) setViewers(data.viewers);
+  });
+
+  return React.createElement(
+    'div',
+    { 'data-testid': 'e2e-board', 'data-visible': String(visible) },
+    React.createElement('button', { onClick: () => setCount(count + 1) }, 'Add point'),
+    React.createElement('output', { 'data-testid': 'board-count' }, count),
+    React.createElement('output', { 'data-testid': 'board-viewers' }, viewers.length),
+    React.createElement('output', { 'data-testid': 'board-avatar' }, String(actions.getUserAvatarUrl(1)))
+  );
+};
+
 export const pages = [
+  {
+    id: 'board',
+    label: 'Board',
+    component: BoardPage,
+    keepAlive: true
+  },
   {
     id: 'navigation',
     label: 'Navigation',

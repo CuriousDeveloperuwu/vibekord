@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
   assertSdkVersionCompatibility,
+  MIN_PLUGIN_SDK_VERSION,
   PLUGIN_MIGRATIONS_URL,
   PLUGIN_SDK_VERSION,
   zParsedDomCommand,
@@ -225,16 +226,16 @@ describe('zParsedDomCommand', () => {
 });
 
 describe('assertSdkVersionCompatibility', () => {
-  test('should accept the current sdk version', () => {
-    expect(() =>
-      assertSdkVersionCompatibility(PLUGIN_SDK_VERSION)
-    ).not.toThrow();
+  test('should accept every version from the oldest supported one', () => {
+    for (const version of [MIN_PLUGIN_SDK_VERSION, PLUGIN_SDK_VERSION]) {
+      expect(() => assertSdkVersionCompatibility(version)).not.toThrow();
+    }
   });
 
   test('should point an outdated plugin to the migration guides', () => {
-    expect(() => assertSdkVersionCompatibility(PLUGIN_SDK_VERSION - 1)).toThrow(
-      PLUGIN_MIGRATIONS_URL
-    );
+    expect(() =>
+      assertSdkVersionCompatibility(MIN_PLUGIN_SDK_VERSION - 1)
+    ).toThrow(PLUGIN_MIGRATIONS_URL);
   });
 
   test('should ask to update sharkord for a newer plugin', () => {

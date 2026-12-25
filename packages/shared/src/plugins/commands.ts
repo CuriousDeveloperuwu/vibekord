@@ -1,4 +1,5 @@
 import z from 'zod';
+import type { TRateLimit } from '../rate-limiters';
 import type { ChannelType } from '../statics/channel-type';
 import type { TLocale } from '../statics/supported-locales';
 import type { TPluginAccessPolicy } from './capabilities';
@@ -167,6 +168,8 @@ export interface ActionDefinition<TPayload = void> extends TPluginAccessPolicy {
   description?: string;
   /** Set to false to omit the payload from the server activity log. */
   logPayload?: boolean;
+  /** calls per user. the server's own limit applies on top, so it can only be stricter */
+  rateLimit?: TRateLimit;
   validate?: (payload: unknown) => TPayload | Promise<TPayload>;
   executes: (ctx: TExecutionContext, payload: TPayload) => Promise<unknown>;
 }

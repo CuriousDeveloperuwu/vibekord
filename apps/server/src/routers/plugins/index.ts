@@ -20,6 +20,7 @@ import { getUserDataRoute } from './get-user-data';
 import { installRoute } from './install-plugin';
 import { removeRoute } from './remove-plugin';
 import { resetCapabilityAccessRoute } from './reset-capability-access';
+import { setActivePageRoute } from './set-active-page';
 import { setCapabilityAccessRoute } from './set-capability-access';
 import { setUserDataRoute } from './set-user-data';
 import { togglePluginRoute } from './toggle-plugin';
@@ -41,6 +42,7 @@ export const pluginsRouter = t.router({
   resetCapabilityAccess: resetCapabilityAccessRoute,
   executeCommand: executeCommandRoute,
   executeAction: executeActionRoute,
+  setActivePage: setActivePageRoute,
   onCommandsChange: onCommandsChangeRoute,
   onComponentsChange: onComponentsChangeRoute,
   onCapabilityAccessChange: onCapabilityAccessChangeRoute,

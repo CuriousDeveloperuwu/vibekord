@@ -4,7 +4,7 @@ import { VoiceHeader } from '@/components/channel-view/voice/voice-header';
 import { ContentHeader } from '@/components/content-header';
 import { ContentHeaderTitle } from '@/components/content-header/content-header-title';
 import { PluginPageIcon } from '@/components/plugin-page-icon';
-import { PluginPageRenderer } from '@/components/plugin-page-renderer';
+import { PluginPages } from '@/components/plugin-page-renderer/plugin-pages';
 import { PluginSlotRenderer } from '@/components/plugin-slot-renderer';
 import { ThreadContent } from '@/components/thread-sidebar/thread-content';
 import { setSelectedThread } from '@/features/app/actions';
@@ -27,7 +27,7 @@ type TContentWrapperProps = {
   selectedDmChannelId?: number;
 };
 
-const ContentWrapper = memo(
+const MainContent = memo(
   ({ isDmMode, selectedDmChannelId }: TContentWrapperProps) => {
     const { t } = useTranslation();
     const { t: tSidebar } = useTranslation('sidebar');
@@ -60,21 +60,16 @@ const ContentWrapper = memo(
     }, [isTextChannelBeingShown]);
 
     if (activeSidebarPluginPage) {
-      const { pluginId, pageId, icon, label } = activeSidebarPluginPage;
+      const { pluginId, icon, label } = activeSidebarPluginPage;
 
       return (
-        <>
-          <ContentHeader>
-            <ContentHeaderTitle
-              icon={<PluginPageIcon pluginId={pluginId} icon={icon} />}
-            >
-              {label}
-            </ContentHeaderTitle>
-          </ContentHeader>
-          <div className="flex-col gap-2 min-h-0 flex-1 w-full flex overflow-auto relative bg-background">
-            <PluginPageRenderer pluginId={pluginId} pageId={pageId} />
-          </div>
-        </>
+        <ContentHeader>
+          <ContentHeaderTitle
+            icon={<PluginPageIcon pluginId={pluginId} icon={icon} />}
+          >
+            {label}
+          </ContentHeaderTitle>
+        </ContentHeader>
       );
     }
 
@@ -164,5 +159,13 @@ const ContentWrapper = memo(
     return content;
   }
 );
+
+// the pages stay outside of what is swapped, so one that asks for it can outlive its turn
+const ContentWrapper = memo((props: TContentWrapperProps) => (
+  <>
+    <MainContent {...props} />
+    <PluginPages />
+  </>
+));
 
 export { ContentWrapper };

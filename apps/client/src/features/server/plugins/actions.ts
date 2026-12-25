@@ -24,6 +24,7 @@ import {
 import { toast } from 'sonner';
 import { canReceivePluginNotificationsSelector } from '../selectors';
 import { serverSliceActions } from '../slice';
+import { getLegacyFullScreenPage } from './legacy-full-screen-page';
 import { takePluginNotificationSlot } from './plugin-notification-rate-limit';
 import { dismissUnloadedPluginToasts } from './plugin-toast';
 import {
@@ -157,7 +158,11 @@ export const processPluginComponents = async (
       mod?.messageComponents
     );
 
-    pagesMap[pluginId] = parsePluginPagesAndWarn(pluginId, mod?.pages);
+    const metadata = pluginMetadataByIdSelector(store.getState(), pluginId);
+    const legacyPage = getLegacyFullScreenPage(mod, metadata?.name ?? pluginId);
+    const pages = parsePluginPagesAndWarn(pluginId, mod?.pages);
+
+    pagesMap[pluginId] = legacyPage ? [legacyPage, ...pages] : pages;
 
     return slots;
   };

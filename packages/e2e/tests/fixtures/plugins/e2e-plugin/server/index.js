@@ -38,6 +38,13 @@ const onLoad = (ctx) => {
     }
   });
 
+  // tells everyone on the page who else is looking at it
+  const pushViewers = ({ pageId }) =>
+    ctx.push.toPage(pageId, { viewers: ctx.pages.viewers(pageId) });
+
+  ctx.events.on('page:opened', pushViewers);
+  ctx.events.on('page:closed', pushViewers);
+
   // users can message the plugin, which answers a ping with a pong. the answer
   // must not contain the question, or the test would find both
   ctx.dms.onMessage(async ({ channelId, textContent }) => {

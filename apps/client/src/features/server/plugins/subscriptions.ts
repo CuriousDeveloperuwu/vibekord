@@ -14,6 +14,7 @@ import {
 } from './actions';
 import { dispatchClientEvent } from './client-events';
 import { dispatchPluginPush } from './push-registry';
+import { reportActivePage } from './report-active-page';
 
 const subscribeToPlugins = () => {
   const trpc = getTRPCClient();
@@ -32,6 +33,8 @@ const subscribeToPlugins = () => {
 
     dispatchClientEvent('navigation:changed', next);
   });
+
+  const stopReportingActivePage = reportActivePage(trpc);
 
   const onCommandsChangeSub = trpc.plugins.onCommandsChange.subscribe(
     undefined,
@@ -108,6 +111,7 @@ const subscribeToPlugins = () => {
 
   return () => {
     unsubscribeNavigation();
+    stopReportingActivePage();
     onCapabilityAccessChangeSub.unsubscribe();
     onEphemeralResponseSub.unsubscribe();
     onPushSub.unsubscribe();

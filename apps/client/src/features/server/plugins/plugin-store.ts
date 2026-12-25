@@ -1,5 +1,6 @@
 import { ChannelPicker, RolePicker, UserPicker } from '@/components/pickers';
 import { store } from '@/features/store';
+import { getFileUrl } from '@/helpers/get-file-url';
 import { getPluginRouteUrl } from '@/helpers/get-plugin-route-url';
 import { getSessionStorageItem, SessionStorageKey } from '@/helpers/storage';
 import { getTRPCClient } from '@/lib/trpc';
@@ -8,10 +9,12 @@ import { UploadHeaders } from '@sharkord/shared';
 import { setSelectedChannelId } from '../channels/actions';
 import { selectedChannelIdSelector } from '../channels/selectors';
 import { mapStateToPluginState } from '../selectors';
+import { userByIdSelector } from '../users/selectors';
 import { sendPluginNotification } from './actions';
 import { messageActions } from './message-actions';
 import { navigationActions } from './navigation';
 import { onPluginNotificationClick } from './notification-click-registry';
+import { usePluginPageVisible } from './page-visible-context';
 import { onPluginPush } from './push-registry';
 import { useClientEvent } from './use-client-event';
 import { usePluginAudio } from './use-plugin-audio';
@@ -21,6 +24,7 @@ import { usePluginDialog } from './use-plugin-dialog';
 import { usePluginHotkey, usePluginHotkeyBinding } from './use-plugin-hotkey';
 import { usePluginNotificationClick } from './use-plugin-notification-click';
 import { usePluginNotify } from './use-plugin-notify';
+import { usePluginPlaybackDeviceId } from './use-plugin-playback-device-id';
 import { usePluginPush } from './use-plugin-push';
 import { usePluginSettings } from './use-plugin-settings';
 import { usePluginToast } from './use-plugin-toast';
@@ -70,6 +74,11 @@ const pluginActions: TPluginActions = {
   },
   onPush: (pluginId: string, handler: (data: unknown) => void) =>
     onPluginPush(pluginId, handler),
+  getUserAvatarUrl: (userId) => {
+    const user = userByIdSelector(store.getState(), userId);
+
+    return getFileUrl(user?.avatar) || undefined;
+  },
   notify: (pluginId, notification) => {
     sendPluginNotification(pluginId, notification);
   },
@@ -96,7 +105,9 @@ const pluginStore: TPluginStore = {
     useHotkey: usePluginHotkey,
     useHotkeyBinding: usePluginHotkeyBinding,
     useNotify: usePluginNotify,
-    useNotificationClick: usePluginNotificationClick
+    useNotificationClick: usePluginNotificationClick,
+    usePageVisible: usePluginPageVisible,
+    usePlaybackDeviceId: usePluginPlaybackDeviceId
   },
   components: {
     UserPicker,

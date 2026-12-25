@@ -4,6 +4,7 @@ import {
   UserStatus,
   type Permission,
   type TLocale,
+  type TRateLimit,
   type TUser
 } from '@sharkord/shared';
 import { initTRPC, TRPCError } from '@trpc/server';
@@ -53,11 +54,40 @@ export type Context = {
   saveUserIp: (userId: number, ip: string) => Promise<void>;
 };
 
-type TMeta = {
-  rateLimit?: RateLimiter;
+type TRateLimitBucket = {
+  key: string;
+  // checked after the server's own limit, so it can only be stricter
+  limit?: TRateLimit;
 };
 
-const t = initTRPC.context<Context>().meta<TMeta>().create();
+type TMeta = {
+  rateLimit?: RateLimiter;
+  // splits one route into several buckets. it runs before the input is validated, so it
+  // must return nothing for input it does not know, or a caller could make up fresh buckets
+  getRateLimitBucket?: (rawInput: unknown) => TRateLimitBucket | undefined;
+};
+
+class RateLimitError extends Error {
+  constructor(public readonly retryAfterMs: number) {
+    super('Rate limited');
+  }
+}
+
+const t = initTRPC
+  .context<Context>()
+  .meta<TMeta>()
+  .create({
+    errorFormatter: ({ shape, error }) => ({
+      ...shape,
+      data: {
+        ...shape.data,
+        retryAfterMs:
+          error.cause instanceof RateLimitError
+            ? error.cause.retryAfterMs
+            : undefined
+      }
+    })
+  });
 
 const timingMiddleware = t.middleware(async ({ path, next }) => {
   if (!config.server.debug) {
@@ -100,6 +130,11 @@ const globalRateLimiter = createRateLimiter({
   maxEntries: 100_000
 });
 
+const bucketRateLimiter = createRateLimiter({
+  getLimit: () => getRateLimit(),
+  maxEntries: 100_000
+});
+
 const overrideRateLimiters = Object.fromEntries(
   Object.values(RateLimiter).map((rateLimiter) => [
     rateLimiter,
@@ -110,7 +145,7 @@ const overrideRateLimiters = Object.fromEntries(
 ) as Record<RateLimiter, FixedWindowRateLimiter>;
 
 const rateLimitMiddleware = t.middleware(
-  async ({ ctx, next, path, type, meta }) => {
+  async ({ ctx, next, path, type, meta, getRawInput }) => {
     // a subscription is only counted when it starts, so limiting it would just risk
     // locking a reconnecting client out of its events
     if (type === 'subscription') {
@@ -137,8 +172,16 @@ const rateLimitMiddleware = t.middleware(
       ctx.userId ? `user:${ctx.userId}` : connectionInfo.ip
     );
 
-    const key = `${path}:${client}`;
-    const rateLimit = limiter.consume(key);
+    const bucket = meta?.getRateLimitBucket?.(await getRawInput());
+    const key = bucket
+      ? `${path}:${bucket.key}:${client}`
+      : `${path}:${client}`;
+
+    let rateLimit = limiter.consume(key);
+
+    if (rateLimit.allowed && bucket?.limit) {
+      rateLimit = bucketRateLimiter.consume(key, bucket.limit);
+    }
 
     if (!rateLimit.allowed) {
       logger.debug(
@@ -147,7 +190,8 @@ const rateLimitMiddleware = t.middleware(
 
       throw new TRPCError({
         code: 'TOO_MANY_REQUESTS',
-        message: 'Too many requests. Please try again shortly.'
+        message: 'Too many requests. Please try again shortly.',
+        cause: new RateLimitError(rateLimit.retryAfterMs)
       });
     }
 

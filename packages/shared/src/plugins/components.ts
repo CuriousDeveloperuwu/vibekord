@@ -390,6 +390,14 @@ export type TPluginPage = {
    * theme with `currentColor`. It renders at 16 by 16.
    */
   icon?: string | TPluginReactComponent;
+  /**
+   * Keeps the page mounted, hidden, when the user goes somewhere else, so it is
+   * where they left it when they come back. Timers, sounds and `usePush` go on
+   * meanwhile: pause what nobody sees with `usePageVisible()`. The client keeps
+   * a few pages at most and drops the one left longest ago, and a reload drops
+   * all of them, so anything that must survive is still yours to save.
+   */
+  keepAlive?: boolean;
 };
 
 /**
@@ -576,7 +584,8 @@ const parsePageIcon = (icon: unknown): TPluginPage['icon'] => {
 export const parsePluginPages = (value: unknown): TPluginPage[] =>
   parseLabeledComponents<TPluginPage>(value, []).map((page) => ({
     ...page,
-    icon: parsePageIcon(page.icon)
+    icon: parsePageIcon(page.icon),
+    keepAlive: page.keepAlive === true
   }));
 
 export const parseMessageComponentsExport = (

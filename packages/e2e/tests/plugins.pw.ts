@@ -2029,3 +2029,74 @@ test('a plugin notification reaches only the user it was sent to', async ({
     .poll(shown)
     .toEqual([`E2E Plugin: Build finished: Sent to 5 ${tag}`]);
 });
+
+test('a keepAlive page is hidden rather than removed and comes back as it was', async ({
+  page
+}) => {
+  await loginAs(page, OWNER.identity, OWNER.password);
+
+  const openPage = (pageId: string) =>
+    page.evaluate((id) => {
+      const { actions } = window.__SHARKORD_STORE__;
+
+      actions.openPluginPage('e2e-plugin', id);
+    }, pageId);
+  const board = page.getByTestId('e2e-board');
+  const count = page.getByTestId('board-count');
+
+  await openPage('board');
+  await expect(board).toHaveAttribute('data-visible', 'true');
+  await expect(page.getByTestId('board-avatar')).toHaveText('undefined');
+
+  await board.getByRole('button', { name: 'Add point' }).click();
+  await board.getByRole('button', { name: 'Add point' }).click();
+  await expect(count).toHaveText('2');
+
+  await openChannel(page, 'General');
+  await expect(board).toBeHidden();
+  await expect(board).toHaveAttribute('data-visible', 'false');
+
+  // a page that did not ask for it goes away as before
+  await openPage('navigation');
+  await expect(page.getByTestId('e2e-plugin-page')).toBeVisible();
+  await expect(board).toBeHidden();
+
+  await openPage('board');
+  await expect(page.getByTestId('e2e-plugin-page')).toHaveCount(0);
+  await expect(board).toBeVisible();
+  await expect(count).toHaveText('2');
+});
+
+test('a plugin follows who has its page open', async ({ page, browser }) => {
+  const openBoard = (client: Page) =>
+    client.evaluate(() => {
+      const { actions } = window.__SHARKORD_STORE__;
+
+      actions.openPluginPage('e2e-plugin', 'board');
+    });
+  const viewers = page.getByTestId('board-viewers');
+
+  await loginAs(page, OWNER.identity, OWNER.password);
+  await openBoard(page);
+  await expect(viewers).toHaveText('1');
+
+  await withSecondClient(
+    browser,
+    MODERATOR.identity,
+    MODERATOR.password,
+    async (moderatorPage) => {
+      await openBoard(moderatorPage);
+      await expect(viewers).toHaveText('2');
+
+      // hidden is not open, even though the page is still mounted
+      await openChannel(moderatorPage, 'General');
+      await expect(viewers).toHaveText('1');
+
+      await openBoard(moderatorPage);
+      await expect(viewers).toHaveText('2');
+    }
+  );
+
+  // the second client is gone without having said goodbye
+  await expect(viewers).toHaveText('1');
+});

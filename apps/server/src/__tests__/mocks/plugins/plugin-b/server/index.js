@@ -125,6 +125,16 @@ const onLoad = (ctx) => {
     }
   });
 
+  ctx.actions.register({
+    requiresPermission: null,
+    name: 'rate-limited',
+    description: 'Can be called twice a minute',
+    rateLimit: { maxRequests: 2, windowMs: 60_000 },
+    async executes() {
+      return { ok: true };
+    }
+  });
+
   ctx.commands.register({
     requiresPermission: null,
     name: 'can-manage-users',

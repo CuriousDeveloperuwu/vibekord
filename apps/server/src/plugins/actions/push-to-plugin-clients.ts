@@ -5,11 +5,15 @@ import {
   type TPluginPushEvent
 } from '@sharkord/shared';
 import { getAffectedOnlineUserIdsForChannel } from '../../db/queries/channels';
-import { getUserIdsWithPluginPermission } from '../../helpers/plugin-capability-access';
+import {
+  getUserIdsWithPluginPages,
+  getUserIdsWithPluginPermission
+} from '../../helpers/plugin-capability-access';
 import { VoiceRuntime } from '../../runtimes/voice';
 import { invariant } from '../../utils/invariant';
 import { pubsub } from '../../utils/pubsub';
 import { getOnlineUserIds } from '../../utils/wss';
+import { getPageViewers } from '../page-viewers';
 import { canPluginSeeChannel } from './plugin-channel-access';
 
 const assertPushSize = (data: unknown) => {
@@ -92,9 +96,26 @@ const pushToPermissionPluginClients = async (
   publishPush(pluginId, userIds, data);
 };
 
+const pushToPagePluginClients = async (
+  pluginId: string,
+  pageId: string,
+  data: unknown
+) => {
+  assertPushSize(data);
+
+  // access can be taken away while the page is open, and it is the client that closes it
+  const userIds = await getUserIdsWithPluginPages(
+    getPageViewers(pluginId, pageId),
+    pluginId
+  );
+
+  publishPush(pluginId, userIds, data);
+};
+
 export {
   pushToAllPluginClients,
   pushToChannelPluginClients,
+  pushToPagePluginClients,
   pushToPermissionPluginClients,
   pushToPluginClients,
   pushToVoiceChannelPluginClients

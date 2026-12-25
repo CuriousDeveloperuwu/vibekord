@@ -1,5 +1,5 @@
 import {
-  PLUGIN_SDK_VERSION,
+  isSdkVersionSupported,
   type TMarketplacePluginVersion
 } from '@sharkord/shared';
 import semver from 'semver';
@@ -16,8 +16,8 @@ export const isNewerVersion = (next: string, current: string) => {
 export const getLatestCompatibleVersion = (
   versions: TMarketplacePluginVersion[]
 ) => {
-  const compatible = versions.filter(
-    (version) => version.sdkVersion === PLUGIN_SDK_VERSION
+  const compatible = versions.filter(({ sdkVersion }) =>
+    isSdkVersionSupported(sdkVersion)
   );
 
   if (compatible.length === 0) return null;

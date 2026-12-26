@@ -11,7 +11,9 @@ import {
   useVoice,
   useVoiceChannelExternalStreamsList
 } from '@/features/server/voice/hooks';
+import { cn } from '@/lib/utils';
 import { PluginSlot, StreamKind } from '@sharkord/shared';
+import { useBackGuard } from '@sharkord/ui';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ControlsBar } from './controls-bar';
@@ -62,6 +64,7 @@ const VoiceChannel = memo(({ channelId }: TChannelProps) => {
   const stageRef = useRef<HTMLDivElement>(null);
   const {
     isFullscreen,
+    isExpanded,
     isInFullscreenStack: isGridFullscreen,
     isOverlayVisible,
     toggleFullscreen
@@ -153,6 +156,8 @@ const VoiceChannel = memo(({ channelId }: TChannelProps) => {
     remoteUserStreams,
     graceNow
   ]);
+
+  useBackGuard(isExpanded, toggleFullscreen);
 
   const visiblePinnedId = getVisiblePinnedCardId(visibleCards, pinnedCard?.id);
   const toggleFocus = useCallback(
@@ -256,7 +261,12 @@ const VoiceChannel = memo(({ channelId }: TChannelProps) => {
       ref={stageRef}
       data-grid-fullscreen={isGridFullscreen || undefined}
       data-grid-idle={(isFullscreen && !isOverlayVisible) || undefined}
-      className="flex flex-col min-h-0 w-full flex-1 relative bg-background overflow-hidden group/voice-stage"
+      className={cn(
+        'flex flex-col min-h-0 w-full flex-1 bg-background overflow-hidden group/voice-stage phone-landscape:flex-row',
+        isExpanded
+          ? 'fixed inset-0 z-[45] pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]'
+          : 'relative'
+      )}
     >
       {overlay}
       <div className="relative isolate flex min-h-0 min-w-0 flex-1 overflow-hidden">

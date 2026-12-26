@@ -18,5 +18,8 @@
   "noRemoteAudioStreams": "Uzak ses yayını yok.",
   "volumeControls": "Ses Seviyesi Kontrolleri",
   "externalAudio": "Harici Ses",
-  "openChannelList": "Kanal listesini aç"
+  "openChannelList": "Kanal listesini aç",
+  "pluginActions": "Eklenti işlemleri",
+  "fullscreen": "Tam ekran",
+  "exitFullscreen": "Tam ekrandan çık"
 }

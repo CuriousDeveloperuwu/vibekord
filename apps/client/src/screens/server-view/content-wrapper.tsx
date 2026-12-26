@@ -4,7 +4,9 @@ import { VoiceHeader } from '@/components/channel-view/voice/voice-header';
 import { ContentHeader } from '@/components/content-header';
 import { ContentHeaderTitle } from '@/components/content-header/content-header-title';
 import { PluginPageIcon } from '@/components/plugin-page-icon';
+import { getPageKey } from '@/components/plugin-page-renderer/mounted-pages';
 import { PluginPages } from '@/components/plugin-page-renderer/plugin-pages';
+import { useExpandedPage } from '@/components/plugin-page-renderer/use-expanded-page';
 import { PluginSlotRenderer } from '@/components/plugin-slot-renderer';
 import { ThreadContent } from '@/components/thread-sidebar/thread-content';
 import { setSelectedThread } from '@/features/app/actions';
@@ -17,20 +19,25 @@ import {
 import { useActiveSidebarPluginPage } from '@/features/server/hooks';
 import { useThreadsOpen } from '@/features/server/threads/hooks';
 import { ChannelType, PluginSlot } from '@sharkord/shared';
-import { MessageCircleMore, MessageSquareText } from 'lucide-react';
+import { IconButton, Tooltip, useBackGuard } from '@sharkord/ui';
+import { Maximize, MessageCircleMore, MessageSquareText } from 'lucide-react';
 import { memo, useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { SwipeHint } from './swipe-hint';
 
 type TContentWrapperProps = {
   isDmMode: boolean;
   selectedDmChannelId?: number;
 };
 
+type TMainContentProps = TContentWrapperProps & {
+  onExpandPage: () => void;
+};
+
 const MainContent = memo(
-  ({ isDmMode, selectedDmChannelId }: TContentWrapperProps) => {
+  ({ isDmMode, selectedDmChannelId, onExpandPage }: TMainContentProps) => {
     const { t } = useTranslation();
     const { t: tSidebar } = useTranslation('sidebar');
+    const { t: tTopbar } = useTranslation('topbar');
     const activeSidebarPluginPage = useActiveSidebarPluginPage();
     const selectedChannelId = useSelectedChannelId();
     const selectedChannelType = useSelectedChannelType();
@@ -63,7 +70,19 @@ const MainContent = memo(
       const { pluginId, icon, label } = activeSidebarPluginPage;
 
       return (
-        <ContentHeader>
+        <ContentHeader
+          actions={
+            <Tooltip content={tTopbar('fullscreen')}>
+              <IconButton
+                icon={Maximize}
+                variant="ghost"
+                size="sm"
+                onClick={onExpandPage}
+                aria-label={tTopbar('fullscreen')}
+              />
+            </Tooltip>
+          }
+        >
           <ContentHeaderTitle
             icon={<PluginPageIcon pluginId={pluginId} icon={icon} />}
           >
@@ -148,10 +167,7 @@ const MainContent = memo(
     } else {
       content = (
         <div className="flex min-h-0 w-full flex-1 flex-col gap-2 overflow-auto">
-          <PluginSlotRenderer
-            slotId={PluginSlot.HOME_SCREEN}
-            fallback={<SwipeHint />}
-          />
+          <PluginSlotRenderer slotId={PluginSlot.HOME_SCREEN} />
         </div>
       );
     }
@@ -161,11 +177,20 @@ const MainContent = memo(
 );
 
 // the pages stay outside of what is swapped, so one that asks for it can outlive its turn
-const ContentWrapper = memo((props: TContentWrapperProps) => (
-  <>
-    <MainContent {...props} />
-    <PluginPages />
-  </>
-));
+const ContentWrapper = memo((props: TContentWrapperProps) => {
+  const activePage = useActiveSidebarPluginPage();
+  const { isExpanded, expand, collapse } = useExpandedPage(
+    activePage && getPageKey(activePage)
+  );
+
+  useBackGuard(isExpanded, collapse);
+
+  return (
+    <>
+      <MainContent {...props} onExpandPage={expand} />
+      <PluginPages isExpanded={isExpanded} onCollapse={collapse} />
+    </>
+  );
+});
 
 export { ContentWrapper };

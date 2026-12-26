@@ -18,5 +18,8 @@
   "noRemoteAudioStreams": "No hay transmisiones de audio remotas disponibles.",
   "volumeControls": "Controles de volumen",
   "externalAudio": "Audio externo",
-  "openChannelList": "Abrir lista de canales"
+  "openChannelList": "Abrir lista de canales",
+  "pluginActions": "Acciones de plugins",
+  "fullscreen": "Pantalla completa",
+  "exitFullscreen": "Salir de pantalla completa"
 }

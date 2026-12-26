@@ -26,10 +26,10 @@ import {
   Permission,
   PluginSlot
 } from '@sharkord/shared';
-import { Button, Spinner } from '@sharkord/ui';
+import { Button, cn, MEDIA_QUERY, Spinner, useMediaQuery } from '@sharkord/ui';
 import type { Editor } from '@tiptap/core';
 import { filesize } from 'filesize';
-import { Paperclip, Reply, Send, Smile, X } from 'lucide-react';
+import { Paperclip, Plus, Reply, Send, Smile, X } from 'lucide-react';
 import {
   memo,
   useCallback,
@@ -97,7 +97,7 @@ const MessageCompose = memo(
     const { channelId, parentMessageId } = conversation;
     const isThread = !!parentMessageId;
 
-    const { t } = useTranslation('common');
+    const { t } = useTranslation(['common', 'topbar']);
     const sendingRef = useRef(false);
     const containerRef = useRef<HTMLDivElement>(null);
     const tiptapRef = useRef<TTiptapInputHandle>(null);
@@ -265,6 +265,19 @@ const MessageCompose = memo(
       [displayItems]
     );
 
+    const isDesktop = useMediaQuery(MEDIA_QUERY.md);
+    const [arePluginsOpen, setArePluginsOpen] = useState(false);
+    const togglePlugins = useCallback(
+      () => setArePluginsOpen((open) => !open),
+      []
+    );
+    const chatPlugins = (
+      <PluginSlotRenderer
+        slotId={PluginSlot.CHAT_ACTIONS}
+        props={conversation}
+      />
+    );
+
     const composer = useMemo(() => {
       if (!canSendMessages || sending) return null;
 
@@ -337,7 +350,7 @@ const MessageCompose = memo(
 
         <div
           ref={containerRef}
-          className="compose-container relative shrink-0 min-h-14 flex flex-col pb-[env(safe-area-inset-bottom)] bg-white/[0.03]"
+          className="group/compose compose-container relative shrink-0 min-h-14 flex flex-col pb-[env(safe-area-inset-bottom)] bg-white/[0.03]"
         >
           <UsersTypingIndicator typingUsers={typingUsers} />
 
@@ -361,10 +374,38 @@ const MessageCompose = memo(
             </div>
           )}
 
+          {!isDesktop && (
+            <div
+              data-plugin-actions
+              className={cn(
+                'shrink-0 flex-wrap items-center gap-2 px-3 pt-2',
+                arePluginsOpen ? 'flex empty:hidden' : 'hidden'
+              )}
+            >
+              {chatPlugins}
+            </div>
+          )}
+
           <div
             className={`compose-scroll-row flex items-start flex-1 overflow-y-auto cursor-text${uploading ? ' bg-muted' : ''}`}
             onClick={focusInputOnBackdropClick}
           >
+            <div className="sticky top-0 hidden shrink-0 pt-2 pl-2 max-md:group-has-[[data-plugin-actions]:not(:empty)]/compose:block">
+              <Button
+                size="icon"
+                variant="ghost"
+                onClick={togglePlugins}
+                aria-label={t('topbar:pluginActions')}
+                aria-expanded={arePluginsOpen}
+              >
+                <Plus
+                  className={cn(
+                    'h-4 w-4 transition-transform',
+                    arePluginsOpen && 'rotate-45'
+                  )}
+                />
+              </Button>
+            </div>
             <div className="flex min-w-0 flex-1 flex-col">
               {uploading && (
                 <div className="flex items-center gap-2 px-2 pt-2">
@@ -402,11 +443,8 @@ const MessageCompose = memo(
             </div>
 
             <input {...fileInputProps} />
-            <div className="flex items-start pr-4 pt-2 shrink-0 sticky top-0">
-              <PluginSlotRenderer
-                slotId={PluginSlot.CHAT_ACTIONS}
-                props={conversation}
-              />
+            <div className="flex items-start pr-2 pt-2 shrink-0 md:pr-4 sticky top-0">
+              {isDesktop && chatPlugins}
 
               <EmojiPicker onEmojiSelect={insertEmoji}>
                 <Button

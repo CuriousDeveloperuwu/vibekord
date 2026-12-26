@@ -18,5 +18,8 @@
   "noRemoteAudioStreams": "Nenhuma stream de áudio remoto disponível.",
   "volumeControls": "Controles de Volume",
   "externalAudio": "Áudio Externo",
-  "openChannelList": "Abrir lista de canais"
+  "openChannelList": "Abrir lista de canais",
+  "pluginActions": "Ações de plugins",
+  "fullscreen": "Tela cheia",
+  "exitFullscreen": "Sair da tela cheia"
 }

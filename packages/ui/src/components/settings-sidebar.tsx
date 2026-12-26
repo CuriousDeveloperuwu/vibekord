@@ -39,7 +39,7 @@ const SidebarEntry = memo(
         aria-current={isSelected ? 'page' : undefined}
         onClick={handleClick}
         className={cn(
-          'flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors hover:bg-accent',
+          'flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors pointer-coarse:py-3 hover:bg-accent',
           isSelected && 'bg-accent font-medium'
         )}
       >

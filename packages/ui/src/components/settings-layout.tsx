@@ -1,8 +1,9 @@
-import { ChevronLeft, Menu } from 'lucide-react';
+import { ChevronLeft } from 'lucide-react';
 import { memo, useCallback, useState, type ReactNode } from 'react';
+import { useBackGuard } from '../lib/use-back-guard';
+import { MEDIA_QUERY, useMediaQuery } from '../lib/use-media-query';
 import { cn } from '../lib/utils';
 import { Button } from './button';
-import { IconButton } from './icon-button';
 import { SettingsSidebar, type TSettingsEntry } from './settings-sidebar';
 
 type TSettingsLayoutProps = {
@@ -18,6 +19,8 @@ type TSettingsLayoutProps = {
   fillContent?: boolean;
   // keeps the content mounted while entries with the same key are selected
   contentKey?: string;
+  // opens the selected entry instead of the list on a phone
+  startOnEntry?: boolean;
 };
 
 const NO_ENTRIES: TSettingsEntry[] = [];
@@ -34,57 +37,61 @@ const SettingsLayout = memo(
     footer,
     headerAction,
     fillContent,
-    contentKey
+    contentKey,
+    startOnEntry
   }: TSettingsLayoutProps) => {
-    const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+    const isDesktop = useMediaQuery(MEDIA_QUERY.md);
+    // a phone shows either the list or the selected entry
+    const [isListOpen, setIsListOpen] = useState(!startOnEntry);
+    const [previousId, setPreviousId] = useState(selectedId);
+    const isEntryOnly = !isDesktop && !isListOpen;
+
+    if (selectedId !== previousId) {
+      setPreviousId(selectedId);
+      setIsListOpen(false);
+    }
 
     const handleSelect = useCallback(
       (id: string) => {
-        setIsDrawerOpen(false);
+        setIsListOpen(false);
         onSelect(id);
       },
       [onSelect]
     );
 
-    const toggleDrawer = useCallback(
-      () => setIsDrawerOpen((open) => !open),
-      []
-    );
+    const handleBack = useCallback(() => {
+      if (isEntryOnly) setIsListOpen(true);
+      else onClose();
+    }, [isEntryOnly, onClose]);
 
-    const closeDrawer = useCallback(() => setIsDrawerOpen(false), []);
+    useBackGuard(!isDesktop, handleBack);
+
+    const selectedLabel = [...entries, ...pluginEntries].find(
+      ({ id }) => id === selectedId
+    )?.label;
 
     return (
-      <div className="flex h-dvh flex-col bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] text-foreground">
-        <div className="flex h-14 shrink-0 items-center gap-2 border-b border-border px-4">
-          <Button variant="ghost" size="icon" onClick={onClose}>
+      <div className="flex h-[var(--app-height,100dvh)] flex-col bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] text-foreground">
+        <div className="flex h-14 shrink-0 items-center gap-2 border-b border-border px-4 max-md:h-12 max-md:px-2">
+          <Button variant="ghost" size="icon" onClick={handleBack}>
             <ChevronLeft className="h-5 w-5" />
           </Button>
-          <h1 className="flex-1 truncate text-lg font-semibold">{title}</h1>
+          <h1 className="flex-1 truncate text-lg font-semibold">
+            {isEntryOnly ? (selectedLabel ?? title) : title}
+          </h1>
           {headerAction}
-          <IconButton
-            icon={Menu}
-            variant="ghost"
-            className="md:hidden"
-            onClick={toggleDrawer}
-          />
         </div>
 
         <div className="relative flex min-h-0 flex-1">
-          {isDrawerOpen && (
-            <div
-              className="absolute inset-0 z-30 bg-black/50 md:hidden"
-              onClick={closeDrawer}
-            />
-          )}
-
           <SettingsSidebar
             entries={entries}
             pluginEntries={pluginEntries}
             selectedId={selectedId}
             onSelect={handleSelect}
             className={cn(
-              'absolute inset-y-0 right-0 z-40 transition-transform duration-300 ease-in-out max-md:border-r-0 max-md:border-l md:relative md:z-0 md:translate-x-0',
-              isDrawerOpen ? 'translate-x-0' : 'translate-x-full'
+              !isDesktop &&
+                'w-full border-r-0 pb-[max(0.75rem,env(safe-area-inset-bottom))]',
+              isEntryOnly && 'hidden'
             )}
           />
 
@@ -92,6 +99,7 @@ const SettingsLayout = memo(
             key={contentKey ?? selectedId}
             className={cn(
               'min-w-0 flex-1',
+              !isDesktop && isListOpen && 'hidden',
               fillContent ? 'flex flex-col' : 'overflow-y-auto'
             )}
           >

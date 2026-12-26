@@ -25,6 +25,37 @@
   }
 }
 
+/* A phone turned sideways is wider than md but keeps the phone layout. Mirrored in
+   packages/ui/src/lib/use-media-query.ts. lg follows so it still wins over md. */
+@custom-variant md {
+  @media (width >= 48rem) and (not (
+ (pointer: coarse) and
+          ((max-device-width: 500px) or (max-device-height: 500px))
+      )) {
+    @slot;
+  }
+}
+
+@custom-variant lg {
+  @media (width >= 64rem) {
+    @slot;
+  }
+}
+
+@custom-variant max-md {
+  @media (width < 48rem) or ((pointer: coarse) and
+        ((max-device-width: 500px) or (max-device-height: 500px))) {
+    @slot;
+  }
+}
+
+/* by width, an open keyboard makes an upright phone wider than high */
+@custom-variant phone-landscape {
+  @media (width >= 35rem) and (pointer: coarse) and ((max-device-width: 500px) or (max-device-height: 500px)) {
+    @slot;
+  }
+}
+
 @utility text-3xs {
   font-size: 10px;
 

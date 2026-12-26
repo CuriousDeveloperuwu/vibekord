@@ -1,3 +1,4 @@
+import { CompactVoiceBar } from '@/components/channel-view/voice/compact-voice-bar';
 import { MainContentContext } from '@/components/content-header/context';
 import { MainContentLayout } from '@/components/content-header/main-content-layout';
 import { LeftSidebar } from '@/components/left-sidebar';
@@ -8,30 +9,40 @@ import { ThreadSidebar } from '@/components/thread-sidebar';
 import { VoiceChatSidebar } from '@/components/voice-chat-sidebar';
 import { VoiceProvider } from '@/components/voice-provider';
 import {
+  closeThreadSidebar,
+  closeVoiceChatSidebar,
+  setSelectedDmChannelId,
+  setSelectedThread
+} from '@/features/app/actions';
+import {
   useSelectedDmChannelId,
   useSelectedThread,
   useStartOnChannelList,
-  useThreadSidebar
+  useThreadSidebar,
+  useVoiceChatSidebar
 } from '@/features/app/hooks';
-import { setDmsOpen } from '@/features/server/actions';
+import { setActivePluginPage, setDmsOpen } from '@/features/server/actions';
 import { setSelectedChannelId } from '@/features/server/channels/actions';
 import { useSelectedChannelId } from '@/features/server/channels/hooks';
 import {
   useActivePluginPage,
   useDmsOpen,
   useIsNothingOpen,
-  usePublicServerSettings
+  usePublicServerSettings,
+  useVisiblePluginSlotEntries
 } from '@/features/server/hooks';
+import { setThreadsOpen } from '@/features/server/threads/actions';
 import { useThreadsOpen } from '@/features/server/threads/hooks';
 import {
   getLocalStorageItemBool,
   LocalStorageKey,
   setLocalStorageItemBool
 } from '@/helpers/storage';
+import { useKeyboardHeight } from '@/hooks/use-keyboard-height';
 import { useSwipeGestures } from '@/hooks/use-swipe-gestures';
 import { cn } from '@/lib/utils';
-import { Permission, TestId } from '@sharkord/shared';
-import { MEDIA_QUERY, useMediaQuery } from '@sharkord/ui';
+import { Permission, PluginSlot, TestId } from '@sharkord/shared';
+import { MEDIA_QUERY, useBackGuard, useMediaQuery } from '@sharkord/ui';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ContentWrapper } from './content-wrapper';
 import { PreventBrowser } from './prevent-browser';
@@ -49,15 +60,22 @@ const ServerView = memo(() => {
   const publicSettings = usePublicServerSettings();
   const previousServerChannelIdRef = useRef<number | undefined>(undefined);
   const { isOpen: isThreadSidebarOpen } = useThreadSidebar();
+  const { isOpen: isVoiceChatOpen } = useVoiceChatSidebar();
   const selectedChannelId = useSelectedChannelId();
   const selectedThread = useSelectedThread();
   const isLargeScreen = useMediaQuery(MEDIA_QUERY.lg);
   const startOnChannelList = useStartOnChannelList();
   const isNothingOpen = useIsNothingOpen();
   const threadsOpen = useThreadsOpen();
+  const hasHomeScreen =
+    useVisiblePluginSlotEntries(PluginSlot.HOME_SCREEN).length > 0;
+  const isPhone = !useMediaQuery(MEDIA_QUERY.md);
   const isChannelListHome =
     isNothingOpen &&
-    (dmsOpen || threadsOpen || (startOnChannelList && !isHomeOpen));
+    (dmsOpen ||
+      threadsOpen ||
+      !hasHomeScreen ||
+      (startOnChannelList && !isHomeOpen));
   const activePluginPage = useActivePluginPage();
 
   // whatever is picked in a drawer (a channel, a plugin page, or a dm from a member's card) replaces the
@@ -128,6 +146,47 @@ const ServerView = memo(() => {
     setIsMobileUsersOpen(true);
   }, [isMobileMenuOpen, isMobileUsersOpen]);
 
+  const handleBack = useCallback(() => {
+    if (isMobileMenuOpen || isMobileUsersOpen) {
+      setIsMobileMenuOpen(false);
+      setIsMobileUsersOpen(false);
+      return;
+    }
+
+    if (isThreadSidebarOpen) closeThreadSidebar();
+    else if (isVoiceChatOpen) closeVoiceChatSidebar();
+    else if (activePluginPage) setActivePluginPage(undefined);
+    else if (selectedThread) setSelectedThread(undefined);
+    else if (selectedDmChannelId) setSelectedDmChannelId(undefined);
+    else if (dmsOpen) setDmsOpen(false);
+    else if (threadsOpen) setThreadsOpen(false);
+    else if (selectedChannelId) setSelectedChannelId(undefined);
+    else setIsHomeOpen(false);
+  }, [
+    isMobileMenuOpen,
+    isMobileUsersOpen,
+    isThreadSidebarOpen,
+    isVoiceChatOpen,
+    activePluginPage,
+    selectedThread,
+    selectedDmChannelId,
+    dmsOpen,
+    threadsOpen,
+    selectedChannelId
+  ]);
+
+  useBackGuard(
+    isPhone &&
+      (isMobileMenuOpen ||
+        isMobileUsersOpen ||
+        dmsOpen ||
+        threadsOpen ||
+        isHomeOpen ||
+        !isNothingOpen),
+    handleBack
+  );
+  useKeyboardHeight();
+
   const mainContent = useMemo(
     () => ({
       onOpenChannelList: handleOpenChannelList,
@@ -170,7 +229,7 @@ const ServerView = memo(() => {
     <VoiceProvider>
       <div
         data-testid={TestId.SERVER_VIEW}
-        className="flex h-dvh flex-col bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] text-foreground"
+        className="flex h-[var(--app-height,100dvh)] flex-col bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] text-foreground"
         {...swipeHandlers}
       >
         <div className="relative flex min-h-0 flex-1 overflow-hidden">
@@ -194,7 +253,9 @@ const ServerView = memo(() => {
             onOpenHome={handleOpenHome}
             className={cn(
               'md:relative md:flex fixed inset-0 left-0 h-full max-w-[85vw] md:max-w-none z-40 md:z-0 transition-transform duration-300 ease-in-out max-md:pt-[env(safe-area-inset-top)] max-md:pl-[env(safe-area-inset-left)]',
-              isChannelListHome && 'max-w-none max-md:w-full!',
+              isChannelListHome
+                ? 'max-w-none max-md:w-full!'
+                : 'phone-landscape:w-[36rem]!',
               isMobileMenuOpen || isChannelListHome
                 ? 'translate-x-0'
                 : '-translate-x-full md:translate-x-0'
@@ -203,6 +264,7 @@ const ServerView = memo(() => {
 
           <MainContentContext.Provider value={mainContent}>
             <MainContentLayout>
+              <CompactVoiceBar />
               <ContentWrapper
                 isDmMode={dmsOpen}
                 selectedDmChannelId={selectedDmChannelId}

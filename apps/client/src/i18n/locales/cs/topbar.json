@@ -18,5 +18,8 @@
   "noRemoteAudioStreams": "Nejsou k dispozici žádné vzdálené audio streamy.",
   "volumeControls": "Ovládání hlasitosti",
   "externalAudio": "Externí zvuk",
-  "openChannelList": "Otevřít seznam kanálů"
+  "openChannelList": "Otevřít seznam kanálů",
+  "pluginActions": "Akce pluginů",
+  "fullscreen": "Celá obrazovka",
+  "exitFullscreen": "Opustit celou obrazovku"
 }

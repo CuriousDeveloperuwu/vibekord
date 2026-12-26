@@ -31,6 +31,8 @@ export const useFullscreen = (containerRef: RefObject<HTMLElement | null>) => {
   const [isOverlayVisible, setIsOverlayVisible] = useState(true);
   const [isInFullscreenStack, setIsInFullscreenStack] = useState(false);
   const idleTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // iPhones only allow videos in fullscreen, the container covers the page there instead
+  const [isExpanded, setIsExpanded] = useState(false);
   const isFullscreen = !!fullscreenElement;
 
   const resetIdleTimer = useCallback(() => {
@@ -91,6 +93,11 @@ export const useFullscreen = (containerRef: RefObject<HTMLElement | null>) => {
   const toggleFullscreen = useCallback(async () => {
     if (!containerRef.current) return;
 
+    if (!document.fullscreenEnabled) {
+      setIsExpanded((expanded) => !expanded);
+      return;
+    }
+
     try {
       if (document.fullscreenElement === containerRef.current) {
         await document.exitFullscreen();
@@ -140,7 +147,8 @@ export const useFullscreen = (containerRef: RefObject<HTMLElement | null>) => {
 
   return {
     isFullscreen,
-    isInFullscreenStack,
+    isExpanded,
+    isInFullscreenStack: isInFullscreenStack || isExpanded,
     fullscreenElement,
     isOverlayVisible,
     toggleFullscreen,

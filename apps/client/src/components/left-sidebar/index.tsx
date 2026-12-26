@@ -85,14 +85,20 @@ const LeftSidebar = memo(({ className, onOpenHome }: TLeftSidebarProps) => {
           <ServerDropdownMenu />
         </div>
       </div>
-      <div className="space-y-0.5 border-b border-border px-2 py-2">
-        {publicSettings?.directMessagesEnabled && <DmButton />}
-        <ThreadsButton />
+      <div className="flex min-h-0 flex-1 flex-col phone-landscape:flex-row">
+        <div className="shrink-0 phone-landscape:w-2/5 phone-landscape:overflow-y-auto phone-landscape:border-r">
+          <div className="space-y-0.5 border-b border-border px-2 py-2">
+            {publicSettings?.directMessagesEnabled && <DmButton />}
+            <ThreadsButton />
+          </div>
+          <PluginButtons />
+        </div>
+        <div className="min-w-0 flex-1 overflow-y-auto">{content}</div>
       </div>
-      <PluginButtons />
-      <div className="flex-1 overflow-y-auto">{content}</div>
-      <VoiceControl />
-      <UserControl />
+      <div className="phone-landscape:flex phone-landscape:flex-row-reverse phone-landscape:*:min-w-0 phone-landscape:*:flex-1">
+        <VoiceControl />
+        <UserControl />
+      </div>
     </ResizableSidebar>
   );
 });

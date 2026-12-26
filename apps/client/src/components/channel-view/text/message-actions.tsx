@@ -177,7 +177,7 @@ const MessageActions = memo(
     return (
       <div
         className={cn(
-          'gap-1 absolute right-0 -top-6 z-10 hidden group-hover:flex [&:has([data-state=open])]:flex items-center space-x-1 rounded-lg shadow-lg border border-border p-2 transition-all bg-background pointer-coarse:-top-9 pointer-coarse:gap-2',
+          'gap-1 absolute right-0 -top-6 z-10 hidden group-hover:flex [&:has([data-state=open])]:flex items-center space-x-1 rounded-lg shadow-lg border border-border p-2 transition-all bg-background pointer-coarse:-top-9 pointer-coarse:gap-2 max-md:max-w-full max-md:flex-wrap max-md:justify-end',
           isTouchOpen && 'flex'
         )}
       >

@@ -6,6 +6,7 @@ import {
   useIsCurrentVoiceChannelSelected
 } from '@/features/server/channels/hooks';
 import { PluginSlot } from '@sharkord/shared';
+import { MEDIA_QUERY, useMediaQuery } from '@sharkord/ui';
 import { Volume2 } from 'lucide-react';
 import { memo, useMemo } from 'react';
 import { VoiceButtons } from './voice-buttons';
@@ -19,8 +20,17 @@ const VoiceHeader = memo(({ channelId }: TVoiceHeaderProps) => {
   const channel = useChannelById(channelId);
   const isCurrentVoiceChannelSelected = useIsCurrentVoiceChannelSelected();
 
+  const isDesktop = useMediaQuery(MEDIA_QUERY.md);
+  const plugins = (
+    <PluginSlotRenderer
+      slotId={PluginSlot.VOICE_CHANNEL_HEADER}
+      props={pluginProps}
+    />
+  );
+
   return (
     <ContentHeader
+      pluginActions={!isDesktop && plugins}
       actions={
         isCurrentVoiceChannelSelected && (
           <VoiceButtons currentVoiceChannelId={channelId} />
@@ -30,10 +40,7 @@ const VoiceHeader = memo(({ channelId }: TVoiceHeaderProps) => {
       <ContentHeaderTitle icon={<Volume2 />}>
         {channel?.name}
       </ContentHeaderTitle>
-      <PluginSlotRenderer
-        slotId={PluginSlot.VOICE_CHANNEL_HEADER}
-        props={pluginProps}
-      />
+      {isDesktop && plugins}
     </ContentHeader>
   );
 });

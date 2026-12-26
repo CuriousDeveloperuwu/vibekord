@@ -53,6 +53,7 @@ export * from './components/voice-capture-settings';
 export * from './components/voice-effects-editor';
 export * from './lib/apply-theme-preset';
 export * from './lib/hotkey';
+export * from './lib/use-back-guard';
 export * from './lib/use-media-query';
 export * from './lib/utils';
 

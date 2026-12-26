@@ -427,6 +427,12 @@ The desktop app can run its own client on Sharkord and Vibekord servers, see
 window, personal preferences and theme presets apply to every server. Later: a
 shared profile and custom colors.
 
+## Phone browser
+
+There is no Android or iOS app, so the web client has a phone layout for both
+orientations, see [Phone browser](docs/mobile-web.md). Still open: real iPhones and
+Android devices, and voice while the browser is in the background.
+
 ## Performance follow-up
 
 RC1 of 0.0.35 adds voice recovery, encoder-measured OBS statistics and a direct

@@ -80,11 +80,16 @@ const VoiceControl = memo(() => {
     <>
       <VoiceAudioStreams channelId={voiceChannelId} />
       <ExternalAudioStreams channelId={voiceChannelId} />
-      <div className="bg-secondary/30 border-t border-border">
+      <div className="bg-secondary/30 border-t border-border phone-landscape:flex phone-landscape:items-center phone-landscape:justify-between phone-landscape:border-l phone-landscape:pb-[env(safe-area-inset-bottom)]">
         <StatsPopover>
           <div className="flex items-center px-2 py-1.5 gap-2 bg-secondary/50 cursor-pointer hover:bg-secondary/60 transition-colors">
             {connectionInfo.icon}
-            <span className={cn('text-xs font-medium', connectionInfo.color)}>
+            <span
+              className={cn(
+                'text-xs font-medium phone-landscape:hidden',
+                connectionInfo.color
+              )}
+            >
               {connectionInfo.text}
             </span>
           </div>

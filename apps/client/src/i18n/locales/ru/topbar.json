@@ -18,5 +18,8 @@
   "volumeControls": "Управление громкостью",
   "externalAudio": "Внешнее аудио",
   "hideOwnScreenShare": "Скрыть свою демонстрацию экрана",
-  "openChannelList": "Открыть список каналов"
+  "openChannelList": "Открыть список каналов",
+  "pluginActions": "Действия плагинов",
+  "fullscreen": "На весь экран",
+  "exitFullscreen": "Выйти из полноэкранного режима"
 }

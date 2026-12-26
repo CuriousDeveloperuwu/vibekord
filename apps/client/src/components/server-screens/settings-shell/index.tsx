@@ -154,6 +154,7 @@ const SettingsShell = memo(
             selectedId={selectedEntry?.id ?? ''}
             onSelect={handleSelect}
             onClose={handleClose}
+            startOnEntry={!!initialEntryId}
             headerAction={
               switchSettings && (
                 <Button variant="outline" size="sm" onClick={handleSwitch}>

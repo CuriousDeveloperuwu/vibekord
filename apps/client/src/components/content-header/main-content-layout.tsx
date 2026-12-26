@@ -13,9 +13,15 @@ type TMainContentLayoutProps = {
 const MainContentLayout = memo(({ children }: TMainContentLayoutProps) => {
   const mainContent = useMainContent();
   const [title, setTitle] = useState<HTMLDivElement | null>(null);
+  const [pluginActions, setPluginActions] = useState<HTMLDivElement | null>(
+    null
+  );
   const [actions, setActions] = useState<HTMLDivElement | null>(null);
 
-  const targets = useMemo(() => ({ title, actions }), [title, actions]);
+  const targets = useMemo(
+    () => ({ title, pluginActions, actions }),
+    [title, pluginActions, actions]
+  );
 
   const leading = useMemo(
     () =>
@@ -25,7 +31,7 @@ const MainContentLayout = memo(({ children }: TMainContentLayoutProps) => {
     [mainContent]
   );
 
-  const beforeActions = useMemo(
+  const topbarPlugins = useMemo(
     () =>
       mainContent && <PluginSlotRenderer slotId={PluginSlot.TOPBAR_RIGHT} />,
     [mainContent]
@@ -46,9 +52,10 @@ const MainContentLayout = memo(({ children }: TMainContentLayoutProps) => {
     <main className="flex flex-1 flex-col bg-background relative min-w-0 min-h-0">
       <HeaderBar
         leading={leading}
-        beforeActions={beforeActions}
+        pluginActions={topbarPlugins}
         trailing={trailing}
         titleRef={setTitle}
+        pluginActionsRef={setPluginActions}
         actionsRef={setActions}
       />
       <ContentHeaderTargetsContext.Provider value={targets}>

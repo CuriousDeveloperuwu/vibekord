@@ -18,5 +18,8 @@
   "noRemoteAudioStreams": "No remote audio streams available.",
   "volumeControls": "Volume Controls",
   "externalAudio": "External Audio",
-  "openChannelList": "Open channel list"
+  "openChannelList": "Open channel list",
+  "pluginActions": "Plugin actions",
+  "fullscreen": "Fullscreen",
+  "exitFullscreen": "Exit fullscreen"
 }

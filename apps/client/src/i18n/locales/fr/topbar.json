@@ -18,5 +18,8 @@
   "noRemoteAudioStreams": "Aucun flux audio distant disponible.",
   "volumeControls": "Contrôle du volume",
   "externalAudio": "Audio externe",
-  "openChannelList": "Ouvrir la liste des salons"
+  "openChannelList": "Ouvrir la liste des salons",
+  "pluginActions": "Actions des plugins",
+  "fullscreen": "Plein écran",
+  "exitFullscreen": "Quitter le plein écran"
 }

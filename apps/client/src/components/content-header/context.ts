@@ -8,6 +8,7 @@ type TMainContentContext = {
 
 type TContentHeaderTargets = {
   title: HTMLElement | null;
+  pluginActions: HTMLElement | null;
   actions: HTMLElement | null;
 };
 

@@ -46,12 +46,15 @@ const TextTopbar = memo(
       Icon = Volume2;
     }
 
+    const pluginActions = (
+      <PluginSlotRenderer
+        slotId={PluginSlot.CHANNEL_HEADER}
+        props={pluginProps}
+      />
+    );
+
     const actions = (
       <>
-        <PluginSlotRenderer
-          slotId={PluginSlot.CHANNEL_HEADER}
-          props={pluginProps}
-        />
         {isMuted && (
           <Tooltip content={t('channelMutedTooltip')}>
             <IconButton
@@ -70,7 +73,7 @@ const TextTopbar = memo(
     );
 
     return (
-      <ContentHeader actions={actions}>
+      <ContentHeader pluginActions={pluginActions} actions={actions}>
         <Icon className="h-4 w-4 shrink-0 text-muted-foreground" />
         <span className="min-w-0 truncate font-bold md:max-w-40 md:shrink-0">
           {name}

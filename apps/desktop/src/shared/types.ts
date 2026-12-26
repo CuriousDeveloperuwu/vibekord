@@ -1,6 +1,8 @@
 import type {
+  TClientPreferencesPatch,
   TDesktopConnectionState,
   TDesktopMismatch,
+  TDesktopSettingsEntries,
   TDesktopSettingsMode,
   TDesktopUnreadState
 } from '@sharkord/shared';
@@ -37,6 +39,8 @@ type TSettingsTab =
 type TServerSettingsPane = {
   id: string;
   mode: TDesktopSettingsMode;
+  // one entry of the account settings, null for the interface with its own list
+  section: string | null;
   bounds: { x: number; y: number; width: number; height: number };
 };
 
@@ -55,6 +59,8 @@ type TServersState = {
   unread: Record<string, TDesktopUnreadState>;
   vibekordServers?: string[];
   statuses: Record<string, TServerStatus>;
+  settingsEntries: Record<string, TDesktopSettingsEntries>;
+  settingsPaneIds: string[];
   allowedLinkSchemes: TAllowedLinkScheme[];
 };
 
@@ -106,6 +112,7 @@ type TDesktopApi = {
   confirmLeaveServerSettings: () => Promise<boolean>;
   setServerSettingsPane: (pane: TServerSettingsPane | null) => Promise<void>;
   updateSettings: (settings: Partial<TDesktopSettings>) => Promise<void>;
+  updateClientPreferences: (patch: TClientPreferencesPatch) => Promise<void>;
   cancelNativeEncoderBenchmark?: (id: string) => Promise<void>;
   getNativeEncoderReport?: (
     request?: TNativeEncoderBenchmarkRequest

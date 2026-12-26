@@ -1,58 +1,59 @@
+import { onStorageChange } from '@/helpers/on-storage-change';
 import {
   getLocalStorageItem,
   LocalStorageKey,
   setLocalStorageItem
 } from '@/helpers/storage';
-import { useMediaQuery } from '@sharkord/ui';
-import { useEffect, useState } from 'react';
+import { getThemePreset, type TThemePresetId } from '@sharkord/shared';
+import { applyThemePreset } from '@sharkord/ui';
 import {
-  ThemeProviderContext,
-  type TTheme,
-  type TThemeProviderState
-} from './context';
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type ReactNode
+} from 'react';
+import { ThemeProviderContext } from './context';
 
-type ThemeProviderProps = {
-  children: React.ReactNode;
-  defaultTheme?: TTheme;
-  storageKey?: LocalStorageKey;
+type TThemeProviderProps = {
+  children: ReactNode;
 };
 
-function ThemeProvider({
-  children,
-  defaultTheme = 'system',
-  storageKey = LocalStorageKey.VITE_UI_THEME,
-  ...props
-}: ThemeProviderProps) {
-  const [theme, setTheme] = useState<TTheme>(
-    () => (getLocalStorageItem(storageKey) as TTheme) || defaultTheme
+const loadPreset = () =>
+  getThemePreset(getLocalStorageItem(LocalStorageKey.THEME)).id;
+
+const ThemeProvider = memo(({ children }: TThemeProviderProps) => {
+  const [preset, setPresetState] = useState<TThemePresetId>(loadPreset);
+
+  useLayoutEffect(() => {
+    applyThemePreset(document.documentElement, preset);
+  }, [preset]);
+
+  useEffect(
+    () =>
+      onStorageChange([LocalStorageKey.THEME], () =>
+        setPresetState(loadPreset())
+      ),
+    []
   );
 
-  const prefersDark = useMediaQuery('(prefers-color-scheme: dark)');
-  const systemTheme = prefersDark ? 'dark' : 'light';
-  const resolvedTheme = theme === 'system' ? systemTheme : theme;
+  const setPreset = useCallback((next: TThemePresetId) => {
+    setLocalStorageItem(LocalStorageKey.THEME, next);
+    setPresetState(next);
+  }, []);
 
-  useEffect(() => {
-    const root = window.document.documentElement;
-
-    root.classList.remove('light', 'dark');
-
-    root.classList.add(resolvedTheme);
-  }, [resolvedTheme]);
-
-  const value: TThemeProviderState = {
-    resolvedTheme,
-    theme,
-    setTheme: (theme: TTheme) => {
-      setLocalStorageItem(storageKey, theme);
-      setTheme(theme);
-    }
-  };
+  const value = useMemo(
+    () => ({ preset, setPreset, resolvedTheme: getThemePreset(preset).mode }),
+    [preset, setPreset]
+  );
 
   return (
-    <ThemeProviderContext.Provider {...props} value={value}>
+    <ThemeProviderContext.Provider value={value}>
       {children}
     </ThemeProviderContext.Provider>
   );
-}
+});
 
 export { ThemeProvider };

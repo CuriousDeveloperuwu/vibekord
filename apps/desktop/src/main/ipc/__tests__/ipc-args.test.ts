@@ -81,7 +81,7 @@ describe('ipc request arguments', () => {
   test('server settings accept a bounded pane for a named server', () => {
     const { args } = setServerSettingsPaneCall;
     const bounds = { x: 288, y: 112, width: 900, height: 600 };
-    const pane = { id: 'server-id', mode: 'account', bounds };
+    const pane = { id: 'server-id', mode: 'account', section: null, bounds };
     expect(args.safeParse([pane]).success).toBe(true);
     expect(args.safeParse([null]).success).toBe(true);
     expect(args.safeParse([{ ...pane, id: '' }]).success).toBe(false);

@@ -1,3 +1,4 @@
+import { onStorageChange } from '@/helpers/on-storage-change';
 import {
   getLocalStorageItem,
   LocalStorageKey,
@@ -73,6 +74,17 @@ export const i18nReady = i18n
 
 i18n.on('languageChanged', (lng) => {
   setLocalStorageItem(LocalStorageKey.LANGUAGE, lng);
+});
+
+onStorageChange([LocalStorageKey.LANGUAGE], () => {
+  const language =
+    getLocalStorageItem(LocalStorageKey.LANGUAGE) ?? detectBrowserLanguage();
+
+  if (
+    language !== i18n.language &&
+    SUPPORTED_LANGUAGES.some(({ code }) => code === language)
+  )
+    void i18n.changeLanguage(language);
 });
 
 export { i18n };

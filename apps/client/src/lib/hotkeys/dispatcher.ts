@@ -1,4 +1,5 @@
 import { hotkeysLogger } from '@/helpers/browser-logger';
+import { onStorageChange } from '@/helpers/on-storage-change';
 import {
   getLocalStorageItemAsJSON,
   LocalStorageKey,
@@ -100,6 +101,11 @@ const createHotkeyDispatcher = () => {
     setLocalStorageItemAsJSON(LocalStorageKey.HOTKEY_BINDINGS, bindings);
     commit();
   };
+
+  onStorageChange([LocalStorageKey.HOTKEY_BINDINGS], () => {
+    bindings = loadBindings();
+    commit();
+  });
 
   const callHandlers = (actionId: string, phase: THotkeyPhase) => {
     const set = handlers.get(actionId);

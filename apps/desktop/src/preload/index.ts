@@ -40,6 +40,8 @@ const api: TDesktopApi = {
     invoke(IpcChannel.CONFIRM_LEAVE_SERVER_SETTINGS),
   setServerSettingsPane: (pane) =>
     invoke(IpcChannel.SET_SERVER_SETTINGS_PANE, pane),
+  updateClientPreferences: (patch) =>
+    invoke(IpcChannel.UPDATE_CLIENT_PREFERENCES, patch),
   updateSettings: (settings) => invoke(IpcChannel.UPDATE_SETTINGS, settings),
   cancelNativeEncoderBenchmark: (id) =>
     invoke(IpcChannel.CANCEL_NATIVE_ENCODER_BENCHMARK, id),

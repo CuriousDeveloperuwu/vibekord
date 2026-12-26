@@ -1,6 +1,7 @@
 import {
   createDefaultGlobalMediaPreferences,
   desktopMediaForServer,
+  LANGUAGE_PREFERENCE,
   nativeCaptureSettings
 } from '@sharkord/shared';
 import {
@@ -13,6 +14,7 @@ import {
   net
 } from 'electron';
 import path from 'path';
+import { detectLanguage } from '../shared/detect-language';
 // unpacked from the asar, the tray, notifications and the linux icon copy read it from disk
 import icon from '../../build/icon.png?asset&asarUnpack';
 import { APP_ID, IpcChannel } from '../shared/constants';
@@ -122,6 +124,11 @@ const start = () => {
     onOpenServerSettings: () =>
       controller.setSettingsOpen(true, 'server', 'admin'),
     onCloseServerSettings: () => controller.setSettingsOpen(false),
+    getClientPreferences: () => controller.getClientPreferences(),
+    onClientPreferencesOffer: (serverId, preferences) =>
+      controller.offerClientPreferences(serverId, preferences),
+    onClientPreferencesUpdate: (serverId, patch) =>
+      controller.updateClientPreferences(patch, serverId),
     onOpenMediaSettings: () => controller.setSettingsOpen(true, 'voice-audio'),
     requestMediaAccess: (server, scope) =>
       confirmMediaAccess(win, controller, server, scope),
@@ -185,6 +192,7 @@ const start = () => {
   let appliedAutoUpdate: boolean | undefined;
   let appliedMenuKey: string | undefined;
   let warmedVoiceServer: string | null = null;
+  let appliedLanguage: string | undefined;
 
   const controller = createServerController(
     getStorePath(),
@@ -235,6 +243,24 @@ const start = () => {
       }
 
       setReceiveReleaseCandidates(state.settings.receiveReleaseCandidates);
+
+      const language =
+        state.settings.clientPreferences?.[LANGUAGE_PREFERENCE] ??
+        detectLanguage([app.getLocale()]);
+
+      if (language !== appliedLanguage) {
+        appliedLanguage = language;
+
+        if (language !== i18n.language) {
+          i18n
+            .changeLanguage(language)
+            .then(() => {
+              appliedMenuKey = undefined;
+              controller.notify();
+            })
+            .catch(console.error);
+        }
+      }
 
       const menuKey = getAppMenuKey(state);
 

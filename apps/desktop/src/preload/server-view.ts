@@ -6,6 +6,8 @@ import {
   QUICK_DESKTOP_BRIDGE_VERSION,
   SETTINGS_DESKTOP_BRIDGE_VERSION,
   getDesktopMismatch,
+  writeClientPreferences,
+  type TClientPreferences,
   type TDesktopBridge,
   type TDesktopEntry,
   type TDesktopHotkeyError,
@@ -26,9 +28,18 @@ import {
 const bundledClient = ipcRenderer.sendSync(
   BridgeChannel.GET_BUNDLED_CLIENT,
   window.location.href
-) as TBundledClientEntry | null;
+) as {
+  entry: TBundledClientEntry;
+  preferences: TClientPreferences | null;
+} | null;
 
-if (bundledClient) installBundledClient(bundledClient);
+if (bundledClient) {
+  // before the client reads them
+  if (bundledClient.preferences)
+    writeClientPreferences(window.localStorage, bundledClient.preferences);
+
+  installBundledClient(bundledClient.entry);
+}
 
 let mediaBridgeVersion: number = LEGACY_DESKTOP_BRIDGE_VERSION;
 
@@ -67,6 +78,46 @@ const bridge: TDesktopBridge = {
       currentSourceId
     ),
   endLeagueCapture: () => ipcRenderer.invoke(BridgeChannel.END_LEAGUE_CAPTURE),
+  offerClientPreferences: (preferences) =>
+    ipcRenderer.send(BridgeChannel.OFFER_CLIENT_PREFERENCES, preferences),
+  updateClientPreferences: (patch) =>
+    ipcRenderer.send(BridgeChannel.UPDATE_CLIENT_PREFERENCES, patch),
+  onClientPreferences: (listener) => {
+    const receive = (
+      _event: IpcRendererEvent,
+      preferences: TClientPreferences
+    ) => listener(preferences);
+    ipcRenderer.on(BridgeChannel.CLIENT_PREFERENCES_CHANGED, receive);
+    return () =>
+      ipcRenderer.removeListener(
+        BridgeChannel.CLIENT_PREFERENCES_CHANGED,
+        receive
+      );
+  },
+  setServerSettingsEntries: (entries) =>
+    ipcRenderer.send(BridgeChannel.SET_SERVER_SETTINGS_ENTRIES, entries),
+  onServerSettingsSection: (listener) => {
+    let current = true;
+    const receive = (_event: IpcRendererEvent, section: string | null) => {
+      current = false;
+      listener(section);
+    };
+    ipcRenderer.on(BridgeChannel.SERVER_SETTINGS_SECTION_CHANGED, receive);
+    // the pane may already be open when the client starts
+    ipcRenderer
+      .invoke(BridgeChannel.SERVER_SETTINGS_SECTION_CHANGED)
+      .then((section: string | null) => {
+        if (current) listener(section);
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+      ipcRenderer.removeListener(
+        BridgeChannel.SERVER_SETTINGS_SECTION_CHANGED,
+        receive
+      );
+    };
+  },
   useServerClient: () => ipcRenderer.send(BridgeChannel.USE_SERVER_CLIENT),
   onNativePreviewPacket: (listener) => {
     if (mediaBridgeVersion < PREVIEW_DESKTOP_BRIDGE_VERSION) return () => {};

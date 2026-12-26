@@ -1,6 +1,8 @@
 import {
   diagnosticLevels,
+  parseClientPreferences,
   parseGlobalMediaPreferences,
+  type TClientPreferences,
   type TGlobalMediaPreferences
 } from '@sharkord/shared';
 import { z } from 'zod';
@@ -30,6 +32,12 @@ const desktopSettingsSchema = z.strictObject({
     )
     .transform((value) => parseGlobalMediaPreferences(value)!)
     .optional(),
+  clientPreferences: z
+    .custom<TClientPreferences>()
+    .transform(parseClientPreferences)
+    .optional(),
+  // false until a server handed over the settings it was used with
+  clientPreferencesSeeded: z.boolean().optional(),
   globalMediaServerIds: z.array(z.string().min(1).max(200)).max(1000).optional()
 });
 

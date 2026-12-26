@@ -1,3 +1,7 @@
+import type {
+  TClientPreferences,
+  TClientPreferencesPatch
+} from './client-preferences';
 import type { TAppNotification, TNotificationTarget } from './notifications';
 
 export type TNativePreviewPacket = {
@@ -115,6 +119,12 @@ export type TQuickStreamTarget =
 
 export type TDesktopSettingsMode = 'account' | 'admin';
 
+// What the settings of a server offer the signed-in user
+export type TDesktopSettingsEntries = {
+  canAdminister: boolean;
+  plugins: { id: string; name: string }[];
+};
+
 export type TDesktopBridge = {
   openServerSettings?: () => Promise<void>;
   closeServerSettings?: () => Promise<void>;
@@ -122,6 +132,15 @@ export type TDesktopBridge = {
   getServerSettingsMode?: () => Promise<TDesktopSettingsMode | null>;
   onServerSettingsMode?: (
     listener: (mode: TDesktopSettingsMode | null) => void
+  ) => () => void;
+  onServerSettingsSection?: (
+    listener: (section: string | null) => void
+  ) => () => void;
+  setServerSettingsEntries?: (entries: TDesktopSettingsEntries | null) => void;
+  offerClientPreferences?: (preferences: TClientPreferences) => void;
+  updateClientPreferences?: (patch: TClientPreferencesPatch) => void;
+  onClientPreferences?: (
+    listener: (preferences: TClientPreferences) => void
   ) => () => void;
   captureDiagnostics?: boolean;
   windowsObsSystemAudio?: boolean;

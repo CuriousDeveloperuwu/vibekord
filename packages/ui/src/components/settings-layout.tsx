@@ -16,6 +16,8 @@ type TSettingsLayoutProps = {
   footer?: ReactNode;
   headerAction?: ReactNode;
   fillContent?: boolean;
+  // keeps the content mounted while entries with the same key are selected
+  contentKey?: string;
 };
 
 const NO_ENTRIES: TSettingsEntry[] = [];
@@ -31,7 +33,8 @@ const SettingsLayout = memo(
     children,
     footer,
     headerAction,
-    fillContent
+    fillContent,
+    contentKey
   }: TSettingsLayoutProps) => {
     const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
@@ -51,7 +54,7 @@ const SettingsLayout = memo(
     const closeDrawer = useCallback(() => setIsDrawerOpen(false), []);
 
     return (
-      <div className="flex h-dvh flex-col bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] text-foreground dark">
+      <div className="flex h-dvh flex-col bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] text-foreground">
         <div className="flex h-14 shrink-0 items-center gap-2 border-b border-border px-4">
           <Button variant="ghost" size="icon" onClick={onClose}>
             <ChevronLeft className="h-5 w-5" />
@@ -86,7 +89,7 @@ const SettingsLayout = memo(
           />
 
           <main
-            key={selectedId}
+            key={contentKey ?? selectedId}
             className={cn(
               'min-w-0 flex-1',
               fillContent ? 'flex flex-col' : 'overflow-y-auto'

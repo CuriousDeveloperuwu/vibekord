@@ -1,5 +1,6 @@
 import {
   isDiagnosticLevel,
+  parseClientPreferences,
   parseGlobalMediaPreferences
 } from '@sharkord/shared';
 import { readFileSync } from 'fs';
@@ -58,6 +59,8 @@ const parseSettings = (value: unknown): TDesktopSettings => {
     keyof TDesktopSettings,
     | 'globalMedia'
     | 'globalMediaServerIds'
+    | 'clientPreferences'
+    | 'clientPreferencesSeeded'
     | 'nativeEncoderBackend'
     | 'screenShareEngine'
     | 'diagnosticLogLevel'
@@ -86,6 +89,13 @@ const parseSettings = (value: unknown): TDesktopSettings => {
   }
   if (isNativeEncoderSelection(candidate.nativeEncoderBackend)) {
     settings.nativeEncoderBackend = candidate.nativeEncoderBackend;
+  }
+  if (candidate.clientPreferences !== undefined) {
+    settings.clientPreferences = parseClientPreferences(
+      candidate.clientPreferences
+    );
+    settings.clientPreferencesSeeded =
+      candidate.clientPreferencesSeeded === true;
   }
   const globalMedia = parseGlobalMediaPreferences(candidate.globalMedia);
   if (globalMedia) settings.globalMedia = globalMedia;

@@ -61,23 +61,8 @@ export interface TAppState {
   modifierKeysHeldMap: Record<string, boolean>;
 }
 
-const initialState: TAppState = {
-  pluginUi: {
-    theme: 'dark',
-    language: 'en',
-    isMobile: false,
-    leftSidebarOpen: false,
-    rightSidebarOpen: false
-  },
-  appLoading: true,
-  isAutoConnecting: false,
-  loadingPlugins: true,
-  devices: undefined,
-  modViewOpen: false,
-  modViewUserId: undefined,
-  threadSidebarOpen: false,
-  threadParentMessageId: undefined,
-  threadChannelId: undefined,
+// Personal settings, read again when the desktop app or another tab changes them
+const loadPreferences = () => ({
   autoJoinLastChannel: getLocalStorageItemBool(
     LocalStorageKey.AUTO_JOIN_LAST_CHANNEL,
     false
@@ -126,8 +111,6 @@ const initialState: TAppState = {
   hotkeysEnabled:
     isDesktopApp() ||
     getLocalStorageItemBool(LocalStorageKey.HOTKEYS_ENABLED, false),
-  selectedDmChannelId: undefined,
-  selectedThread: undefined,
   notifyAllMessages: getLocalStorageItemBool(
     LocalStorageKey.NOTIFY_ALL_MESSAGES,
     isDesktopApp()
@@ -155,7 +138,29 @@ const initialState: TAppState = {
   messageSentSound: getLocalStorageItemBool(
     LocalStorageKey.MESSAGE_SENT_SOUND,
     true
-  ),
+  )
+});
+
+const initialState: TAppState = {
+  ...loadPreferences(),
+  pluginUi: {
+    theme: 'dark',
+    language: 'en',
+    isMobile: false,
+    leftSidebarOpen: false,
+    rightSidebarOpen: false
+  },
+  appLoading: true,
+  isAutoConnecting: false,
+  loadingPlugins: true,
+  devices: undefined,
+  modViewOpen: false,
+  modViewUserId: undefined,
+  threadSidebarOpen: false,
+  threadParentMessageId: undefined,
+  threadChannelId: undefined,
+  selectedDmChannelId: undefined,
+  selectedThread: undefined,
   mutedChannelIds:
     getLocalStorageItemAsJSON<number[]>(LocalStorageKey.MUTED_CHANNEL_IDS) ??
     [],
@@ -178,6 +183,12 @@ export const appSlice = createSlice({
   name: 'app',
   initialState,
   reducers: {
+    setPreferences: (
+      state,
+      { payload }: PayloadAction<ReturnType<typeof loadPreferences>>
+    ) => {
+      Object.assign(state, payload);
+    },
     updatePluginUi: (state, action: PayloadAction<Partial<TPluginUiState>>) => {
       state.pluginUi = {
         ...state.pluginUi,
@@ -324,4 +335,4 @@ export const appSlice = createSlice({
 const appSliceActions = appSlice.actions;
 const appSliceReducer = appSlice.reducer;
 
-export { appSliceActions, appSliceReducer };
+export { appSliceActions, appSliceReducer, loadPreferences };

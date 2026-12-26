@@ -646,6 +646,8 @@
   "sendTestNotification": "Test bildirimi gönder",
   "testNotificationTitle": "Vibekord",
   "testNotificationBody": "Bildirimler çalışıyor.",
+  "appearanceTab": "Görünüm",
+  "themeLabel": "Tema",
   "hotkeysTab": "Kısayol Tuşları",
   "hotkeysBridgeTitle": "Bridge",
   "hotkeysDesktopTitle": "Kısayol Tuşları",

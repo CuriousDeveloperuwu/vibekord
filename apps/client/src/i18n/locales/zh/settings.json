@@ -650,6 +650,8 @@
   "sendTestNotification": "发送测试通知",
   "testNotificationTitle": "Vibekord",
   "testNotificationBody": "通知功能正常。",
+  "appearanceTab": "外观",
+  "themeLabel": "主题",
   "hotkeysTab": "快捷键",
   "hotkeysBridgeTitle": "Bridge",
   "hotkeysDesktopTitle": "快捷键",

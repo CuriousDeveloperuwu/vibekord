@@ -14,6 +14,7 @@ enum IpcChannel {
   SET_ADDING = 'servers:set-adding',
   SET_RAIL_HIDDEN = 'servers:set-rail-hidden',
   SET_SETTINGS_OPEN = 'settings:set-open',
+  UPDATE_CLIENT_PREFERENCES = 'settings:update-client-preferences',
   SET_SERVER_SETTINGS_PANE = 'settings:set-server-pane',
   CONFIRM_LEAVE_SERVER_SETTINGS = 'settings:confirm-leave-server',
   UPDATE_SETTINGS = 'settings:update',

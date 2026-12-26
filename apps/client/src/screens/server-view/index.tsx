@@ -170,7 +170,7 @@ const ServerView = memo(() => {
     <VoiceProvider>
       <div
         data-testid={TestId.SERVER_VIEW}
-        className="flex h-dvh flex-col bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] text-foreground dark"
+        className="flex h-dvh flex-col bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] text-foreground"
         {...swipeHandlers}
       >
         <div className="relative flex min-h-0 flex-1 overflow-hidden">

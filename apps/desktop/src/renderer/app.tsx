@@ -1,7 +1,10 @@
-import { cn } from '@sharkord/ui';
-import { memo, useCallback, useEffect, useState } from 'react';
+import { LANGUAGE_PREFERENCE, THEME_PREFERENCE } from '@sharkord/shared';
+import { applyThemePreset, cn } from '@sharkord/ui';
+import { memo, useCallback, useEffect, useLayoutEffect, useState } from 'react';
+import { detectLanguage } from '../shared/detect-language';
 import type { TServersState } from '../shared/types';
 import { AddServerForm } from './add-server-form';
+import { i18n } from './i18n';
 import { ServerPlaceholder } from './server-placeholder';
 import { ServerRail } from './server-rail';
 import { SettingsPage } from './settings';
@@ -30,6 +33,20 @@ const App = memo(() => {
 
     return unsubscribe;
   }, []);
+
+  const preferences = state?.settings.clientPreferences;
+  const theme = preferences?.[THEME_PREFERENCE];
+  const language = preferences?.[LANGUAGE_PREFERENCE];
+
+  useLayoutEffect(() => {
+    applyThemePreset(document.documentElement, theme);
+  }, [theme]);
+
+  useEffect(() => {
+    const next = language ?? detectLanguage(navigator.languages);
+
+    if (next !== i18n.language) i18n.changeLanguage(next).catch(console.error);
+  }, [language]);
 
   const handleSelect = useCallback((id: string) => {
     window.desktop.selectServer(id);
@@ -72,6 +89,8 @@ const App = memo(() => {
     settingsTab,
     settingsRequest,
     settingsMode,
+    settingsEntries,
+    settingsPaneIds,
     settings,
     railVisible,
     unread,
@@ -120,6 +139,8 @@ const App = memo(() => {
             tab={settingsTab}
             selectedServerId={selectedId}
             settingsMode={settingsMode}
+            settingsEntries={settingsEntries}
+            settingsPaneIds={settingsPaneIds}
             statuses={statuses}
             onClose={handleCloseSettings}
           />

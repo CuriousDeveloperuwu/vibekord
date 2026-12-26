@@ -1,17 +1,16 @@
+import { DEFAULT_THEME_PRESET, type TThemePresetId } from '@sharkord/shared';
 import { createContext } from 'react';
-
-export type TTheme = 'dark' | 'light' | 'system';
 
 export type TThemeProviderState = {
   resolvedTheme: 'light' | 'dark';
-  theme: TTheme;
-  setTheme: (theme: TTheme) => void;
+  preset: TThemePresetId;
+  setPreset: (preset: TThemePresetId) => void;
 };
 
 const initialState: TThemeProviderState = {
   resolvedTheme: 'dark',
-  theme: 'system',
-  setTheme: () => null
+  preset: DEFAULT_THEME_PRESET,
+  setPreset: () => null
 };
 
 export const ThemeProviderContext =

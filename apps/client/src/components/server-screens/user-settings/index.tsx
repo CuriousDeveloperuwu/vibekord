@@ -13,6 +13,7 @@ import {
   KeyRound,
   MonitorSmartphone,
   Package,
+  Palette,
   ScreenShare,
   SlidersHorizontal,
   Trash2,
@@ -22,6 +23,7 @@ import { memo, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TServerScreenBaseProps } from '../screens';
 import { SettingsShell } from '../settings-shell';
+import { Appearance } from './appearance';
 import { DeleteAccount } from './delete-account';
 import { Devices } from './devices';
 import { Hotkeys } from './hotkeys';
@@ -36,6 +38,8 @@ type TUserSettingsProps = TServerScreenBaseProps & {
   switchSettings?: () => void;
   embedded?: boolean;
   initialTab?: TUserSettingsTab;
+  // shows only this entry, the desktop app lists all of them itself
+  section?: string;
 };
 
 type TNativeEntry = TSettingsEntry & {
@@ -53,7 +57,7 @@ const toEntryId = (tab: TUserSettingsTab | undefined) => {
 };
 
 const UserSettings = memo((props: TUserSettingsProps) => {
-  const { close, switchSettings, embedded, initialTab } = props;
+  const { close, switchSettings, embedded, initialTab, section } = props;
   const { t } = useTranslation('settings');
   const can = useCan();
   const userSettingsPlugins = useUserSettingsPlugins();
@@ -78,6 +82,12 @@ const UserSettings = memo((props: TUserSettingsProps) => {
         label: t('screenSharingTab'),
         icon: ScreenShare,
         content: <ScreenSharing />
+      },
+      {
+        id: 'appearance',
+        label: t('appearanceTab'),
+        icon: Palette,
+        content: <Appearance />
       },
       {
         id: 'hotkeys',
@@ -148,7 +158,8 @@ const UserSettings = memo((props: TUserSettingsProps) => {
       switchLabel={t('serverSettingsTitle')}
       entries={entries}
       pluginEntries={pluginEntries}
-      initialEntryId={toEntryId(initialTab)}
+      initialEntryId={section ?? toEntryId(initialTab)}
+      contentOnly={section !== undefined}
     />
   );
 });

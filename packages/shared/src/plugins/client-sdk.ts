@@ -177,6 +177,7 @@ export type TUserSettingsTab =
   | 'profile'
   | 'devices'
   | 'screen-sharing'
+  | 'appearance'
   | 'hotkeys'
   | 'password'
   | 'sessions'

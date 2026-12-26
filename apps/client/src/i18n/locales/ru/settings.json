@@ -650,6 +650,8 @@
   "sendTestNotification": "Отправить тестовое уведомление",
   "testNotificationTitle": "Vibekord",
   "testNotificationBody": "Уведомления работают.",
+  "appearanceTab": "Внешний вид",
+  "themeLabel": "Тема",
   "hotkeysTab": "Горячие клавиши",
   "hotkeysBridgeTitle": "Bridge",
   "hotkeysDesktopTitle": "Горячие клавиши",

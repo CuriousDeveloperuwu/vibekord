@@ -1,3 +1,9 @@
+import {
+  parseClientPreferences,
+  patchClientPreferences,
+  type TClientPreferences,
+  type TClientPreferencesPatch
+} from '@sharkord/shared';
 import { isMismatchStatus } from '../../shared/is-mismatch-status';
 import type {
   TAddServerError,
@@ -100,6 +106,8 @@ const createServerController = (
     statuses: Object.fromEntries(
       servers.map(({ id }) => [id, views.getStatus(id)])
     ),
+    settingsEntries: views.getSettingsEntries(),
+    settingsPaneIds: views.getSettingsPaneIds(),
     allowedLinkSchemes
   });
 
@@ -313,6 +321,51 @@ const createServerController = (
     notify();
   };
 
+  // Returns whether anything changed. Until the first server handed over its
+  // settings, a choice made in the app wins over them.
+  const updateClientPreferences = (
+    patch: TClientPreferencesPatch,
+    sourceId?: string
+  ) => {
+    const current = settings.clientPreferences ?? {};
+    const next = patchClientPreferences(current, patch);
+
+    if (next === current) return;
+
+    settings = { ...settings, clientPreferences: next };
+    save();
+    if (settings.clientPreferencesSeeded)
+      views.setClientPreferences(next, sourceId);
+    notify();
+  };
+
+  // The server in use when this first runs decides, the others follow it.
+  const offerClientPreferences = (
+    serverId: string,
+    preferences: TClientPreferences
+  ) => {
+    if (settings.clientPreferencesSeeded || serverId !== selectedId) return;
+
+    const clientPreferences = patchClientPreferences(
+      parseClientPreferences(preferences),
+      settings.clientPreferences ?? {}
+    );
+
+    settings = {
+      ...settings,
+      clientPreferences,
+      clientPreferencesSeeded: true
+    };
+    save();
+    views.setClientPreferences(clientPreferences);
+    notify();
+  };
+
+  const getClientPreferences = () =>
+    settings.clientPreferencesSeeded
+      ? (settings.clientPreferences ?? {})
+      : null;
+
   const setOverlay = (value: boolean) => {
     overlay = value;
     applySettingsPane();
@@ -461,6 +514,9 @@ const createServerController = (
     setServerSettingsPane,
     confirmLeaveServerSettings,
     updateSettings,
+    updateClientPreferences,
+    offerClientPreferences,
+    getClientPreferences,
     setOverlay,
     setSourcePickerOpen,
     setRailHidden,

@@ -112,7 +112,31 @@ export interface IServerState {
   threadsOpen: boolean;
 }
 
+// Personal settings, read again when the desktop app or another tab changes them
+const loadVoicePreferences = () => ({
+  hideNonVideoParticipants: getLocalStorageItemBool(
+    LocalStorageKey.HIDE_NON_VIDEO_PARTICIPANTS,
+    false
+  ),
+  hidePausedStreams: getLocalStorageItemBool(
+    LocalStorageKey.HIDE_PAUSED_STREAMS
+  ),
+  showUserBannersInVoice: getLocalStorageItemBool(
+    LocalStorageKey.VOICE_CHAT_SHOW_USER_BANNERS,
+    true
+  ),
+  alwaysShowVoiceControls: getLocalStorageItemBool(
+    LocalStorageKey.ALWAYS_SHOW_VOICE_CONTROLS,
+    true
+  ),
+  hideOwnScreenShare: getLocalStorageItemBool(
+    LocalStorageKey.HIDE_OWN_SCREEN_SHARE,
+    false
+  )
+});
+
 const initialState: IServerState = {
+  ...loadVoicePreferences(),
   connected: false,
   connecting: false,
   reconnect: null,
@@ -155,21 +179,6 @@ const initialState: IServerState = {
   directMessages: [],
   pluginsMetadata: [],
   pluginCommands: {},
-  hideNonVideoParticipants: getLocalStorageItemBool(
-    LocalStorageKey.HIDE_NON_VIDEO_PARTICIPANTS,
-    false
-  ),
-  hidePausedStreams: getLocalStorageItemBool(
-    LocalStorageKey.HIDE_PAUSED_STREAMS
-  ),
-  showUserBannersInVoice: getLocalStorageItemBool(
-    LocalStorageKey.VOICE_CHAT_SHOW_USER_BANNERS,
-    true
-  ),
-  alwaysShowVoiceControls: getLocalStorageItemBool(
-    LocalStorageKey.ALWAYS_SHOW_VOICE_CONTROLS,
-    true
-  ),
   pluginComponents: {},
   pluginMessageComponents: {},
   pluginTabs: {},
@@ -177,11 +186,7 @@ const initialState: IServerState = {
   pluginCapabilityAccess: [],
   activePluginPage: undefined,
   dmsOpen: false,
-  threadsOpen: false,
-  hideOwnScreenShare: getLocalStorageItemBool(
-    LocalStorageKey.HIDE_OWN_SCREEN_SHARE,
-    false
-  )
+  threadsOpen: false
 };
 
 const closeMainViews = (state: IServerState) => {
@@ -195,11 +200,21 @@ export const serverSlice = createSlice({
   name: 'server',
   initialState,
   reducers: {
+    setVoicePreferences: (
+      state,
+      { payload }: PayloadAction<ReturnType<typeof loadVoicePreferences>>
+    ) => {
+      Object.assign(state, payload);
+    },
     resetState: (state) => {
       Object.assign(state, {
         ...initialState,
         info: state.info,
-        hidePausedStreams: state.hidePausedStreams
+        hideNonVideoParticipants: state.hideNonVideoParticipants,
+        hidePausedStreams: state.hidePausedStreams,
+        showUserBannersInVoice: state.showUserBannersInVoice,
+        alwaysShowVoiceControls: state.alwaysShowVoiceControls,
+        hideOwnScreenShare: state.hideOwnScreenShare
       });
     },
     setConnected: (state, action: PayloadAction<boolean>) => {
@@ -1088,4 +1103,4 @@ export const serverSlice = createSlice({
 const serverSliceActions = serverSlice.actions;
 const serverSliceReducer = serverSlice.reducer;
 
-export { serverSliceActions, serverSliceReducer };
+export { loadVoicePreferences, serverSliceActions, serverSliceReducer };

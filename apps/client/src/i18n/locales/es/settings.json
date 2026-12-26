@@ -650,6 +650,8 @@
   "sendTestNotification": "Enviar notificación de prueba",
   "testNotificationTitle": "Vibekord",
   "testNotificationBody": "Las notificaciones funcionan.",
+  "appearanceTab": "Apariencia",
+  "themeLabel": "Tema",
   "hotkeysTab": "Atajos de teclado",
   "hotkeysBridgeTitle": "Bridge",
   "hotkeysDesktopTitle": "Atajos",

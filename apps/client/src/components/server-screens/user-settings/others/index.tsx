@@ -1,4 +1,3 @@
-import { LanguageSwitcher } from '@/components/language-switcher';
 import { useSettingsForm } from '@/components/server-screens/settings-shell/use-settings-form';
 import {
   setAlwaysShowAllEmbeds,
@@ -281,10 +280,6 @@ const Others = memo(() => {
           checked={clippingDisabled}
           onCheckedChange={setClippingDisabled}
         />
-      </Group>
-
-      <Group label={t('languageLabel')} description={t('languageDesc')}>
-        <LanguageSwitcher />
       </Group>
     </SettingsSection>
   );

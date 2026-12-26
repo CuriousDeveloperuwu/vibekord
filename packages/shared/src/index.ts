@@ -1,4 +1,5 @@
 export * from './alerts';
+export * from './client-preferences';
 export * from './desktop';
 export * from './diagnostics';
 export * from './events';
@@ -15,6 +16,7 @@ export * from './statics';
 export * from './stream-quality-settings';
 export * from './tables';
 export * from './test-ids';
+export * from './theme-presets';
 export * from './trpc';
 export * from './type-utils';
 export * from './types';

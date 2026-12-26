@@ -1,6 +1,6 @@
 import { TestId } from '@sharkord/shared';
 import { AlertCircle, type LucideIcon } from 'lucide-react';
-import { memo, useCallback, type ReactNode } from 'react';
+import { Fragment, memo, useCallback, type ReactNode } from 'react';
 import { cn } from '../lib/utils';
 import { AlertDot } from './alert-dot';
 import { Separator } from './separator';
@@ -14,6 +14,8 @@ type TSettingsEntry = {
   logo?: string;
   error?: string;
   alert?: string;
+  // entries with the same group follow each other under one heading
+  group?: string;
 };
 
 type TSidebarEntryProps = {
@@ -89,13 +91,19 @@ const SettingsSidebar = memo(
           className
         )}
       >
-        {entries.map((entry) => (
-          <SidebarEntry
-            key={entry.id}
-            entry={entry}
-            isSelected={entry.id === selectedId}
-            onSelect={onSelect}
-          />
+        {entries.map((entry, index) => (
+          <Fragment key={entry.id}>
+            {entry.group && entry.group !== entries[index - 1]?.group && (
+              <h2 className="truncate px-3 pt-4 pb-1 text-xs font-semibold text-muted-foreground first:pt-1">
+                {entry.group}
+              </h2>
+            )}
+            <SidebarEntry
+              entry={entry}
+              isSelected={entry.id === selectedId}
+              onSelect={onSelect}
+            />
+          </Fragment>
         ))}
 
         {pluginEntries.length > 0 && (

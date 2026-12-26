@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import '../../../../packages/ui/src/themes.css';
 
 @source "../../../../packages/ui/src";
 
@@ -32,30 +33,8 @@
   --color-sidebar-primary: var(--sidebar-primary);
 }
 
-/* same tokens as the dark theme of apps/client, the shell is always dark */
 :root {
   --radius: 0.625rem;
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
 }
 
 @layer base {
@@ -74,7 +53,8 @@
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: #555 #2e2e2e;
+  scrollbar-color: var(--scrollbar-thumb-color-dark)
+    var(--scrollbar-track-color-dark);
 }
 
 ::-webkit-scrollbar {
@@ -83,16 +63,17 @@
 }
 
 ::-webkit-scrollbar-track {
-  background: #2e2e2e;
+  background: var(--scrollbar-track-color-dark);
   border-radius: 10px;
 }
 
 ::-webkit-scrollbar-thumb {
-  background-color: #555;
+  background-color: var(--scrollbar-thumb-color-dark);
   border-radius: 10px;
-  border: 2px solid #2e2e2e;
+  border: 2px solid transparent;
+  background-clip: content-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #888;
+  background-color: var(--scrollbar-thumb-hover-color-dark);
 }

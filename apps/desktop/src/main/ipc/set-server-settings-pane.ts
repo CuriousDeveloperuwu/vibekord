@@ -12,6 +12,7 @@ const setServerSettingsPaneCall = defineIpc({
       .object({
         id: z.string().min(1).max(512),
         mode: z.enum(['account', 'admin']),
+        section: z.string().min(1).max(250).nullable(),
         bounds: z.object({
           x: coordinate,
           y: coordinate,

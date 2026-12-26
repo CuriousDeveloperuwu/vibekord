@@ -1,8 +1,12 @@
 import { closeServerScreens } from '@/features/server-screens/actions';
 import { useServerScreenInfo } from '@/features/server-screens/hooks';
-import { useCan, useIsConnected } from '@/features/server/hooks';
+import {
+  useCan,
+  useIsConnected,
+  useUserSettingsPlugins
+} from '@/features/server/hooks';
 import { getDesktopApi } from '@/helpers/desktop-api';
-import { type TDesktopSettingsMode } from '@sharkord/shared';
+import { Permission, type TDesktopSettingsMode } from '@sharkord/shared';
 import { Spinner } from '@sharkord/ui';
 import {
   createElement,
@@ -50,7 +54,13 @@ const ServerScreensProvider = memo(() => {
 
   const isConnected = useIsConnected();
   const can = useCan();
+  const plugins = useUserSettingsPlugins();
   const [mode, setMode] = useState<TDesktopSettingsMode | null>(null);
+  const [section, setSection] = useState<string | null>(null);
+  const canAdminister = SERVER_SETTINGS_PERMISSIONS.some((permission) =>
+    can(permission)
+  );
+  const canUsePlugins = can(Permission.USE_PLUGINS);
 
   useEffect(() => {
     const desktopApi = getDesktopApi();
@@ -74,6 +84,28 @@ const ServerScreensProvider = memo(() => {
     };
   }, []);
 
+  useEffect(() => {
+    const desktopApi = getDesktopApi();
+
+    return desktopApi?.onServerSettingsSection?.(setSection);
+  }, []);
+
+  // lets the desktop app list these entries next to its own
+  useEffect(() => {
+    const report = getDesktopApi()?.setServerSettingsEntries;
+
+    if (!report || !isConnected) return;
+
+    report({
+      canAdminister,
+      plugins: canUsePlugins
+        ? plugins.map(({ pluginId, name }) => ({ id: pluginId, name }))
+        : []
+    });
+
+    return () => report(null);
+  }, [isConnected, canAdminister, canUsePlugins, plugins]);
+
   const showAccount = useCallback(() => setMode('account'), []);
   const showAdmin = useCallback(() => setMode('admin'), []);
   let component: JSX.Element | null = null;
@@ -92,16 +124,13 @@ const ServerScreensProvider = memo(() => {
   const embedded = mode !== null && isConnected;
 
   if (embedded) {
-    const canAdminister = SERVER_SETTINGS_PERMISSIONS.some((permission) =>
-      can(permission)
-    );
     if (mode === 'admin' && canAdminister) {
       component = (
         <ServerSettings
           isOpen
           embedded
           close={closeEmbeddedSettings}
-          switchSettings={showAccount}
+          switchSettings={section === null ? showAccount : undefined}
         />
       );
     } else {
@@ -110,7 +139,10 @@ const ServerScreensProvider = memo(() => {
           isOpen
           embedded
           close={closeEmbeddedSettings}
-          switchSettings={canAdminister ? showAdmin : undefined}
+          section={section ?? undefined}
+          switchSettings={
+            canAdminister && section === null ? showAdmin : undefined
+          }
         />
       );
     }

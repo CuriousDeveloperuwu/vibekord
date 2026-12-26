@@ -57,6 +57,10 @@ import {
 } from './toggle-performance-overlay';
 import { registerToggleRail, toggleRailCall } from './toggle-rail';
 import type { TIpcContext } from './types';
+import {
+  registerUpdateClientPreferences,
+  updateClientPreferencesCall
+} from './update-client-preferences';
 import { registerUpdateSettings, updateSettingsCall } from './update-settings';
 
 // the one list of ipc calls, the contract types and the registration both derive from it
@@ -76,6 +80,7 @@ const IPC_ROUTES = [
   [setServerSettingsPaneCall, registerSetServerSettingsPane],
   [confirmLeaveServerSettingsCall, registerConfirmLeaveServerSettings],
   [updateSettingsCall, registerUpdateSettings],
+  [updateClientPreferencesCall, registerUpdateClientPreferences],
   [getNativeEncoderReportCall, registerGetNativeEncoderReport],
   [cancelNativeEncoderBenchmarkCall, registerCancelNativeEncoderBenchmark],
   [openSettingsCall, registerOpenSettings],

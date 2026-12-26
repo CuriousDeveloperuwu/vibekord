@@ -10,6 +10,7 @@ import {
   getSuppressLocalAudioPlaybackSupport
 } from '@/helpers/get-display-media-support';
 import { isDesktopApp } from '@/helpers/is-desktop-app';
+import { onStorageChange } from '@/helpers/on-storage-change';
 import {
   getLocalStorageItemAsJSON,
   LocalStorageKey,
@@ -269,6 +270,37 @@ const DevicesProvider = memo(({ children }: TDevicesProviderProps) => {
       );
     },
     [globalMedia]
+  );
+
+  useEffect(
+    () =>
+      onStorageChange([LocalStorageKey.DEVICES_SETTINGS], () => {
+        if (!initializedRef.current) return;
+
+        const { stereoInput, microphoneBitrate, ...stream } = {
+          ...getDefaultDeviceSettings(),
+          ...getLocalStorageItemAsJSON<Partial<TDeviceSettings>>(
+            LocalStorageKey.DEVICES_SETTINGS
+          )
+        };
+        const next = {
+          ...devicesRef.current,
+          stereoInput,
+          microphoneBitrate: getValidAudioBitrate(
+            microphoneBitrate,
+            DEFAULT_MICROPHONE_BITRATE_KBPS
+          ),
+          screenAudioBitrate: getValidAudioBitrate(
+            stream.screenAudioBitrate,
+            DEFAULT_AUDIO_BITRATE_KBPS
+          ),
+          screenDegradationPreference: stream.screenDegradationPreference
+        };
+
+        devicesRef.current = next;
+        setDevices(next);
+      }),
+    []
   );
 
   useEffect(() => {

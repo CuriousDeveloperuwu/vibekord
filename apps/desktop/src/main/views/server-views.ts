@@ -9,12 +9,16 @@ import {
   MEDIA_DESKTOP_BRIDGE_VERSION,
   nativeCaptureSettings,
   parseBrowserDiagnostic,
+  parseClientPreferences,
   PREVIEW_DESKTOP_BRIDGE_VERSION,
   QUICK_DESKTOP_BRIDGE_VERSION,
   QUICK_STREAM_ACTION,
   SETTINGS_DESKTOP_BRIDGE_VERSION,
+  type TClientPreferences,
+  type TClientPreferencesPatch,
   type TDesktopConnectionState,
   type TDesktopMismatch,
+  type TDesktopSettingsEntries,
   type TDesktopUnreadState,
   type TSharedMediaPreferences
 } from '@sharkord/shared';
@@ -118,6 +122,20 @@ const unreadStateSchema = z.object({
 const connectionStateSchema = z.enum(DESKTOP_CONNECTION_STATES);
 
 const mismatchSchema = z.enum(DESKTOP_MISMATCHES);
+const clientPreferencesPatchSchema = z.record(
+  z.string(),
+  z.string().nullable()
+);
+const settingsEntriesSchema = z
+  .object({
+    canAdminister: z.boolean(),
+    plugins: z
+      .array(
+        z.object({ id: z.string().min(1).max(200), name: z.string().max(200) })
+      )
+      .max(100)
+  })
+  .nullable();
 
 const ERR_ABORTED = -3;
 // the dark background of the client, shown until its page paints instead of white
@@ -185,6 +203,15 @@ type TServerViewsOptions = {
   onOpenMediaSettings: () => void;
   onOpenServerSettings: () => void;
   onCloseServerSettings: () => void;
+  getClientPreferences: () => TClientPreferences | null;
+  onClientPreferencesOffer: (
+    serverId: string,
+    preferences: TClientPreferences
+  ) => void;
+  onClientPreferencesUpdate: (
+    serverId: string,
+    patch: TClientPreferencesPatch
+  ) => void;
 };
 
 // the shell is a view of its own so it can be drawn over the server views
@@ -205,7 +232,10 @@ const createServerViews = (
     getGlobalMediaPreferences,
     onOpenMediaSettings,
     onOpenServerSettings,
-    onCloseServerSettings
+    onCloseServerSettings,
+    getClientPreferences,
+    onClientPreferencesOffer,
+    onClientPreferencesUpdate
   }: TServerViewsOptions
 ) => {
   const views = new Map<string, WebContentsView>();
@@ -255,6 +285,9 @@ const createServerViews = (
   const connectedClients = new Set<string>();
   const vibekordServers = new Set<string>();
   const mismatches = new Map<string, TDesktopMismatch>();
+  const settingsEntries = new Map<string, TDesktopSettingsEntries>();
+  // interfaces that can draw their settings into the settings window
+  const settingsPaneIds = new Set<string>();
   // servers the bundled interface does not support, until the next start
   const serverClientIds = new Set<string>();
   let bundledClientEnabled = true;
@@ -739,10 +772,23 @@ const createServerViews = (
       isSameOrigin(server.url, frame.url);
     view.webContents.ipc.handle(
       BridgeChannel.GET_SERVER_SETTINGS_MODE,
+      (event) => {
+        if (!isCurrentServerFrame(event.senderFrame)) return null;
+
+        if (!settingsPaneIds.has(server.id)) {
+          settingsPaneIds.add(server.id);
+          changed();
+        }
+
+        return settingsPane?.id === server.id ? settingsPane.mode : null;
+      }
+    );
+    view.webContents.ipc.handle(
+      BridgeChannel.SERVER_SETTINGS_SECTION_CHANGED,
       (event) =>
         isCurrentServerFrame(event.senderFrame) &&
         settingsPane?.id === server.id
-          ? settingsPane.mode
+          ? settingsPane.section
           : null
     );
     view.webContents.ipc.handle(BridgeChannel.OPEN_SERVER_SETTINGS, (event) => {
@@ -1180,10 +1226,53 @@ const createServerViews = (
           isSameOrigin(server.url, href) &&
           new URL(href).pathname === '/';
 
-        event.returnValue =
+        const entry =
           isServerPage && usesBundledClient(server.id)
             ? getClientEntry()
             : null;
+
+        event.returnValue = entry && {
+          entry,
+          preferences: getClientPreferences()
+        };
+      }
+    );
+
+    // The interface of a server must not change settings of the app
+    const isBundledFrame = (frame: WebFrameMain | null) =>
+      usesBundledClient(server.id) && isCurrentServerFrame(frame);
+
+    view.webContents.ipc.on(
+      BridgeChannel.OFFER_CLIENT_PREFERENCES,
+      (event, preferences: unknown) => {
+        if (isBundledFrame(event.senderFrame))
+          onClientPreferencesOffer(
+            server.id,
+            parseClientPreferences(preferences)
+          );
+      }
+    );
+
+    view.webContents.ipc.on(
+      BridgeChannel.UPDATE_CLIENT_PREFERENCES,
+      (event, patch: unknown) => {
+        const parsed = clientPreferencesPatchSchema.safeParse(patch);
+
+        if (parsed.success && isBundledFrame(event.senderFrame))
+          onClientPreferencesUpdate(server.id, parsed.data);
+      }
+    );
+
+    view.webContents.ipc.on(
+      BridgeChannel.SET_SERVER_SETTINGS_ENTRIES,
+      (event, entries: unknown) => {
+        const parsed = settingsEntriesSchema.safeParse(entries);
+
+        if (!parsed.success || !isBundledFrame(event.senderFrame)) return;
+
+        if (parsed.data) settingsEntries.set(server.id, parsed.data);
+        else settingsEntries.delete(server.id);
+        changed();
       }
     );
 
@@ -1292,6 +1381,8 @@ const createServerViews = (
         connectedClients.delete(server.id);
         vibekordServers.delete(server.id);
         mismatches.delete(server.id);
+        settingsEntries.delete(server.id);
+        settingsPaneIds.delete(server.id);
         voiceServerIds.delete(server.id);
         leagueFollow.cancel();
         stopCapture();
@@ -1849,8 +1940,11 @@ const createServerViews = (
 
   const setSettingsPane = (pane: typeof settingsPane, visible: boolean) => {
     const previous = settingsPane;
-    if (previous?.id !== pane?.id || previous?.mode !== pane?.mode)
-      settingsDirty = false;
+    const isSamePane =
+      previous?.id === pane?.id &&
+      previous?.mode === pane?.mode &&
+      previous?.section === pane?.section;
+    if (!isSamePane) settingsDirty = false;
     settingsPane = pane;
     showSettingsPane = visible;
 
@@ -1866,7 +1960,11 @@ const createServerViews = (
     if (pane) {
       const view = getOrCreateView(pane.server);
       if (!visible) view.setVisible(false);
-      if (previous?.id !== pane.id || previous.mode !== pane.mode) {
+      if (!isSamePane) {
+        view.webContents.send(
+          BridgeChannel.SERVER_SETTINGS_SECTION_CHANGED,
+          pane.section
+        );
         view.webContents.send(
           BridgeChannel.SERVER_SETTINGS_MODE_CHANGED,
           pane.mode
@@ -1966,6 +2064,23 @@ const createServerViews = (
     }
   };
 
+  const setClientPreferences = (
+    preferences: TClientPreferences,
+    exceptId?: string
+  ) => {
+    for (const [id, view] of views) {
+      if (id !== exceptId && usesBundledClient(id))
+        view.webContents.send(
+          BridgeChannel.CLIENT_PREFERENCES_CHANGED,
+          preferences
+        );
+    }
+  };
+
+  const getSettingsEntries = () => Object.fromEntries(settingsEntries);
+
+  const getSettingsPaneIds = () => [...settingsPaneIds];
+
   const setBundledClientEnabled = (value: boolean) => {
     if (bundledClientEnabled === value) return;
 
@@ -2001,7 +2116,10 @@ const createServerViews = (
     getVoiceServerId,
     setBackgroundThrottled,
     setSpellcheckEnabled,
-    setBundledClientEnabled
+    setBundledClientEnabled,
+    setClientPreferences,
+    getSettingsEntries,
+    getSettingsPaneIds
   };
 };
 

@@ -1,4 +1,4 @@
-import type { TDesktopUnreadState } from '@sharkord/shared';
+import type { TClientPreferences, TDesktopUnreadState } from '@sharkord/shared';
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
@@ -50,6 +50,10 @@ const createFakeViews = () => {
     throttled: [] as boolean[],
     spellcheck: [] as boolean[],
     reloaded: [] as string[],
+    preferences: [] as {
+      preferences: TClientPreferences;
+      exceptId?: string;
+    }[],
     dirty: false,
     settingsPanes: [] as { id: string | null; visible: boolean }[]
   };
@@ -81,7 +85,13 @@ const createFakeViews = () => {
     getVibekordServers: () => [],
     setBackgroundThrottled: (value: boolean) => calls.throttled.push(value),
     setSpellcheckEnabled: (value: boolean) => calls.spellcheck.push(value),
-    setBundledClientEnabled: () => {}
+    setBundledClientEnabled: () => {},
+    getSettingsEntries: () => ({}),
+    getSettingsPaneIds: () => [],
+    setClientPreferences: (
+      preferences: TClientPreferences,
+      exceptId?: string
+    ) => calls.preferences.push({ preferences, exceptId })
   } as unknown as TServerViews;
 
   return { views, calls };
@@ -137,6 +147,7 @@ describe('server controller', () => {
     controller.setServerSettingsPane({
       id: 'second',
       mode: 'account',
+      section: 'profile',
       bounds: { x: 300, y: 120, width: 500, height: 600 }
     });
     expect(controller.getState().selectedId).toBe('first');
@@ -197,8 +208,60 @@ describe('server controller', () => {
       unread: {},
       vibekordServers: [],
       statuses: {},
+      settingsEntries: {},
+      settingsPaneIds: [],
       allowedLinkSchemes: []
     });
+  });
+
+  test('the server in use hands its personal settings to all others once', async () => {
+    const { controller, calls } = create();
+
+    await controller.add(startServer('one', 'One'));
+    await controller.add(startServer('two', 'Two'));
+    expect(controller.getClientPreferences()).toBeNull();
+
+    // a choice in the app comes before the settings of any server
+    controller.updateClientPreferences({ 'vibekord-theme': 'ocean' });
+    expect(calls.preferences).toEqual([]);
+
+    controller.offerClientPreferences('one', {
+      'sharkord-disable-embeds': 'true'
+    });
+    expect(controller.getClientPreferences()).toBeNull();
+
+    controller.offerClientPreferences('two', {
+      'vibekord-theme': 'rose',
+      'sharkord-mic-mode': 'push-to-talk'
+    });
+    const expected = {
+      'vibekord-theme': 'ocean',
+      'sharkord-mic-mode': 'push-to-talk'
+    };
+    expect(controller.getClientPreferences()).toEqual(expected);
+    expect(calls.preferences).toEqual([{ preferences: expected }]);
+
+    controller.select('one');
+    controller.offerClientPreferences('one', { 'vibekord-theme': 'ember' });
+    expect(controller.getClientPreferences()).toEqual(expected);
+  });
+
+  test('personal settings follow a change on any server and survive a restart', async () => {
+    const { controller, calls } = create();
+
+    await controller.add(startServer('one', 'One'));
+    controller.offerClientPreferences('one', {});
+    calls.preferences.length = 0;
+
+    controller.updateClientPreferences({ 'vibekord-theme': 'forest' }, 'one');
+    controller.updateClientPreferences({ 'vibekord-theme': 'forest' }, 'one');
+    controller.updateClientPreferences({ 'sharkord-token': 'secret' }, 'one');
+
+    const expected = { 'vibekord-theme': 'forest' };
+    expect(calls.preferences).toEqual([
+      { preferences: expected, exceptId: 'one' }
+    ]);
+    expect(create().controller.getClientPreferences()).toEqual(expected);
   });
 
   test('every server is listed with the status of its view', async () => {

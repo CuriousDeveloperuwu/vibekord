@@ -650,6 +650,8 @@
   "sendTestNotification": "Odeslat testovací oznámení",
   "testNotificationTitle": "Vibekord",
   "testNotificationBody": "Oznámení fungují.",
+  "appearanceTab": "Vzhled",
+  "themeLabel": "Motiv",
   "hotkeysTab": "Klávesové zkratky",
   "hotkeysBridgeTitle": "Bridge",
   "hotkeysDesktopTitle": "Klávesové zkratky",

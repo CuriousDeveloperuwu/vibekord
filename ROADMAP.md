@@ -423,8 +423,9 @@ See the [streaming benchmark procedure](docs/streaming-audit-0059.md),
 ## One interface for every server
 
 The desktop app can run its own client on Sharkord and Vibekord servers, see
-[Bundled client](docs/bundled-client.md). Next: settings that belong to the app
-instead of a server in one window, then a shared profile.
+[Bundled client](docs/bundled-client.md). App and account settings share one
+window, personal preferences and theme presets apply to every server. Later: a
+shared profile and custom colors.
 
 ## Performance follow-up
 

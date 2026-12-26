@@ -22,6 +22,7 @@ type TSettingsShellProps = {
   switchSettings?: () => void;
   embedded?: boolean;
   initialEntryId?: string;
+  contentOnly?: boolean;
 };
 
 const NO_ENTRIES: TSettingsEntry[] = [];
@@ -35,7 +36,8 @@ const SettingsShell = memo(
     switchSettings,
     embedded,
     pluginEntries = NO_ENTRIES,
-    initialEntryId
+    initialEntryId,
+    contentOnly
   }: TSettingsShellProps) => {
     const { t } = useTranslation('settings');
     const [selectedId, setSelectedId] = useState(
@@ -120,6 +122,28 @@ const SettingsShell = memo(
       return () => document.removeEventListener('keydown', handleKeyDown);
     }, [handleClose, isModViewOpen, isDialogOpen]);
 
+    const footer = form?.isDirty && (
+      <SaveBar isSaving={form.isSaving} save={form.save} />
+    );
+
+    if (contentOnly) {
+      return (
+        <SettingsFormContext.Provider value={setForm}>
+          <SettingsNavigateContext.Provider value={handleSelect}>
+            <div
+              key={selectedEntry?.id}
+              className="h-dvh overflow-y-auto bg-background text-foreground"
+            >
+              <div className="mx-auto max-w-4xl space-y-6 p-4 md:p-6">
+                {selectedEntry?.content}
+              </div>
+              {footer}
+            </div>
+          </SettingsNavigateContext.Provider>
+        </SettingsFormContext.Provider>
+      );
+    }
+
     return (
       <SettingsFormContext.Provider value={setForm}>
         <SettingsNavigateContext.Provider value={handleSelect}>
@@ -137,11 +161,7 @@ const SettingsShell = memo(
                 </Button>
               )
             }
-            footer={
-              form?.isDirty && (
-                <SaveBar isSaving={form.isSaving} save={form.save} />
-              )
-            }
+            footer={footer}
           >
             {selectedEntry?.content}
           </SettingsLayout>

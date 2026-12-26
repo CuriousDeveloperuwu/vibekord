@@ -19,13 +19,14 @@ import { Routing } from './components/routing/index.tsx';
 import { ServerScreensProvider } from './components/server-screens/index.tsx';
 import { ThemeProvider } from './components/theme-provider/index.tsx';
 import { VolumeControlProvider } from './components/voice-provider/volume-control-context';
+import { syncPreferences } from './features/preferences.ts';
 import { exposePluginStore } from './features/server/plugins/plugin-store.ts';
 import { store } from './features/store.ts';
 import { initializeBrowserDiagnostics } from './helpers/browser-diagnostics';
 import { exposeLibs, exposeReact } from './helpers/exposes.ts';
 import { isDebug } from './helpers/is-debug.ts';
 import { reloadOnStaleChunk } from './helpers/reload-on-stale-chunk.ts';
-import { LocalStorageKey } from './helpers/storage.ts';
+import { initializeSharedPreferences } from './helpers/shared-preferences.ts';
 import './index.css';
 
 initializeBrowserDiagnostics();
@@ -33,15 +34,14 @@ reloadOnStaleChunk();
 exposeReact();
 exposeLibs();
 exposePluginStore();
+syncPreferences();
+initializeSharedPreferences();
 
 await i18nReady;
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <ThemeProvider
-      defaultTheme="dark"
-      storageKey={LocalStorageKey.VITE_UI_THEME}
-    >
+    <ThemeProvider>
       <GlobalErrorBoundary>
         <DebugInfo />
         <Toaster />

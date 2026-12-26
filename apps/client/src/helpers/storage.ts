@@ -1,6 +1,6 @@
 export enum LocalStorageKey {
   IDENTITY = 'sharkord-identity',
-  VITE_UI_THEME = 'vite-ui-theme',
+  THEME = 'vibekord-theme',
   DEVICES_SETTINGS = 'sharkord-devices-settings',
   FLOATING_CARD_POSITION = 'sharkord-floating-card-position',
   RIGHT_SIDEBAR_STATE = 'sharkord-right-sidebar-state',
@@ -76,11 +76,19 @@ const readItem = (kind: 'local' | 'session', key: string): string | null => {
   }
 };
 
+let writeListener: ((key: string) => void) | undefined;
+
+// for settings that are also kept outside of this origin
+const setStorageWriteListener = (listener: (key: string) => void) => {
+  writeListener = listener;
+};
+
 const writeItem = (kind: 'local' | 'session', key: string, value: string) => {
   try {
     const storage = kind === 'local' ? localStorage : sessionStorage;
 
     storage.setItem(key, value);
+    if (kind === 'local') writeListener?.(key);
   } catch {
     // storage is unavailable, the value just does not persist
   }
@@ -91,6 +99,7 @@ const deleteItem = (kind: 'local' | 'session', key: string) => {
     const storage = kind === 'local' ? localStorage : sessionStorage;
 
     storage.removeItem(key);
+    if (kind === 'local') writeListener?.(key);
   } catch {
     // storage is unavailable, nothing to remove
   }
@@ -187,5 +196,6 @@ export {
   setLocalStorageItem,
   setLocalStorageItemAsJSON,
   setLocalStorageItemBool,
-  setSessionStorageItem
+  setSessionStorageItem,
+  setStorageWriteListener
 };

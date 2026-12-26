@@ -132,16 +132,21 @@ export default async (input) => findPath(input);
 // server/index.js
 const worker = ctx.workers.create('server/pathfinder.js', {
   memoryLimitMb: 256,
-  timeoutMs: 5_000
+  timeoutMs: 5_000,
+  idleMs: 5 * 60_000
 });
 const path = await worker.run({ from, to });
 ```
 
 - A process of its own, so a long calculation does not hold up the server. One
   run at a time per worker, at most four workers per plugin.
-- Above a limit the process is killed and `run` rejects. The next run starts a
-  new one. A minute without work and unloading the plugin end it too. Keep no
-  state in it.
+- Above a limit the process is killed and `run` rejects. `idleMs` without work
+  (a minute by default, at most ten) and unloading the plugin end it too.
+- `run` starts a new process by itself. `worker.start()` does it ahead of time
+  and starts `idleMs` over, for example when a message from the client says that
+  the player is back: `ctx.clients.onMessage(() => worker.start())`.
+- A new process knows nothing of the old one. Pass what a run needs as its
+  input.
 - Input and result are copied, the environment of the server is not passed on.
 - It is not a sandbox. The file can use the disk and the network.
 - The file is not part of the server bundle, so your build has to emit it.

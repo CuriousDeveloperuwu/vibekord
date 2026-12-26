@@ -15,7 +15,9 @@ const MAX_MEMORY_LIMIT_MB = 2_048;
 const DEFAULT_TIMEOUT_MS = 30_000;
 const MAX_TIMEOUT_MS = 10 * 60_000;
 const START_TIMEOUT_MS = 10_000;
-const IDLE_TIMEOUT_MS = 60_000;
+const DEFAULT_IDLE_MS = 60_000;
+const MIN_IDLE_MS = 1_000;
+const MAX_IDLE_MS = 10 * 60_000;
 
 // the environment of the server can hold secrets, so only what a process needs is passed on
 const PASSED_ENV = [
@@ -29,7 +31,9 @@ const PASSED_ENV = [
 ];
 
 type TRun = {
-  input: unknown;
+  // only gets the process ready, without calling the plugin
+  startOnly?: boolean;
+  input?: unknown;
   timeoutMs: number;
   signal?: AbortSignal;
   resolve: (result: unknown) => void;
@@ -87,13 +91,22 @@ class PluginWorker {
     private readonly cwd: string,
     private readonly memoryLimitMb: number,
     private readonly timeoutMs: number,
+    private readonly idleMs: number,
     private readonly onStop: () => void
   ) {}
 
   public run = (
     input: unknown,
     { timeoutMs = this.timeoutMs, signal }: TPluginWorkerRunOptions = {}
-  ) =>
+  ) => {
+    return this.enqueue({ input, timeoutMs, signal });
+  };
+
+  public start = async () => {
+    await this.enqueue({ startOnly: true, timeoutMs: this.timeoutMs });
+  };
+
+  private enqueue = (run: Omit<TRun, 'resolve' | 'reject'>) =>
     new Promise<unknown>((resolve, reject) => {
       if (this.stopped) throw new Error('The worker was stopped.');
 
@@ -101,9 +114,9 @@ class PluginWorker {
         throw new Error(`A worker queues at most ${MAX_QUEUED_RUNS} runs.`);
       }
 
-      assertRange('timeoutMs', timeoutMs, 1, MAX_TIMEOUT_MS);
+      assertRange('timeoutMs', run.timeoutMs, 1, MAX_TIMEOUT_MS);
 
-      this.queue.push({ input, timeoutMs, signal, resolve, reject });
+      this.queue.push({ ...run, resolve, reject });
       this.work();
     });
 
@@ -139,13 +152,13 @@ class PluginWorker {
     if (this.process) {
       this.idleTimer = setTimeout(
         () => this.endProcess(new Error('The worker was idle.')),
-        IDLE_TIMEOUT_MS
+        this.idleMs
       );
       this.idleTimer.unref();
     }
   };
 
-  private execute = async ({ input, timeoutMs, signal }: TRun) => {
+  private execute = async ({ startOnly, input, timeoutMs, signal }: TRun) => {
     signal?.throwIfAborted();
 
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -163,7 +176,7 @@ class PluginWorker {
     signal?.addEventListener('abort', abort);
 
     try {
-      const host = (this.process ??= this.start());
+      const host = (this.process ??= this.spawn());
       const limitTime = (limitMs: number, message: string) => {
         clearTimeout(timer);
         timer = setTimeout(() => this.endProcess(new Error(message)), limitMs);
@@ -172,6 +185,8 @@ class PluginWorker {
       limitTime(START_TIMEOUT_MS, 'The worker did not start in time.');
 
       await Promise.race([host.ready, interrupted]);
+
+      if (startOnly) return undefined;
 
       limitTime(timeoutMs, `The run exceeded its limit of ${timeoutMs}ms.`);
 
@@ -208,7 +223,7 @@ class PluginWorker {
     this.fail?.(error);
   };
 
-  private start = (): TProcess => {
+  private spawn = (): TProcess => {
     const { promise, resolve } = Promise.withResolvers<void>();
 
     const child = Bun.spawn(
@@ -274,7 +289,8 @@ class PluginWorkers {
     file: string,
     {
       memoryLimitMb = DEFAULT_MEMORY_LIMIT_MB,
-      timeoutMs = DEFAULT_TIMEOUT_MS
+      timeoutMs = DEFAULT_TIMEOUT_MS,
+      idleMs = DEFAULT_IDLE_MS
     }: TPluginWorkerOptions = {}
   ): TPluginWorker<TInput, TResult> => {
     if (this.unloaded) throw new Error('The plugin is no longer active.');
@@ -291,6 +307,8 @@ class PluginWorkers {
     );
     assertRange('timeoutMs', timeoutMs, 1, MAX_TIMEOUT_MS);
 
+    assertRange('idleMs', idleMs, MIN_IDLE_MS, MAX_IDLE_MS);
+
     const entryPath = path.resolve(this.pluginPath, file);
 
     if (!entryPath.startsWith(path.resolve(this.pluginPath) + path.sep)) {
@@ -302,6 +320,7 @@ class PluginWorkers {
       this.pluginPath,
       memoryLimitMb,
       timeoutMs,
+      idleMs,
       () => this.workers.delete(worker)
     );
 
@@ -309,6 +328,7 @@ class PluginWorkers {
 
     return {
       run: (input, options) => worker.run(input, options) as Promise<TResult>,
+      start: worker.start,
       stop: worker.stop
     };
   };

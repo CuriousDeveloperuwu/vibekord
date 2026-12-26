@@ -111,12 +111,45 @@ describe('plugin workers', () => {
     expect(() => workers.create('loop.js')).toThrow('no longer active');
   });
 
+  test('should end when idle, unless it is started again in time', async () => {
+    const worker = create<{ a: number; b: number }, { runs: number }>(
+      'add.js',
+      { idleMs: 1_000 }
+    );
+    const run = async () => {
+      const { runs } = await worker.run({ a: 1, b: 1 });
+
+      return runs;
+    };
+
+    await worker.start();
+    expect(await run()).toBe(1);
+
+    await Bun.sleep(700);
+    await worker.start();
+    await Bun.sleep(700);
+    expect(await run()).toBe(2);
+
+    // a new process counts from the beginning
+    await Bun.sleep(1_300);
+    expect(await run()).toBe(1);
+  });
+
+  test('should report a file that cannot start', async () => {
+    await expect(create('nothing.js').start()).rejects.toThrow(
+      'default export'
+    );
+  });
+
   test('should refuse files outside the plugin and limits out of range', () => {
     workers = new PluginWorkers(pluginPath);
 
     expect(() => workers.create('../other/index.js')).toThrow('inside');
     expect(() => workers.create('add.js', { memoryLimitMb: 8 })).toThrow(
       'memoryLimitMb'
+    );
+    expect(() => workers.create('add.js', { idleMs: 600_001 })).toThrow(
+      'idleMs must be from 1000 to 600000'
     );
     expect(() => workers.create('add.js', { timeoutMs: 0 })).toThrow(
       'timeoutMs'

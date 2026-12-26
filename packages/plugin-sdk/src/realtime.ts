@@ -78,6 +78,11 @@ export type TPluginWorkerOptions = {
   memoryLimitMb?: number;
   /** the limit of one run. 30 seconds by default, at most ten minutes. */
   timeoutMs?: number;
+  /**
+   * How long the process stays after its last run. 60 seconds by default, from one
+   * second to ten minutes. It holds its memory for that long.
+   */
+  idleMs?: number;
 };
 
 export type TPluginWorkerRunOptions = {
@@ -89,6 +94,12 @@ export type TPluginWorkerRunOptions = {
 export type TPluginWorker<TInput = unknown, TResult = unknown> = {
   /** queued behind earlier runs of this worker. rejects when a limit is hit. */
   run: (input: TInput, options?: TPluginWorkerRunOptions) => Promise<TResult>;
+  /**
+   * Gets the process ready and starts `idleMs` over, so the next `run` does not
+   * wait for the file to load. Queued like a run, does not call the function of
+   * the file.
+   */
+  start: () => Promise<void>;
   /** ends the process and rejects whatever is still running or queued. */
   stop: () => void;
 };
@@ -99,8 +110,8 @@ export type TPluginWorkers = {
    * calculation blocks nobody. `file` is relative to the plugin, for example
    * `server/pathfinder.js`. Input and result are copied. At most four workers.
    *
-   * A run above a limit ends the process, and so does a minute without work. The
-   * next run starts a new one, so keep no state in the file.
+   * A run above a limit ends the process, and so does `idleMs` without work. The
+   * next run starts a new one by itself, so keep no state in the file.
    *
    * This guards against runaway code, it is not a sandbox: the file can still
    * reach the disk and the network.

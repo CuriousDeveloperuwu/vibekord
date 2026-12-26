@@ -188,6 +188,8 @@
     "autoUpdate": "自动安装更新",
     "autoUpdateDescription": "在后台下载应用的新版本，并在准备就绪时提示重启。",
     "performance": "性能",
+    "bundledClient": "在所有服务器上使用 Vibekord 界面",
+    "bundledClientDescription": "Vibekord 功能在 Sharkord 服务器上同样可用。关闭后将使用各服务器自带的界面。",
     "spellcheck": "拼写检查",
     "spellcheckDescription": "输入时为拼写错误的单词添加下划线。如果你使用词典不支持的语言书写，请关闭此项。",
     "throttleHiddenServers": "限制隐藏的服务器",

@@ -1,9 +1,10 @@
+import { getClientAssetUrl } from '../bundled-client';
 import {
   createWorkletLoader,
   isAudioWorkletSupported
 } from './create-worklet-loader';
 
-const RNNOISE_WORKLET_URL = '/rnnoise/rnnoise-bundle.js';
+const RNNOISE_WORKLET_URL = getClientAssetUrl('rnnoise/rnnoise-bundle.js');
 const RNNOISE_WORKLET_NAME = 'RnnoiseProcessor';
 const RNNOISE_SAMPLE_RATE = 48000;
 const RNNOISE_READY_TIMEOUT_MS = 10000;

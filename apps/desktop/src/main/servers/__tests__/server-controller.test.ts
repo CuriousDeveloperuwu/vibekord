@@ -80,7 +80,8 @@ const createFakeViews = () => {
     getUnread: () => calls.unread,
     getVibekordServers: () => [],
     setBackgroundThrottled: (value: boolean) => calls.throttled.push(value),
-    setSpellcheckEnabled: (value: boolean) => calls.spellcheck.push(value)
+    setSpellcheckEnabled: (value: boolean) => calls.spellcheck.push(value),
+    setBundledClientEnabled: () => {}
   } as unknown as TServerViews;
 
   return { views, calls };

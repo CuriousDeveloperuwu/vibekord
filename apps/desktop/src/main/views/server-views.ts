@@ -96,6 +96,7 @@ import {
 } from '../screen-share/windows-application-audio';
 import type { TMediaAccessScope } from '../servers/confirm-media-access';
 import { checkForUpdatesIfStale } from '../updater/auto-updater';
+import { getClientEntry, installBundledClient } from './bundled-client';
 import { classifyLink } from './classify-link';
 import {
   isSameOrigin,
@@ -254,6 +255,13 @@ const createServerViews = (
   const connectedClients = new Set<string>();
   const vibekordServers = new Set<string>();
   const mismatches = new Map<string, TDesktopMismatch>();
+  // servers the bundled interface does not support, until the next start
+  const serverClientIds = new Set<string>();
+  let bundledClientEnabled = true;
+  const usesBundledClient = (id: string) =>
+    bundledClientEnabled &&
+    !serverClientIds.has(id) &&
+    getClientEntry() !== null;
   const waiters = new Set<() => void>();
   const favicons = new Map<string, string>();
   // insertion ordered, the last one joined voice most recently
@@ -340,6 +348,10 @@ const createServerViews = (
     const serverSession = session.fromPartition(getPartition(server.id));
 
     serverSession.setSpellCheckerEnabled(spellcheckEnabled);
+
+    installBundledClient(serverSession, server.url, () =>
+      usesBundledClient(server.id)
+    );
 
     registerServerViewPermissions({
       serverSession,
@@ -1160,6 +1172,35 @@ const createServerViews = (
     view.webContents.on('destroyed', stopCapture);
     view.webContents.on('render-process-gone', stopCapture);
 
+    view.webContents.ipc.on(
+      BridgeChannel.GET_BUNDLED_CLIENT,
+      (event, href: unknown) => {
+        const isServerPage =
+          typeof href === 'string' &&
+          isSameOrigin(server.url, href) &&
+          new URL(href).pathname === '/';
+
+        event.returnValue =
+          isServerPage && usesBundledClient(server.id)
+            ? getClientEntry()
+            : null;
+      }
+    );
+
+    view.webContents.ipc.on(BridgeChannel.USE_SERVER_CLIENT, (event) => {
+      if (
+        event.senderFrame !== view.webContents.mainFrame ||
+        !usesBundledClient(server.id)
+      )
+        return;
+
+      serversLogger.info('using the interface of the server', {
+        serverId: server.id
+      });
+      serverClientIds.add(server.id);
+      view.webContents.loadURL(server.url).catch(() => {});
+    });
+
     view.webContents.ipc.on(BridgeChannel.CLIENT_CONNECTED, () => {
       connectedClients.add(server.id);
       changed();
@@ -1925,6 +1966,17 @@ const createServerViews = (
     }
   };
 
+  const setBundledClientEnabled = (value: boolean) => {
+    if (bundledClientEnabled === value) return;
+
+    bundledClientEnabled = value;
+    serverClientIds.clear();
+
+    for (const view of views.values()) {
+      view.webContents.reload();
+    }
+  };
+
   win.contentView.addChildView(shellView);
 
   win.on('resize', layout);
@@ -1948,7 +2000,8 @@ const createServerViews = (
     getVibekordServers,
     getVoiceServerId,
     setBackgroundThrottled,
-    setSpellcheckEnabled
+    setSpellcheckEnabled,
+    setBundledClientEnabled
   };
 };
 

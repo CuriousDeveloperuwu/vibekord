@@ -188,6 +188,8 @@
     "autoUpdate": "Instalar actualizaciones automáticamente",
     "autoUpdateDescription": "Descarga nuevas versiones de la app en segundo plano y pide reiniciar cuando una esté lista.",
     "performance": "Rendimiento",
+    "bundledClient": "Usar la interfaz de Vibekord en todas partes",
+    "bundledClientDescription": "Las funciones de Vibekord también funcionan en servidores Sharkord. Desactívalo para usar la interfaz que ofrece cada servidor.",
     "spellcheck": "Corrector ortográfico",
     "spellcheckDescription": "Subraya las palabras mal escritas mientras escribes. Desactívalo si escribes en un idioma que el diccionario no conoce.",
     "throttleHiddenServers": "Limitar servidores ocultos",

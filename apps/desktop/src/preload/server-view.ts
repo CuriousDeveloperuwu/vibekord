@@ -16,10 +16,19 @@ import {
 } from '@sharkord/shared';
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import { BridgeChannel } from '../shared/bridge-channels';
+import type { TBundledClientEntry } from '../shared/bundled-client';
+import { installBundledClient } from './install-bundled-client';
 import {
   installLocalScreenCapture,
   type TLocalCaptureApi
 } from './install-local-screen-capture';
+
+const bundledClient = ipcRenderer.sendSync(
+  BridgeChannel.GET_BUNDLED_CLIENT,
+  window.location.href
+) as TBundledClientEntry | null;
+
+if (bundledClient) installBundledClient(bundledClient);
 
 let mediaBridgeVersion: number = LEGACY_DESKTOP_BRIDGE_VERSION;
 
@@ -58,6 +67,7 @@ const bridge: TDesktopBridge = {
       currentSourceId
     ),
   endLeagueCapture: () => ipcRenderer.invoke(BridgeChannel.END_LEAGUE_CAPTURE),
+  useServerClient: () => ipcRenderer.send(BridgeChannel.USE_SERVER_CLIENT),
   onNativePreviewPacket: (listener) => {
     if (mediaBridgeVersion < PREVIEW_DESKTOP_BRIDGE_VERSION) return () => {};
     const receive = (_event: IpcRendererEvent, packet: TNativePreviewPacket) =>

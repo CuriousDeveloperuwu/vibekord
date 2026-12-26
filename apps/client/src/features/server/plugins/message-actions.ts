@@ -1,4 +1,5 @@
 import { uploadFiles } from '@/helpers/upload-file';
+import { setMessagePinned } from '@/lib/server-compatibility';
 import { getTRPCClient } from '@/lib/trpc';
 import {
   prepareMessageHtml,
@@ -89,6 +90,6 @@ export const messageActions: TPluginMessageActions = {
   setMessagePinned: async (messageId, pinned) => {
     const trpc = getTRPCClient();
 
-    await trpc.messages.setPinned.mutate({ messageId, pinned });
+    await setMessagePinned(trpc, { messageId, pinned });
   }
 };

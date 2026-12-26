@@ -22,6 +22,7 @@ const desktopSettingsSchema = z.strictObject({
   screenShareEngine: z.enum(['chromium', 'obs']).optional(),
   nativeEncoderBackend: z.enum(NATIVE_ENCODER_SELECTIONS).optional(),
   spellcheck: z.boolean(),
+  bundledClient: z.boolean(),
   diagnosticLogLevel: z.enum(diagnosticLevels).optional(),
   globalMedia: z
     .custom<TGlobalMediaPreferences>(
@@ -44,7 +45,8 @@ const DEFAULT_SETTINGS: TDesktopSettings = {
   autoUpdate: true,
   captureAllAudioOutputs: false,
   gpuEncoding: true,
-  spellcheck: true
+  spellcheck: true,
+  bundledClient: true
 };
 
 // release assets and installed desktop versions use the stable and rc.N forms

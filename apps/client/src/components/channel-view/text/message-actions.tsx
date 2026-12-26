@@ -11,6 +11,7 @@ import { openThreadSidebar } from '@/features/app/actions';
 import { useIsShiftHeld } from '@/features/app/hooks';
 import { requestConfirmation } from '@/features/dialogs/actions';
 import { useCustomEmojis } from '@/features/server/emojis/hooks';
+import { setMessagePinned } from '@/lib/server-compatibility';
 import { getTRPCClient } from '@/lib/trpc';
 import { cn } from '@/lib/utils';
 import { Permission, PluginSlot, TestId } from '@sharkord/shared';
@@ -163,7 +164,7 @@ const MessageActions = memo(
       const trpc = getTRPCClient();
 
       try {
-        await trpc.messages.setPinned.mutate({ messageId, pinned: !isPinned });
+        await setMessagePinned(trpc, { messageId, pinned: !isPinned });
 
         toast.success(t('messagePinToggled'));
       } catch (error) {

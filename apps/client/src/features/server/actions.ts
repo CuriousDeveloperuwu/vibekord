@@ -1,10 +1,16 @@
 import { Dialog } from '@/components/dialogs/dialogs';
 import { logDebug } from '@/helpers/browser-logger';
+import { isBundledClient } from '@/helpers/bundled-client';
+import { getDesktopApi } from '@/helpers/desktop-api';
 import { getServerHost } from '@/helpers/get-file-url';
 import { playSound } from '@/helpers/sounds';
 import { pushVoiceDebugEvent } from '@/helpers/voice-debug';
 import { i18n } from '@/i18n';
 import { createReconnectLoop } from '@/lib/reconnect-loop';
+import {
+  canUseBundledClient,
+  setServerVersion
+} from '@/lib/server-compatibility';
 import { cleanup, closeClient, connectToTRPC, getTRPCClient } from '@/lib/trpc';
 import {
   captureConnectionGuard,
@@ -100,7 +106,24 @@ export const connect = async () => {
     if (!isCurrent()) return false;
     rememberVibekordOffer(attempt, handshakeHash, vibekordOffer);
 
-    if (!import.meta.env.DEV && serverVersion !== VITE_APP_VERSION) {
+    setServerVersion(serverVersion);
+
+    const leaveBundledClient = isBundledClient()
+      ? getDesktopApi()?.useServerClient
+      : undefined;
+
+    if (leaveBundledClient) {
+      const isSupported = canUseBundledClient(
+        serverVersion,
+        VITE_APP_VERSION,
+        !!vibekordOffer
+      );
+
+      if (!isSupported) {
+        leaveBundledClient();
+        return true;
+      }
+    } else if (!import.meta.env.DEV && serverVersion !== VITE_APP_VERSION) {
       openDialog(Dialog.SERVER_UPDATED);
       return true;
     }

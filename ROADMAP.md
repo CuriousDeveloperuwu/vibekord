@@ -420,6 +420,12 @@ See the [streaming benchmark procedure](docs/streaming-audit-0059.md),
 [Firefox audio audit](docs/opus-firefox-0066.md) and
 [resource and performance measurements](docs/performance-0083.md).
 
+## One interface for every server
+
+The desktop app can run its own client on Sharkord and Vibekord servers, see
+[Bundled client](docs/bundled-client.md). Next: settings that belong to the app
+instead of a server in one window, then a shared profile.
+
 ## Performance follow-up
 
 RC1 of 0.0.35 adds voice recovery, encoder-measured OBS statistics and a direct

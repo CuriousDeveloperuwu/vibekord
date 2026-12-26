@@ -23,6 +23,8 @@ enum BridgeChannel {
   PREPARE_LEAGUE_CAPTURE = 'league-capture:prepare',
   GET_LEAGUE_CAPTURE_TARGET = 'league-capture:target',
   END_LEAGUE_CAPTURE = 'league-capture:end',
+  GET_BUNDLED_CLIENT = 'client:get-bundled',
+  USE_SERVER_CLIENT = 'client:use-server',
   NATIVE_PREVIEW_PACKET = 'native-capture:preview-packet',
   NATIVE_CAPTURE_STATS = 'native-capture:stats',
   START_LOCAL_SCREEN_CAPTURE = 'native-capture:start-local-screen',

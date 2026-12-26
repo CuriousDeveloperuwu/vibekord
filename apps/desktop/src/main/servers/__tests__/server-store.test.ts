@@ -209,7 +209,8 @@ describe('server store', () => {
         autoUpdate: false,
         captureAllAudioOutputs: true,
         gpuEncoding: false,
-        spellcheck: false
+        spellcheck: false,
+        bundledClient: true
       },
       mediaAllowedIds: [],
       allowedLinkSchemes: []
@@ -225,7 +226,8 @@ describe('server store', () => {
       autoUpdate: false,
       captureAllAudioOutputs: true,
       gpuEncoding: false,
-      spellcheck: false
+      spellcheck: false,
+      bundledClient: true
     });
   });
 
@@ -284,7 +286,8 @@ describe('server store', () => {
       autoUpdate: true,
       captureAllAudioOutputs: false,
       gpuEncoding: true,
-      spellcheck: true
+      spellcheck: true,
+      bundledClient: true
     });
   });
 
@@ -299,7 +302,8 @@ describe('server store', () => {
       autoUpdate: true,
       captureAllAudioOutputs: false,
       gpuEncoding: true,
-      spellcheck: true
+      spellcheck: true,
+      bundledClient: true
     });
   });
 

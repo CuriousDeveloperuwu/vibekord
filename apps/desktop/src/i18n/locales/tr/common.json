@@ -155,6 +155,8 @@
     "server": "Sunucu ayarları",
     "noServers": "Ayarlarını yönetmek için bir sunucu ekleyin.",
     "title": "Masaüstü ayarları",
+    "bundledClient": "Vibekord arayüzünü her yerde kullan",
+    "bundledClientDescription": "Vibekord özellikleri Sharkord sunucularında da çalışır. Her sunucunun kendi arayüzünü kullanmak için kapatın.",
     "spellcheck": "Yazım denetimi",
     "spellcheckDescription": "Yazarken yanlış yazılan sözcüklerin altını çizer. Sözlük kullandığınız dili desteklemiyorsa kapatın.",
     "screenShare": "Ekran paylaşımı",

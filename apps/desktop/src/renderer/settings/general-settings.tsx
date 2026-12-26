@@ -69,6 +69,10 @@ const GeneralSettings = memo(
       window.desktop.updateSettings({ spellcheck: checked });
     }, []);
 
+    const handleBundledClientChange = useCallback((checked: boolean) => {
+      window.desktop.updateSettings({ bundledClient: checked });
+    }, []);
+
     const handleThrottleChange = useCallback((checked: boolean) => {
       window.desktop.updateSettings({ throttleHiddenServers: checked });
     }, []);
@@ -162,6 +166,15 @@ const GeneralSettings = memo(
             <Switch
               checked={settings.connectAllOnStartup}
               onCheckedChange={handleConnectAllChange}
+            />
+          </Group>
+          <Group
+            label={t('settings.bundledClient')}
+            description={t('settings.bundledClientDescription')}
+          >
+            <Switch
+              checked={settings.bundledClient}
+              onCheckedChange={handleBundledClientChange}
             />
           </Group>
           <Group

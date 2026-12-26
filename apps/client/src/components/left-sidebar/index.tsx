@@ -6,6 +6,7 @@ import {
   useServerName
 } from '@/features/server/hooks';
 import { useThreadsOpen } from '@/features/server/threads/hooks';
+import { getClientAssetUrl } from '@/helpers/bundled-client';
 import { LocalStorageKey } from '@/helpers/storage';
 import { cn } from '@/lib/utils';
 import { useVibekordConnection } from '@/lib/vibekord-connection';
@@ -74,7 +75,11 @@ const LeftSidebar = memo(({ className, onOpenHome }: TLeftSidebarProps) => {
           >
             {serverName}
           </h2>
-          {vibekord && <VibekordHandshakeBadge iconSrc="/icon-192.png" />}
+          {vibekord && (
+            <VibekordHandshakeBadge
+              iconSrc={getClientAssetUrl('icon-192.png')}
+            />
+          )}
         </div>
         <div>
           <ServerDropdownMenu />

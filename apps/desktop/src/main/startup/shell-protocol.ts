@@ -3,6 +3,7 @@ import path from 'path';
 import { pathToFileURL } from 'url';
 
 const SHELL_SCHEME = 'sharkord-shell';
+const CLIENT_SCHEME = 'vibekord-client';
 const RENDERER_PATH = path.join(__dirname, '../renderer');
 
 const registerShellScheme = () => {
@@ -13,6 +14,19 @@ const registerShellScheme = () => {
         standard: true,
         secure: true,
         supportFetchAPI: true,
+        codeCache: true
+      }
+    },
+    {
+      // modules for a page of another origin. a policy a proxy adds for the
+      // server's own interface does not apply to code the app itself ships
+      scheme: CLIENT_SCHEME,
+      privileges: {
+        standard: true,
+        secure: true,
+        supportFetchAPI: true,
+        corsEnabled: true,
+        bypassCSP: true,
         codeCache: true
       }
     }
@@ -42,4 +56,4 @@ const handleShellProtocol = () => {
 const getShellUrl = (page: string) =>
   `${SHELL_SCHEME}://app/${app.getVersion()}/${page}`;
 
-export { getShellUrl, handleShellProtocol, registerShellScheme };
+export { CLIENT_SCHEME, getShellUrl, handleShellProtocol, registerShellScheme };

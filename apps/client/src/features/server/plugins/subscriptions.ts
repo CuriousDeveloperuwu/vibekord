@@ -1,5 +1,6 @@
 import { store } from '@/features/store';
 import { logDebug } from '@/helpers/browser-logger';
+import { isServerAtLeast } from '@/lib/server-compatibility';
 import { getTRPCClient } from '@/lib/trpc';
 import { captureConnectionGuard } from '@/lib/vibekord-connection';
 import { pluginNavigationSelector } from '../selectors';
@@ -88,13 +89,15 @@ const subscribeToPlugins = () => {
     onError: handleSubscriptionError('onPush')
   });
 
-  const onNotificationSub = trpc.plugins.onNotification.subscribe(undefined, {
-    onData: ({ pluginId, notification }) => {
-      logDebug('[EVENTS] plugins.onNotification', { pluginId });
-      sendPluginNotification(pluginId, notification);
-    },
-    onError: handleSubscriptionError('onNotification')
-  });
+  const onNotificationSub = isServerAtLeast('0.0.35')
+    ? trpc.plugins.onNotification.subscribe(undefined, {
+        onData: ({ pluginId, notification }) => {
+          logDebug('[EVENTS] plugins.onNotification', { pluginId });
+          sendPluginNotification(pluginId, notification);
+        },
+        onError: handleSubscriptionError('onNotification')
+      })
+    : undefined;
 
   const onEphemeralResponseSub = trpc.plugins.onEphemeralResponse.subscribe(
     undefined,
@@ -115,7 +118,7 @@ const subscribeToPlugins = () => {
     onCapabilityAccessChangeSub.unsubscribe();
     onEphemeralResponseSub.unsubscribe();
     onPushSub.unsubscribe();
-    onNotificationSub.unsubscribe();
+    onNotificationSub?.unsubscribe();
     onCommandsChangeSub.unsubscribe();
     onComponentsChangeSub.unsubscribe();
     onMetadataChangeSub.unsubscribe();

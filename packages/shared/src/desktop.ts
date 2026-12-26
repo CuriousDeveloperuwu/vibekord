@@ -168,6 +168,8 @@ export type TDesktopBridge = {
     captureId: string,
     action: 'wait' | 'stop'
   ) => Promise<boolean>;
+  // Reloads with the interface of the server instead of the app's own.
+  useServerClient?: () => void;
   onNativePreviewPacket?: (
     listener: (packet: TNativePreviewPacket) => void
   ) => () => void;

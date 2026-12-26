@@ -44,6 +44,7 @@ const createServerController = (
 
   views.setBackgroundThrottled(settings.throttleHiddenServers);
   views.setSpellcheckEnabled(settings.spellcheck);
+  views.setBundledClientEnabled(settings.bundledClient);
 
   const save = () => {
     writeStore(filePath, {
@@ -307,6 +308,7 @@ const createServerController = (
 
     views.setBackgroundThrottled(settings.throttleHiddenServers);
     views.setSpellcheckEnabled(settings.spellcheck);
+    views.setBundledClientEnabled(settings.bundledClient);
     save();
     notify();
   };

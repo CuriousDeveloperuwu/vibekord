@@ -21,6 +21,7 @@ import type { TVoiceMap, TVoiceUserState } from '../voice';
 import type { PluginCapabilityType } from './capabilities';
 import type { TPluginPageParams } from './components';
 import type { TPluginMetadata } from './manifest';
+import type { TPluginBudgetState, TPluginBudgetStatus } from './realtime';
 
 /**
  * The slice of the client's state a plugin component can read, through
@@ -246,6 +247,17 @@ export type TPluginActions = TPluginNavigationActions &
       data: Record<string, unknown>
     ) => Promise<void>;
     onPush: (pluginId: string, handler: (data: unknown) => void) => () => void;
+    /**
+     * Sends something small to the plugin's own `ctx.clients.onMessage`, without
+     * an answer. Resolves with what is left of the budget and rejects when it is
+     * used up, see `getRetryAfterMs`. Vibekord only.
+     */
+    sendPluginMessage: (
+      pluginId: string,
+      data: unknown
+    ) => Promise<TPluginBudgetState>;
+    /** what the signed-in user has left with this plugin. Vibekord only. */
+    getPluginBudget: (pluginId: string) => Promise<TPluginBudgetStatus>;
     /**
      * The address of a user's profile picture, `undefined` for a user without
      * one. It can carry an access token that expires, so ask again rather than

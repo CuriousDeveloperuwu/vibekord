@@ -3,6 +3,7 @@ import type {
   CommandDefinition,
   PluginContext,
   PluginModule,
+  TPluginClientMessage,
   TPluginDirectMessage,
   TPluginHttpMethod,
   TUpgradeInfo
@@ -49,15 +50,25 @@ import {
 import { logger } from '../logger';
 import { ensureDir } from '../utils/fs';
 import { pubsub } from '../utils/pubsub';
+import { getOnlineUserIds } from '../utils/wss';
 import { resolveAccessPolicy } from './access-policy';
 import { closePluginVoiceConsumers } from './actions/consume-voice-producer';
 import { closePluginWebRtcTransports } from './actions/create-plugin-webrtc-transport';
+import { pushToPluginClients } from './actions/push-to-plugin-clients';
 import { PluginApiRegistry } from './api-registry';
+import { getApprovedBudget, setApprovedBudget } from './budgets';
+import { PluginClientMessages } from './client-messages';
 import {
   createContext,
   createUnloadContext,
   createUpgradeContext
 } from './create-context';
+import {
+  assertDependencies,
+  loadInOrder,
+  PluginDependencyError,
+  type TDependencies
+} from './dependencies';
 import { eventBus, EventBus } from './event-bus';
 import {
   ACTION_EXECUTION_TIMEOUT_MS,
@@ -77,7 +88,9 @@ import { pluginLogger } from './plugin-logger';
 import { PluginSettingsManager } from './plugin-settings-manager';
 import { PluginStateStore } from './plugin-state-store';
 import { PluginTasks } from './plugin-tasks';
+import { PluginWorkers } from './plugin-workers';
 import { PluginRegistry } from './registry';
+import { PluginRooms, setPluginRooms, unloadPluginRooms } from './rooms';
 
 const PLUGIN_WATCH_DEBOUNCE_MS = 2_000;
 
@@ -109,11 +122,16 @@ class PluginManager {
   private installing = new Set<string>();
   private watchDebounce?: NodeJS.Timeout;
 
+  // failed only because something they depend on was not running
+  private readonly waitingPlugins = new Set<string>();
+
   private readonly tasks = new Map<string, PluginTasks>();
+  private readonly workers = new Map<string, PluginWorkers>();
   private readonly apiRegistry = new PluginApiRegistry();
   private readonly permissionRegistry = new PluginPermissionRegistry();
   private readonly stateStore = new PluginStateStore();
   private readonly pluginLogger = pluginLogger;
+  private readonly clientMessages = new PluginClientMessages(this.pluginLogger);
   private readonly lifetimes = new Map<string, AbortController>();
   private readonly getLifetime = (pluginId: string) => {
     const lifetime = this.lifetimes.get(pluginId);
@@ -158,6 +176,22 @@ class PluginManager {
 
   public getAction = (pluginId: string, name: string) =>
     this.actionRegistry.get(pluginId, name);
+
+  public getActionNames = (pluginId: string) =>
+    Array.from(this.actionRegistry.getByPlugin().get(pluginId)?.keys() ?? []);
+
+  public getRequestedBudget = (pluginId: string) =>
+    this.loadedManifests.get(pluginId)?.budget;
+
+  public getClientMessageHandler = (pluginId: string) =>
+    this.loadedPlugins.has(pluginId)
+      ? this.clientMessages.get(pluginId)
+      : undefined;
+
+  public deliverClientMessage = (
+    pluginId: string,
+    message: TPluginClientMessage
+  ) => this.clientMessages.deliver(pluginId, message);
 
   public getLogs = (pluginId: string) => this.pluginLogger.getLogs(pluginId);
 
@@ -367,6 +401,7 @@ class PluginManager {
 
     return ids.map((id) => ({
       id,
+      version: this.loadedManifests.get(id)?.version,
       enabled: this.isEnabled(id),
       loaded: this.loadedPlugins.has(id),
       available: this.apiRegistry.available(id)
@@ -479,7 +514,9 @@ class PluginManager {
       logo: manifest.logo,
       author: manifest.author,
       homepage: manifest.homepage,
-      loadError: this.loadErrors.get(pluginId)
+      loadError: this.loadErrors.get(pluginId),
+      requestedBudget: manifest.budget,
+      approvedBudget: getApprovedBudget(pluginId)
     };
   };
 
@@ -573,9 +610,8 @@ class PluginManager {
 
     logger.info(`Loading ${files.length} plugins...`);
 
-    const results = await Promise.allSettled(
-      files.map((file) => this.load(file))
-    );
+    const loading = loadInOrder(await this.readDependencies(files), this.load);
+    const results = await Promise.allSettled(loading.values());
 
     for (const [index, result] of results.entries()) {
       if (result.status === 'rejected') {
@@ -586,6 +622,53 @@ class PluginManager {
       }
     }
   };
+
+  // a broken manifest is reported by the load itself
+  private readDependencies = async (pluginIds: string[]) => {
+    const dependencies = new Map<string, TDependencies>();
+
+    for (const pluginId of pluginIds) {
+      const manifest = await this.readManifest(pluginId).catch(() => undefined);
+
+      dependencies.set(pluginId, manifest?.dependencies ?? {});
+    }
+
+    return dependencies;
+  };
+
+  // after `pluginId` started: what waited for it can start, and what does not fit its new
+  // version has to stop
+  private updateDependents = async (pluginId: string) => {
+    for (const [dependentId, { dependencies }] of [...this.loadedManifests]) {
+      if (!dependencies?.[pluginId]) continue;
+
+      try {
+        assertDependencies(dependencies, this.getLoadedVersion);
+      } catch (error) {
+        const message = getErrorMessage(error);
+
+        await this.unload(dependentId);
+
+        this.waitingPlugins.add(dependentId);
+        this.setLoadError(dependentId, message);
+        this.pluginLogger.log(dependentId, 'error', message);
+      }
+    }
+
+    for (const waitingId of [...this.waitingPlugins]) {
+      const manifest = await this.readManifest(waitingId).catch(
+        () => undefined
+      );
+
+      if (!manifest?.dependencies?.[pluginId]) continue;
+      if (this.loadedPlugins.has(waitingId)) continue;
+
+      await this.load(waitingId);
+    }
+  };
+
+  private getLoadedVersion = (pluginId: string) =>
+    this.loadedManifests.get(pluginId)?.version;
 
   public unloadPlugins = async () => {
     for (const pluginId of Array.from(this.loadedPlugins.keys())) {
@@ -723,10 +806,13 @@ class PluginManager {
 
     const pluginPath = getPluginPath(pluginId);
 
+    this.waitingPlugins.delete(pluginId);
+
     try {
       const manifest = await this.readManifest(pluginId);
 
       assertSdkVersionCompatibility(manifest.sdkVersion);
+      assertDependencies(manifest.dependencies, this.getLoadedVersion);
 
       const scopedLogger = this.pluginLogger.createScopedLogger(pluginId);
       const dataPath = getPluginDataPath(pluginId);
@@ -744,8 +830,28 @@ class PluginManager {
 
       this.lifetimes.set(pluginId, lifetime);
 
+      const workers = new PluginWorkers(pluginPath);
+      const rooms = new PluginRooms({
+        logger: scopedLogger,
+        isOnline: (userId) => getOnlineUserIds().includes(userId),
+        push: (userIds, data) => pushToPluginClients(pluginId, userIds, data)
+      });
+
+      this.stopWorkers(pluginId);
+      this.workers.set(pluginId, workers);
+      setPluginRooms(pluginId, rooms);
+
       const ctx = createContext({
         signal: lifetime.signal,
+        workers: { create: workers.create },
+        rooms: rooms.api,
+        clients: {
+          onMessage: (handle, policy = {}) => {
+            this.permissionRegistry.validatePolicy(pluginId, policy);
+
+            return this.clientMessages.register(pluginId, { handle, policy });
+          }
+        },
         tasks: { register: tasks.register },
         api: this.apiRegistry.create(pluginId, this.listPluginApis),
         pluginId,
@@ -879,6 +985,10 @@ class PluginManager {
     } catch (error) {
       const errorMessage = getErrorMessage(error);
 
+      if (error instanceof PluginDependencyError) {
+        this.waitingPlugins.add(pluginId);
+      }
+
       this.setLoadError(pluginId, errorMessage);
 
       this.pluginLogger.log(
@@ -889,7 +999,11 @@ class PluginManager {
 
       this.forget(pluginId);
       this.invalidateDynamicImportCache(pluginPath);
+
+      return;
     }
+
+    await this.updateDependents(pluginId);
   };
 
   // a request for one of these is answered with a 404, which does not say why
@@ -957,6 +1071,13 @@ class PluginManager {
     tasks?.unload();
   };
 
+  private stopWorkers = (pluginId: string) => {
+    const workers = this.workers.get(pluginId);
+
+    this.workers.delete(pluginId);
+    workers?.unload();
+  };
+
   private endLifetime = (pluginId: string) => {
     const lifetime = this.lifetimes.get(pluginId);
 
@@ -967,6 +1088,9 @@ class PluginManager {
   private forget = (pluginId: string) => {
     this.endLifetime(pluginId);
     this.stopTasks(pluginId);
+    this.stopWorkers(pluginId);
+    unloadPluginRooms(pluginId);
+    this.clientMessages.unload(pluginId);
     this.apiRegistry.unload(pluginId);
     closePluginVoiceConsumers(pluginId);
     closePluginWebRtcTransports(pluginId);
@@ -1065,6 +1189,12 @@ class PluginManager {
     await deleteAllPluginUserData(pluginId);
     await deleteAllPluginStorage(pluginId);
     await this.stateStore.remove(pluginId);
+
+    this.waitingPlugins.delete(pluginId);
+
+    if (getApprovedBudget(pluginId)) {
+      await setApprovedBudget(pluginId, undefined);
+    }
 
     // nothing on disk to attribute them to any more
     this.forget(pluginId);

@@ -9,6 +9,7 @@ import { assertChannelAccess } from '../../helpers/assert-channel-access';
 import { getInvokerCtxFromTrpcCtx } from '../../helpers/get-invoker-ctx-from-trpc-ctx';
 import { canUseCapability } from '../../helpers/plugin-capability-access';
 import { pluginManager } from '../../plugins';
+import { getActionBucket } from '../../plugins/budgets';
 import { enqueueActivityLog } from '../../queues/activity-log';
 import { invariant } from '../../utils/invariant';
 import { protectedProcedure } from '../../utils/trpc';
@@ -26,11 +27,8 @@ const getActionRateLimitBucket = (rawInput: unknown) => {
   if (!target) return undefined;
 
   const { pluginId, actionName } = target;
-  const action = pluginManager.getAction(pluginId, actionName);
 
-  if (!action) return undefined;
-
-  return { key: `${pluginId}:${actionName}`, limit: action.rateLimit };
+  return getActionBucket(pluginId, actionName);
 };
 
 const executeActionRoute = protectedProcedure

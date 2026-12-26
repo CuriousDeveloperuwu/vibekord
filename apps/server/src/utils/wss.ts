@@ -25,6 +25,7 @@ import { removeUserFromVoice } from '../helpers/remove-user-from-voice';
 import { logger } from '../logger';
 import { eventBus } from '../plugins/event-bus';
 import { setViewedPage } from '../plugins/page-viewers';
+import { markRoomMemberOffline } from '../plugins/rooms';
 import { enqueueActivityLog } from '../queues/activity-log';
 import { appRouter } from '../routers';
 import { VoiceRuntime } from '../runtimes/voice';
@@ -250,6 +251,8 @@ const handleSocketClose = async (ws: WebSocket) => {
     if (hasOtherSessions) {
       return;
     }
+
+    markRoomMemberOffline(userId);
 
     const user = await getUserById(userId);
 

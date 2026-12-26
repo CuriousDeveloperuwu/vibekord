@@ -28,6 +28,7 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { ImageWithFallback } from '../plugins/marketplace/image-with-fallback';
 import { PluginCommands } from './commands';
+import { PluginLimits } from './limits';
 import { PluginLogs } from './logs';
 import { PluginPermissions } from './permissions';
 import { PluginSettings } from './settings';
@@ -94,41 +95,44 @@ const PluginView = memo(({ plugin }: TPluginViewProps) => {
   if (hasSettings) defaultTab = 'settings';
 
   const identity = (
-    <SettingsSection
-      title={plugin.name}
-      description={plugin.description}
-      action={
-        <ImageWithFallback
-          src={plugin.logo}
-          alt=""
-          className="h-12 w-12 rounded-md object-cover"
-          iconFallback={<Package className="h-6 w-6 text-muted-foreground" />}
-        />
-      }
-    >
-      <div className="flex flex-wrap items-center gap-x-4 text-xs text-muted-foreground">
-        <span className="font-mono">v{plugin.version}</span>
-        <span>{plugin.author}</span>
-        {plugin.homepage && (
-          <a
-            href={plugin.homepage}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="underline transition-colors hover:text-primary"
-          >
-            {plugin.homepage}
-          </a>
-        )}
-      </div>
+    <>
+      <SettingsSection
+        title={plugin.name}
+        description={plugin.description}
+        action={
+          <ImageWithFallback
+            src={plugin.logo}
+            alt=""
+            className="h-12 w-12 rounded-md object-cover"
+            iconFallback={<Package className="h-6 w-6 text-muted-foreground" />}
+          />
+        }
+      >
+        <div className="flex flex-wrap items-center gap-x-4 text-xs text-muted-foreground">
+          <span className="font-mono">v{plugin.version}</span>
+          <span>{plugin.author}</span>
+          {plugin.homepage && (
+            <a
+              href={plugin.homepage}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline transition-colors hover:text-primary"
+            >
+              {plugin.homepage}
+            </a>
+          )}
+        </div>
 
-      {plugin.loadError && (
-        <Alert variant="destructive">
-          <AlertCircle className="h-4 w-4" />
-          <AlertTitle>{t('pluginLoadErrorTitle')}</AlertTitle>
-          <AlertDescription>{plugin.loadError}</AlertDescription>
-        </Alert>
-      )}
-    </SettingsSection>
+        {plugin.loadError && (
+          <Alert variant="destructive">
+            <AlertCircle className="h-4 w-4" />
+            <AlertTitle>{t('pluginLoadErrorTitle')}</AlertTitle>
+            <AlertDescription>{plugin.loadError}</AlertDescription>
+          </Alert>
+        )}
+      </SettingsSection>
+      <PluginLimits plugin={plugin} />
+    </>
   );
 
   if (loading) {

@@ -1,4 +1,5 @@
 import z from 'zod';
+import { zPluginBudget, type TPluginBudget } from '../rate-limiters';
 import { zHttpUrl, zPluginId } from './primitives';
 
 /**
@@ -55,6 +56,10 @@ export const isPluginAssetPath = (filePath: string) => {
   );
 };
 
+// what semver ranges are made of. a typo would otherwise never match any version
+const SEMVER_RANGE =
+  /^(?:[\^~]|[<>]=?|=)?\d+(?:\.(?:\d+|x|\*)){0,2}(?:-[\w.-]+)?(?:(?: \|\| | )(?:[\^~]|[<>]=?|=)?\d+(?:\.(?:\d+|x|\*)){0,2}(?:-[\w.-]+)?)*$|^\*$/;
+
 export const zPluginManifest = z.object({
   id: zPluginId,
   name: z.string().min(1, 'Plugin name is required'),
@@ -63,6 +68,18 @@ export const zPluginManifest = z.object({
   homepage: zHttpUrl.optional(),
   logo: zHttpUrl.optional(),
   sdkVersion: z.number().int().nonnegative(),
+  /**
+   * Plugins that have to run first, by id, with the versions that fit, such as
+   * `{ "game-core": "^1.2.0" }`. The plugin does not load without them.
+   */
+  dependencies: z
+    .record(zPluginId, z.string().regex(SEMVER_RANGE, 'Invalid version range'))
+    .optional(),
+  /**
+   * More calls per user than the server allows by default. It applies once the
+   * owner has approved it, until then the defaults do.
+   */
+  budget: zPluginBudget.optional(),
   version: z
     .string()
     .regex(/^\d+\.\d+\.\d+(-[a-zA-Z0-9-.]+)?$/, 'Invalid version format')
@@ -82,6 +99,10 @@ export type TPluginInfo = {
   name: TPluginManifest['name'];
   homepage?: TPluginManifest['homepage'];
   path: string;
+  /** what the manifest asks for */
+  requestedBudget?: TPluginBudget;
+  /** what the owner approved, which can be from an earlier version */
+  approvedBudget?: TPluginBudget;
 };
 
 export type TPluginMetadata = {

@@ -1,0 +1,12 @@
+{
+  "id": "plugin-realtime",
+  "name": "plugin-realtime",
+  "version": "1.2.3",
+  "sdkVersion": 3,
+  "author": "Test Author",
+  "description": "Messages, budgets and workers",
+  "budget": {
+    "actions": { "maxRequests": 200, "windowMs": 10000 },
+    "messages": { "maxRequests": 300, "windowMs": 10000 }
+  }
+}

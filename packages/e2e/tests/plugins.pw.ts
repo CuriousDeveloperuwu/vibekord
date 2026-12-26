@@ -2100,3 +2100,59 @@ test('a plugin follows who has its page open', async ({ page, browser }) => {
   // the second client is gone without having said goodbye
   await expect(viewers).toHaveText('1');
 });
+
+test('a message reaches the server half and its room, within the allowed limits', async ({
+  page,
+  browser
+}) => {
+  const openBoard = async (target: Page) => {
+    await target.evaluate(() => {
+      const { actions } = window.__SHARKORD_STORE__;
+
+      actions.openPluginPage('e2e-plugin', 'board');
+    });
+    await target.getByRole('button', { name: 'Send points' }).click();
+  };
+
+  await loginAs(page, OWNER.identity, OWNER.password);
+  await openBoard(page);
+
+  const score = page.getByTestId('board-score');
+
+  await expect(score).toHaveText(/:40$/);
+  // rate limits are off in these tests, so nothing is used up
+  await expect(page.getByTestId('board-left')).toHaveText('100');
+
+  const ownScore = await score.textContent();
+  const context = await browser.newContext();
+
+  try {
+    const other = await context.newPage();
+
+    await loginAs(other, MODERATOR.identity, MODERATOR.password);
+    await openBoard(other);
+
+    // both are in the room now, so the first one sees the score of the second
+    await expect(score).not.toHaveText(ownScore!);
+    await expect(score).toHaveText(/:40$/);
+  } finally {
+    await context.close();
+  }
+
+  await openServerSettings(page);
+  await settingsEntry(page, 'E2E Plugin').click();
+  await expect(page.getByText('300 messages in 10 s')).toBeVisible();
+  await page.getByRole('button', { name: 'Allow', exact: true }).click();
+  await expect(page.getByText('Allowed.', { exact: true })).toBeVisible();
+
+  const { messages } = await page.evaluate(() => {
+    const { actions } = window.__SHARKORD_STORE__;
+
+    return actions.getPluginBudget('e2e-plugin');
+  });
+
+  expect(messages.maxRequests).toBe(300);
+
+  await page.getByRole('button', { name: 'Revoke', exact: true }).click();
+  await expect(page.getByText('Not allowed yet')).toBeVisible();
+});

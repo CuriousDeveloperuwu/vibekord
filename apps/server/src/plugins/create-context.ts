@@ -128,6 +128,9 @@ type TContextDependencies = {
   signal: AbortSignal;
   api: PluginContext['api'];
   tasks: PluginContext['tasks'];
+  clients: PluginContext['clients'];
+  rooms: PluginContext['rooms'];
+  workers: PluginContext['workers'];
   pluginId: string;
   dataPath: string;
   scopedLogger: ScopedLogger;
@@ -353,6 +356,9 @@ const createContext = (deps: TContextDependencies): PluginContext => {
     ...createUnloadContext(deps),
     api: deps.api,
     tasks: deps.tasks,
+    clients: deps.clients,
+    rooms: deps.rooms,
+    workers: deps.workers,
     events: {
       on: (event, handler) => eventBus.register(pluginId, event, handler),
       off: (event, handler) => eventBus.unregister(pluginId, event, handler)

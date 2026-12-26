@@ -95,6 +95,24 @@ class FixedWindowRateLimiter {
     };
   };
 
+  /** the state of a key, without counting anything */
+  public peek = (
+    key: string,
+    { maxRequests }: TRateLimit = this.getLimit()
+  ): { remaining: number; resetInMs: number } => {
+    const entry = this.entries.get(key);
+    const now = Date.now();
+
+    if (!entry || entry.resetAt <= now || isRateLimitingBypassed()) {
+      return { remaining: maxRequests, resetInMs: 0 };
+    }
+
+    return {
+      remaining: Math.max(0, maxRequests - entry.count),
+      resetInMs: entry.resetAt - now
+    };
+  };
+
   public clear = () => {
     this.entries.clear();
   };

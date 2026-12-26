@@ -4,5 +4,8 @@
   "author": "Sharkord",
   "description": "Renders into every slot the end to end tests assert on",
   "sdkVersion": 3,
-  "version": "1.0.0"
+  "version": "1.0.0",
+  "budget": {
+    "messages": { "maxRequests": 300, "windowMs": 10000 }
+  }
 }

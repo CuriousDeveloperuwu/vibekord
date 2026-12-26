@@ -492,3 +492,8 @@ body {
   width: 100% !important;
   max-width: 100% !important;
 }
+
+/* "saved" would otherwise cover the button for the next change */
+body:has([data-save-bar]) [data-sonner-toaster][data-y-position='bottom'] {
+  bottom: 6rem;
+}

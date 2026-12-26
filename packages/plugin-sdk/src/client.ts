@@ -60,7 +60,11 @@ import {
   Permission
 } from '@sharkord/shared/src/statics/permissions';
 import { createElement, useSyncExternalStore } from 'react';
-import { createCallAction as bindCallAction } from './actions';
+import {
+  createCallAction as bindCallAction,
+  createGetBudget as bindGetBudget,
+  createSendMessage as bindSendMessage
+} from './actions';
 
 declare global {
   interface Window {
@@ -89,6 +93,22 @@ const actions: TPluginActions = store.actions;
  */
 const createCallAction = <C extends TPluginContract>() =>
   bindCallAction<C>(actions);
+
+/**
+ * Sends small messages to your own `ctx.clients.onMessage`, for input that needs no
+ * answer. Call it once at module scope, like `createCallAction`.
+ *
+ * ```ts
+ * const sendMessage = createSendMessage<TSharkord>();
+ *
+ * const { remaining, resetInMs } = await sendMessage({ x, y });
+ * ```
+ */
+const createSendMessage = <C extends TPluginContract = TPluginContract>() =>
+  bindSendMessage<C>(actions);
+
+/** Reads what the user has left, for messages and for every action. */
+const createGetBudget = () => bindGetBudget(actions);
 
 /** listens for live client events while the component is mounted. */
 const useClientEvent = <K extends keyof TPluginClientEvents>(
@@ -308,6 +328,8 @@ export type {
   TJoinedMessage,
   TMessagesCursor,
   TPluginAudio,
+  TPluginBudgetState,
+  TPluginBudgetStatus,
   TPluginMessagePage,
   TPluginMessagePageOptions,
   TPluginVoiceControls,
@@ -324,6 +346,8 @@ export {
   ChannelPicker,
   ChannelType,
   createCallAction,
+  createGetBudget,
+  createSendMessage,
   getRetryAfterMs,
   Permission,
   RolePicker,

@@ -45,6 +45,15 @@ const onLoad = (ctx) => {
   ctx.events.on('page:opened', pushViewers);
   ctx.events.on('page:closed', pushViewers);
 
+  // a round trip through everything a game needs: message, worker and room
+  const lobby = ctx.rooms.create({ id: 'lobby' });
+  const scorer = ctx.workers.create('server/score.js');
+
+  ctx.clients.onMessage(async ({ userId, data }) => {
+    lobby.join(userId);
+    lobby.send({ score: `${userId}:${await scorer.run(data)}` });
+  });
+
   // users can message the plugin, which answers a ping with a pong. the answer
   // must not contain the question, or the test would find both
   ctx.dms.onMessage(async ({ channelId, textContent }) => {

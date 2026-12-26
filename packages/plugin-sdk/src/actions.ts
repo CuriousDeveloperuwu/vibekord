@@ -1,7 +1,9 @@
 import type {
   TActionContract,
   TContractActions,
+  TContractMessages,
   TPluginActions,
+  TPluginBudgetState,
   TPluginContract
 } from '@sharkord/shared';
 // deep import: the barrel is tree shakeable now that the package declares
@@ -45,5 +47,23 @@ const createCallAction = <C extends TPluginContract>(
   return callAction;
 };
 
-export { createCallAction };
-export type { TActionContract, TypedCallAction };
+type TypedSendMessage<C extends TPluginContract> = (
+  data: TContractMessages<C>
+) => Promise<TPluginBudgetState>;
+
+const createSendMessage = <C extends TPluginContract>(
+  actions: TPluginActions
+): TypedSendMessage<C> => {
+  const pluginId = getOwnPluginId();
+
+  return (data) => actions.sendPluginMessage(pluginId, data);
+};
+
+const createGetBudget = (actions: TPluginActions) => {
+  const pluginId = getOwnPluginId();
+
+  return () => actions.getPluginBudget(pluginId);
+};
+
+export { createCallAction, createGetBudget, createSendMessage };
+export type { TActionContract, TypedCallAction, TypedSendMessage };

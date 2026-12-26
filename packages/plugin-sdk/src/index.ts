@@ -19,6 +19,7 @@ import type {
   TCommandContract,
   TContractActions,
   TContractCommands,
+  TContractMessages,
   TContractPush,
   TContractUserData,
   TExecutionContext,
@@ -70,6 +71,7 @@ import type {
   WebRtcTransport
 } from 'mediasoup/types';
 import type { TPluginApi } from './api';
+import type { TPluginClients, TPluginRooms, TPluginWorkers } from './realtime';
 import type { TPluginTask } from './tasks';
 
 /** What to consume, and where its packets go. */
@@ -1090,6 +1092,15 @@ export interface PluginContext<C extends TPluginContract = TPluginContract> {
     toPage(pageId: string, data: TContractPush<C>): Promise<void>;
   };
 
+  /** Messages from the plugin's own UI. Vibekord only. */
+  clients: TPluginClients<TContractMessages<C>>;
+
+  /** Groups of users to push to, with joining, leaving and lost connections. Vibekord only. */
+  rooms: TPluginRooms<TContractPush<C>>;
+
+  /** Long calculations outside the server process. Vibekord only. */
+  workers: TPluginWorkers;
+
   /** Who is looking at the pages this plugin exports. */
   pages: {
     /**
@@ -1538,4 +1549,5 @@ export {
 };
 
 export type { TPluginApi, TPluginApiChange, TPluginApiInfo } from './api';
+export type * from './realtime';
 export type { TPluginTask } from './tasks';

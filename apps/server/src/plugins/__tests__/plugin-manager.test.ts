@@ -296,7 +296,13 @@ export { onLoad, onUnload };
       greeting: 'World',
       changes: [up],
       plugins: expect.arrayContaining([
-        { id: 'plugin-a', enabled: true, loaded: true, available: true }
+        {
+          id: 'plugin-a',
+          version: '0.0.1',
+          enabled: true,
+          loaded: true,
+          available: true
+        }
       ])
     });
 

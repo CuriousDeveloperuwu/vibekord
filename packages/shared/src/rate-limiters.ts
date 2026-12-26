@@ -1,4 +1,5 @@
 import z from 'zod';
+import { zPluginId } from './plugins/primitives';
 
 export enum RateLimiter {
   LOGIN = 'login',
@@ -31,6 +32,24 @@ export const zRateLimit = z.object({
   windowMs: zWindowMs
 });
 
+export const PLUGIN_BUDGET_MAX_PER_SECOND = 100;
+
+const zPluginLimit = zRateLimit.refine(
+  ({ maxRequests, windowMs }) =>
+    maxRequests / (windowMs / 1_000) <= PLUGIN_BUDGET_MAX_PER_SECOND,
+  `A plugin budget cannot exceed ${PLUGIN_BUDGET_MAX_PER_SECOND} per second`
+);
+
+/** how much one user may use one plugin, instead of the limits of the server */
+export const zPluginBudget = z.object({
+  /** all actions of the plugin together */
+  actions: zPluginLimit.optional(),
+  /** messages from its client to its server half */
+  messages: zPluginLimit.optional()
+});
+
+export type TPluginBudget = z.infer<typeof zPluginBudget>;
+
 export const zRateLimiters = z.object({
   enabled: z.boolean(),
   global: zRateLimit.extend({
@@ -59,7 +78,9 @@ export const zRateLimiters = z.object({
     windowMs: zWindowMs,
     blockMs: zWindowMs,
     maxBlockMs: zWindowMs
-  })
+  }),
+  // budgets the owner approved. absent on an official Sharkord server
+  plugins: z.record(zPluginId, zPluginBudget).optional()
 });
 
 export type TRateLimit = z.infer<typeof zRateLimit>;

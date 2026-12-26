@@ -1,0 +1,9 @@
+{
+  "id": "plugin-needs-realtime",
+  "name": "plugin-needs-realtime",
+  "version": "1.0.0",
+  "sdkVersion": 3,
+  "author": "Test Author",
+  "description": "Needs plugin-realtime",
+  "dependencies": { "plugin-realtime": "^1.2.0" }
+}

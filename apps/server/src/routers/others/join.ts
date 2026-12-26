@@ -31,6 +31,7 @@ import { setConnectionNegotiation } from '../../helpers/vibekord-negotiation';
 import { logger } from '../../logger';
 import { pluginManager } from '../../plugins';
 import { eventBus } from '../../plugins/event-bus';
+import { markRoomMemberOnline } from '../../plugins/rooms';
 import { enqueueActivityLog } from '../../queues/activity-log';
 import { enqueueLogin } from '../../queues/logins';
 import { VoiceRuntime } from '../../runtimes/voice';
@@ -189,6 +190,7 @@ const joinServerRoute = publicProcedure
       ip: connectionInfo?.ip
     });
 
+    markRoomMemberOnline(ctx.user.id);
     eventBus.emit('user:joined', {
       userId: ctx.user.id,
       username: ctx.user.name

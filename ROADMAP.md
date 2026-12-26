@@ -427,6 +427,11 @@ The desktop app can run its own client on Sharkord and Vibekord servers, see
 window, personal preferences and theme presets apply to every server. Later: a
 shared profile and custom colors.
 
+## Plugin SDK for games
+
+Messages from the client, budgets per plugin, rooms, workers and dependencies are
+in, see [Plugin SDK](docs/plugin-sdk.md). Still open: a real co-op game under load.
+
 ## Phone browser
 
 There is no Android or iOS app, so the web client has a phone layout for both

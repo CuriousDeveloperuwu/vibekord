@@ -35,6 +35,8 @@ export type TPluginContract = {
   commands?: TCommandContract;
   /** what `ctx.push` sends and `usePush` receives */
   push?: unknown;
+  /** what the client sends with `createSendMessage` and `ctx.clients` receives */
+  messages?: unknown;
   /** the per-user object behind `ctx.userData` and `useUserData` */
   userData?: Record<string, unknown>;
   /** the settings registered with `public: true`, as `useSettings` returns them */
@@ -48,6 +50,8 @@ export type TContractCommands<C extends TPluginContract> =
   C['commands'] extends TCommandContract ? C['commands'] : TCommandContract;
 
 export type TContractPush<C extends TPluginContract> = C['push'];
+
+export type TContractMessages<C extends TPluginContract> = C['messages'];
 
 export type TContractUserData<C extends TPluginContract> =
   C['userData'] extends Record<string, unknown>

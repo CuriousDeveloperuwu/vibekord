@@ -74,6 +74,16 @@ const pluginActions: TPluginActions = {
   },
   onPush: (pluginId: string, handler: (data: unknown) => void) =>
     onPluginPush(pluginId, handler),
+  sendPluginMessage: async (pluginId, data) => {
+    const trpc = getTRPCClient();
+
+    return trpc.plugins.sendMessage.mutate({ pluginId, data });
+  },
+  getPluginBudget: async (pluginId) => {
+    const trpc = getTRPCClient();
+
+    return trpc.plugins.getBudget.query({ pluginId });
+  },
   getUserAvatarUrl: (userId) => {
     const user = userByIdSelector(store.getState(), userId);
 

@@ -1,6 +1,6 @@
 import { ActivityLogType, Permission, zRateLimiters } from '@sharkord/shared';
 import { updateSettings } from '../../db/mutations/server';
-import { setRateLimits } from '../../helpers/rate-limits';
+import { getRateLimits, setRateLimits } from '../../helpers/rate-limits';
 import { enqueueActivityLog } from '../../queues/activity-log';
 import { protectedProcedure } from '../../utils/trpc';
 
@@ -9,9 +9,13 @@ const updateRateLimitsRoute = protectedProcedure
   .mutation(async ({ input, ctx }) => {
     await ctx.needsPermission(Permission.MANAGE_RATE_LIMITS);
 
-    await updateSettings({ rateLimiters: input });
+    // approved plugin budgets are only changed by the owner, one plugin at a time
+    const { plugins } = getRateLimits();
+    const rateLimiters = { ...input, plugins };
 
-    setRateLimits(input);
+    await updateSettings({ rateLimiters });
+
+    setRateLimits(rateLimiters);
 
     enqueueActivityLog({
       type: ActivityLogType.EDIT_SERVER_SETTINGS,

@@ -443,16 +443,28 @@ const BoardPage = () => {
   const { actions, hooks } = window.__SHARKORD_STORE__;
   const [count, setCount] = React.useState(0);
   const [viewers, setViewers] = React.useState([]);
+  const [score, setScore] = React.useState('');
+  const [left, setLeft] = React.useState('');
   const visible = hooks.usePageVisible();
 
   hooks.usePush((data) => {
     if (data.viewers) setViewers(data.viewers);
+    if (data.score) setScore(data.score);
   });
+
+  const sendPoints = async () => {
+    const { remaining } = await actions.sendPluginMessage('e2e-plugin', { points: 4 });
+
+    setLeft(String(remaining));
+  };
 
   return React.createElement(
     'div',
     { 'data-testid': 'e2e-board', 'data-visible': String(visible) },
     React.createElement('button', { onClick: () => setCount(count + 1) }, 'Add point'),
+    React.createElement('button', { onClick: sendPoints }, 'Send points'),
+    React.createElement('output', { 'data-testid': 'board-score' }, score),
+    React.createElement('output', { 'data-testid': 'board-left' }, left),
     React.createElement('output', { 'data-testid': 'board-count' }, count),
     React.createElement('output', { 'data-testid': 'board-viewers' }, viewers.length),
     React.createElement('output', { 'data-testid': 'board-avatar' }, String(actions.getUserAvatarUrl(1)))

@@ -4,6 +4,7 @@ import {
   UserStatus,
   type Permission,
   type TLocale,
+  type TPluginBudgetState,
   type TRateLimit,
   type TUser
 } from '@sharkord/shared';
@@ -58,6 +59,8 @@ type TRateLimitBucket = {
   key: string;
   // checked after the server's own limit, so it can only be stricter
   limit?: TRateLimit;
+  // replaces the server's own limit, on a count that several buckets can share
+  budget?: { key: string; limit: TRateLimit };
 };
 
 type TMeta = {
@@ -177,7 +180,14 @@ const rateLimitMiddleware = t.middleware(
       ? `${path}:${bucket.key}:${client}`
       : `${path}:${client}`;
 
-    let rateLimit = limiter.consume(key);
+    const { budget } = bucket ?? {};
+
+    let rateLimit = budget
+      ? bucketRateLimiter.consume(
+          `${path}:${budget.key}:${client}`,
+          budget.limit
+        )
+      : limiter.consume(key);
 
     if (rateLimit.allowed && bucket?.limit) {
       rateLimit = bucketRateLimiter.consume(key, bucket.limit);
@@ -199,6 +209,39 @@ const rateLimitMiddleware = t.middleware(
   }
 );
 
+// what a user has left in a bucket, following the same keys as the middleware above
+const peekRateLimit = (
+  path: string,
+  bucket: TRateLimitBucket | undefined,
+  userId: number
+): TPluginBudgetState => {
+  const client = getClientRateLimitKey(`user:${userId}`);
+  const key = bucket ? `${path}:${bucket.key}:${client}` : `${path}:${client}`;
+  const { budget, limit } = bucket ?? {};
+  const serverLimit = budget?.limit ?? getRateLimit();
+
+  const states = [
+    {
+      ...serverLimit,
+      ...(budget
+        ? bucketRateLimiter.peek(
+            `${path}:${budget.key}:${client}`,
+            budget.limit
+          )
+        : globalRateLimiter.peek(key))
+    }
+  ];
+
+  if (limit) {
+    states.push({ ...limit, ...bucketRateLimiter.peek(key, limit) });
+  }
+
+  // the one that runs out first is the one that matters
+  return states.reduce((tightest, state) =>
+    state.remaining < tightest.remaining ? state : tightest
+  );
+};
+
 // this should be used for all queries and mutations apart from the join server one
 // it prevents users that only are connected to the wss but did not join the server from accessing protected procedures
 const protectedProcedure = t.procedure
@@ -211,4 +254,5 @@ const publicProcedure = t.procedure
   .use(timingMiddleware)
   .use(rateLimitMiddleware);
 
-export { protectedProcedure, publicProcedure, t };
+export { peekRateLimit, protectedProcedure, publicProcedure, t };
+export type { TRateLimitBucket };

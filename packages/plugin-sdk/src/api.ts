@@ -1,6 +1,8 @@
 /** installed plugin status, including plugins that failed to start. */
 export type TPluginApiInfo = {
   id: string;
+  /** from the manifest, only while the plugin is loaded. */
+  version?: string;
   enabled: boolean;
   loaded: boolean;
   available: boolean;

@@ -8,8 +8,8 @@ import { useWebRtcSimulcastEnabled } from '@/features/server/hooks';
 import type { TVoiceUser } from '@/features/server/types';
 import { useIsOwnUser } from '@/features/server/users/hooks';
 import {
+  useIsUserSpeaking,
   useShowUserBannersInVoice,
-  useSpeakingState,
   useVoice
 } from '@/features/server/voice/hooks';
 import { getFileUrl } from '@/helpers/get-file-url';
@@ -68,8 +68,7 @@ const VoiceUserCard = memo(
     const showUserBanners = useShowUserBannersInVoice();
     const webRtcSimulcastEnabled = useWebRtcSimulcastEnabled();
     const { isSimulcastConsumer } = useVoice();
-    const { isActivelySpeaking, speakingEffectClass } =
-      useSpeakingState(userId);
+    const isSpeaking = useIsUserSpeaking(userId);
 
     const isCompact = isAnyCardPinned && !isPinned;
     const density = cardDensity(isCompact);
@@ -88,7 +87,7 @@ const VoiceUserCard = memo(
       <div
         className={cn(
           'relative size-full rounded',
-          isActivelySpeaking && speakingEffectClass,
+          isSpeaking && 'speaking-effect [--speaking-ring:3px]',
           className
         )}
       >

@@ -5,7 +5,7 @@ import {
   useVoiceUsersByChannelId
 } from '@/features/server/hooks';
 import { setUserSpeaking } from '@/features/server/voice/actions';
-import { useSpeakingState } from '@/features/server/voice/hooks';
+import { useIsUserSpeaking } from '@/features/server/voice/hooks';
 import { Permission } from '@sharkord/shared';
 import { memo, useEffect } from 'react';
 import { useVoiceRefs } from './hooks/use-voice-refs';
@@ -16,17 +16,17 @@ type TVoiceUserAudioStreamProps = {
 };
 
 const PluginSpeaker = memo(({ userId }: TVoiceUserAudioStreamProps) => {
-  const { isActivelySpeaking } = useSpeakingState(userId);
+  const isSpeaking = useIsUserSpeaking(userId);
 
   useEffect(() => {
-    if (!isActivelySpeaking) return;
+    if (!isSpeaking) return;
 
     setUserSpeaking(userId, true);
 
     return () => {
       setUserSpeaking(userId, false);
     };
-  }, [userId, isActivelySpeaking]);
+  }, [userId, isSpeaking]);
 
   return null;
 });

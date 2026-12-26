@@ -4,7 +4,7 @@ import { useStreamVolumeControl } from '@/components/voice-provider/hooks/use-st
 import { useCan } from '@/features/server/hooks';
 import type { TVoiceUser } from '@/features/server/types';
 import { useIsOwnUser } from '@/features/server/users/hooks';
-import { useSpeakingState } from '@/features/server/voice/hooks';
+import { useIsUserSpeaking } from '@/features/server/voice/hooks';
 import { Permission, PluginSlot } from '@sharkord/shared';
 import { cn } from '@sharkord/ui';
 import {
@@ -38,9 +38,7 @@ const VoiceUser = memo(
       type: 'user',
       userId: user.id
     });
-    const { isActivelySpeaking, speakingEffectClass } = useSpeakingState(
-      user.id
-    );
+    const isSpeaking = useIsUserSpeaking(user.id);
     const can = useCan();
     const shouldShowMuteIndicator = isOwnChannel && !isOwnUser && isMuted;
     const canMove = !isOwnUser && can(Permission.MOVE_MEMBERS);
@@ -76,7 +74,7 @@ const VoiceUser = memo(
         <span
           className={cn(
             'relative flex rounded-full',
-            isActivelySpeaking && speakingEffectClass
+            isSpeaking && 'speaking-effect'
           )}
         >
           <UserAvatar

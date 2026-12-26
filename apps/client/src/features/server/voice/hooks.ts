@@ -1,4 +1,4 @@
-import { useAudioLevel } from '@/components/channel-view/voice/hooks/use-audio-level';
+import { useIsSpeaking } from '@/components/channel-view/voice/hooks/use-is-speaking';
 import { VoiceProviderContext } from '@/components/voice-provider';
 import type { IRootState } from '@/features/store';
 import { StreamKind } from '@sharkord/shared';
@@ -81,7 +81,7 @@ export const useHideOwnScreenShare = () =>
 export const useAlwaysShowVoiceControls = () =>
   useSelector(alwaysShowVoiceControlsSelector);
 
-export const useSpeakingState = (userId: number) => {
+export const useIsUserSpeaking = (userId: number) => {
   const { remoteUserStreams, localAudioStream } = useVoice();
   const isOwnUser = useIsOwnUser(userId);
 
@@ -93,10 +93,7 @@ export const useSpeakingState = (userId: number) => {
 
   const { micMuted } = useOwnVoiceState();
   const monitoredStream = isOwnUser && micMuted ? undefined : audioStream;
-  const { isSpeaking, speakingEffectClass } = useAudioLevel(monitoredStream);
+  const isSpeaking = useIsSpeaking(monitoredStream);
 
-  return {
-    isActivelySpeaking: !!monitoredStream && isSpeaking,
-    speakingEffectClass
-  };
+  return !!monitoredStream && isSpeaking;
 };

@@ -11,6 +11,8 @@ const ALLOWED_PERMISSIONS = new Set([
   'clipboard-sanitized-write'
 ]);
 
+const INPUT_LOCK_PERMISSIONS = new Set(['keyboardLock', 'pointerLock']);
+
 const isSameOrigin = (first: string, second: string) => {
   try {
     const firstUrl = new URL(first);
@@ -63,7 +65,8 @@ const registerServerViewPermissions = ({
       }
 
       const isAllowed =
-        ALLOWED_PERMISSIONS.has(permission) &&
+        (ALLOWED_PERMISSIONS.has(permission) ||
+          (details.isMainFrame && INPUT_LOCK_PERMISSIONS.has(permission))) &&
         isSameOrigin(details.requestingUrl, contents.getURL());
 
       if (!isAllowed) {
@@ -130,7 +133,10 @@ const registerServerViewPermissions = ({
     (contents, permission, requestingOrigin, details) => {
       if (
         contents === null ||
-        !ALLOWED_PERMISSIONS.has(permission) ||
+        !(
+          ALLOWED_PERMISSIONS.has(permission) ||
+          (details.isMainFrame && INPUT_LOCK_PERMISSIONS.has(permission))
+        ) ||
         !isSameOrigin(requestingOrigin, contents.getURL())
       ) {
         return false;

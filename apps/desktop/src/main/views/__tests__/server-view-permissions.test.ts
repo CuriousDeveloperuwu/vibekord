@@ -114,6 +114,26 @@ describe('server view permissions', () => {
     expect(requested).toEqual([]);
   });
 
+  test('allows input lock only in the loaded top-level page', async () => {
+    const { ask, check, contents } = setup(false);
+    const origin = 'https://client.example';
+
+    for (const permission of ['pointerLock', 'keyboardLock'] as const) {
+      expect(await ask(permission, origin)).toBe(true);
+      expect(await ask(permission, origin, undefined, false)).toBe(false);
+      expect(await ask(permission, server.url)).toBe(false);
+      expect(check(contents, permission, origin, { isMainFrame: true })).toBe(
+        true
+      );
+      expect(check(contents, permission, origin, { isMainFrame: false })).toBe(
+        false
+      );
+      expect(
+        check(contents, permission, server.url, { isMainFrame: true })
+      ).toBe(false);
+    }
+  });
+
   test('keeps media consent separate from the origin allowlist', async () => {
     for (const allowed of [true, false]) {
       const { ask, check, contents, requested } = setup(allowed);

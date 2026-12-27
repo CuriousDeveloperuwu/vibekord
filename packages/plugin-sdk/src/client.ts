@@ -418,3 +418,5 @@ export type {
   TPluginUserPickerProps,
   TUserSettingsTab
 };
+
+export { captureMouse } from './capture-mouse';

@@ -9,42 +9,46 @@ import { useMarketplaceData } from './marketplace/hooks';
 
 type TPluginsProps = {
   plugins: TPluginInfo[];
+  isCustomOrder?: boolean;
   loading: boolean;
   refetch: () => Promise<void>;
 };
 
-const Plugins = memo(({ plugins, loading, refetch }: TPluginsProps) => {
-  const { t } = useTranslation('settings');
-  const pluginsEnabled = usePluginsEnabled();
-  const marketplace = useMarketplaceData(t);
+const Plugins = memo(
+  ({ plugins, isCustomOrder, loading, refetch }: TPluginsProps) => {
+    const { t } = useTranslation('settings');
+    const pluginsEnabled = usePluginsEnabled();
+    const marketplace = useMarketplaceData(t);
 
-  return (
-    <Tabs defaultValue="installed" className="w-full">
-      <TabsList className="mb-4 grid w-full grid-cols-2">
-        <TabsTrigger value="installed" disabled={!pluginsEnabled}>
-          {t('installedTab')}
-        </TabsTrigger>
-        <TabsTrigger value="marketplace" disabled={!pluginsEnabled}>
-          {t('marketplaceTab')}
-        </TabsTrigger>
-      </TabsList>
-      <TabsContent value="installed">
-        <InstalledPlugins
-          plugins={plugins}
-          loading={loading}
-          refetch={refetch}
-          marketplace={marketplace}
-        />
-      </TabsContent>
-      <TabsContent value="marketplace">
-        <Marketplace
-          plugins={plugins}
-          marketplace={marketplace}
-          refetchInstalled={refetch}
-        />
-      </TabsContent>
-    </Tabs>
-  );
-});
+    return (
+      <Tabs defaultValue="installed" className="w-full">
+        <TabsList className="mb-4 grid w-full grid-cols-2">
+          <TabsTrigger value="installed" disabled={!pluginsEnabled}>
+            {t('installedTab')}
+          </TabsTrigger>
+          <TabsTrigger value="marketplace" disabled={!pluginsEnabled}>
+            {t('marketplaceTab')}
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="installed">
+          <InstalledPlugins
+            plugins={plugins}
+            isCustomOrder={isCustomOrder}
+            loading={loading}
+            refetch={refetch}
+            marketplace={marketplace}
+          />
+        </TabsContent>
+        <TabsContent value="marketplace">
+          <Marketplace
+            plugins={plugins}
+            marketplace={marketplace}
+            refetchInstalled={refetch}
+          />
+        </TabsContent>
+      </Tabs>
+    );
+  }
+);
 
 export { Plugins };

@@ -7,13 +7,21 @@ import { cn } from '@/lib/utils';
 import type { TMarketplacePluginVersion, TPluginInfo } from '@sharkord/shared';
 import { getTrpcError } from '@sharkord/shared';
 import {
+  Button,
   IconButton,
   Input,
   LoadingCard,
   SettingsSection,
   Tooltip
 } from '@sharkord/ui';
-import { AlertCircle, Package, RefreshCw, Search, Upload } from 'lucide-react';
+import {
+  AlertCircle,
+  ArrowDownAZ,
+  Package,
+  RefreshCw,
+  Search,
+  Upload
+} from 'lucide-react';
 import { memo, useCallback, useMemo, useState, type DragEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
@@ -25,6 +33,8 @@ import {
   isNewerVersion
 } from './marketplace/helpers';
 import type { TMarketplaceData } from './marketplace/hooks';
+import { PluginDnd } from './plugin-dnd';
+import { usePluginOrder } from './use-plugin-order';
 
 const PLUGIN_ARCHIVE_ACCEPT = '.tar,.tar.gz,.tgz';
 
@@ -36,15 +46,23 @@ type TPluginMarketplaceInfo = {
 
 type TInstalledPluginsProps = {
   plugins: TPluginInfo[];
+  isCustomOrder?: boolean;
   loading: boolean;
   refetch: () => Promise<void>;
   marketplace: TMarketplaceData;
 };
 
 const InstalledPlugins = memo(
-  ({ plugins, loading, refetch, marketplace }: TInstalledPluginsProps) => {
+  ({
+    plugins: savedPlugins,
+    isCustomOrder,
+    loading,
+    refetch,
+    marketplace
+  }: TInstalledPluginsProps) => {
     const { t } = useTranslation('settings');
     const enabled = usePluginsEnabled();
+    const { plugins, move, reset } = usePluginOrder(savedPlugins, refetch);
     const openFilePicker = useFilePicker();
     const [isRefreshing, setIsRefreshing] = useState(false);
     const [isUploading, setIsUploading] = useState(false);
@@ -297,10 +315,26 @@ const InstalledPlugins = memo(
               className="pl-9"
             />
           </div>
+          {isCustomOrder !== undefined && (
+            <div className="flex min-h-8 items-center justify-between gap-2 text-xs text-muted-foreground">
+              {t('pluginOrderHint')}
+              {isCustomOrder && (
+                <Button variant="ghost" size="sm" onClick={reset}>
+                  <ArrowDownAZ className="h-4 w-4" />
+                  {t('pluginOrderReset')}
+                </Button>
+              )}
+            </div>
+          )}
           {filteredPlugins.length === 0 ? (
             <StatePanel icon={Search} title={t('marketplaceNoResults')} />
           ) : (
-            <div className="divide-y rounded-lg border">
+            <PluginDnd
+              pluginIds={filteredPlugins.map(({ id }) => id)}
+              onMove={move}
+              // positions in a filtered list say nothing about the whole one
+              disabled={isCustomOrder === undefined || !!search.trim()}
+            >
               {filteredPlugins.map((plugin) => (
                 <InstalledPluginRow
                   key={plugin.id}
@@ -313,7 +347,7 @@ const InstalledPlugins = memo(
                   onUpdate={handleUpdate}
                 />
               ))}
-            </div>
+            </PluginDnd>
           )}
         </>
       );

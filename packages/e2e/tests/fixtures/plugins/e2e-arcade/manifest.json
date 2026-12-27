@@ -1,0 +1,8 @@
+{
+  "id": "e2e-arcade",
+  "name": "Arcade",
+  "description": "A second plugin with a page, off until a spec turns it on",
+  "version": "1.0.0",
+  "sdkVersion": 3,
+  "author": "Vibekord"
+}

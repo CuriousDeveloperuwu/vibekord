@@ -45,6 +45,7 @@ const ServerSettings = memo((props: TServerSettingsProps) => {
   const canManagePlugins = can(Permission.MANAGE_PLUGINS);
   const {
     plugins,
+    isCustomOrder,
     loading: pluginsLoading,
     refetch: refetchPlugins
   } = useAdminPlugins(canManagePlugins);
@@ -121,6 +122,7 @@ const ServerSettings = memo((props: TServerSettingsProps) => {
         content: (
           <Plugins
             plugins={plugins}
+            isCustomOrder={isCustomOrder}
             loading={pluginsLoading}
             refetch={refetchPlugins}
           />
@@ -138,7 +140,7 @@ const ServerSettings = memo((props: TServerSettingsProps) => {
         content,
         alert: id in alerts ? t('common:needsAttention') : undefined
       }));
-  }, [t, can, alerts, plugins, pluginsLoading, refetchPlugins]);
+  }, [t, can, alerts, plugins, isCustomOrder, pluginsLoading, refetchPlugins]);
 
   // an enabled plugin that failed to load still gets an entry, its view is where the reason lives
   const pluginEntries = useMemo<TSettingsEntry[]>(() => {

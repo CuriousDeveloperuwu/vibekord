@@ -6,6 +6,7 @@ export * from './contract';
 export * from './hooks';
 export * from './manifest';
 export * from './marketplace';
+export * from './order';
 export * from './primitives';
 export * from './realtime';
 export * from './settings';

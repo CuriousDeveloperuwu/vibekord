@@ -132,6 +132,8 @@ export const useAdminPlugins = (canManagePlugins: boolean) => {
   const [loading, setLoading] = useState(true);
   const [errors, setErrors] = useState<TTrpcErrors>({});
   const [plugins, setPlugins] = useState<TPluginInfo[]>([]);
+  // undefined on an official Sharkord server, where plugins cannot be arranged
+  const [isCustomOrder, setIsCustomOrder] = useState<boolean>();
 
   const fetchPlugins = useCallback(async () => {
     if (!canManagePlugins) {
@@ -142,9 +144,10 @@ export const useAdminPlugins = (canManagePlugins: boolean) => {
     const trpc = getTRPCClient();
 
     try {
-      const { plugins } = await trpc.plugins.get.query();
+      const { plugins, isCustomOrder } = await trpc.plugins.get.query();
 
       setPlugins(plugins);
+      setIsCustomOrder(isCustomOrder);
     } catch (error) {
       console.error('Error fetching plugins:', error);
       setErrors(parseTrpcErrors(error));
@@ -160,6 +163,7 @@ export const useAdminPlugins = (canManagePlugins: boolean) => {
   return {
     refetch: fetchPlugins,
     plugins,
+    isCustomOrder,
     loading,
     errors
   };

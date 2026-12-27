@@ -1,6 +1,8 @@
 import { Dialog } from '@/components/dialogs/dialogs';
 import { openDialog, requestConfirmation } from '@/features/dialogs/actions';
 import { cn } from '@/lib/utils';
+import { useSortable } from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 import type { TMarketplacePluginVersion, TPluginInfo } from '@sharkord/shared';
 import { TestId } from '@sharkord/shared';
 import {
@@ -19,6 +21,7 @@ import {
 import {
   Download,
   ExternalLink,
+  GripVertical,
   History,
   MoreHorizontal,
   Settings,
@@ -53,6 +56,17 @@ const InstalledPluginRow = memo(
     const { t } = useTranslation('settings');
     const navigate = useSettingsNavigate();
     const [isBusy, setIsBusy] = useState(false);
+    const {
+      attributes,
+      listeners,
+      setNodeRef,
+      setActivatorNodeRef,
+      transform,
+      transition,
+      isDragging
+    } = useSortable({ id: plugin.id });
+    // unlike `attributes.aria-disabled` this also covers the context as a whole
+    const canMove = !!listeners;
 
     const handleToggle = useCallback(
       async (checked: boolean) => {
@@ -151,8 +165,25 @@ const InstalledPluginRow = memo(
     return (
       <div
         data-testid={TestId.INSTALLED_PLUGIN_ITEM}
-        className="flex items-center gap-3 px-4 py-3"
+        ref={setNodeRef}
+        style={{ transform: CSS.Translate.toString(transform), transition }}
+        className={cn(
+          'flex items-center gap-3 px-4 py-3',
+          isDragging && 'relative z-10 bg-accent shadow-lg'
+        )}
       >
+        {canMove && (
+          <button
+            type="button"
+            ref={setActivatorNodeRef}
+            {...attributes}
+            {...listeners}
+            aria-label={t('pluginMove', { name: plugin.name })}
+            className="-ml-2 flex shrink-0 cursor-grab touch-none items-center self-stretch rounded px-1 text-muted-foreground hover:text-foreground active:cursor-grabbing pointer-coarse:px-2"
+          >
+            <GripVertical className="h-4 w-4" />
+          </button>
+        )}
         <PluginLogo
           src={plugin.logo}
           hasError={!!plugin.loadError}

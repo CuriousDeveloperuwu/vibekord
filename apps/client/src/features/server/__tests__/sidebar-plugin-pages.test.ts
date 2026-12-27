@@ -19,19 +19,24 @@ type TStateOptions = {
   pages?: TPluginPagesMap;
   access?: TPluginCapabilityAccessRule[];
   roleIds?: number[];
+  positions?: Record<string, number>;
 };
 
 const stateWith = ({
   components = {},
   pages = {},
   access = [],
-  roleIds = [2]
+  roleIds = [2],
+  positions = {}
 }: TStateOptions) =>
   ({
     server: {
       pluginComponents: components,
       pluginPages: pages,
       pluginCapabilityAccess: access,
+      pluginsMetadata: Object.entries(positions).map(
+        ([pluginId, position]) => ({ pluginId, position })
+      ),
       ownUserId: 1,
       users: [{ id: 1, roleIds }],
       roles: [
@@ -57,6 +62,30 @@ describe('sidebarPluginPagesSelector', () => {
     expect(pages).toEqual([
       { pluginId: 'plugin-a', pageId: 'supporters', label: 'Supporters <3' },
       { pluginId: 'plugin-a', pageId: 'stats', label: 'Stats' }
+    ]);
+  });
+
+  test('should sort by label, with arranged plugins first', () => {
+    const page = (label: string) => [
+      { id: 'main', label, component: Component }
+    ];
+    const pages = {
+      a: page('Zoo'),
+      b: page('chess'),
+      c: page('Room 10'),
+      d: page('Room 9')
+    };
+    const getLabels = (positions?: Record<string, number>) =>
+      sidebarPluginPagesSelector(stateWith({ pages, positions })).map(
+        ({ label }) => label
+      );
+
+    expect(getLabels()).toEqual(['chess', 'Room 9', 'Room 10', 'Zoo']);
+    expect(getLabels({ a: 0, c: 1 })).toEqual([
+      'Zoo',
+      'Room 10',
+      'chess',
+      'Room 9'
     ]);
   });
 

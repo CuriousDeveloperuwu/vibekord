@@ -85,6 +85,7 @@ import {
 import { PluginHttpRouteRegistry } from './http-route-registry';
 import { PluginPermissionRegistry } from './permission-registry';
 import { pluginLogger } from './plugin-logger';
+import { getPluginPosition, loadPluginOrder } from './plugin-order';
 import { PluginSettingsManager } from './plugin-settings-manager';
 import { PluginStateStore } from './plugin-state-store';
 import { PluginTasks } from './plugin-tasks';
@@ -426,10 +427,11 @@ class PluginManager {
       version: manifest.version,
       avatarUrl: manifest.logo,
       directMessages: this.acceptsDirectMessages(pluginId),
-      settings: this.settingsManager.getPublicValues(pluginId)
+      settings: this.settingsManager.getPublicValues(pluginId),
+      position: getPluginPosition(pluginId)
     }));
 
-  private publishMetadata = () => {
+  public publishMetadata = () => {
     pubsub.publish(
       ServerEvents.PLUGIN_METADATA_CHANGE,
       this.getActivePluginMetadata()
@@ -605,6 +607,7 @@ class PluginManager {
     if (!enablePlugins) return;
 
     await this.stateStore.loadAll();
+    await loadPluginOrder();
 
     const files = await this.getPluginsFromPath();
 

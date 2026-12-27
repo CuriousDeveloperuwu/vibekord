@@ -113,6 +113,8 @@ export type TPluginMetadata = {
   avatarUrl?: string;
   directMessages: boolean;
   settings: Record<string, unknown>;
+  /** where an admin put the plugin in the lists. absent until then */
+  position?: number;
 };
 
 export const isSdkVersionSupported = (sdkVersion: number) =>

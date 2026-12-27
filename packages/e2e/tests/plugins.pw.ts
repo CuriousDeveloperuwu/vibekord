@@ -2156,3 +2156,66 @@ test('a message reaches the server half and its room, within the allowed limits'
   await page.getByRole('button', { name: 'Revoke', exact: true }).click();
   await expect(page.getByText('Not allowed yet')).toBeVisible();
 });
+
+test('plugins are sorted by name until an admin drags them, for everyone', async ({
+  page,
+  browser
+}) => {
+  const sidebarLabels = (target: Page) =>
+    target
+      .getByTestId(TestId.LEFT_SIDEBAR)
+      .getByRole('button', { name: /^(Arcade|Navigation)$/ })
+      .allTextContents();
+  const row = (name: string) =>
+    page.getByTestId(TestId.INSTALLED_PLUGIN_ITEM).filter({ hasText: name });
+
+  await loginAs(page, OWNER.identity, OWNER.password);
+
+  const context = await browser.newContext();
+
+  try {
+    const member = await context.newPage();
+
+    await loginAs(member, MODERATOR.identity, MODERATOR.password);
+
+    await openServerSettings(page);
+    await settingsEntry(page, 'Plugins').click();
+    await pluginToggle(page, 'Arcade').click();
+
+    await expect
+      .poll(() => sidebarLabels(member))
+      .toEqual(['Arcade', 'Navigation']);
+
+    await page
+      .getByRole('button', { name: 'Move Arcade' })
+      .dragTo(page.getByRole('button', { name: 'Move E2E Plugin' }), {
+        steps: 10
+      });
+
+    await expect
+      .poll(() => sidebarLabels(member))
+      .toEqual(['Navigation', 'Arcade']);
+    await expect(
+      page.getByTestId(TestId.INSTALLED_PLUGIN_ITEM).last()
+    ).toContainText('Arcade');
+
+    // what the server sends on joining, not only the change itself
+    await loginAs(page, OWNER.identity, OWNER.password);
+    await loginAs(member, MODERATOR.identity, MODERATOR.password);
+    await expect
+      .poll(() => sidebarLabels(member))
+      .toEqual(['Navigation', 'Arcade']);
+
+    await openServerSettings(page);
+    await settingsEntry(page, 'Plugins').click();
+    await page.getByRole('button', { name: 'Sort A–Z' }).click();
+    await expect
+      .poll(() => sidebarLabels(member))
+      .toEqual(['Arcade', 'Navigation']);
+
+    await pluginToggle(page, 'Arcade').click();
+    await expect(row('Arcade').getByRole('switch')).not.toBeChecked();
+  } finally {
+    await context.close();
+  }
+});

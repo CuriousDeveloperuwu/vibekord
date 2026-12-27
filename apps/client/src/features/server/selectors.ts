@@ -2,6 +2,7 @@ import type { TConversationKey } from '@/types';
 import { createSelector } from '@reduxjs/toolkit';
 import {
   ChannelPermission,
+  comparePlugins,
   OWNER_ROLE_ID,
   Permission,
   PLUGIN_NOTIFICATIONS_CAPABILITY,
@@ -836,11 +837,18 @@ const DEFAULT_SIDEBAR_PAGES: TSidebarPluginPage[] = [];
 export const sidebarPluginPagesSelector = createSelector(
   [
     pluginPagesSelector,
+    pluginsMetadataSelector,
     hiddenPluginComponentsSelector,
     ownUserRolesSelector,
     isOwnUserOwnerSelector
   ],
-  (pluginPages, hidden, ownUserRoles, isOwner): TSidebarPluginPage[] => {
+  (
+    pluginPages,
+    pluginsMetadata,
+    hidden,
+    ownUserRoles,
+    isOwner
+  ): TSidebarPluginPage[] => {
     if (!rolesCan(ownUserRoles, isOwner, Permission.USE_PLUGINS)) {
       return DEFAULT_SIDEBAR_PAGES;
     }
@@ -848,8 +856,19 @@ export const sidebarPluginPagesSelector = createSelector(
     const isVisible = (pluginId: string) =>
       !hidden.includes(`${pluginId}:${PLUGIN_PAGES_CAPABILITY}`);
 
+    const positions = new Map(
+      pluginsMetadata.map(({ pluginId, position }) => [pluginId, position])
+    );
+
+    // by what the buttons say, a plugin keeps its own pages in the order it gave them
+    const toSortable = ([pluginId, [firstPage]]: [string, TPluginPage[]]) => ({
+      name: firstPage?.label ?? pluginId,
+      position: positions.get(pluginId)
+    });
+
     const pages = Object.entries(pluginPages)
       .filter(([pluginId]) => isVisible(pluginId))
+      .sort((a, b) => comparePlugins(toSortable(a), toSortable(b)))
       .flatMap(([pluginId, entries]) =>
         entries.map(({ id, label, icon, keepAlive }) => ({
           pluginId,

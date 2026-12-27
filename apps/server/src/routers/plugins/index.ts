@@ -25,6 +25,7 @@ import { sendMessageRoute } from './send-message';
 import { setActivePageRoute } from './set-active-page';
 import { setBudgetRoute } from './set-budget';
 import { setCapabilityAccessRoute } from './set-capability-access';
+import { setPluginOrderRoute } from './set-plugin-order';
 import { setUserDataRoute } from './set-user-data';
 import { togglePluginRoute } from './toggle-plugin';
 import { updateSettingRoute } from './update-setting';
@@ -48,6 +49,7 @@ export const pluginsRouter = t.router({
   sendMessage: sendMessageRoute,
   getBudget: getBudgetRoute,
   setBudget: setBudgetRoute,
+  setOrder: setPluginOrderRoute,
   setActivePage: setActivePageRoute,
   onCommandsChange: onCommandsChangeRoute,
   onComponentsChange: onComponentsChangeRoute,

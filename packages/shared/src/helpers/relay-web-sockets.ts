@@ -85,7 +85,7 @@ const forward = (
 
       if (Date.now() < waitUntil) wait();
       else resume();
-    }, waitUntil - Date.now());
+    }, Math.max(waitUntil - Date.now(), 0));
   };
 
   from.on('message', (data, isBinary) => {

@@ -12,8 +12,13 @@ export default defineConfig({
           index: path.resolve(__dirname, 'src/main/bootstrap.ts'),
           app: path.resolve(__dirname, 'src/main/index.ts')
         },
-        // a native addon that finds its prebuilt binary relative to its own package folder
-        external: ['@vencord/venmic'],
+        external: [
+          // a native addon that finds its prebuilt binary relative to its own package folder
+          '@vencord/venmic',
+          // optional in ws. bundled they become an empty module, which ws takes for the real one
+          'bufferutil',
+          'utf-8-validate'
+        ],
         output: { format: 'cjs', entryFileNames: '[name].js' }
       }
     }

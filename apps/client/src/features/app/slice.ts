@@ -42,6 +42,7 @@ export interface TAppState {
   startOnChannelList: boolean;
   pauseNewStreamsByDefault: boolean;
   muteStreamAudioByDefault: boolean;
+  muteHiddenPlugins: boolean;
   micMode: MicMode;
   hotkeysEnabled: boolean;
   selectedDmChannelId: number | undefined;
@@ -103,6 +104,10 @@ const loadPreferences = () => ({
   muteStreamAudioByDefault: getLocalStorageItemBool(
     LocalStorageKey.MUTE_STREAM_AUDIO_BY_DEFAULT,
     false
+  ),
+  muteHiddenPlugins: getLocalStorageItemBool(
+    LocalStorageKey.MUTE_HIDDEN_PLUGINS,
+    true
   ),
   micMode:
     getLocalStorageItem(LocalStorageKey.MIC_MODE) === MicMode.PUSH_TO_TALK
@@ -258,6 +263,9 @@ export const appSlice = createSlice({
     },
     setMuteStreamAudioByDefault: (state, action: PayloadAction<boolean>) => {
       state.muteStreamAudioByDefault = action.payload;
+    },
+    setMuteHiddenPlugins: (state, action: PayloadAction<boolean>) => {
+      state.muteHiddenPlugins = action.payload;
     },
     setMicMode: (state, action: PayloadAction<MicMode>) => {
       state.micMode = action.payload;

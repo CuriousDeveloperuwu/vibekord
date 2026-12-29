@@ -5,6 +5,7 @@ import {
 } from '@/features/server/channels/hooks';
 import { useOwnUserId, useUserById } from '@/features/server/users/hooks';
 import { usePinnedCard } from '@/features/server/voice/hooks';
+import { useVoicePopout } from '@/helpers/voice-popout';
 import { cn } from '@/lib/utils';
 import type { TRemoteStreams } from '@/types';
 import { StreamKind, type TPausableStreamKind } from '@sharkord/shared';
@@ -83,8 +84,12 @@ const FloatingPinnedCard = memo(
 
     const pinnedCardVideoStream = pinnedCardVideo?.stream;
     const pinnedCardVideoKind = pinnedCardVideo?.kind ?? StreamKind.VIDEO;
+    const isPoppedOut = !!useVoicePopout();
     const isShown =
-      !!pinnedCardVideoStream && !isCurrentVoiceChannelSelected && open;
+      !!pinnedCardVideoStream &&
+      !isCurrentVoiceChannelSelected &&
+      !isPoppedOut &&
+      open;
 
     useStreamVisibility(
       videoRef,

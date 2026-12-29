@@ -36,7 +36,8 @@ struct Event {
 bool sameProcess(const std::shared_ptr<Process>& a, const std::shared_ptr<Process>& b) {
     return a && b && a->pid == b->pid && a->started == b->started && a->alive() && b->alive();
 }
-bool authorized(const std::shared_ptr<Process>& process) {
+bool authorized(const std::shared_ptr<Process>& process, bool exclude) {
+    if (exclude) return process && process->alive();
     return sameProcess(process, windowsCaptureAudioProcess());
 }
 
@@ -52,10 +53,12 @@ public:
     HRESULT status = E_FAIL;
     ComPtr<IAudioClient> client;
 
-    void prepare(DWORD pid) {
+    void prepare(DWORD pid, bool exclude) {
         params.ActivationType = AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK;
         params.ProcessLoopbackParams.TargetProcessId = pid;
-        params.ProcessLoopbackParams.ProcessLoopbackMode = PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE;
+        params.ProcessLoopbackParams.ProcessLoopbackMode = exclude
+            ? PROCESS_LOOPBACK_MODE_EXCLUDE_TARGET_PROCESS_TREE
+            : PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE;
         variant.vt = VT_BLOB;
         variant.blob.cbSize = sizeof(params);
         variant.blob.pBlobData = reinterpret_cast<BYTE*>(&params);
@@ -88,24 +91,26 @@ struct Session {
     std::chrono::steady_clock::time_point nextPeak = std::chrono::steady_clock::now() + 5s;
     float peak = 0.0f;
     bool started = false;
+    const bool exclude;
+    explicit Session(bool exclude) : exclude(exclude) {}
     ~Session() { if (started && client) client->Stop(); }
     bool open(ActivateFn activate, const std::shared_ptr<Process>& process,
               const std::atomic<bool>& stop) {
-        if (!receive.value || !authorized(process) || !activate) return false;
+        if (!receive.value || !authorized(process, exclude) || !activate) return false;
         auto handler = Make<Activation>();
         if (!handler || !handler->event.value) return false;
-        handler->prepare(process->pid);
+        handler->prepare(process->pid, exclude);
         ComPtr<IActivateAudioInterfaceAsyncOperation> operation;
         if (FAILED(activate(VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK, __uuidof(IAudioClient),
                 &handler->variant, handler.Get(), operation.GetAddressOf()))) return false;
         const auto deadline = std::chrono::steady_clock::now() + 4s;
         for (;;) {
-            if (stop.load() || !authorized(process)) return false;
+            if (stop.load() || !authorized(process, exclude)) return false;
             const auto result = WaitForSingleObject(handler->event.value, 50);
             if (result == WAIT_OBJECT_0) break;
             if (result != WAIT_TIMEOUT || std::chrono::steady_clock::now() >= deadline) return false;
         }
-        if (FAILED(handler->status) || !handler->client || !authorized(process)) return false;
+        if (FAILED(handler->status) || !handler->client || !authorized(process, exclude)) return false;
         client = handler->client;
         WAVEFORMATEXTENSIBLE format{};
         format.Format.wFormatTag = WAVE_FORMAT_EXTENSIBLE;
@@ -127,7 +132,7 @@ struct Session {
             FAILED(client->SetEventHandle(receive.value)) ||
             FAILED(client->GetService(__uuidof(IAudioCaptureClient),
                 reinterpret_cast<void**>(capture.GetAddressOf()))) ||
-            !authorized(process) || FAILED(client->Start())) return false;
+            !authorized(process, exclude) || FAILED(client->Start())) return false;
         started = true;
         return true;
     }
@@ -150,7 +155,7 @@ struct Session {
         const auto signal = WaitForSingleObject(receive.value, 50);
         if (signal == WAIT_TIMEOUT) return true;
         if (signal != WAIT_OBJECT_0) return false;
-        while (!stop.load() && authorized(process)) {
+        while (!stop.load() && authorized(process, exclude)) {
             UINT32 size = 0;
             if (FAILED(capture->GetNextPacketSize(&size))) return false;
             if (!size) return true;
@@ -164,7 +169,7 @@ struct Session {
                 silence.assign(static_cast<size_t>(frames) * 8, 0);
                 bytes = silence.data();
             }
-            if (bytes && frames && !stop.load() && authorized(process)) {
+            if (bytes && frames && !stop.load() && authorized(process, exclude)) {
                 obs_source_audio packet{};
                 packet.data[0] = bytes;
                 packet.frames = frames;
@@ -186,8 +191,8 @@ struct Session {
 };
 } // namespace
 
-WindowsProcessAudio::WindowsProcessAudio(obs_source_t* source)
-    : source(source), worker([this] { run(); }) {}
+WindowsProcessAudio::WindowsProcessAudio(obs_source_t* source, unsigned long excludedPid)
+    : source(source), excludedPid(excludedPid), worker([this] { run(); }) {}
 WindowsProcessAudio::~WindowsProcessAudio() {
     stop.store(true);
     if (worker.joinable()) worker.join();
@@ -203,11 +208,15 @@ void WindowsProcessAudio::run() {
         // Keep the process handle open throughout activation and delivery.
         // On League source changes/capture loss stop the old client before
         // opening the new one; no arbitrary process discovery or system mix.
+        const bool exclude = excludedPid != 0;
+        bool complete = true;
+        const auto excluded = exclude ? league_follow::openIdentity(excludedPid, complete) : nullptr;
+        if (exclude && !excluded) initialFailure.store(true);
         std::shared_ptr<Process> current;
         std::unique_ptr<Session> session;
         auto retry = std::chrono::steady_clock::time_point{};
         while (!stop.load() && !initialFailure.load()) {
-            auto desired = windowsCaptureAudioProcess();
+            auto desired = exclude ? excluded : windowsCaptureAudioProcess();
             if (!sameProcess(current, desired)) {
                 session.reset();
                 current = desired && desired->alive() ? desired : nullptr;
@@ -218,12 +227,12 @@ void WindowsProcessAudio::run() {
                 continue;
             }
             if (!session && std::chrono::steady_clock::now() >= retry) {
-                auto next = std::make_unique<Session>();
+                auto next = std::make_unique<Session>(exclude);
                 if (next->open(activate, current, stop)) {
                     session = std::move(next);
                     initialized.store(true);
                     std::cout << "managed\tapp-audio-ready\n" << std::flush;
-                } else if (authorized(current) && !stop.load()) {
+                } else if (authorized(current, exclude) && !stop.load()) {
                     if (!initialized.load()) initialFailure.store(true);
                     else std::cout << "managed\tapp-audio-unavailable\n" << std::flush;
                     retry = std::chrono::steady_clock::now() + 2s;

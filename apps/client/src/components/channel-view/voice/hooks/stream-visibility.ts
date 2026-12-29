@@ -26,7 +26,10 @@ const observeStreamVisibility = (
 ) => {
   const doc = element.ownerDocument;
   const canObservePictureInPicture = 'pictureInPictureElement' in doc;
-  let intersecting = typeof IntersectionObserver === 'undefined';
+  // the observer of another window never reports an element in the voice popout
+  const Observer =
+    doc.defaultView?.IntersectionObserver ?? globalThis.IntersectionObserver;
+  let intersecting = !Observer;
   let shown = false;
   let disposed = false;
   let hideTimer: ReturnType<typeof setTimeout> | undefined;
@@ -62,8 +65,8 @@ const observeStreamVisibility = (
   };
 
   let observer: IntersectionObserver | undefined;
-  if (typeof IntersectionObserver !== 'undefined') {
-    observer = new IntersectionObserver((entries) => {
+  if (Observer) {
+    observer = new Observer((entries) => {
       for (const entry of entries) {
         if (entry.target === element) intersecting = entry.isIntersecting;
       }

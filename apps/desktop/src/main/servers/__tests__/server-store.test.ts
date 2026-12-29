@@ -256,6 +256,20 @@ describe('server store', () => {
     ).toBeUndefined();
   });
 
+  test('keeps the NVIDIA decoding choice across a restart', () => {
+    const initial = readStore(filePath);
+
+    expect(initial.settings.nvidiaDecoding).toBeUndefined();
+
+    for (const nvidiaDecoding of [true, false]) {
+      writeStore(filePath, {
+        ...initial,
+        settings: { ...initial.settings, nvidiaDecoding }
+      });
+      expect(readStore(filePath).settings.nvidiaDecoding).toBe(nvidiaDecoding);
+    }
+  });
+
   test('falls back to the default settings for missing or invalid values', () => {
     writeFileSync(
       filePath,

@@ -96,6 +96,8 @@
   "pauseNewStreamsByDefaultDesc": "Les webcams et les partages d'écran démarrent en pause et ne téléchargent rien tant que vous ne les reprenez pas. Économise de la bande passante sur les connexions lentes.",
   "muteStreamAudioByDefaultLabel": "Couper le son des diffusions par défaut",
   "muteStreamAudioByDefaultDesc": "Les partages d'écran démarrent avec le son coupé jusqu'à ce que vous le réactiviez. Les diffusions dont vous avez déjà réglé le volume le conservent.",
+  "muteHiddenPluginsLabel": "Couper le son des plugins en arrière-plan",
+  "muteHiddenPluginsDesc": "Les plugins qui restent actifs sont muets tant qu'ils ne sont pas ouverts.",
   "languageLabel": "Langue de l'interface",
   "languageDesc": "Définissez la langue d'affichage de l'interface.",
   "notificationsTitle": "Notifications",

@@ -1,5 +1,8 @@
 import { useDevices } from '@/components/devices-provider/hooks/use-devices';
-import { useNotificationSounds } from '@/features/app/hooks';
+import {
+  useMuteHiddenPlugins,
+  useNotificationSounds
+} from '@/features/app/hooks';
 import type { IRootState } from '@/features/store';
 import { applyAudioOutputDevice } from '@/helpers/audio-output';
 import type { TPluginAudio } from '@sharkord/shared';
@@ -7,7 +10,14 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { canUsePluginUiSelector } from '../selectors';
 import { useOwnVoiceState } from '../voice/hooks';
+import { usePluginPageVisible } from './page-visible-context';
 import { usePluginId } from './plugin-id-context';
+
+type TAudioSettings = {
+  playbackId: string;
+  level: number;
+  isMuted: boolean;
+};
 
 const usePluginAudio = (volume = 100): TPluginAudio => {
   const pluginId = usePluginId();
@@ -15,6 +25,9 @@ const usePluginAudio = (volume = 100): TPluginAudio => {
     (state: IRootState) => !!pluginId && canUsePluginUiSelector(state, pluginId)
   );
   const sounds = useNotificationSounds();
+
+  const isPageVisible = usePluginPageVisible();
+  const isMuted = useMuteHiddenPlugins() && !isPageVisible;
 
   const { soundMuted } = useOwnVoiceState();
   const { devices } = useDevices();
@@ -26,7 +39,7 @@ const usePluginAudio = (volume = 100): TPluginAudio => {
   const [playing, setPlaying] = useState(false);
   const current = useRef<HTMLAudioElement | null>(null);
   const objectUrl = useRef<string | null>(null);
-  const settings = useRef<{ playbackId: string; level: number } | null>(null);
+  const settings = useRef<TAudioSettings | null>(null);
 
   const stop = useCallback(() => {
     const audio = current.current;
@@ -62,14 +75,15 @@ const usePluginAudio = (volume = 100): TPluginAudio => {
 
     if (audio) {
       audio.volume = level;
+      audio.muted = isMuted;
 
       if (settings.current?.playbackId !== playbackId) {
         applyAudioOutputDevice(audio, playbackId);
       }
     }
 
-    settings.current = { playbackId, level };
-  }, [enabled, playbackId, level, stop]);
+    settings.current = { playbackId, level, isMuted };
+  }, [enabled, playbackId, level, isMuted, stop]);
 
   useLayoutEffect(
     () => () => {
@@ -92,6 +106,7 @@ const usePluginAudio = (volume = 100): TPluginAudio => {
 
       try {
         audio.volume = preferences.level;
+        audio.muted = preferences.isMuted;
         audio.loop = options?.loop ?? false;
         audio.onended = stop;
         audio.onerror = stop;

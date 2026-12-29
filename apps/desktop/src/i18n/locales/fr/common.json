@@ -224,6 +224,8 @@
     "throttleHiddenServersDescription": "Ralentit les minuteurs et le rendu des serveurs que vous ne regardez pas. Économise le processeur et la batterie, désactivez-le si les serveurs en arrière-plan fonctionnent mal.",
     "gpuEncoding": "Utiliser l'encodage GPU si possible",
     "gpuEncodingDescription": "Encode votre webcam et votre partage d'écran sur la carte graphique quand c'est possible. Prend effet après le redémarrage de l'application.",
+    "nvidiaDecoding": "Décoder la vidéo sur les GPU NVIDIA (expérimental)",
+    "nvidiaDecodingDescription": "Soulage le processeur quand vous regardez des diffusions. Désactivez-le si l'image présente des défauts ou si l'application plante. Prend effet après le redémarrage de l'application.",
     "performanceOverlay": "Superposition des performances",
     "performanceOverlayDescription": "Affiche l'utilisation de la mémoire et du processeur de l'application dans une petite fenêtre.",
     "togglePerformanceOverlay": "Afficher ou masquer la superposition",

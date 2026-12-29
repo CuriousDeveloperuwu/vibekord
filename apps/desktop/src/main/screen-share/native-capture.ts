@@ -13,6 +13,7 @@ import { app, dialog } from 'electron';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { accessSync, constants } from 'node:fs';
+import { release } from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import {
@@ -55,6 +56,7 @@ import {
 } from './system-audio';
 import { createWarmCapture, warmStartCommand } from './warm-capture';
 import { createWhipRelay, getWhipEndpoint } from './whip-relay';
+import { getOwnAudioEnv } from './windows-application-audio';
 
 const logger = createObsLogger('native-capture');
 const START_TIMEOUT_MS = 155_000;
@@ -145,6 +147,7 @@ const spawnCaptureHelper = (args: string[]) => {
       ...(app.isPackaged && process.platform === 'linux'
         ? { LD_LIBRARY_PATH: path.join(packagedRuntime(), 'lib') }
         : {}),
+      ...getOwnAudioEnv(process.platform, release(), process.pid),
       NO_PROXY: '127.0.0.1',
       no_proxy: '127.0.0.1'
     }

@@ -9,6 +9,7 @@ import { IconButton, Tooltip, UnreadCount } from '@sharkord/ui';
 import { MessageSquare } from 'lucide-react';
 import { memo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
+import { PopoutButton } from './popout-button';
 import { VoiceOptionsController } from './voice-options-controller';
 import { VolumeController } from './volume-controller';
 
@@ -43,6 +44,7 @@ const VoiceButtons = memo(({ currentVoiceChannelId }: TVoiceButtonsProps) => {
 
   return (
     <>
+      <PopoutButton />
       <VoiceOptionsController />
       <VolumeController channelId={currentVoiceChannelId} />
       <Tooltip content={voiceChatLabel}>

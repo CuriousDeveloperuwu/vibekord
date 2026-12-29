@@ -21,6 +21,7 @@ import {
   micModeSelector,
   modViewOpenSelector,
   modViewUserIdSelector,
+  muteHiddenPluginsSelector,
   muteStreamAudioByDefaultSelector,
   notificationSoundsSelector,
   notifyAllMessagesSelector,
@@ -85,6 +86,9 @@ export const usePauseNewStreamsByDefault = () =>
 
 export const useMuteStreamAudioByDefault = () =>
   useSelector(muteStreamAudioByDefaultSelector);
+
+export const useMuteHiddenPlugins = () =>
+  useSelector(muteHiddenPluginsSelector);
 
 export const useHotkeysEnabled = () => useSelector(hotkeysEnabledSelector);
 

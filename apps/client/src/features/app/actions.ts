@@ -233,6 +233,12 @@ export const setMuteStreamAudioByDefault = (mute: boolean) => {
   setLocalStorageItemBool(LocalStorageKey.MUTE_STREAM_AUDIO_BY_DEFAULT, mute);
 };
 
+export const setMuteHiddenPlugins = (mute: boolean) => {
+  store.dispatch(appSliceActions.setMuteHiddenPlugins(mute));
+
+  setLocalStorageItemBool(LocalStorageKey.MUTE_HIDDEN_PLUGINS, mute);
+};
+
 export const setMicMode = (micMode: MicMode) => {
   store.dispatch(appSliceActions.setMicMode(micMode));
 

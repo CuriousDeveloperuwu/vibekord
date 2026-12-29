@@ -1,5 +1,6 @@
 import { TextChannel } from '@/components/channel-view/text';
 import { VoiceChannel } from '@/components/channel-view/voice';
+import { PopoutPlaceholder } from '@/components/channel-view/voice/popout-placeholder';
 import { VoiceHeader } from '@/components/channel-view/voice/voice-header';
 import { ContentHeader } from '@/components/content-header';
 import { ContentHeaderTitle } from '@/components/content-header/content-header-title';
@@ -13,11 +14,13 @@ import { setSelectedThread } from '@/features/app/actions';
 import { useSelectedThread } from '@/features/app/hooks';
 import { setSelectedChannelId } from '@/features/server/channels/actions';
 import {
+  useIsCurrentVoiceChannelSelected,
   useSelectedChannelId,
   useSelectedChannelType
 } from '@/features/server/channels/hooks';
 import { useActiveSidebarPluginPage } from '@/features/server/hooks';
 import { useThreadsOpen } from '@/features/server/threads/hooks';
+import { useVoicePopout } from '@/helpers/voice-popout';
 import { ChannelType, PluginSlot } from '@sharkord/shared';
 import { IconButton, Tooltip, useBackGuard } from '@sharkord/ui';
 import { Maximize, MessageCircleMore, MessageSquareText } from 'lucide-react';
@@ -41,6 +44,8 @@ const MainContent = memo(
     const activeSidebarPluginPage = useActiveSidebarPluginPage();
     const selectedChannelId = useSelectedChannelId();
     const selectedChannelType = useSelectedChannelType();
+    const isPoppedOut = !!useVoicePopout();
+    const isOwnVoiceChannel = useIsCurrentVoiceChannelSelected();
     const threadsOpen = useThreadsOpen();
     const selectedThread = useSelectedThread();
 
@@ -157,10 +162,14 @@ const MainContent = memo(
         content = (
           <>
             <VoiceHeader channelId={selectedChannelId} />
-            <VoiceChannel
-              key={selectedChannelId}
-              channelId={selectedChannelId}
-            />
+            {isPoppedOut && isOwnVoiceChannel ? (
+              <PopoutPlaceholder />
+            ) : (
+              <VoiceChannel
+                key={selectedChannelId}
+                channelId={selectedChannelId}
+              />
+            )}
           </>
         );
       }

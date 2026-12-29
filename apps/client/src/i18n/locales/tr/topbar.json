@@ -21,5 +21,10 @@
   "openChannelList": "Kanal listesini aç",
   "pluginActions": "Eklenti işlemleri",
   "fullscreen": "Tam ekran",
-  "exitFullscreen": "Tam ekrandan çık"
+  "exitFullscreen": "Tam ekrandan çık",
+  "openVoicePopout": "Sesli sohbeti ayrı pencerede aç",
+  "closeVoicePopout": "Sesli sohbeti geri getir",
+  "voicePopoutActive": "Sesli sohbet ayrı bir pencerede açık.",
+  "voicePopoutBlocked": "Pencere açılamadı. Açılır pencerelere izin verip tekrar deneyin.",
+  "screenOf": "Ekran: {{name}}"
 }

@@ -2067,6 +2067,71 @@ test('a keepAlive page is hidden rather than removed and comes back as it was', 
   await expect(count).toHaveText('2');
 });
 
+test('a hidden plugin page is silent until it is opened again', async ({
+  page
+}) => {
+  await loginAs(page, OWNER.identity, OWNER.password);
+
+  const openBoard = () =>
+    page.evaluate(() => {
+      window.__SHARKORD_STORE__.actions.openPluginPage('e2e-plugin', 'board');
+    });
+  const board = page.getByTestId('e2e-board');
+  const isMuted = () =>
+    board
+      .locator('audio')
+      .evaluateAll((elements) =>
+        elements.map((element) => (element as HTMLAudioElement).muted)
+      );
+  const addAudio = (muted: boolean) =>
+    board.evaluate((element, value) => {
+      const audio = element.ownerDocument.createElement('audio');
+
+      audio.muted = value;
+      element.append(audio);
+    }, muted);
+
+  await openBoard();
+  await addAudio(false);
+  await addAudio(true);
+  await openChannel(page, 'General');
+  await expect.poll(isMuted).toEqual([true, true]);
+
+  await addAudio(false);
+  await expect.poll(isMuted).toEqual([true, true, true]);
+
+  // what the plugin muted itself stays muted
+  await openBoard();
+  await expect.poll(isMuted).toEqual([false, true, false]);
+});
+
+test('fullscreen of a plugin can be left at the top edge', async ({ page }) => {
+  await loginAs(page, OWNER.identity, OWNER.password);
+  await page.evaluate(() => {
+    window.__SHARKORD_STORE__.actions.openPluginPage('e2e-plugin', 'board');
+  });
+
+  const board = page.getByTestId('e2e-board');
+  const exit = page.getByRole('button', { name: 'Exit fullscreen' });
+  const isFullscreen = () => page.evaluate(() => !!document.fullscreenElement);
+
+  await page.getByRole('button', { name: 'Fullscreen', exact: true }).click();
+  await expect(exit).toBeVisible();
+  // a game may put itself into fullscreen on top of that
+  await board.evaluate((element) => element.requestFullscreen());
+  await page.mouse.move(300, 400);
+  await expect(exit).toHaveCSS('opacity', '0', { timeout: 6000 });
+
+  const { width } = page.viewportSize()!;
+
+  await page.mouse.move(width / 2, 2);
+  await expect(exit).toHaveCSS('opacity', '1');
+  await exit.click();
+  await expect.poll(isFullscreen).toBe(false);
+  await expect(exit).toHaveCount(0);
+  await expect(board).toBeVisible();
+});
+
 test('a plugin follows who has its page open', async ({ page, browser }) => {
   const openBoard = (client: Page) =>
     client.evaluate(() => {

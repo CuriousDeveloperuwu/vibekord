@@ -21,5 +21,10 @@
   "openChannelList": "Ouvrir la liste des salons",
   "pluginActions": "Actions des plugins",
   "fullscreen": "Plein écran",
-  "exitFullscreen": "Quitter le plein écran"
+  "exitFullscreen": "Quitter le plein écran",
+  "openVoicePopout": "Ouvrir le vocal dans sa propre fenêtre",
+  "closeVoicePopout": "Ramener le vocal ici",
+  "voicePopoutActive": "Le vocal est ouvert dans sa propre fenêtre.",
+  "voicePopoutBlocked": "Impossible d'ouvrir la fenêtre. Autorisez les pop-ups et réessayez.",
+  "screenOf": "Écran de {{name}}"
 }

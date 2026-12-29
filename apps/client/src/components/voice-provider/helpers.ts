@@ -68,8 +68,9 @@ const VISIBILITY_PAUSED_KINDS: StreamKind[] = [
   StreamKind.EXTERNAL_VIDEO
 ];
 
-const isVisibilityPausedKind = (kind: StreamKind) =>
-  VISIBILITY_PAUSED_KINDS.includes(kind);
+const isVisibilityPausedKind = (
+  kind: StreamKind
+): kind is TPausableStreamKind => VISIBILITY_PAUSED_KINDS.includes(kind);
 
 const getPausedStreamStorageKey = (remoteId: number, kind: StreamKind) =>
   getStreamQualityStorageKey(

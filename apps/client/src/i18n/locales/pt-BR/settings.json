@@ -96,6 +96,8 @@
   "pauseNewStreamsByDefaultDesc": "Webcams e compartilhamentos de tela começam pausados e não baixam nada até você retomá-los. Economiza banda em conexões lentas.",
   "muteStreamAudioByDefaultLabel": "Silenciar o áudio das transmissões por padrão",
   "muteStreamAudioByDefaultDesc": "Compartilhamentos de tela começam com o áudio silenciado até você ativá-lo. Transmissões em que você já definiu um volume o mantêm.",
+  "muteHiddenPluginsLabel": "Silenciar plugins em segundo plano",
+  "muteHiddenPluginsDesc": "Plugins que continuam ativos ficam sem som enquanto não estão abertos.",
   "languageLabel": "Idioma da interface",
   "languageDesc": "Defina o idioma de exibição da interface.",
   "notificationsTitle": "Notificações",

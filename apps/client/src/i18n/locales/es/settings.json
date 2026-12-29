@@ -96,6 +96,8 @@
   "pauseNewStreamsByDefaultDesc": "Las cámaras y las pantallas compartidas empiezan en pausa y no descargan nada hasta que las reanudes. Ahorra ancho de banda en conexiones lentas.",
   "muteStreamAudioByDefaultLabel": "Silenciar el audio de las transmisiones por defecto",
   "muteStreamAudioByDefaultDesc": "Las pantallas compartidas empiezan con el audio silenciado hasta que lo actives. Las transmisiones a las que ya les pusiste un volumen lo conservan.",
+  "muteHiddenPluginsLabel": "Silenciar plugins en segundo plano",
+  "muteHiddenPluginsDesc": "Los plugins que siguen activos no suenan mientras no estén abiertos.",
   "languageLabel": "Idioma de la interfaz",
   "languageDesc": "Establece el idioma de visualización de la interfaz.",
   "notificationsTitle": "Notificaciones",

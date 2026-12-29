@@ -60,6 +60,9 @@ export const pauseNewStreamsByDefaultSelector = (state: IRootState) =>
 export const muteStreamAudioByDefaultSelector = (state: IRootState) =>
   state.app.muteStreamAudioByDefault;
 
+export const muteHiddenPluginsSelector = (state: IRootState) =>
+  state.app.muteHiddenPlugins;
+
 export const hotkeysEnabledSelector = (state: IRootState) =>
   state.app.hotkeysEnabled;
 

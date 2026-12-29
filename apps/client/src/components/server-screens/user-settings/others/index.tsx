@@ -7,6 +7,7 @@ import {
   setConvertAsciiEmoji,
   setDisableEmbeds,
   setFreezeAnimatedAvatars,
+  setMuteHiddenPlugins,
   setMuteStreamAudioByDefault,
   setPauseNewStreamsByDefault,
   setStartOnChannelList,
@@ -20,6 +21,7 @@ import {
   useConvertAsciiEmoji,
   useDisableEmbeds,
   useFreezeAnimatedAvatars,
+  useMuteHiddenPlugins,
   useMuteStreamAudioByDefault,
   usePauseNewStreamsByDefault,
   useStartOnChannelList,
@@ -50,6 +52,7 @@ type TOthersValues = {
   convertAsciiEmoji: boolean;
   pauseNewStreamsByDefault: boolean;
   muteStreamAudioByDefault: boolean;
+  muteHiddenPlugins: boolean;
   startOnChannelList: boolean;
 };
 
@@ -67,6 +70,7 @@ const Others = memo(() => {
   const convertAsciiEmoji = useConvertAsciiEmoji();
   const pauseNewStreamsByDefault = usePauseNewStreamsByDefault();
   const muteStreamAudioByDefault = useMuteStreamAudioByDefault();
+  const muteHiddenPlugins = useMuteHiddenPlugins();
   const startOnChannelList = useStartOnChannelList();
   const isWideScreen = useMediaQuery(MEDIA_QUERY.md);
 
@@ -81,6 +85,7 @@ const Others = memo(() => {
     setConvertAsciiEmoji(values.convertAsciiEmoji);
     setPauseNewStreamsByDefault(values.pauseNewStreamsByDefault);
     setMuteStreamAudioByDefault(values.muteStreamAudioByDefault);
+    setMuteHiddenPlugins(values.muteHiddenPlugins);
     setStartOnChannelList(values.startOnChannelList);
   }, []);
 
@@ -96,6 +101,7 @@ const Others = memo(() => {
       convertAsciiEmoji,
       pauseNewStreamsByDefault,
       muteStreamAudioByDefault,
+      muteHiddenPlugins,
       startOnChannelList
     },
     onSave,
@@ -150,6 +156,11 @@ const Others = memo(() => {
 
   const handleMuteStreamAudioByDefaultChange = useCallback(
     (value: boolean) => onChange('muteStreamAudioByDefault', value),
+    [onChange]
+  );
+
+  const handleMuteHiddenPluginsChange = useCallback(
+    (value: boolean) => onChange('muteHiddenPlugins', value),
     [onChange]
   );
 
@@ -257,6 +268,16 @@ const Others = memo(() => {
         <Switch
           checked={values.muteStreamAudioByDefault}
           onCheckedChange={handleMuteStreamAudioByDefaultChange}
+        />
+      </Group>
+
+      <Group
+        label={t('muteHiddenPluginsLabel')}
+        description={t('muteHiddenPluginsDesc')}
+      >
+        <Switch
+          checked={values.muteHiddenPlugins}
+          onCheckedChange={handleMuteHiddenPluginsChange}
         />
       </Group>
 

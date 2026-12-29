@@ -21,5 +21,10 @@
   "openChannelList": "Otevřít seznam kanálů",
   "pluginActions": "Akce pluginů",
   "fullscreen": "Celá obrazovka",
-  "exitFullscreen": "Opustit celou obrazovku"
+  "exitFullscreen": "Opustit celou obrazovku",
+  "openVoicePopout": "Otevřít hovor ve vlastním okně",
+  "closeVoicePopout": "Vrátit hovor zpět",
+  "voicePopoutActive": "Hovor je otevřený ve vlastním okně.",
+  "voicePopoutBlocked": "Okno se nepodařilo otevřít. Povolte vyskakovací okna a zkuste to znovu.",
+  "screenOf": "Obrazovka: {{name}}"
 }

@@ -364,16 +364,20 @@ public:
         try {
             std::unique_ptr<obs_data_t, decltype(&obs_data_release)> settings(obs_data_create(), obs_data_release);
             if (!settings) return;
+            unsigned long excludedPid = 0;
             if (mode == "application") {
                 source_.reset(obs_source_create_private(windowsProcessAudioSourceId, "Vibekord application audio", settings.get()));
             } else if (mode == "system") {
+                // set by the desktop app where Windows can leave a process out
+                if (const char* pid = std::getenv("VIBEKORD_OWN_AUDIO_PID")) excludedPid = std::strtoul(pid, nullptr, 10);
                 obs_data_set_string(settings.get(), "device_id", "default");
-                source_.reset(obs_source_create_private("wasapi_output_capture", "Vibekord system audio", settings.get()));
+                if (excludedPid) source_.reset(obs_source_create_private(windowsProcessAudioSourceId, "Vibekord system audio", settings.get()));
+                else source_.reset(obs_source_create_private("wasapi_output_capture", "Vibekord system audio", settings.get()));
             }
             if (!source_) return;
             obs_source_set_audio_mixers(source_.get(), 1);
             obs_source_add_audio_capture_callback(source_.get(), onAudio, this);
-            if (mode == "application") processAudio_ = std::make_unique<WindowsProcessAudio>(source_.get());
+            if (mode == "application" || excludedPid) processAudio_ = std::make_unique<WindowsProcessAudio>(source_.get(), excludedPid);
             obs_set_output_source(1, source_.get());
         } catch (...) {
             clearWindowsAudio();

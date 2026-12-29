@@ -96,6 +96,8 @@
   "pauseNewStreamsByDefaultDesc": "Webcams and screen shares start paused and download nothing until you resume them. Saves bandwidth on slow connections.",
   "muteStreamAudioByDefaultLabel": "Mute Stream Audio by Default",
   "muteStreamAudioByDefaultDesc": "Screen shares start with their audio muted until you unmute them. Streams you already set a volume for keep it.",
+  "muteHiddenPluginsLabel": "Mute plugins in the background",
+  "muteHiddenPluginsDesc": "Plugins that keep running are silent while they are not open.",
   "languageLabel": "Interface Language",
   "languageDesc": "Set the display language for the interface.",
   "notificationsTitle": "Notifications",

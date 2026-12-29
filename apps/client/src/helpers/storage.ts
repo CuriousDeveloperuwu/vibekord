@@ -50,6 +50,7 @@ export enum LocalStorageKey {
   PAUSE_NEW_STREAMS_BY_DEFAULT = 'sharkord-pause-new-streams-by-default',
   PAUSED_STREAMS = 'sharkord-paused-streams',
   MUTE_STREAM_AUDIO_BY_DEFAULT = 'sharkord-mute-stream-audio-by-default',
+  MUTE_HIDDEN_PLUGINS = 'sharkord-mute-hidden-plugins',
   AUTO_LOAD_YOUTUBE_EMBEDS = 'sharkord-auto-load-youtube-embeds',
   ALWAYS_SHOW_ALL_EMBEDS = 'sharkord-always-show-all-embeds',
   DISABLE_EMBEDS = 'sharkord-disable-embeds',

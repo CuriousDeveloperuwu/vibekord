@@ -96,6 +96,8 @@
   "pauseNewStreamsByDefaultDesc": "Webkamery a sdílení obrazovky začnou pozastavené a nic nestahují, dokud je neobnovíte. Šetří data na pomalém připojení.",
   "muteStreamAudioByDefaultLabel": "Ve výchozím stavu ztlumit zvuk streamů",
   "muteStreamAudioByDefaultDesc": "Sdílení obrazovky začíná se ztlumeným zvukem, dokud ho nezapnete. Streamy, kterým jste už nastavili hlasitost, si ji ponechají.",
+  "muteHiddenPluginsLabel": "Ztlumit pluginy na pozadí",
+  "muteHiddenPluginsDesc": "Pluginy, které běží dál, jsou ztlumené, dokud je neotevřete.",
   "languageLabel": "Jazyk",
   "languageDesc": "Vyberte jazyk ve kterém se Vibekord zobrazuje.",
   "notificationsTitle": "Upozornění",

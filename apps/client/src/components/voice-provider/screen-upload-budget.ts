@@ -42,6 +42,8 @@ export const readScreenUploadSample = (
   };
 };
 
+const MAX_FUTILE_REDUCTIONS = 2;
+
 // Do not compete with the browser's congestion controller during quiet or
 // bandwidth-limited video alone. Only apply a lower cap on signs of growing
 // queue delay, leaving room for voice and the browser's own probing.
@@ -52,6 +54,8 @@ export const createScreenUploadBudget = (ceiling: number) => {
   let history: number[] = [];
   let pressure = 0;
   let healthy = 0;
+  let reducedAtRtt: number | undefined;
+  let futileReductions = 0;
   const observe = (sample?: TSample): number | undefined => {
     if (!sample) {
       pressure = healthy = 0;
@@ -64,7 +68,8 @@ export const createScreenUploadBudget = (ceiling: number) => {
       sample.at - previous.at > 10_000
     ) {
       history = [];
-      pressure = healthy = 0;
+      pressure = healthy = futileReductions = 0;
+      reducedAtRtt = undefined;
     }
     previous = sample;
     const baseline = history.length >= 3 ? Math.min(...history) : undefined;
@@ -76,6 +81,10 @@ export const createScreenUploadBudget = (ceiling: number) => {
     const severe = increase >= Math.max(80, baseline * 0.75);
     pressure = elevated ? pressure + 1 : 0;
     healthy = elevated ? 0 : healthy + 1;
+    if (!elevated) {
+      futileReductions = 0;
+      reducedAtRtt = undefined;
+    }
     let next = cap;
     if (severe || pressure >= 2) {
       next = Math.floor(cap * (severe ? 0.55 : 0.8));
@@ -83,6 +92,16 @@ export const createScreenUploadBudget = (ceiling: number) => {
         next = Math.min(next, Math.floor(sample.availableBps * 0.8 - 128_000));
       next = Math.max(floor, next);
       pressure = healthy = 0;
+      if (reducedAtRtt !== undefined && sample.rttMs >= reducedAtRtt * 0.9)
+        futileReductions++;
+      reducedAtRtt = sample.rttMs;
+      // Sending less did not help, so the route itself got slower. Keeping the old
+      // baseline would hold the stream at the minimum for a minute.
+      if (futileReductions >= MAX_FUTILE_REDUCTIONS) {
+        history = [sample.rttMs, sample.rttMs, sample.rttMs];
+        futileReductions = 0;
+        reducedAtRtt = undefined;
+      }
     } else if (healthy >= 2 && cap < ceiling) {
       next = Math.min(ceiling, cap + Math.max(250_000, Math.round(cap * 0.3)));
       healthy = 0;

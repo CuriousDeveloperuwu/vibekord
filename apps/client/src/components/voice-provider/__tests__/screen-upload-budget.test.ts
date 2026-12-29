@@ -25,6 +25,17 @@ test('stable high RTT and small bandwidth estimate alone do not shrink a static 
   expect(policy.cap).toBe(8_000_000);
 });
 
+test('a route that got slower releases the cap instead of holding it down', () => {
+  const policy = createScreenUploadBudget(8_000_000);
+
+  for (let i = 1; i <= 3; i++) policy.observe(sample(i * 3000, 20));
+  for (let i = 4; i <= 6; i++) policy.observe(sample(i * 3000, 170));
+  expect(policy.cap).toBeLessThan(2_000_000);
+
+  for (let i = 7; i <= 20; i++) policy.observe(sample(i * 3000, 170));
+  expect(policy.cap).toBeGreaterThan(5_000_000);
+});
+
 test('invalid and stale stats cannot increase or decrease the cap', () => {
   const policy = createScreenUploadBudget(8_000_000);
   for (let i = 1; i <= 3; i++) policy.observe(sample(i * 3000, 20));

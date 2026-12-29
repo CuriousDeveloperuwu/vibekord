@@ -224,6 +224,8 @@
     "throttleHiddenServersDescription": "Slow down timers and rendering of servers you are not looking at. Saves CPU and battery, turn it off if background servers misbehave.",
     "gpuEncoding": "Use GPU encoding when possible",
     "gpuEncodingDescription": "Encode your webcam and screen share on the graphics card when it can. Takes effect after restarting the app.",
+    "nvidiaDecoding": "Decode video on NVIDIA GPUs (experimental)",
+    "nvidiaDecodingDescription": "Takes load off the processor when you watch streams. Turn it off if streams show glitches or the app crashes. Takes effect after restarting the app.",
     "performanceOverlay": "Performance overlay",
     "performanceOverlayDescription": "Show memory and CPU usage of the app in a small window.",
     "togglePerformanceOverlay": "Toggle performance overlay",

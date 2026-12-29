@@ -204,6 +204,17 @@ body,
   height: 100%;
 }
 
+/* Plugins may add overlays to the body. An open mobile drawer has to be above them, and
+   below dialogs and popovers (z-50). */
+:root[data-mobile-drawer] #root {
+  position: relative;
+  z-index: 40;
+}
+
+:root[data-mobile-drawer] main {
+  isolation: isolate;
+}
+
 /* Define CSS variables for light and dark themes */
 :root {
   --scrollbar-width: 12px;

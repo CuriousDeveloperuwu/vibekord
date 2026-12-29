@@ -21,5 +21,10 @@
   "openChannelList": "Abrir lista de canais",
   "pluginActions": "Ações de plugins",
   "fullscreen": "Tela cheia",
-  "exitFullscreen": "Sair da tela cheia"
+  "exitFullscreen": "Sair da tela cheia",
+  "openVoicePopout": "Abrir a voz em uma janela própria",
+  "closeVoicePopout": "Trazer a voz de volta",
+  "voicePopoutActive": "A voz está aberta em uma janela própria.",
+  "voicePopoutBlocked": "Não foi possível abrir a janela. Permita pop-ups e tente de novo.",
+  "screenOf": "Tela de {{name}}"
 }

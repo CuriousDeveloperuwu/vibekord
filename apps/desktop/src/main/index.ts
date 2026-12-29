@@ -377,9 +377,9 @@ const start = () => {
   });
 };
 
-enableChromiumFeatures();
 registerShellScheme();
 wipeUserDataIfRequested();
+enableChromiumFeatures(getStorePath());
 applyGpuEncodingSetting(getStorePath());
 
 const hasLock = app.requestSingleInstanceLock();

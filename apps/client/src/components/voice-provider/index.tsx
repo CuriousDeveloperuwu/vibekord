@@ -56,6 +56,7 @@ import {
   memo,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState
@@ -63,12 +64,15 @@ import {
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { useDevices } from '../devices-provider/hooks/use-devices';
+import { VoicePopout } from '../voice-popout';
 import { startAdaptiveScreenShare } from './adaptive-screen-share';
 import { captureLeagueWindow } from './capture-league-window';
+import { createConsumerVisibilitySync } from './consumer-visibility-sync';
 import {
   clearVoiceControlsBridge,
   setVoiceControlsBridge
 } from './controls-bridge';
+import { DetachedStreams } from './detached-streams';
 import {
   filterDisplayAudio,
   getDisplayAudioHints
@@ -168,7 +172,7 @@ export type TVoiceProvider = {
     remoteId: number,
     kind: TPausableStreamKind,
     visible: boolean
-  ) => Promise<void>;
+  ) => void;
   join: (channelId: number) => Promise<boolean>;
 } & Pick<
   ReturnType<typeof useLocalStreams>,
@@ -208,7 +212,7 @@ const VoiceProviderContext = createContext<TVoiceProvider>({
   actOnSourceLoss: () => {},
   disableLeagueFollow: () => {},
   setStreamPaused: () => Promise.resolve(),
-  setStreamVisible: () => Promise.resolve(),
+  setStreamVisible: () => {},
   join: () => Promise.resolve(false),
   toggleMic: () => Promise.resolve(),
   toggleSound: () => Promise.resolve(),
@@ -306,10 +310,22 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
     []
   );
 
+  const remotePausedStreamsRef = useRef(remotePausedStreams);
+
+  useEffect(() => {
+    remotePausedStreamsRef.current = remotePausedStreams;
+  }, [remotePausedStreams]);
+
   const setRemoteStreamPaused = useCallback(
     (remoteId: number, kind: StreamKind, paused: boolean) => {
       const key = getRemoteConsumerTypeKey(remoteId, kind);
 
+      // the visibility must not be compared with a choice that is not rendered yet
+      remotePausedStreamsRef.current = setRecordFlag(
+        remotePausedStreamsRef.current,
+        key,
+        paused
+      );
       setRemotePausedStreams((prev) => setRecordFlag(prev, key, paused));
     },
     []
@@ -335,13 +351,17 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
     [remoteUnplayableStreams]
   );
 
-  const remotePausedStreamsRef = useRef(remotePausedStreams);
-
-  useEffect(() => {
-    remotePausedStreamsRef.current = remotePausedStreams;
-  }, [remotePausedStreams]);
-
   const streamViewerCounts = useRef(new Map<string, number>());
+  const syncStreamVisibilityRef =
+    useRef<ReturnType<typeof createConsumerVisibilitySync>>(undefined);
+  const handleVisibilityMissed = useCallback(
+    (remoteId: number, kind: StreamKind) => {
+      if (isVisibilityPausedKind(kind)) {
+        void syncStreamVisibilityRef.current?.(remoteId, kind);
+      }
+    },
+    []
+  );
 
   const isStreamHidden = useCallback((remoteId: number, kind: StreamKind) => {
     if (!isVisibilityPausedKind(kind)) return false;
@@ -529,7 +549,8 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
     setRemoteStreamPaused,
     setRemoteStreamUnplayable,
     clearRemoteConsumerMetadata,
-    isStreamHidden
+    isStreamHidden,
+    onVisibilityMissed: handleVisibilityMissed
   });
 
   const setStreamPaused = useCallback(
@@ -546,6 +567,8 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
       ) {
         kinds.push(StreamKind.SCREEN_AUDIO);
       }
+
+      const hidden = isStreamHidden(remoteId, kind);
 
       try {
         const trpc = getTRPCClient();
@@ -564,6 +587,10 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
           setRemoteStreamPaused(remoteId, consumerKind, paused);
         });
 
+        if (isStreamHidden(remoteId, kind) !== hidden) {
+          handleVisibilityMissed(remoteId, kind);
+        }
+
         voiceLogger.info('consumer: paused changed', {
           remoteId,
           kind,
@@ -577,11 +604,45 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
         });
       }
     },
-    [consumers, setRemoteStreamPaused, isStreamHidden, setScreenPauseChoice]
+    [
+      consumers,
+      setRemoteStreamPaused,
+      isStreamHidden,
+      handleVisibilityMissed,
+      setScreenPauseChoice
+    ]
   );
 
+  const syncStreamVisibility = useMemo(
+    () =>
+      createConsumerVisibilitySync({
+        isHidden: isStreamHidden,
+        isActive: (remoteId, kind) =>
+          !!consumers.current[remoteId]?.[kind] &&
+          !remotePausedStreamsRef.current[
+            getRemoteConsumerTypeKey(remoteId, kind)
+          ],
+        send: (remoteId, kind, paused) => {
+          const trpc = getTRPCClient();
+
+          return trpc.voice.setConsumerPaused.mutate({
+            remoteId,
+            kind,
+            paused
+          });
+        },
+        onError: (error) =>
+          voiceLogger.error('consumer: visibility change failed', error)
+      }),
+    [consumers, isStreamHidden]
+  );
+
+  useLayoutEffect(() => {
+    syncStreamVisibilityRef.current = syncStreamVisibility;
+  }, [syncStreamVisibility]);
+
   const setStreamVisible = useCallback(
-    async (remoteId: number, kind: TPausableStreamKind, visible: boolean) => {
+    (remoteId: number, kind: TPausableStreamKind, visible: boolean) => {
       const key = getRemoteConsumerTypeKey(remoteId, kind);
       const count = streamViewerCounts.current.get(key) ?? 0;
       const nextCount = Math.max(0, count + (visible ? 1 : -1));
@@ -592,28 +653,11 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
         streamViewerCounts.current.set(key, nextCount);
       }
 
-      if (count > 0 === nextCount > 0) return;
-
-      if (remotePausedStreamsRef.current[key]) return;
-      if (!consumers.current[remoteId]?.[kind]) return;
-
-      try {
-        const trpc = getTRPCClient();
-
-        await trpc.voice.setConsumerPaused.mutate({
-          remoteId,
-          kind,
-          paused: !visible
-        });
-      } catch (error) {
-        voiceLogger.error('consumer: visibility change failed', error, {
-          remoteId,
-          kind,
-          visible
-        });
+      if (count > 0 !== nextCount > 0) {
+        void syncStreamVisibility(remoteId, kind);
       }
     },
-    [consumers]
+    [syncStreamVisibility]
   );
 
   const {
@@ -2265,6 +2309,8 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
     <VoiceProviderContext.Provider value={contextValue}>
       <VoiceStatsContext.Provider value={statsContextValue}>
         <div className="relative">
+          <DetachedStreams />
+          <VoicePopout />
           <FloatingPinnedCard
             remoteUserStreams={remoteUserStreams}
             externalStreams={externalStreams}

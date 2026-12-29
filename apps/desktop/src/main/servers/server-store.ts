@@ -78,6 +78,10 @@ const parseSettings = (value: unknown): TDesktopSettings => {
     settings.receiveReleaseCandidates = candidate.receiveReleaseCandidates;
   }
 
+  if (typeof candidate.nvidiaDecoding === 'boolean') {
+    settings.nvidiaDecoding = candidate.nvidiaDecoding;
+  }
+
   if (
     candidate.screenShareEngine === 'obs' ||
     candidate.screenShareEngine === 'chromium'

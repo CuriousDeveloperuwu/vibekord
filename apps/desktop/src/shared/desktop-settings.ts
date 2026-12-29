@@ -21,6 +21,7 @@ const desktopSettingsSchema = z.strictObject({
   receiveReleaseCandidates: z.boolean().optional(),
   captureAllAudioOutputs: z.boolean(),
   gpuEncoding: z.boolean(),
+  nvidiaDecoding: z.boolean().optional(),
   screenShareEngine: z.enum(['chromium', 'obs']).optional(),
   nativeEncoderBackend: z.enum(NATIVE_ENCODER_SELECTIONS).optional(),
   spellcheck: z.boolean(),

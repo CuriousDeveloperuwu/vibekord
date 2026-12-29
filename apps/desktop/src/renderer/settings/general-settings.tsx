@@ -81,6 +81,10 @@ const GeneralSettings = memo(
       window.desktop.updateSettings({ gpuEncoding: checked });
     }, []);
 
+    const handleNvidiaDecodingChange = useCallback((checked: boolean) => {
+      window.desktop.updateSettings({ nvidiaDecoding: checked });
+    }, []);
+
     const handleCaptureAllAudioOutputsChange = useCallback(
       (checked: boolean) => {
         window.desktop.updateSettings({ captureAllAudioOutputs: checked });
@@ -235,6 +239,17 @@ const GeneralSettings = memo(
               onCheckedChange={handleGpuEncodingChange}
             />
           </Group>
+          {isLinux && (
+            <Group
+              label={t('settings.nvidiaDecoding')}
+              description={t('settings.nvidiaDecodingDescription')}
+            >
+              <Switch
+                checked={settings.nvidiaDecoding ?? false}
+                onCheckedChange={handleNvidiaDecodingChange}
+              />
+            </Group>
+          )}
           {isLinux && (
             <Group
               label={t('settings.captureAllAudioOutputs')}

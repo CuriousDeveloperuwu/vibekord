@@ -17,6 +17,19 @@ const supportsWindowsProcessLoopback = (version: string) => {
   return major > 10 || (major === 10 && build >= 22000);
 };
 
+// The OBS helper talks to Windows itself, which can leave a process out since Windows 10 2004.
+const getOwnAudioEnv = (
+  platform: NodeJS.Platform,
+  version: string,
+  pid: number
+): Record<string, string> => {
+  const match = /^10\.\d+\.(\d+)$/.exec(version);
+
+  return platform === 'win32' && match && Number(match[1]) >= 19041
+    ? { VIBEKORD_OWN_AUDIO_PID: String(pid) }
+    : {};
+};
+
 // desktopCapturer's HWND is a decimal native handle, not a process ID.
 const getWindowsWindowHandle = (sourceId: string) => {
   const handle = /^window:([1-9]\d{0,15}):0$/.exec(sourceId)?.[1];
@@ -166,6 +179,7 @@ const resolveWindowsAudioDeviceId = async (
 };
 
 export {
+  getOwnAudioEnv,
   getWindowsAudioDeviceId,
   getWindowsWindowHandle,
   parseWindowsWindowIdentity,

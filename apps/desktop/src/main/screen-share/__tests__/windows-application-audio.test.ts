@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  getOwnAudioEnv,
   getWindowsAudioDeviceId,
   getWindowsWindowHandle,
   parseWindowsWindowIdentity,
@@ -16,6 +17,15 @@ describe('Windows application audio', () => {
     expect(supportsWindowsProcessLoopback('10.0.22000')).toBe(true);
     expect(supportsWindowsProcessLoopback(WIN10)).toBe(false);
     expect(supportsWindowsProcessLoopback('invalid')).toBe(false);
+  });
+
+  test('the OBS helper learns which process to leave out of system audio', () => {
+    const own = { VIBEKORD_OWN_AUDIO_PID: '42' };
+
+    expect(getOwnAudioEnv('win32', WIN11, 42)).toEqual(own);
+    expect(getOwnAudioEnv('win32', WIN10, 42)).toEqual(own);
+    expect(getOwnAudioEnv('win32', '10.0.17763', 42)).toEqual({});
+    expect(getOwnAudioEnv('linux', '7.3.8', 42)).toEqual({});
   });
 
   test('extracts a valid HWND but does not confuse it with a PID', () => {

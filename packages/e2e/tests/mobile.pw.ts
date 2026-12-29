@@ -11,6 +11,15 @@ const openPluginPage = (page: Page, pageId: string) =>
     window.__SHARKORD_STORE__.actions.openPluginPage('e2e-plugin', id);
   }, pageId);
 
+// some plugins put a layer of their own over the whole page
+const coverPage = (page: Page) =>
+  page.evaluate(() => {
+    const cover = document.createElement('div');
+
+    cover.style.cssText = 'position:fixed;inset:0;z-index:10;background:red';
+    document.body.append(cover);
+  });
+
 const swipeRight = (page: Page, selector: string) =>
   page.locator(selector).evaluate((element) => {
     const touch = (clientX: number) => [
@@ -108,6 +117,44 @@ for (const name of ['Pixel 7', 'Pixel 7 landscape'] as const) {
       await page.goBack();
       await expect(page.locator('[data-expanded]')).toHaveCount(0);
       await expect(page.getByTestId('e2e-board')).toBeVisible();
+    });
+
+    test('fullscreen can be left while a plugin covers the page', async ({
+      page
+    }) => {
+      await openPluginPage(page, 'board');
+      await coverPage(page);
+      await page
+        .getByRole('button', { name: 'Fullscreen', exact: true })
+        .dispatchEvent('click');
+
+      const expanded = page.locator('[data-expanded]');
+
+      await expect(expanded).toBeVisible();
+      await page.getByRole('button', { name: 'Exit fullscreen' }).tap();
+      await expect(expanded).toHaveCount(0);
+    });
+
+    test('an open drawer is above what a plugin adds to the page', async ({
+      page
+    }) => {
+      const drawer = page.getByTestId(TestId.LEFT_SIDEBAR);
+
+      await openPluginPage(page, 'board');
+      await coverPage(page);
+      await swipeRight(page, 'main');
+      await expect(drawer).toBeInViewport();
+      await expect
+        .poll(() =>
+          drawer.evaluate((element) => {
+            const { left, width } = element.getBoundingClientRect();
+
+            return element.contains(
+              document.elementFromPoint(left + width / 2, 300)
+            );
+          })
+        )
+        .toBe(true);
     });
 
     test('swipes belong to an open plugin page', async ({ page }) => {

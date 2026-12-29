@@ -21,5 +21,10 @@
   "openChannelList": "Apri elenco canali",
   "pluginActions": "Azioni dei plugin",
   "fullscreen": "Schermo intero",
-  "exitFullscreen": "Esci da schermo intero"
+  "exitFullscreen": "Esci da schermo intero",
+  "openVoicePopout": "Apri la voce in una finestra separata",
+  "closeVoicePopout": "Riporta qui la voce",
+  "voicePopoutActive": "La voce è aperta in una finestra separata.",
+  "voicePopoutBlocked": "Impossibile aprire la finestra. Consenti i pop-up e riprova.",
+  "screenOf": "Schermo di {{name}}"
 }

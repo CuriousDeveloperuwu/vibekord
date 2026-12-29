@@ -87,6 +87,7 @@ type TUseTransportParams = {
   ) => void;
   clearRemoteConsumerMetadata: () => void;
   isStreamHidden: (remoteId: number, kind: StreamKind) => boolean;
+  onVisibilityMissed: (remoteId: number, kind: StreamKind) => void;
 };
 
 const useTransports = ({
@@ -99,7 +100,8 @@ const useTransports = ({
   setRemoteStreamPaused,
   setRemoteStreamUnplayable,
   clearRemoteConsumerMetadata,
-  isStreamHidden
+  isStreamHidden,
+  onVisibilityMissed
 }: TUseTransportParams) => {
   const producerTransport = useRef<Transport<AppData> | undefined>(undefined);
   const consumerTransport = useRef<Transport<AppData> | undefined>(undefined);
@@ -457,6 +459,7 @@ const useTransports = ({
             getInitialStreamPaused(remoteId, kind, pauseNewStreamsByDefault);
         }
 
+        const hidden = isStreamHidden(remoteId, kind);
         const {
           producerId,
           consumerId,
@@ -468,7 +471,7 @@ const useTransports = ({
           kind,
           remoteId,
           rtpCapabilities,
-          paused: paused || isStreamHidden(remoteId, kind)
+          paused: paused || hidden
         });
 
         voiceLogger.info('consumer: parameters received', {
@@ -574,6 +577,11 @@ const useTransports = ({
         setRemoteConsumerType(remoteId, kind, consumerType);
         setRemoteStreamQualityLayers(remoteId, kind, qualityLayers);
         setRemoteStreamPaused(remoteId, kind, paused);
+
+        // it changed while there was no consumer to pause or resume yet
+        if (isStreamHidden(remoteId, kind) !== hidden) {
+          onVisibilityMissed(remoteId, kind);
+        }
 
         const codecKey = `${remoteId}-${kind}`;
 
@@ -710,7 +718,8 @@ const useTransports = ({
       setRemoteStreamQualityLayers,
       setRemoteStreamPaused,
       setRemoteStreamUnplayable,
-      isStreamHidden
+      isStreamHidden,
+      onVisibilityMissed
     ]
   );
 

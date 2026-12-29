@@ -93,6 +93,8 @@
   "pauseNewStreamsByDefaultDesc": "Web kameraları ve ekran paylaşımları duraklatılmış başlar ve siz devam ettirene kadar hiçbir şey indirmez. Yavaş bağlantılarda bant genişliği tasarrufu sağlar.",
   "muteStreamAudioByDefaultLabel": "Yayın sesini varsayılan olarak kapat",
   "muteStreamAudioByDefaultDesc": "Ekran paylaşımları siz sesini açana kadar sessiz başlar. Daha önce ses düzeyi ayarladığınız yayınlar bu ayarı korur.",
+  "muteHiddenPluginsLabel": "Arka plandaki eklentileri sessize al",
+  "muteHiddenPluginsDesc": "Çalışmaya devam eden eklentiler açık olmadıklarında ses çıkarmaz.",
   "languageLabel": "Arayüz dili",
   "languageDesc": "Arayüzün görüntüleme dilini ayarlayın.",
   "notificationsTitle": "Bildirimler",

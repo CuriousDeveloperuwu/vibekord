@@ -140,6 +140,8 @@ const settingsEntriesSchema = z
 const ERR_ABORTED = -3;
 // the dark background of the client, shown until its page paints instead of white
 const VIEW_BACKGROUND = '#0a0a0a';
+// the name the client opens its voice popout with, see voice-popout.ts
+const VOICE_POPOUT_NAME = 'vibekord-voice-popout';
 const LOAD_TIMEOUT_MS = 15_000;
 const THUMBNAIL_SIZE = { width: 320, height: 180 };
 // the client asks for system audio right after the share starts, outside this window it is refused
@@ -1788,10 +1790,37 @@ const createServerViews = (
       }
     );
 
-    view.webContents.setWindowOpenHandler(({ url }) => {
+    view.webContents.setWindowOpenHandler(({ url, frameName }) => {
+      // the page draws the running call into this window itself
+      if (url === 'about:blank' && frameName === VOICE_POPOUT_NAME) {
+        return {
+          action: 'allow',
+          overrideBrowserWindowOptions: {
+            alwaysOnTop: true,
+            autoHideMenuBar: true,
+            backgroundColor: VIEW_BACKGROUND,
+            minWidth: 240,
+            minHeight: 180
+          }
+        };
+      }
+
       openExternal(server, url);
 
       return { action: 'deny' };
+    });
+
+    view.webContents.on('did-create-window', (popout) => {
+      popout.webContents.setWindowOpenHandler(({ url }) => {
+        openExternal(server, url);
+
+        return { action: 'deny' };
+      });
+      popout.webContents.on('will-navigate', (event) => event.preventDefault());
+
+      view.webContents.once('destroyed', () => {
+        if (!popout.isDestroyed()) popout.close();
+      });
     });
 
     view.webContents.on('will-navigate', (event, url) => {

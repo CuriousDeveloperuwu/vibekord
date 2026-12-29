@@ -210,6 +210,18 @@ const ServerView = memo(() => {
     rightSidebarOpen: mainContent.isMembersOpen
   });
 
+  const isDrawerOpen =
+    (isPhone && isMobileMenuOpen) || (!isLargeScreen && isMobileUsersOpen);
+
+  useEffect(() => {
+    document.documentElement.toggleAttribute(
+      'data-mobile-drawer',
+      isDrawerOpen
+    );
+
+    return () => document.documentElement.removeAttribute('data-mobile-drawer');
+  }, [isDrawerOpen]);
+
   const swipeHandlers = useSwipeGestures({
     onSwipeRight: handleSwipeRight,
     onSwipeLeft: handleSwipeLeft

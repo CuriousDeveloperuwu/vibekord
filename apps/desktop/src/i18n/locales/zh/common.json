@@ -224,6 +224,8 @@
     "throttleHiddenServersDescription": "降低你未查看的服务器的计时器和渲染频率。节省 CPU 和电量；如果后台服务器工作异常，请关闭此项。",
     "gpuEncoding": "尽可能使用 GPU 编码",
     "gpuEncodingDescription": "在可行时使用显卡编码你的摄像头和屏幕共享。重启应用后生效。",
+    "nvidiaDecoding": "使用 NVIDIA 显卡解码视频（实验性）",
+    "nvidiaDecodingDescription": "观看直播时减轻处理器负担。如果画面异常或应用崩溃，请将其关闭。重启应用后生效。",
     "performanceOverlay": "性能浮层",
     "performanceOverlayDescription": "在小窗口中显示应用的内存和 CPU 使用情况。",
     "togglePerformanceOverlay": "切换性能浮层",

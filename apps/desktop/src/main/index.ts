@@ -43,6 +43,7 @@ import { createSourcePicker } from './screen-share/source-picker';
 import { confirmExternalLink } from './servers/confirm-external-link';
 import { confirmMediaAccess } from './servers/confirm-media-access';
 import { confirmRemoveServer } from './servers/confirm-remove-server';
+import { confirmTunnels } from './servers/confirm-tunnels';
 import { createServerController } from './servers/server-controller';
 import { createServerIcon } from './servers/server-icon';
 import { STORE_FILE_NAME } from './servers/server-store';
@@ -134,6 +135,13 @@ const start = () => {
       confirmMediaAccess(win, controller, server, scope),
     requestExternalLink: (server, url) =>
       confirmExternalLink(win, controller, server, url),
+    tunnelAccess: {
+      confirm: (server, request, port) =>
+        confirmTunnels(win, controller, server, request, port),
+      getPort: (key) => controller.getTunnelPort(key),
+      getReservedPorts: (key) => controller.getReservedTunnelPorts(key),
+      rememberPort: (key, port) => controller.rememberTunnelPort(key, port)
+    },
     pickSource: sourcePicker.pick,
     pickAudio: sourcePicker.pickAudio,
     getDefaultScreenShareEngine: () =>

@@ -4,6 +4,7 @@ import type {
   TDesktopMismatch,
   TDesktopSettingsEntries,
   TDesktopSettingsMode,
+  TDesktopTunnel,
   TDesktopUnreadState
 } from '@sharkord/shared';
 import type { TDesktopSettings } from './desktop-settings';
@@ -22,6 +23,12 @@ type TServer = {
 type TAllowedLinkScheme = {
   serverId: string;
   protocol: string;
+};
+
+type TActiveTunnel = TDesktopTunnel & {
+  serverId: string;
+  pluginName: string;
+  name: string;
 };
 
 type TServerStatus =
@@ -62,6 +69,8 @@ type TServersState = {
   settingsEntries: Record<string, TDesktopSettingsEntries>;
   settingsPaneIds: string[];
   allowedLinkSchemes: TAllowedLinkScheme[];
+  tunnelAllowedIds: string[];
+  tunnels: TActiveTunnel[];
 };
 
 type TAddServerError = 'invalid-url' | 'unreachable' | 'duplicate';
@@ -103,6 +112,12 @@ type TDesktopApi = {
   addServer: (input: string) => Promise<TAddServerError | null>;
   removeServer: (id: string) => Promise<void>;
   revokeLinkScheme: (serverId: string, protocol: string) => Promise<void>;
+  revokeTunnels: (serverId: string) => Promise<void>;
+  closeTunnel: (
+    serverId: string,
+    pluginId: string,
+    tunnelId: string
+  ) => Promise<void>;
   setOverlay: (open: boolean) => Promise<void>;
   selectServer: (id: string) => Promise<void>;
   retryServer: (id: string) => Promise<void>;
@@ -152,6 +167,7 @@ type TPerformanceOverlayApi = {
 };
 
 export type {
+  TActiveTunnel,
   TAddServerError,
   TAllowedLinkScheme,
   TDesktopApi,

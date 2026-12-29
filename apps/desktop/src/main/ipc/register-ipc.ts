@@ -9,6 +9,7 @@ import {
   checkForUpdatesCall,
   registerCheckForUpdates
 } from './check-for-updates';
+import { closeTunnelCall, registerCloseTunnel } from './close-tunnel';
 import { downloadUpdateCall, registerDownloadUpdate } from './download-update';
 import {
   exportDiagnosticsCall,
@@ -35,6 +36,7 @@ import {
   registerRevokeLinkScheme,
   revokeLinkSchemeCall
 } from './revoke-link-scheme';
+import { registerRevokeTunnels, revokeTunnelsCall } from './revoke-tunnels';
 import { registerSelectServer, selectServerCall } from './select-server';
 import { isTrustedShellUrl } from './sender-trust';
 import { registerSetAdding, setAddingCall } from './set-adding';
@@ -71,6 +73,8 @@ const IPC_ROUTES = [
   [retryServerCall, registerRetryServer],
   [removeServerCall, registerRemoveServer],
   [revokeLinkSchemeCall, registerRevokeLinkScheme],
+  [revokeTunnelsCall, registerRevokeTunnels],
+  [closeTunnelCall, registerCloseTunnel],
   [setAddingCall, registerSetAdding],
   [setOverlayCall, registerSetOverlay],
   [setRailHiddenCall, registerSetRailHidden],

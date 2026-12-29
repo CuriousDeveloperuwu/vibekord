@@ -14,6 +14,10 @@ import {
   QUICK_DESKTOP_BRIDGE_VERSION,
   QUICK_STREAM_ACTION,
   SETTINGS_DESKTOP_BRIDGE_VERSION,
+  SOURCE_LOSS_DESKTOP_BRIDGE_VERSION,
+  zPluginId,
+  zPluginTunnelId,
+  zPluginTunnelInfo,
   type TClientPreferences,
   type TClientPreferencesPatch,
   type TDesktopConnectionState,
@@ -34,6 +38,7 @@ import {
   type DesktopCapturerSource,
   type WebFrameMain
 } from 'electron';
+import { randomUUID } from 'node:crypto';
 import { release } from 'node:os';
 import path from 'path';
 import { z } from 'zod';
@@ -99,6 +104,12 @@ import {
   supportsWindowsProcessLoopback
 } from '../screen-share/windows-application-audio';
 import type { TMediaAccessScope } from '../servers/confirm-media-access';
+import type { TTunnelTicket } from '../tunnels/tunnel-listener';
+import {
+  createTunnels,
+  type TTunnelAccess,
+  type TTunnelKey
+} from '../tunnels/tunnels';
 import { checkForUpdatesIfStale } from '../updater/auto-updater';
 import { getClientEntry, installBundledClient } from './bundled-client';
 import { classifyLink } from './classify-link';
@@ -136,6 +147,34 @@ const settingsEntriesSchema = z
       .max(100)
   })
   .nullable();
+
+// shown in a native dialog, so the page cannot lay it out with line breaks
+const zShownName = z
+  .string()
+  .max(200)
+  .transform((name) =>
+    name
+      .replace(/[\p{C}\s]+/gu, ' ')
+      .trim()
+      .slice(0, 100)
+  );
+
+const tunnelRequestSchema = zPluginTunnelInfo.omit({ id: true }).extend({
+  pluginId: zPluginId,
+  tunnelId: zPluginTunnelId,
+  name: zShownName,
+  pluginName: zShownName
+});
+
+const tunnelTicketSchema = z.object({
+  ticket: z.string().regex(/^[0-9a-f]{64}$/),
+  token: z
+    .string()
+    .max(4_096)
+    .regex(/^[\x21-\x7e]+$/)
+});
+
+const TUNNEL_TICKET_TIMEOUT_MS = 10_000;
 
 const ERR_ABORTED = -3;
 // the dark background of the client, shown until its page paints instead of white
@@ -202,6 +241,7 @@ type TServerViewsOptions = {
     serverId: string,
     microphoneLabels?: readonly string[]
   ) => TSharedMediaPreferences | null;
+  tunnelAccess: TTunnelAccess;
   onOpenMediaSettings: () => void;
   onOpenServerSettings: () => void;
   onCloseServerSettings: () => void;
@@ -232,6 +272,7 @@ const createServerViews = (
     getDefaultScreenShareEngine = () => undefined,
     getNativeEncoderBackend = () => 'auto',
     getGlobalMediaPreferences,
+    tunnelAccess,
     onOpenMediaSettings,
     onOpenServerSettings,
     onCloseServerSettings,
@@ -243,6 +284,18 @@ const createServerViews = (
   const views = new Map<string, WebContentsView>();
   const quickCancels = new Map<string, () => void>();
   const cancelQuickStarts = () => quickCancels.forEach((cancel) => cancel());
+  const tunnels = createTunnels(tunnelAccess, (serverId) => {
+    const view = views.get(serverId);
+
+    if (view && !view.webContents.isDestroyed()) {
+      view.webContents.send(
+        BridgeChannel.TUNNELS_CHANGED,
+        tunnels.getOfServer(serverId)
+      );
+    }
+
+    onChange();
+  });
   const unread = new Map<string, TDesktopUnreadState>();
   const pageStates = new Map<string, TPageState>();
 
@@ -694,6 +747,7 @@ const createServerViews = (
           version !== PREVIEW_DESKTOP_BRIDGE_VERSION &&
           version !== QUICK_DESKTOP_BRIDGE_VERSION &&
           version !== SETTINGS_DESKTOP_BRIDGE_VERSION &&
+          version !== SOURCE_LOSS_DESKTOP_BRIDGE_VERSION &&
           version !== DESKTOP_BRIDGE_VERSION
         )
           return null;
@@ -1240,6 +1294,79 @@ const createServerViews = (
       }
     );
 
+    const ticketRequests = new Map<
+      string,
+      (ticket: TTunnelTicket | null) => void
+    >();
+    // only the page is signed in, so it asks its server for the ticket
+    const requestTunnelTicket = (pluginId: string, tunnelId: string) =>
+      new Promise<TTunnelTicket | null>((resolve) => {
+        if (view.webContents.isDestroyed()) {
+          resolve(null);
+
+          return;
+        }
+
+        const requestId = randomUUID();
+        const finish = (ticket: TTunnelTicket | null) => {
+          clearTimeout(timeout);
+          ticketRequests.delete(requestId);
+          resolve(ticket);
+        };
+        const timeout = setTimeout(
+          () => finish(null),
+          TUNNEL_TICKET_TIMEOUT_MS
+        );
+
+        ticketRequests.set(requestId, finish);
+        view.webContents.send(
+          BridgeChannel.TUNNEL_TICKET,
+          requestId,
+          pluginId,
+          tunnelId
+        );
+      });
+
+    view.webContents.ipc.on(
+      BridgeChannel.TUNNEL_TICKET,
+      (event, requestId: unknown, ticket: unknown) => {
+        if (!isCurrentServerFrame(event.senderFrame)) return;
+        if (typeof requestId !== 'string') return;
+
+        const { data = null } = tunnelTicketSchema.safeParse(ticket);
+
+        ticketRequests.get(requestId)?.(data);
+      }
+    );
+    view.webContents.ipc.handle(
+      BridgeChannel.OPEN_TUNNEL,
+      (event, request: unknown) => {
+        const { data } = tunnelRequestSchema.safeParse(request);
+
+        if (
+          !data ||
+          !isCurrentServerFrame(event.senderFrame) ||
+          connectionStates.get(server.id) !== 'connected'
+        )
+          throw new Error('Invalid tunnel request');
+
+        return tunnels.open(server, data, () =>
+          requestTunnelTicket(data.pluginId, data.tunnelId)
+        );
+      }
+    );
+    view.webContents.ipc.handle(
+      BridgeChannel.CLOSE_TUNNEL,
+      (event, pluginId: unknown, tunnelId: unknown) => {
+        if (
+          isCurrentServerFrame(event.senderFrame) &&
+          typeof pluginId === 'string' &&
+          typeof tunnelId === 'string'
+        )
+          tunnels.close({ serverId: server.id, pluginId, tunnelId });
+      }
+    );
+
     // The interface of a server must not change settings of the app
     const isBundledFrame = (frame: WebFrameMain | null) =>
       usesBundledClient(server.id) && isCurrentServerFrame(frame);
@@ -1361,6 +1488,10 @@ const createServerViews = (
           vibekordServers.delete(server.id);
           stopCapture();
         }
+        // while it reconnects the ports stay open
+        if (parsed.data === 'signed-out' || parsed.data === 'disconnected') {
+          tunnels.closeServer(server.id);
+        }
         changed();
       }
     );
@@ -1391,6 +1522,7 @@ const createServerViews = (
         applyBackgroundThrottling(server.id);
 
         clearServerHotkeys(server.id);
+        tunnels.closeServer(server.id);
         changed();
       }
     );
@@ -1464,6 +1596,7 @@ const createServerViews = (
 
         stopSystemAudio(server.id);
         clearServerHotkeys(server.id);
+        tunnels.closeServer(server.id);
         changed();
       }
     );
@@ -1552,6 +1685,7 @@ const createServerViews = (
     view.webContents.on('destroyed', () => {
       stopSystemAudio(server.id);
       clearServerHotkeys(server.id);
+      tunnels.closeServer(server.id);
     });
 
     let quickBindingSignature = '';
@@ -2148,7 +2282,10 @@ const createServerViews = (
     setBundledClientEnabled,
     setClientPreferences,
     getSettingsEntries,
-    getSettingsPaneIds
+    getSettingsPaneIds,
+    getTunnels: tunnels.getAll,
+    closeTunnel: (key: TTunnelKey) => tunnels.close(key),
+    closeTunnels: tunnels.closeServer
   };
 };
 

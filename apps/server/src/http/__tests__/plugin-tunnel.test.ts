@@ -32,12 +32,12 @@ import {
 import { loadMockedPlugins, resetPluginMocks } from '../../__tests__/mocks';
 import { tdb } from '../../__tests__/setup';
 import { userRoles } from '../../db/schema';
-import { PLUGINS_PATH } from '../../helpers/paths';
 import {
   banUser,
   kickUser,
   serverUserSessions
 } from '../../helpers/moderation';
+import { PLUGINS_PATH } from '../../helpers/paths';
 import { pluginManager } from '../../plugins';
 import {
   closeRevokedTunnels,
@@ -592,10 +592,7 @@ describe('plugin tunnels', () => {
     });
 
     test('should end with a ban', async () => {
-      await expectEnd(
-        () => banUser(1, 'bye', 1, serverUserSessions(1)),
-        false
-      );
+      await expectEnd(() => banUser(1, 'bye', 1, serverUserSessions(1)), false);
       await expectRefused({ ticket: await getTicket() }, 401);
     });
 

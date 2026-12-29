@@ -54,6 +54,7 @@ const createFakeViews = () => {
       preferences: TClientPreferences;
       exceptId?: string;
     }[],
+    closedTunnels: [] as string[],
     dirty: false,
     settingsPanes: [] as { id: string | null; visible: boolean }[]
   };
@@ -88,6 +89,8 @@ const createFakeViews = () => {
     setBundledClientEnabled: () => {},
     getSettingsEntries: () => ({}),
     getSettingsPaneIds: () => [],
+    getTunnels: () => [],
+    closeTunnels: (id: string) => calls.closedTunnels.push(id),
     setClientPreferences: (
       preferences: TClientPreferences,
       exceptId?: string
@@ -210,7 +213,9 @@ describe('server controller', () => {
       statuses: {},
       settingsEntries: {},
       settingsPaneIds: [],
-      allowedLinkSchemes: []
+      allowedLinkSchemes: [],
+      tunnelAllowedIds: [],
+      tunnels: []
     });
   });
 

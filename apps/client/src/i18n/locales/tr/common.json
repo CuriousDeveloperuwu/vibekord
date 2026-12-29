@@ -284,5 +284,7 @@
   "pickerUnknown": "Bilinmiyor",
   "copy": "Kopyala",
   "download": "İndir",
-  "recoveryCodeCopied": "Kod panoya kopyalandı"
+  "recoveryCodeCopied": "Kod panoya kopyalandı",
+  "tunnelNotAllowed": "Bu sunucunun yerel bağlantı noktası açmasına izin vermediniz.",
+  "tunnelUnreachable": "Hizmete ulaşılamadı."
 }

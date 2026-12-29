@@ -284,5 +284,7 @@
   "pickerUnknown": "Unknown",
   "copy": "Copy",
   "download": "Download",
-  "recoveryCodeCopied": "Code copied to clipboard"
+  "recoveryCodeCopied": "Code copied to clipboard",
+  "tunnelNotAllowed": "You did not allow this server to open local ports.",
+  "tunnelUnreachable": "The service could not be reached."
 }

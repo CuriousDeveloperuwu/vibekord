@@ -286,5 +286,7 @@
   "pickerUnknown": "Neznámé",
   "copy": "Kopírovat",
   "download": "Stáhnout",
-  "recoveryCodeCopied": "Kód zkopírován do schránky"
+  "recoveryCodeCopied": "Kód zkopírován do schránky",
+  "tunnelNotAllowed": "Nepovolili jste tomuto serveru otevírat místní porty.",
+  "tunnelUnreachable": "Ke službě se nepodařilo připojit."
 }

@@ -119,6 +119,13 @@
     "allow": "允许",
     "deny": "拒绝"
   },
+  "tunnelDialog": {
+    "title": "允许 {{name}} 打开本地端口吗？",
+    "message": "{{plugin}} 想在这台电脑上提供“{{service}}”。\n\n服务器：{{address}}\n端口：{{port}}\n\n这台电脑上的程序随后可以连接到该服务器的服务。这适用于该服务器的所有插件，你可以在设置中撤销。",
+    "anyPort": "由应用选择",
+    "allow": "允许",
+    "deny": "拒绝"
+  },
   "externalLinkDialog": {
     "title": "要打开外部应用程序吗？",
     "message": "此链接将在你的电脑上打开一个应用程序：\n\n{{url}}\n\n请仅在信任此链接来源时继续。",
@@ -302,7 +309,14 @@
     "trustedLinks": "受信任的链接",
     "trustedLinksDescription": "这些服务器无需询问即可在其他应用中打开的链接。",
     "noTrustedLinks": "暂无受信任的链接。当服务器打开应用链接时，勾选“始终允许”即可添加。",
-    "revokeTrustedLink": "取消信任"
+    "revokeTrustedLink": "取消信任",
+    "tunnels": "本地端口",
+    "tunnelsDescription": "可以向这台电脑上的程序提供服务的服务器。",
+    "noTunnels": "没有服务器获准打开本地端口。",
+    "revokeTunnels": "撤销",
+    "closeTunnel": "关闭",
+    "tunnelConnections": "连接数：{{count}}",
+    "tunnelUsualPort": "端口 {{port}} 正被其他程序使用。在它空闲之前会使用另一个端口。"
   },
   "updateDialog": {
     "title": "更新已就绪",

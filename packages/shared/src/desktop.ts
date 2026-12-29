@@ -3,6 +3,7 @@ import type {
   TClientPreferencesPatch
 } from './client-preferences';
 import type { TAppNotification, TNotificationTarget } from './notifications';
+import type { TPluginTunnelInfo } from './plugins/tunnels';
 
 export type TNativePreviewPacket = {
   captureId: string;
@@ -125,7 +126,39 @@ export type TDesktopSettingsEntries = {
   plugins: { id: string; name: string }[];
 };
 
+export type TDesktopTunnelRequest = Omit<TPluginTunnelInfo, 'id'> & {
+  pluginId: string;
+  tunnelId: string;
+  pluginName: string;
+};
+
+export type TDesktopTunnel = {
+  pluginId: string;
+  tunnelId: string;
+  port: number;
+  // the remembered port, while another program has it
+  usualPort?: number;
+  connections: number;
+  // the last connection did not reach the service
+  failed: boolean;
+};
+
+export type TDesktopTunnelTicket = { ticket: string; token: string };
+
 export type TDesktopBridge = {
+  // null when the user does not allow it. the ports are kept by the app
+  openTunnel?: (
+    request: TDesktopTunnelRequest
+  ) => Promise<TDesktopTunnel | null>;
+  closeTunnel?: (pluginId: string, tunnelId: string) => Promise<void>;
+  onTunnels?: (listener: (tunnels: TDesktopTunnel[]) => void) => () => void;
+  // asked for every connection of a local program
+  onTunnelTicketRequest?: (
+    listener: (
+      pluginId: string,
+      tunnelId: string
+    ) => Promise<TDesktopTunnelTicket | null>
+  ) => () => void;
   openServerSettings?: () => Promise<void>;
   closeServerSettings?: () => Promise<void>;
   setServerSettingsDirty?: (dirty: boolean) => void;
@@ -256,7 +289,8 @@ export const MEDIA_DESKTOP_BRIDGE_VERSION = 2;
 export const PREVIEW_DESKTOP_BRIDGE_VERSION = 3;
 export const QUICK_DESKTOP_BRIDGE_VERSION = 4;
 export const SETTINGS_DESKTOP_BRIDGE_VERSION = 5;
-export const DESKTOP_BRIDGE_VERSION = 6;
+export const SOURCE_LOSS_DESKTOP_BRIDGE_VERSION = 6;
+export const DESKTOP_BRIDGE_VERSION = 7;
 
 // this should NEVER change, it is how every client and desktop app of any version find
 export type TDesktopEntry = {

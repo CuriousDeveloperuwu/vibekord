@@ -50,7 +50,11 @@ enum BridgeChannel {
   GET_HOTKEY_CAPABILITIES = 'hotkeys:get-capabilities',
   HOTKEY_PRESSED = 'hotkeys:pressed',
   HOTKEY_ERRORS = 'hotkeys:errors',
-  NOTIFICATION_CLICKED = 'notification:clicked'
+  NOTIFICATION_CLICKED = 'notification:clicked',
+  OPEN_TUNNEL = 'tunnels:open',
+  CLOSE_TUNNEL = 'tunnels:close',
+  TUNNELS_CHANGED = 'tunnels:changed',
+  TUNNEL_TICKET = 'tunnels:ticket'
 }
 
 export { BridgeChannel };

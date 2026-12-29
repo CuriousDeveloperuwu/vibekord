@@ -96,7 +96,9 @@ const App = memo(() => {
     unread,
     vibekordServers,
     statuses,
-    allowedLinkSchemes
+    allowedLinkSchemes,
+    tunnelAllowedIds,
+    tunnels
   } = state;
   const hasServers = servers.length > 0;
   const showForm = !settingsOpen && (adding || !hasServers);
@@ -136,6 +138,8 @@ const App = memo(() => {
             settings={settings}
             servers={servers}
             allowedLinkSchemes={allowedLinkSchemes}
+            tunnelAllowedIds={tunnelAllowedIds}
+            tunnels={tunnels}
             tab={settingsTab}
             selectedServerId={selectedId}
             settingsMode={settingsMode}

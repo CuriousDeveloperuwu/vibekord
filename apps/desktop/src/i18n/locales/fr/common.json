@@ -119,6 +119,13 @@
     "allow": "Autoriser",
     "deny": "Refuser"
   },
+  "tunnelDialog": {
+    "title": "Autoriser {{name}} à ouvrir des ports locaux ?",
+    "message": "{{plugin}} veut rendre « {{service}} » disponible sur cet ordinateur.\n\nServeur : {{address}}\nPort : {{port}}\n\nLes programmes de cet ordinateur pourront se connecter à des services de ce serveur. Cela vaut pour tous les plugins du serveur et vous pouvez le révoquer dans les paramètres.",
+    "anyPort": "choisi par l'application",
+    "allow": "Autoriser",
+    "deny": "Refuser"
+  },
   "externalLinkDialog": {
     "title": "Ouvrir une application externe ?",
     "message": "Ce lien va ouvrir une application sur votre ordinateur :\n\n{{url}}\n\nNe continuez que si vous faites confiance à la provenance de ce lien.",
@@ -302,7 +309,14 @@
     "trustedLinks": "Liens de confiance",
     "trustedLinksDescription": "Liens que ces serveurs peuvent ouvrir dans d'autres applications sans demander.",
     "noTrustedLinks": "Aucun lien de confiance pour l'instant. Cochez « Toujours autoriser » quand un serveur ouvre un lien d'application pour en ajouter un.",
-    "revokeTrustedLink": "Ne plus faire confiance"
+    "revokeTrustedLink": "Ne plus faire confiance",
+    "tunnels": "Ports locaux",
+    "tunnelsDescription": "Serveurs qui peuvent proposer leurs services aux programmes de cet ordinateur.",
+    "noTunnels": "Aucun serveur n'est autorisé à ouvrir des ports locaux.",
+    "revokeTunnels": "Révoquer",
+    "closeTunnel": "Fermer",
+    "tunnelConnections": "Connexions : {{count}}",
+    "tunnelUsualPort": "Un autre programme utilise le port {{port}}. Un autre port est ouvert en attendant qu'il se libère."
   },
   "updateDialog": {
     "title": "Mise à jour prête",

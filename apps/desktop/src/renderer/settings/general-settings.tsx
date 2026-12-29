@@ -3,6 +3,7 @@ import { Button, Group, SettingsSection, Switch } from '@sharkord/ui';
 import { memo, useCallback, useState, type ChangeEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type {
+  TActiveTunnel,
   TAllowedLinkScheme,
   TDesktopSettings,
   TServer
@@ -10,15 +11,24 @@ import type {
 import { canToggleMenuBar, hasTray, isLinux } from '../platform';
 import { FolderSettings } from './folder-settings';
 import { TrustedLinksSettings } from './trusted-links-settings';
+import { TunnelSettings } from './tunnel-settings';
 
 type TGeneralSettingsProps = {
   settings: TDesktopSettings;
   servers: TServer[];
   allowedLinkSchemes: TAllowedLinkScheme[];
+  tunnelAllowedIds: string[];
+  tunnels: TActiveTunnel[];
 };
 
 const GeneralSettings = memo(
-  ({ settings, servers, allowedLinkSchemes }: TGeneralSettingsProps) => {
+  ({
+    settings,
+    servers,
+    allowedLinkSchemes,
+    tunnelAllowedIds,
+    tunnels
+  }: TGeneralSettingsProps) => {
     const { t } = useTranslation();
     const [exporting, setExporting] = useState(false);
     const [exportResult, setExportResult] = useState<
@@ -265,6 +275,11 @@ const GeneralSettings = memo(
         <TrustedLinksSettings
           servers={servers}
           allowedLinkSchemes={allowedLinkSchemes}
+        />
+        <TunnelSettings
+          servers={servers}
+          tunnelAllowedIds={tunnelAllowedIds}
+          tunnels={tunnels}
         />
         <FolderSettings
           title={t('settings.appFolder')}

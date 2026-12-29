@@ -284,5 +284,7 @@
   "pickerUnknown": "Inconnu",
   "copy": "Copier",
   "download": "Télécharger",
-  "recoveryCodeCopied": "Code copié dans le presse-papiers"
+  "recoveryCodeCopied": "Code copié dans le presse-papiers",
+  "tunnelNotAllowed": "Vous n'avez pas autorisé ce serveur à ouvrir des ports locaux.",
+  "tunnelUnreachable": "Le service est injoignable."
 }

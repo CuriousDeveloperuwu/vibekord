@@ -119,6 +119,13 @@
     "allow": "Permitir",
     "deny": "Denegar"
   },
+  "tunnelDialog": {
+    "title": "¿Permitir que {{name}} abra puertos locales?",
+    "message": "{{plugin}} quiere ofrecer «{{service}}» en este equipo.\n\nServidor: {{address}}\nPuerto: {{port}}\n\nLos programas de este equipo podrán conectarse a servicios de este servidor. Se aplica a todos los plugins del servidor y puedes revocarlo en los ajustes.",
+    "anyPort": "lo elige la aplicación",
+    "allow": "Permitir",
+    "deny": "Denegar"
+  },
   "externalLinkDialog": {
     "title": "¿Abrir una aplicación externa?",
     "message": "Este enlace abrirá una aplicación en tu equipo:\n\n{{url}}\n\nContinúa solo si confías en el origen de este enlace.",
@@ -302,7 +309,14 @@
     "trustedLinks": "Enlaces de confianza",
     "trustedLinksDescription": "Enlaces que estos servidores pueden abrir en otras aplicaciones sin preguntar.",
     "noTrustedLinks": "Aún no hay enlaces de confianza. Marca «Permitir siempre» cuando un servidor abra un enlace de aplicación para añadir uno.",
-    "revokeTrustedLink": "Dejar de confiar"
+    "revokeTrustedLink": "Dejar de confiar",
+    "tunnels": "Puertos locales",
+    "tunnelsDescription": "Servidores que pueden ofrecer sus servicios a los programas de este equipo.",
+    "noTunnels": "Ningún servidor puede abrir puertos locales.",
+    "revokeTunnels": "Revocar",
+    "closeTunnel": "Cerrar",
+    "tunnelConnections": "Conexiones: {{count}}",
+    "tunnelUsualPort": "Otro programa usa el puerto {{port}}. Se usa otro puerto hasta que quede libre."
   },
   "updateDialog": {
     "title": "Actualización lista",

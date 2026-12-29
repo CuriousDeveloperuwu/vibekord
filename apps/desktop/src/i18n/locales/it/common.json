@@ -119,6 +119,13 @@
     "allow": "Consenti",
     "deny": "Nega"
   },
+  "tunnelDialog": {
+    "title": "Consentire a {{name}} di aprire porte locali?",
+    "message": "{{plugin}} vuole rendere disponibile \"{{service}}\" su questo computer.\n\nServer: {{address}}\nPorta: {{port}}\n\nI programmi di questo computer potranno connettersi ai servizi di questo server. Vale per tutti i plugin del server e puoi revocarlo nelle impostazioni.",
+    "anyPort": "scelta dall'app",
+    "allow": "Consenti",
+    "deny": "Nega"
+  },
   "externalLinkDialog": {
     "title": "Aprire un'applicazione esterna?",
     "message": "Questo link aprirà un'applicazione sul tuo computer:\n\n{{url}}\n\nContinua solo se ti fidi della provenienza di questo link.",
@@ -302,7 +309,14 @@
     "trustedLinks": "Link attendibili",
     "trustedLinksDescription": "Link che questi server possono aprire in altre app senza chiedere.",
     "noTrustedLinks": "Nessun link attendibile. Spunta \"Consenti sempre\" quando un server apre un link di un'app per aggiungerne uno.",
-    "revokeTrustedLink": "Non fidarti più"
+    "revokeTrustedLink": "Non fidarti più",
+    "tunnels": "Porte locali",
+    "tunnelsDescription": "Server che possono offrire i propri servizi ai programmi di questo computer.",
+    "noTunnels": "Nessun server può aprire porte locali.",
+    "revokeTunnels": "Revoca",
+    "closeTunnel": "Chiudi",
+    "tunnelConnections": "Connessioni: {{count}}",
+    "tunnelUsualPort": "Un altro programma usa la porta {{port}}. Finché non si libera è aperta un'altra porta."
   },
   "updateDialog": {
     "title": "Aggiornamento pronto",

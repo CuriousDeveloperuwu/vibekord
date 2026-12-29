@@ -119,6 +119,13 @@
     "allow": "Allow",
     "deny": "Deny"
   },
+  "tunnelDialog": {
+    "title": "Allow {{name}} to open local ports?",
+    "message": "{{plugin}} wants to make \"{{service}}\" available on this computer.\n\nServer: {{address}}\nPort: {{port}}\n\nPrograms on this computer can then connect to services of this server. This applies to all plugins of the server, and you can revoke it in the settings.",
+    "anyPort": "chosen by the app",
+    "allow": "Allow",
+    "deny": "Deny"
+  },
   "externalLinkDialog": {
     "title": "Open an external application?",
     "message": "This link will open an application on your computer:\n\n{{url}}\n\nOnly continue if you trust where this link came from.",
@@ -302,7 +309,14 @@
     "trustedLinks": "Trusted links",
     "trustedLinksDescription": "Links these servers can open in other apps without asking first.",
     "noTrustedLinks": "No trusted links yet. Tick \"Always allow\" when a server opens an app link to add one.",
-    "revokeTrustedLink": "Stop trusting"
+    "revokeTrustedLink": "Stop trusting",
+    "tunnels": "Local ports",
+    "tunnelsDescription": "Servers that can make their services available to programs on this computer.",
+    "noTunnels": "No server is allowed to open local ports.",
+    "revokeTunnels": "Revoke",
+    "closeTunnel": "Close",
+    "tunnelConnections": "Connections: {{count}}",
+    "tunnelUsualPort": "Another program is using port {{port}}. A different port is open until it is free again."
   },
   "updateDialog": {
     "title": "Update ready",

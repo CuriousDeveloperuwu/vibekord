@@ -119,6 +119,13 @@
     "allow": "Povolit",
     "deny": "Zamítnout"
   },
+  "tunnelDialog": {
+    "title": "Povolit serveru {{name}} otevírat místní porty?",
+    "message": "{{plugin}} chce na tomto počítači zpřístupnit „{{service}}“.\n\nServer: {{address}}\nPort: {{port}}\n\nProgramy na tomto počítači se pak mohou připojit ke službám tohoto serveru. Platí to pro všechny pluginy serveru a povolení můžete odebrat v nastavení.",
+    "anyPort": "zvolí aplikace",
+    "allow": "Povolit",
+    "deny": "Zamítnout"
+  },
   "externalLinkDialog": {
     "title": "Otevřít externí aplikaci?",
     "message": "Tento odkaz otevře aplikaci ve vašem počítači:\n\n{{url}}\n\nPokračujte pouze tehdy, pokud důvěřujete zdroji tohoto odkazu.",
@@ -302,7 +309,14 @@
     "trustedLinks": "Důvěryhodné odkazy",
     "trustedLinksDescription": "Odkazy, které tyto servery mohou otevírat v jiných aplikacích bez dotazu.",
     "noTrustedLinks": "Zatím žádné důvěryhodné odkazy. Přidáte je zaškrtnutím „Vždy povolit“, když server otevírá odkaz do aplikace.",
-    "revokeTrustedLink": "Přestat důvěřovat"
+    "revokeTrustedLink": "Přestat důvěřovat",
+    "tunnels": "Místní porty",
+    "tunnelsDescription": "Servery, které mohou zpřístupnit své služby programům na tomto počítači.",
+    "noTunnels": "Žádný server nesmí otevírat místní porty.",
+    "revokeTunnels": "Odebrat",
+    "closeTunnel": "Zavřít",
+    "tunnelConnections": "Připojení: {{count}}",
+    "tunnelUsualPort": "Port {{port}} používá jiný program. Dokud se neuvolní, je otevřený jiný port."
   },
   "updateDialog": {
     "title": "Aktualizace je připravena",

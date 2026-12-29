@@ -43,6 +43,8 @@ type TSettingsPageProps = Pick<
   | 'settings'
   | 'servers'
   | 'allowedLinkSchemes'
+  | 'tunnelAllowedIds'
+  | 'tunnels'
   | 'settingsMode'
   | 'settingsEntries'
   | 'settingsPaneIds'
@@ -77,6 +79,8 @@ const SettingsPage = memo(
     settings,
     servers,
     allowedLinkSchemes,
+    tunnelAllowedIds,
+    tunnels,
     tab,
     selectedServerId,
     settingsMode,
@@ -198,6 +202,8 @@ const SettingsPage = memo(
             settings={settings}
             servers={servers}
             allowedLinkSchemes={allowedLinkSchemes}
+            tunnelAllowedIds={tunnelAllowedIds}
+            tunnels={tunnels}
           />
         ),
         app(
@@ -260,7 +266,16 @@ const SettingsPage = memo(
         ),
         ...paneEntries(true)
       ];
-    }, [t, settings, servers, allowedLinkSchemes, panes, server?.name]);
+    }, [
+      t,
+      settings,
+      servers,
+      allowedLinkSchemes,
+      tunnelAllowedIds,
+      tunnels,
+      panes,
+      server?.name
+    ]);
 
     const selectedEntry =
       entries.find((entry) => entry.id === selectedId) ?? entries[0]!;

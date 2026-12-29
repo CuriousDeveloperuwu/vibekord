@@ -8,6 +8,8 @@ enum IpcChannel {
   ADD_SERVER = 'servers:add',
   REMOVE_SERVER = 'servers:remove',
   REVOKE_LINK_SCHEME = 'servers:revoke-link-scheme',
+  REVOKE_TUNNELS = 'servers:revoke-tunnels',
+  CLOSE_TUNNEL = 'servers:close-tunnel',
   SET_OVERLAY = 'servers:set-overlay',
   SELECT_SERVER = 'servers:select',
   RETRY_SERVER = 'servers:retry',

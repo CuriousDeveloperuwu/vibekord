@@ -119,6 +119,13 @@
     "allow": "İzin Ver",
     "deny": "Reddet"
   },
+  "tunnelDialog": {
+    "title": "{{name}} yerel bağlantı noktaları açabilsin mi?",
+    "message": "{{plugin}}, \"{{service}}\" hizmetini bu bilgisayarda kullanıma sunmak istiyor.\n\nSunucu: {{address}}\nBağlantı noktası: {{port}}\n\nBu bilgisayardaki programlar bu sunucunun hizmetlerine bağlanabilir. Bu, sunucunun tüm eklentileri için geçerlidir ve ayarlardan geri alabilirsiniz.",
+    "anyPort": "uygulama seçer",
+    "allow": "İzin Ver",
+    "deny": "Reddet"
+  },
   "externalLinkDialog": {
     "title": "Harici bir uygulama açılsın mı?",
     "message": "Bu bağlantı bilgisayarınızda bir uygulama açacak:\n\n{{url}}\n\nYalnızca bu bağlantının kaynağına güveniyorsanız devam edin.",
@@ -302,7 +309,14 @@
     "trustedLinks": "Güvenilen bağlantılar",
     "trustedLinksDescription": "Bu sunucuların sormadan başka uygulamalarda açabileceği bağlantılar.",
     "noTrustedLinks": "Henüz güvenilen bağlantı yok. Bir sunucu uygulama bağlantısı açtığında \"Her zaman izin ver\" seçeneğini işaretleyerek ekleyin.",
-    "revokeTrustedLink": "Güvenmeyi bırak"
+    "revokeTrustedLink": "Güvenmeyi bırak",
+    "tunnels": "Yerel bağlantı noktaları",
+    "tunnelsDescription": "Hizmetlerini bu bilgisayardaki programlara sunabilen sunucular.",
+    "noTunnels": "Hiçbir sunucunun yerel bağlantı noktası açmasına izin verilmedi.",
+    "revokeTunnels": "Geri al",
+    "closeTunnel": "Kapat",
+    "tunnelConnections": "Bağlantılar: {{count}}",
+    "tunnelUsualPort": "{{port}} bağlantı noktasını başka bir program kullanıyor. Boşalana kadar farklı bir bağlantı noktası açık."
   },
   "updateDialog": {
     "title": "Güncelleme hazır",

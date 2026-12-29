@@ -284,5 +284,7 @@
   "pickerUnknown": "Desconocido",
   "copy": "Copiar",
   "download": "Descargar",
-  "recoveryCodeCopied": "Código copiado al portapapeles"
+  "recoveryCodeCopied": "Código copiado al portapapeles",
+  "tunnelNotAllowed": "No has permitido que este servidor abra puertos locales.",
+  "tunnelUnreachable": "No se pudo contactar con el servicio."
 }

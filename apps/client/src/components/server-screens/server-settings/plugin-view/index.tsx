@@ -33,6 +33,7 @@ import { PluginLogs } from './logs';
 import { PluginPermissions } from './permissions';
 import { PluginSettings } from './settings';
 import { PluginTabContent } from './tab-content';
+import { PluginTunnels } from './tunnels';
 
 const usePluginSettings = (pluginId: string) => {
   const { t } = useTranslation('settings');
@@ -132,6 +133,7 @@ const PluginView = memo(({ plugin }: TPluginViewProps) => {
         )}
       </SettingsSection>
       <PluginLimits plugin={plugin} />
+      <PluginTunnels plugin={plugin} />
     </>
   );
 

@@ -142,7 +142,9 @@ describe('server store', () => {
       selectedId: null,
       settings: DEFAULT_SETTINGS,
       mediaAllowedIds: [],
-      allowedLinkSchemes: []
+      allowedLinkSchemes: [],
+      tunnelAllowedIds: [],
+      tunnelPorts: []
     });
   });
 
@@ -153,7 +155,9 @@ describe('server store', () => {
       selectedId: null,
       settings: DEFAULT_SETTINGS,
       mediaAllowedIds: [],
-      allowedLinkSchemes: []
+      allowedLinkSchemes: [],
+      tunnelAllowedIds: [],
+      tunnelPorts: []
     });
 
     expect(readStore(filePath).servers).toEqual([SERVER, OTHER]);
@@ -166,7 +170,9 @@ describe('server store', () => {
       selectedId: null,
       settings: DEFAULT_SETTINGS,
       mediaAllowedIds: [],
-      allowedLinkSchemes: []
+      allowedLinkSchemes: [],
+      tunnelAllowedIds: [],
+      tunnelPorts: []
     });
 
     expect(readStore(filePath).railHidden).toBe(true);
@@ -179,7 +185,9 @@ describe('server store', () => {
       selectedId: OTHER.id,
       settings: DEFAULT_SETTINGS,
       mediaAllowedIds: [],
-      allowedLinkSchemes: []
+      allowedLinkSchemes: [],
+      tunnelAllowedIds: [],
+      tunnelPorts: []
     });
 
     expect(readStore(filePath).selectedId).toBe(OTHER.id);
@@ -213,7 +221,9 @@ describe('server store', () => {
         bundledClient: true
       },
       mediaAllowedIds: [],
-      allowedLinkSchemes: []
+      allowedLinkSchemes: [],
+      tunnelAllowedIds: [],
+      tunnelPorts: []
     });
 
     expect(readStore(filePath).settings).toEqual({
@@ -349,7 +359,9 @@ describe('server store', () => {
       selectedId: null,
       settings: DEFAULT_SETTINGS,
       mediaAllowedIds: [OTHER.id],
-      allowedLinkSchemes: []
+      allowedLinkSchemes: [],
+      tunnelAllowedIds: [],
+      tunnelPorts: []
     });
 
     expect(readStore(filePath).mediaAllowedIds).toEqual([OTHER.id]);
@@ -399,7 +411,9 @@ describe('server store', () => {
       selectedId: null,
       settings: DEFAULT_SETTINGS,
       mediaAllowedIds: [],
-      allowedLinkSchemes: []
+      allowedLinkSchemes: [],
+      tunnelAllowedIds: [],
+      tunnelPorts: []
     });
 
     expect(readStore(nested).servers).toEqual([SERVER]);
@@ -412,7 +426,9 @@ describe('server store', () => {
       selectedId: null,
       settings: DEFAULT_SETTINGS,
       mediaAllowedIds: [],
-      allowedLinkSchemes: []
+      allowedLinkSchemes: [],
+      tunnelAllowedIds: [],
+      tunnelPorts: []
     });
     writeStore(filePath, {
       servers: [OTHER],
@@ -420,7 +436,9 @@ describe('server store', () => {
       selectedId: null,
       settings: DEFAULT_SETTINGS,
       mediaAllowedIds: [],
-      allowedLinkSchemes: []
+      allowedLinkSchemes: [],
+      tunnelAllowedIds: [],
+      tunnelPorts: []
     });
 
     expect(readStore(filePath)).toEqual({
@@ -429,7 +447,9 @@ describe('server store', () => {
       selectedId: null,
       settings: DEFAULT_SETTINGS,
       mediaAllowedIds: [],
-      allowedLinkSchemes: []
+      allowedLinkSchemes: [],
+      tunnelAllowedIds: [],
+      tunnelPorts: []
     });
   });
 
@@ -442,7 +462,9 @@ describe('server store', () => {
       selectedId: null,
       settings: DEFAULT_SETTINGS,
       mediaAllowedIds: [],
-      allowedLinkSchemes: []
+      allowedLinkSchemes: [],
+      tunnelAllowedIds: [],
+      tunnelPorts: []
     });
   });
 
@@ -455,7 +477,9 @@ describe('server store', () => {
       selectedId: null,
       settings: DEFAULT_SETTINGS,
       mediaAllowedIds: [],
-      allowedLinkSchemes: []
+      allowedLinkSchemes: [],
+      tunnelAllowedIds: [],
+      tunnelPorts: []
     });
   });
 

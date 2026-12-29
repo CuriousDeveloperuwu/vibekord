@@ -30,6 +30,9 @@ const api: TDesktopApi = {
   removeServer: (id) => invoke(IpcChannel.REMOVE_SERVER, id),
   revokeLinkScheme: (serverId, protocol) =>
     invoke(IpcChannel.REVOKE_LINK_SCHEME, serverId, protocol),
+  revokeTunnels: (serverId) => invoke(IpcChannel.REVOKE_TUNNELS, serverId),
+  closeTunnel: (serverId, pluginId, tunnelId) =>
+    invoke(IpcChannel.CLOSE_TUNNEL, serverId, pluginId, tunnelId),
   setOverlay: (open) => invoke(IpcChannel.SET_OVERLAY, open),
   selectServer: (id) => invoke(IpcChannel.SELECT_SERVER, id),
   retryServer: (id) => invoke(IpcChannel.RETRY_SERVER, id),

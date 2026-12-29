@@ -4,6 +4,7 @@ import {
   useTotalHasUnreadMentions,
   useTotalUnreadCount
 } from '@/features/server/hooks';
+import { useTunnelBridge } from '@/features/server/plugins/use-tunnel-bridge';
 import { getDesktopApi } from '@/helpers/desktop-api';
 import { memo, useEffect } from 'react';
 
@@ -14,6 +15,8 @@ const DesktopController = memo(() => {
   const connectionState = useDesktopConnectionState();
   const currentVoiceChannelId = useCurrentVoiceChannelId();
   const isInVoice = currentVoiceChannelId !== undefined;
+
+  useTunnelBridge();
 
   useEffect(() => {
     if (!desktopApi) {

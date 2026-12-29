@@ -46,6 +46,7 @@ import type {
   TPluginTextRendererProps,
   TPluginToast,
   TPluginToastOptions,
+  TPluginTunnelControls,
   TPluginUserData,
   TPluginUserPickerProps,
   TUserSettingsTab
@@ -272,6 +273,28 @@ const useNotify = (): ((notification: TPluginNotification) => void) =>
 const useNotificationClick = (handler: (data: unknown) => void) =>
   store.hooks.useNotificationClick(handler);
 
+const NO_TUNNEL: TPluginTunnelControls = {
+  supported: false,
+  status: 'closed',
+  connections: 0,
+  open: () => Promise.reject(new Error('Tunnels are not supported here.')),
+  close: () => Promise.resolve()
+};
+
+/**
+ * Opens a service of `ctx.tunnels` on the user's computer and shows its state.
+ * Check `supported` first and point to the desktop app when it is false.
+ *
+ * ```tsx
+ * const { supported, status, address, open, close } = useTunnel('session-42');
+ * ```
+ *
+ * The port stays open when the component goes away, until `close`, the end of the
+ * tunnel, a reload or a logout.
+ */
+const useTunnel = (tunnelId: string): TPluginTunnelControls =>
+  store.hooks.useTunnel?.(tunnelId) ?? NO_TUNNEL;
+
 /**
  * Sharkord's own searchable pickers. They list what the signed-in user can
  * see, keep up with the store and follow the theme. A single picker hands
@@ -369,6 +392,7 @@ export {
   useSettings,
   useStoreSelector,
   useToast,
+  useTunnel,
   useUserAvatarUrl,
   useUserData,
   useVoiceControls,
@@ -415,6 +439,7 @@ export type {
   TPluginTextRendererProps,
   TPluginToast,
   TPluginToastOptions,
+  TPluginTunnelControls,
   TPluginUserPickerProps,
   TUserSettingsTab
 };

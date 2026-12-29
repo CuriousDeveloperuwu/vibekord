@@ -28,6 +28,7 @@ import { usePluginPlaybackDeviceId } from './use-plugin-playback-device-id';
 import { usePluginPush } from './use-plugin-push';
 import { usePluginSettings } from './use-plugin-settings';
 import { usePluginToast } from './use-plugin-toast';
+import { usePluginTunnel } from './use-plugin-tunnel';
 import { usePluginUserData } from './use-plugin-user-data';
 import { usePluginVoiceControls } from './use-plugin-voice-controls';
 import { usePluginVoiceDevices } from './use-plugin-voice-devices';
@@ -108,6 +109,7 @@ const pluginStore: TPluginStore = {
     useComposer: usePluginComposer,
     useDialog: usePluginDialog,
     useToast: usePluginToast,
+    useTunnel: usePluginTunnel,
     useUserData: usePluginUserData,
     useSettings: usePluginSettings,
     usePush: usePluginPush,

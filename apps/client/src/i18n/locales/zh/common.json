@@ -284,5 +284,7 @@
   "pickerUnknown": "未知",
   "copy": "复制",
   "download": "下载",
-  "recoveryCodeCopied": "代码已复制到剪贴板"
+  "recoveryCodeCopied": "代码已复制到剪贴板",
+  "tunnelNotAllowed": "你没有允许此服务器打开本地端口。",
+  "tunnelUnreachable": "无法连接到该服务。"
 }

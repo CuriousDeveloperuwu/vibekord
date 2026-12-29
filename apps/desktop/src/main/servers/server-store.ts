@@ -1,7 +1,9 @@
 import {
   isDiagnosticLevel,
   parseClientPreferences,
-  parseGlobalMediaPreferences
+  parseGlobalMediaPreferences,
+  PLUGIN_TUNNEL_MAX_PORT,
+  PLUGIN_TUNNEL_MIN_PORT
 } from '@sharkord/shared';
 import { readFileSync } from 'fs';
 import { z } from 'zod';
@@ -15,6 +17,13 @@ import { writePrivateFile } from './write-private-file';
 
 const STORE_FILE_NAME = 'servers.json';
 
+type TTunnelPort = {
+  serverId: string;
+  pluginId: string;
+  tunnelId: string;
+  port: number;
+};
+
 type TStore = {
   servers: TServer[];
   railHidden: boolean;
@@ -22,6 +31,8 @@ type TStore = {
   settings: TDesktopSettings;
   mediaAllowedIds: string[];
   allowedLinkSchemes: TAllowedLinkScheme[];
+  tunnelAllowedIds: string[];
+  tunnelPorts: TTunnelPort[];
   unreadableGlobalMedia?: unknown;
 };
 
@@ -37,13 +48,22 @@ const allowedLinkSchemeSchema: z.ZodType<TAllowedLinkScheme> = z.object({
   protocol: z.string()
 });
 
+const tunnelPortSchema: z.ZodType<TTunnelPort> = z.object({
+  serverId: z.string(),
+  pluginId: z.string(),
+  tunnelId: z.string(),
+  port: z.number().int().min(PLUGIN_TUNNEL_MIN_PORT).max(PLUGIN_TUNNEL_MAX_PORT)
+});
+
 const createEmptyStore = (): TStore => ({
   servers: [],
   railHidden: false,
   selectedId: null,
   settings: DEFAULT_SETTINGS,
   mediaAllowedIds: [],
-  allowedLinkSchemes: []
+  allowedLinkSchemes: [],
+  tunnelAllowedIds: [],
+  tunnelPorts: []
 });
 
 // one invalid value only resets that setting, not every other one with it
@@ -145,7 +165,9 @@ const readStore = (filePath: string): TStore => {
       selectedId,
       settings,
       mediaAllowedIds,
-      allowedLinkSchemes
+      allowedLinkSchemes,
+      tunnelAllowedIds,
+      tunnelPorts
     } = parsed as Record<string, unknown>;
 
     const parsedSettings = parseSettings(settings);
@@ -166,6 +188,8 @@ const readStore = (filePath: string): TStore => {
         allowedLinkSchemes,
         allowedLinkSchemeSchema
       ),
+      tunnelAllowedIds: keepValid(tunnelAllowedIds, z.string()),
+      tunnelPorts: keepValid(tunnelPorts, tunnelPortSchema),
       ...(unreadableGlobalMedia !== undefined ? { unreadableGlobalMedia } : {})
     };
   } catch {
@@ -184,3 +208,4 @@ const writeStore = (filePath: string, store: TStore) => {
 };
 
 export { DEFAULT_SETTINGS, readStore, STORE_FILE_NAME, writeStore };
+export type { TTunnelPort };

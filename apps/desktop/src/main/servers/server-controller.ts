@@ -13,10 +13,14 @@ import type {
   TServersState,
   TSettingsTab
 } from '../../shared/types';
+import { isSameTunnel, type TTunnelKey } from '../tunnels/tunnels';
 import type { TServerViews } from '../views/server-views';
 import { fetchServer, type TFetch } from './fetch-server';
 import { normalizeServerUrl } from './normalize-server-url';
 import { readStore, writeStore } from './server-store';
+
+// a plugin that keeps making up tunnel ids must not fill the file
+const MAX_TUNNEL_PORTS_PER_SERVER = 200;
 
 const isSameServer = (first: TServer, second: TServer) =>
   first.name === second.name &&
@@ -38,6 +42,8 @@ const createServerController = (
   let settings = stored.settings;
   let mediaAllowedIds = stored.mediaAllowedIds;
   let allowedLinkSchemes = stored.allowedLinkSchemes;
+  let tunnelAllowedIds = stored.tunnelAllowedIds;
+  let tunnelPorts = stored.tunnelPorts;
   let adding = false;
   let pendingAddress: string | null = null;
   let settingsOpen = false;
@@ -60,6 +66,8 @@ const createServerController = (
       settings,
       mediaAllowedIds,
       allowedLinkSchemes,
+      tunnelAllowedIds,
+      tunnelPorts,
       unreadableGlobalMedia: stored.unreadableGlobalMedia
     });
   };
@@ -108,7 +116,9 @@ const createServerController = (
     ),
     settingsEntries: views.getSettingsEntries(),
     settingsPaneIds: views.getSettingsPaneIds(),
-    allowedLinkSchemes
+    allowedLinkSchemes,
+    tunnelAllowedIds,
+    tunnels: views.getTunnels()
   });
 
   const isSelectedUnloaded = () => {
@@ -470,6 +480,60 @@ const createServerController = (
     notify();
   };
 
+  const areTunnelsAllowed = (id: string) => tunnelAllowedIds.includes(id);
+
+  const allowTunnels = (id: string) => {
+    if (areTunnelsAllowed(id) || !servers.some((server) => server.id === id)) {
+      return;
+    }
+
+    tunnelAllowedIds = [...tunnelAllowedIds, id];
+
+    save();
+    notify();
+  };
+
+  const forgetTunnels = (id: string) => {
+    tunnelAllowedIds = tunnelAllowedIds.filter((allowedId) => allowedId !== id);
+    tunnelPorts = tunnelPorts.filter(({ serverId }) => serverId !== id);
+  };
+
+  const revokeTunnels = (id: string) => {
+    forgetTunnels(id);
+    save();
+    views.closeTunnels(id);
+    notify();
+  };
+
+  const getTunnelPort = (key: TTunnelKey) => {
+    const known = tunnelPorts.find((entry) => isSameTunnel(entry, key));
+
+    return known?.port;
+  };
+
+  const getReservedTunnelPorts = (key: TTunnelKey) =>
+    new Set(
+      tunnelPorts
+        .filter((entry) => !isSameTunnel(entry, key))
+        .map(({ port }) => port)
+    );
+
+  const rememberTunnelPort = (key: TTunnelKey, port: number) => {
+    const { serverId, pluginId, tunnelId } = key;
+    const others = tunnelPorts.filter((entry) => entry.serverId !== serverId);
+    const own = tunnelPorts.filter(
+      (entry) => entry.serverId === serverId && !isSameTunnel(entry, key)
+    );
+
+    tunnelPorts = [
+      ...others,
+      ...own.slice(1 - MAX_TUNNEL_PORTS_PER_SERVER),
+      { serverId, pluginId, tunnelId, port }
+    ];
+
+    save();
+  };
+
   const remove = (id: string) => {
     servers = servers.filter((candidate) => candidate.id !== id);
     mediaAllowedIds = mediaAllowedIds.filter((allowedId) => allowedId !== id);
@@ -484,6 +548,8 @@ const createServerController = (
     allowedLinkSchemes = allowedLinkSchemes.filter(
       ({ serverId }) => serverId !== id
     );
+
+    forgetTunnels(id);
 
     views.remove(id);
 
@@ -527,7 +593,14 @@ const createServerController = (
     allowMedia,
     isLinkSchemeAllowed,
     allowLinkScheme,
-    revokeLinkScheme
+    revokeLinkScheme,
+    areTunnelsAllowed,
+    allowTunnels,
+    revokeTunnels,
+    getTunnelPort,
+    getReservedTunnelPorts,
+    rememberTunnelPort,
+    closeTunnel: views.closeTunnel
   };
 };
 

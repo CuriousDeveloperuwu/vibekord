@@ -5,6 +5,7 @@ import {
   PREVIEW_DESKTOP_BRIDGE_VERSION,
   QUICK_DESKTOP_BRIDGE_VERSION,
   SETTINGS_DESKTOP_BRIDGE_VERSION,
+  SOURCE_LOSS_DESKTOP_BRIDGE_VERSION,
   getDesktopMismatch,
   writeClientPreferences,
   type TClientPreferences,
@@ -12,6 +13,7 @@ import {
   type TDesktopEntry,
   type TDesktopHotkeyError,
   type TDesktopHotkeyPhase,
+  type TDesktopTunnel,
   type TNativeCaptureStats,
   type TNativePreviewPacket,
   type TNotificationTarget
@@ -259,6 +261,46 @@ const bridge: TDesktopBridge = {
   }
 };
 
+const tunnelBridge: Pick<
+  TDesktopBridge,
+  'openTunnel' | 'closeTunnel' | 'onTunnels' | 'onTunnelTicketRequest'
+> = {
+  openTunnel: (request) =>
+    ipcRenderer.invoke(BridgeChannel.OPEN_TUNNEL, request),
+  closeTunnel: (pluginId, tunnelId) =>
+    ipcRenderer.invoke(BridgeChannel.CLOSE_TUNNEL, pluginId, tunnelId),
+  onTunnels: (listener) => {
+    const receive = (_event: IpcRendererEvent, tunnels: TDesktopTunnel[]) =>
+      listener(tunnels);
+
+    ipcRenderer.on(BridgeChannel.TUNNELS_CHANGED, receive);
+
+    return () => {
+      ipcRenderer.removeListener(BridgeChannel.TUNNELS_CHANGED, receive);
+    };
+  },
+  onTunnelTicketRequest: (listener) => {
+    const receive = (
+      _event: IpcRendererEvent,
+      requestId: string,
+      pluginId: string,
+      tunnelId: string
+    ) => {
+      listener(pluginId, tunnelId)
+        .catch(() => null)
+        .then((ticket) =>
+          ipcRenderer.send(BridgeChannel.TUNNEL_TICKET, requestId, ticket)
+        );
+    };
+
+    ipcRenderer.on(BridgeChannel.TUNNEL_TICKET, receive);
+
+    return () => {
+      ipcRenderer.removeListener(BridgeChannel.TUNNEL_TICKET, receive);
+    };
+  }
+};
+
 let isClaimed = false;
 
 const entry: TDesktopEntry = {
@@ -276,7 +318,8 @@ const entry: TDesktopEntry = {
       clientVersion === MEDIA_DESKTOP_BRIDGE_VERSION ||
       clientVersion === PREVIEW_DESKTOP_BRIDGE_VERSION ||
       clientVersion === QUICK_DESKTOP_BRIDGE_VERSION ||
-      clientVersion === SETTINGS_DESKTOP_BRIDGE_VERSION
+      clientVersion === SETTINGS_DESKTOP_BRIDGE_VERSION ||
+      clientVersion === SOURCE_LOSS_DESKTOP_BRIDGE_VERSION
         ? undefined
         : getDesktopMismatch(DESKTOP_BRIDGE_VERSION, clientVersion);
 
@@ -292,7 +335,8 @@ const entry: TDesktopEntry = {
     return clientVersion >= SETTINGS_DESKTOP_BRIDGE_VERSION
       ? {
           ...bridge,
-          ...(clientVersion >= DESKTOP_BRIDGE_VERSION
+          ...(clientVersion >= DESKTOP_BRIDGE_VERSION ? tunnelBridge : {}),
+          ...(clientVersion >= SOURCE_LOSS_DESKTOP_BRIDGE_VERSION
             ? {
                 getNativeSourceLoss: () =>
                   ipcRenderer.invoke(BridgeChannel.GET_NATIVE_SOURCE_LOSS),

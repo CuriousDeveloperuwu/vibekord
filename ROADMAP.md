@@ -88,7 +88,12 @@ Rooms, workers, dependencies, background pages and mouse capture, see the
 [plugin SDK](docs/plugin-sdk.md). Hidden pages are muted by default and fullscreen can
 always be left, except while an `iframe`, `video` or `canvas` is itself in fullscreen.
 
+Plugins can offer WebSocket services next to the server at `ws://localhost` through the
+desktop app, see [Tunnels](docs/plugin-sdk.md#tunnels). The server, the ports and mixed
+versions are covered by tests.
+
 - [ ] A real co-op game under load, plugin workers on Windows and macOS
+- [ ] Tunnels in the packaged app on Windows and Linux, and behind a TLS reverse proxy
 
 ## Known problems
 

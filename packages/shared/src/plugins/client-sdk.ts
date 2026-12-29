@@ -277,6 +277,35 @@ export type TPluginActions = TPluginNavigationActions &
     ) => () => void;
   };
 
+/**
+ * `connected` means the local port is open, `connections` counts the programs
+ * that use it. After an `error` the port can still be open, then `address` is set
+ * and programs may try again.
+ */
+export type TPluginTunnelStatus =
+  'closed' | 'connecting' | 'connected' | 'error';
+
+export type TPluginTunnelControls = {
+  /** false in a browser, on a phone, in an older app and on a Sharkord server. */
+  supported: boolean;
+  status: TPluginTunnelStatus;
+  /** what the user enters in their program, such as `localhost:38281`. */
+  address?: string;
+  /**
+   * Set while another program uses the port this service normally has. `address`
+   * then only counts for now, so point it out to the user.
+   */
+  usualPort?: number;
+  connections: number;
+  /** why the last attempt failed, in the user's language. */
+  error?: string;
+  /**
+   * Opens the port. The app asks the user once per server. Call it from a click.
+   */
+  open: () => Promise<void>;
+  close: () => Promise<void>;
+};
+
 export type TPluginUserData<
   T extends Record<string, unknown> = Record<string, unknown>
 > = {
@@ -628,6 +657,8 @@ export type TPluginHooks = {
   useNotificationClick: (handler: (data: unknown) => void) => void;
   /** whether the page the component belongs to is the one on screen. */
   usePageVisible: () => boolean;
+  /** absent in the client of an official Sharkord server. */
+  useTunnel?: (tunnelId: string) => TPluginTunnelControls;
   /** @deprecated kept for SDK v2 plugins, use `useVoiceDevices().playbackId` */
   usePlaybackDeviceId: () => string | undefined;
 };

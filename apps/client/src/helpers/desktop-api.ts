@@ -4,7 +4,8 @@ import {
   MEDIA_DESKTOP_BRIDGE_VERSION,
   PREVIEW_DESKTOP_BRIDGE_VERSION,
   QUICK_DESKTOP_BRIDGE_VERSION,
-  SETTINGS_DESKTOP_BRIDGE_VERSION
+  SETTINGS_DESKTOP_BRIDGE_VERSION,
+  SOURCE_LOSS_DESKTOP_BRIDGE_VERSION
 } from '@sharkord/shared';
 
 const connectDesktop = () => {
@@ -19,7 +20,8 @@ const connectDesktop = () => {
     entry.version === MEDIA_DESKTOP_BRIDGE_VERSION ||
     entry.version === PREVIEW_DESKTOP_BRIDGE_VERSION ||
     entry.version === QUICK_DESKTOP_BRIDGE_VERSION ||
-    entry.version === SETTINGS_DESKTOP_BRIDGE_VERSION
+    entry.version === SETTINGS_DESKTOP_BRIDGE_VERSION ||
+    entry.version === SOURCE_LOSS_DESKTOP_BRIDGE_VERSION
       ? entry.version
       : DESKTOP_BRIDGE_VERSION;
   return entry.connect(version);

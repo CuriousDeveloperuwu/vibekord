@@ -119,6 +119,13 @@
     "allow": "Permitir",
     "deny": "Negar"
   },
+  "tunnelDialog": {
+    "title": "Permitir que {{name}} abra portas locais?",
+    "message": "{{plugin}} quer disponibilizar \"{{service}}\" neste computador.\n\nServidor: {{address}}\nPorta: {{port}}\n\nOs programas deste computador poderão se conectar a serviços deste servidor. Isso vale para todos os plugins do servidor, e você pode revogar nas configurações.",
+    "anyPort": "escolhida pelo aplicativo",
+    "allow": "Permitir",
+    "deny": "Negar"
+  },
   "externalLinkDialog": {
     "title": "Abrir um aplicativo externo?",
     "message": "Este link vai abrir um aplicativo no seu computador:\n\n{{url}}\n\nSó continue se você confia na origem deste link.",
@@ -302,7 +309,14 @@
     "trustedLinks": "Links confiáveis",
     "trustedLinksDescription": "Links que estes servidores podem abrir em outros aplicativos sem perguntar.",
     "noTrustedLinks": "Nenhum link confiável ainda. Marque \"Sempre permitir\" quando um servidor abrir um link de aplicativo para adicionar um.",
-    "revokeTrustedLink": "Deixar de confiar"
+    "revokeTrustedLink": "Deixar de confiar",
+    "tunnels": "Portas locais",
+    "tunnelsDescription": "Servidores que podem oferecer seus serviços aos programas deste computador.",
+    "noTunnels": "Nenhum servidor pode abrir portas locais.",
+    "revokeTunnels": "Revogar",
+    "closeTunnel": "Fechar",
+    "tunnelConnections": "Conexões: {{count}}",
+    "tunnelUsualPort": "Outro programa está usando a porta {{port}}. Outra porta fica aberta até ela ser liberada."
   },
   "updateDialog": {
     "title": "Atualização pronta",

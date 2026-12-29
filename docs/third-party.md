@@ -10,6 +10,7 @@ stable release. The MIT license of the project does not cover these parts.
 | DeepFilterNet | `@workadventure/noise-suppression@0.2.0`. The model equals DeepFilterNet v0.5.6. The WASM equals the WorkAdventure fork `7e00a1b7522f044a31776fddc249a97a98de94ed`, built from DeepFilterNet `d375b2d8309e0935d165700c91da9de862a99c31` with a patched tract. The [maintainer confirmed](https://github.com/Rikorose/DeepFilterNet/commit/7b14b895fe7fc42cab72b4a4c1e49c982bd6404b) that the license covers the model. The notices are in the public assets of the client | Notices of the Rust dependencies in the WASM |
 | OBS / libobs | [GPL](https://github.com/obsproject/obs-studio/blob/master/COPYING), linked by the native capture helper and bundled with its modules in packages. External OBS over WHIP is not affected | Exact revisions, licenses and matching source for the helper, modules and libraries in every package |
 | Electron, mediasoup worker, venmic, system libraries | Versions in `bun.lock` and the packaging workflows | Collect the notices from the finished packages |
+| ws | `ws@8`, MIT, built into the desktop app for plugin tunnels | Include its license in the packages |
 | DTLN | Removed, old files are still in the Git history | Keep the attribution for old releases |
 
 - Do not edit the RNNoise bundle or remove its source.

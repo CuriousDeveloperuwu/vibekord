@@ -123,6 +123,81 @@ room.close();
   `onReconnect`.
 - Rooms are in memory and end with the plugin.
 
+## Tunnels
+
+Makes a WebSocket service that runs next to the server available on the user's
+own computer, at `ws://localhost:<port>`. The connection goes through the address
+Vibekord already has, so the server needs no extra public port and the program of
+the user needs to know nothing about Vibekord. This needs the desktop app.
+
+List every target as `host:port` in the manifest, up to 32, without port ranges.
+These are addresses as the server reaches them, so in Docker the name of the
+container:
+
+```json
+"tunnels": ["archipelago:38281", "archipelago:38282"]
+```
+
+The owner allows them on the page of the plugin in the server settings. Targets
+that an update adds need approval again, the others keep working.
+
+```ts
+// server
+const tunnel = ctx.tunnels.create({
+  id: 'session-42',
+  name: 'Session 42',
+  target: 'ws://archipelago:38281',
+  preferredPort: 38281,
+  canConnect: ({ userId }) => isInSession(userId)
+});
+
+tunnel.disconnect(userId);
+tunnel.close();
+```
+
+```tsx
+// client
+const { supported, status, address, usualPort, connections, error, open, close } =
+  useTunnel('session-42');
+```
+
+`supported` is false in a browser, on a phone, in an older desktop app and on an
+official Sharkord server. Say then that the desktop app is needed. Call `open`
+from a click. The app asks the user once per server.
+
+**Access is up to you and the service:**
+
+- `canConnect` is asked for every new connection, not for open ones. Call
+  `tunnel.disconnect(userId)` when a user may no longer use the service. Logout,
+  kick, ban and unloading the plugin end the connections without your help.
+- The service only sees the Vibekord server, not who connects.
+- Any program on the user's computer can use the open port. So the service needs
+  its own login, such as a password for the session.
+
+**Ports:**
+
+- The port on the user's computer is separate from the port of the target. The
+  app remembers it per server, plugin and tunnel ID, and uses it again after a
+  restart. **Always use the same ID for the same service**, also after a restart
+  of the server. A random ID means a new port each time.
+- `preferredPort` only counts the first time, from 1024 on. If it is taken,
+  another one is picked and remembered. Show `address` instead of assuming a port.
+- `usualPort` is set while another program has the remembered port. `address`
+  then only counts for now, so point it out.
+
+**Connections:**
+
+- Each connection of a program is one connection to the service. Path, query and
+  subprotocol are passed on, other headers are not. The program gets its answer
+  only once the service has accepted.
+- Text, binary and close codes are passed on. A message can have up to 16 MB.
+- When the connection to Vibekord drops, the program's connection ends and the
+  port stays open. Nothing is sent again, so the program has to reconnect.
+- Web pages from elsewhere are refused, only pages from `localhost` may connect.
+- There is no `wss://` on localhost. Programs that try it first get an immediate
+  end and can go on with `ws://`.
+- TCP and UDP services are not possible.
+
 ## Workers
 
 ```ts

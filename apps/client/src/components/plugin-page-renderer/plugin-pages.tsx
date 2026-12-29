@@ -4,6 +4,7 @@ import {
   useActiveSidebarPluginPage,
   useSidebarPluginPages
 } from '@/features/server/hooks';
+import { usePluginPopouts } from '@/helpers/plugin-popouts';
 import { cn } from '@/lib/utils';
 import { memo, useState } from 'react';
 import { FullscreenExit } from './fullscreen-exit';
@@ -13,6 +14,7 @@ import {
   type TMountedPage
 } from './mounted-pages';
 import { PluginPage } from './plugin-page';
+import { PopoutPlaceholder } from './popout-placeholder';
 
 type TPluginPagesProps = {
   isExpanded: boolean;
@@ -26,11 +28,17 @@ type TPagesState = {
 
 const PluginPages = memo(({ isExpanded, onCollapse }: TPluginPagesProps) => {
   const isElementFullscreen = !!useFullscreenPortalContainer();
-  const available = useSidebarPluginPages();
+  const allPages = useSidebarPluginPages();
+  const popouts = usePluginPopouts();
   const activePage = useActivePluginPage();
   const isActivePageAvailable = !!useActiveSidebarPluginPage();
-  const activeKey =
+  const openKey =
     activePage && isActivePageAvailable ? getPageKey(activePage) : undefined;
+  const isPoppedOut = (key: string) =>
+    popouts.some((popout) => popout.key === key);
+  // a page in its own window must not run here as well
+  const available = allPages.filter((page) => !isPoppedOut(getPageKey(page)));
+  const activeKey = openKey && !isPoppedOut(openKey) ? openKey : undefined;
   const [state, setState] = useState<TPagesState>({
     mounted: [],
     activeKey: undefined
@@ -47,10 +55,14 @@ const PluginPages = memo(({ isExpanded, onCollapse }: TPluginPagesProps) => {
     setState({ mounted, activeKey });
   }
 
-  if (mounted.length === 0) return null;
+  const placeholder = openKey && !activeKey && (
+    <PopoutPlaceholder popoutKey={openKey} params={activePage?.params} />
+  );
+
+  if (mounted.length === 0) return placeholder || null;
 
   // expanding only changes classes: a page must not remount or move in the dom
-  return (
+  const pages = (
     <div
       data-no-swipe
       data-expanded={isExpanded || undefined}
@@ -74,6 +86,13 @@ const PluginPages = memo(({ isExpanded, onCollapse }: TPluginPagesProps) => {
         />
       ))}
     </div>
+  );
+
+  return (
+    <>
+      {placeholder}
+      {pages}
+    </>
   );
 });
 

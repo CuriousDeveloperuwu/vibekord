@@ -25,5 +25,10 @@
   "openVoicePopout": "Sesli sohbeti ayrı pencerede aç",
   "closeVoicePopout": "Sesli sohbeti geri getir",
   "voicePopoutActive": "Sesli sohbet ayrı bir pencerede açık.",
-  "voicePopoutBlocked": "Pencere açılamadı. Açılır pencerelere izin verip tekrar deneyin."
+  "voicePopoutBlocked": "Pencere açılamadı. Açılır pencerelere izin verip tekrar deneyin.",
+  "openPluginPopout": "Kendi penceresinde aç",
+  "closePluginPopout": "Geri getir",
+  "showPluginPopout": "Pencereyi göster",
+  "pluginPopoutActive": "Bu sayfa kendi penceresinde açık.",
+  "pluginPopoutFailed": "Sayfa yüklenemedi. Pencereyi kapatıp yeniden deneyin."
 }

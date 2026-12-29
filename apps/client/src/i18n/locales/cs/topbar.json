@@ -25,5 +25,10 @@
   "openVoicePopout": "Otevřít hovor ve vlastním okně",
   "closeVoicePopout": "Vrátit hovor zpět",
   "voicePopoutActive": "Hovor je otevřený ve vlastním okně.",
-  "voicePopoutBlocked": "Okno se nepodařilo otevřít. Povolte vyskakovací okna a zkuste to znovu."
+  "voicePopoutBlocked": "Okno se nepodařilo otevřít. Povolte vyskakovací okna a zkuste to znovu.",
+  "openPluginPopout": "Otevřít ve vlastním okně",
+  "closePluginPopout": "Vrátit zpět",
+  "showPluginPopout": "Zobrazit okno",
+  "pluginPopoutActive": "Tato stránka je otevřená ve vlastním okně.",
+  "pluginPopoutFailed": "Stránku se nepodařilo načíst. Zavřete okno a zkuste to znovu."
 }

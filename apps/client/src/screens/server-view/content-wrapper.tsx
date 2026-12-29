@@ -7,6 +7,7 @@ import { ContentHeaderTitle } from '@/components/content-header/content-header-t
 import { PluginPageIcon } from '@/components/plugin-page-icon';
 import { getPageKey } from '@/components/plugin-page-renderer/mounted-pages';
 import { PluginPages } from '@/components/plugin-page-renderer/plugin-pages';
+import { PluginPopoutButton } from '@/components/plugin-page-renderer/popout-button';
 import { useExpandedPage } from '@/components/plugin-page-renderer/use-expanded-page';
 import { PluginSlotRenderer } from '@/components/plugin-slot-renderer';
 import { SharedServices } from '@/components/shared-services';
@@ -80,15 +81,18 @@ const MainContent = memo(
       return (
         <ContentHeader
           actions={
-            <Tooltip content={tTopbar('fullscreen')}>
-              <IconButton
-                icon={Maximize}
-                variant="ghost"
-                size="sm"
-                onClick={onExpandPage}
-                aria-label={tTopbar('fullscreen')}
-              />
-            </Tooltip>
+            <>
+              <PluginPopoutButton title={label} />
+              <Tooltip content={tTopbar('fullscreen')}>
+                <IconButton
+                  icon={Maximize}
+                  variant="ghost"
+                  size="sm"
+                  onClick={onExpandPage}
+                  aria-label={tTopbar('fullscreen')}
+                />
+              </Tooltip>
+            </>
           }
         >
           <ContentHeaderTitle

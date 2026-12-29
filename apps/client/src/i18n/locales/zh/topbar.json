@@ -25,5 +25,10 @@
   "openVoicePopout": "在独立窗口中打开语音",
   "closeVoicePopout": "收回语音窗口",
   "voicePopoutActive": "语音已在独立窗口中打开。",
-  "voicePopoutBlocked": "无法打开窗口。请允许弹出窗口后重试。"
+  "voicePopoutBlocked": "无法打开窗口。请允许弹出窗口后重试。",
+  "openPluginPopout": "在独立窗口中打开",
+  "closePluginPopout": "收回",
+  "showPluginPopout": "显示窗口",
+  "pluginPopoutActive": "此页面已在独立窗口中打开。",
+  "pluginPopoutFailed": "无法加载此页面。请关闭窗口后重试。"
 }

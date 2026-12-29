@@ -452,6 +452,17 @@ const BoardPage = () => {
     if (data.score) setScore(data.score);
   });
 
+  // games do it like this, so in a window of its own it has to be the window they run in
+  React.useEffect(() => {
+    const handleKey = ({ key }) => {
+      document.documentElement.dataset.boardKey = key;
+    };
+
+    window.addEventListener('keydown', handleKey);
+
+    return () => window.removeEventListener('keydown', handleKey);
+  }, []);
+
   const sendPoints = async () => {
     const { remaining } = await actions.sendPluginMessage('e2e-plugin', { points: 4 });
 

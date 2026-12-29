@@ -25,5 +25,10 @@
   "openVoicePopout": "Abrir la voz en su propia ventana",
   "closeVoicePopout": "Traer la voz de vuelta",
   "voicePopoutActive": "La voz está abierta en su propia ventana.",
-  "voicePopoutBlocked": "No se pudo abrir la ventana. Permite las ventanas emergentes e inténtalo de nuevo."
+  "voicePopoutBlocked": "No se pudo abrir la ventana. Permite las ventanas emergentes e inténtalo de nuevo.",
+  "openPluginPopout": "Abrir en su propia ventana",
+  "closePluginPopout": "Traer de vuelta",
+  "showPluginPopout": "Mostrar ventana",
+  "pluginPopoutActive": "Esta página está abierta en su propia ventana.",
+  "pluginPopoutFailed": "No se pudo cargar esta página. Cierra la ventana e inténtalo de nuevo."
 }

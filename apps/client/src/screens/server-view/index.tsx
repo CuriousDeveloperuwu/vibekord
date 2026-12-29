@@ -3,6 +3,7 @@ import { MainContentContext } from '@/components/content-header/context';
 import { MainContentLayout } from '@/components/content-header/main-content-layout';
 import { LeftSidebar } from '@/components/left-sidebar';
 import { ModViewSheet } from '@/components/mod-view-sheet';
+import { PluginPopouts } from '@/components/plugin-popouts';
 import { Protect } from '@/components/protect';
 import { RightSidebar } from '@/components/right-sidebar';
 import { ThreadSidebar } from '@/components/thread-sidebar';
@@ -251,6 +252,7 @@ const ServerView = memo(() => {
       >
         <div className="relative flex min-h-0 flex-1 overflow-hidden">
           <PreventBrowser />
+          <PluginPopouts />
 
           {isMobileMenuOpen && (
             <div

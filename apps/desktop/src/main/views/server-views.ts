@@ -214,6 +214,8 @@ const ERR_ABORTED = -3;
 const VIEW_BACKGROUND = '#0a0a0a';
 // the name the client opens its voice popout with, see voice-popout.ts
 const VOICE_POPOUT_NAME = 'vibekord-voice-popout';
+// and those for plugin pages, see plugin-popouts.ts
+const PLUGIN_POPOUT_NAME = /^vibekord-plugin-popout-\d+$/;
 const LOAD_TIMEOUT_MS = 15_000;
 const THUMBNAIL_SIZE = { width: 320, height: 180 };
 // the client asks for system audio right after the share starts, outside this window it is refused
@@ -2108,6 +2110,18 @@ const createServerViews = (
             backgroundColor: VIEW_BACKGROUND,
             minWidth: 240,
             minHeight: 180
+          }
+        };
+      }
+
+      if (url === 'about:blank' && PLUGIN_POPOUT_NAME.test(frameName)) {
+        return {
+          action: 'allow',
+          overrideBrowserWindowOptions: {
+            autoHideMenuBar: true,
+            backgroundColor: VIEW_BACKGROUND,
+            minWidth: 320,
+            minHeight: 240
           }
         };
       }

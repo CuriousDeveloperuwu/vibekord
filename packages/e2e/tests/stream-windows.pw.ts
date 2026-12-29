@@ -175,6 +175,27 @@ test.describe('watching a stream', () => {
     await expectToKeepPlaying(cardVideo(), receiver);
   });
 
+  test('goes on next to a plugin in a window of its own', async () => {
+    const [voice] = await Promise.all([
+      receiver.context().waitForEvent('page'),
+      receiver
+        .getByRole('button', { name: 'Open voice in its own window' })
+        .click()
+    ]);
+    const video = voice.locator('[class~="group/screen-share-card"] video');
+
+    await receiver.getByRole('button', { name: 'Board', exact: true }).click();
+
+    const [plugin] = await Promise.all([
+      receiver.context().waitForEvent('page'),
+      receiver.getByRole('button', { name: 'Open in its own window' }).click()
+    ]);
+
+    await plugin.getByRole('button', { name: 'Add point' }).click();
+    await expect(plugin.getByTestId('board-count')).toHaveText('1');
+    await expectToKeepPlaying(video, voice);
+  });
+
   test('has the controls of the voice channel in its own window', async () => {
     // a normal window like in the desktop app, only that one can go fullscreen
     await receiver.evaluate(() =>

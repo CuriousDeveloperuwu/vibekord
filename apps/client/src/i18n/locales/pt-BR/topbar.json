@@ -25,5 +25,10 @@
   "openVoicePopout": "Abrir a voz em uma janela própria",
   "closeVoicePopout": "Trazer a voz de volta",
   "voicePopoutActive": "A voz está aberta em uma janela própria.",
-  "voicePopoutBlocked": "Não foi possível abrir a janela. Permita pop-ups e tente de novo."
+  "voicePopoutBlocked": "Não foi possível abrir a janela. Permita pop-ups e tente de novo.",
+  "openPluginPopout": "Abrir em janela própria",
+  "closePluginPopout": "Trazer de volta",
+  "showPluginPopout": "Mostrar janela",
+  "pluginPopoutActive": "Esta página está aberta em janela própria.",
+  "pluginPopoutFailed": "Não foi possível carregar esta página. Feche a janela e tente novamente."
 }

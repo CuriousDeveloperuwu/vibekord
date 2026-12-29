@@ -90,6 +90,17 @@ const parsePluginPagesAndWarn = (pluginId: string, value: unknown) => {
   return pages;
 };
 
+export const parsePluginModulePages = (
+  pluginId: string,
+  mod: { components?: Record<string, unknown>; pages?: unknown } | undefined
+) => {
+  const metadata = pluginMetadataByIdSelector(store.getState(), pluginId);
+  const legacyPage = getLegacyFullScreenPage(mod, metadata?.name ?? pluginId);
+  const pages = parsePluginPagesAndWarn(pluginId, mod?.pages);
+
+  return legacyPage ? [legacyPage, ...pages] : pages;
+};
+
 export const loadPluginTabs = async (pluginId: string) => {
   const version = pluginVersionByIdSelector(store.getState(), pluginId);
   const isCurrent = captureConnectionGuard();
@@ -158,11 +169,7 @@ export const processPluginComponents = async (
       mod?.messageComponents
     );
 
-    const metadata = pluginMetadataByIdSelector(store.getState(), pluginId);
-    const legacyPage = getLegacyFullScreenPage(mod, metadata?.name ?? pluginId);
-    const pages = parsePluginPagesAndWarn(pluginId, mod?.pages);
-
-    pagesMap[pluginId] = legacyPage ? [legacyPage, ...pages] : pages;
+    pagesMap[pluginId] = parsePluginModulePages(pluginId, mod);
 
     return slots;
   };

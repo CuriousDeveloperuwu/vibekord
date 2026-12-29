@@ -25,5 +25,10 @@
   "openVoicePopout": "Apri la voce in una finestra separata",
   "closeVoicePopout": "Riporta qui la voce",
   "voicePopoutActive": "La voce è aperta in una finestra separata.",
-  "voicePopoutBlocked": "Impossibile aprire la finestra. Consenti i pop-up e riprova."
+  "voicePopoutBlocked": "Impossibile aprire la finestra. Consenti i pop-up e riprova.",
+  "openPluginPopout": "Apri in una finestra separata",
+  "closePluginPopout": "Riporta qui",
+  "showPluginPopout": "Mostra finestra",
+  "pluginPopoutActive": "Questa pagina è aperta in una finestra separata.",
+  "pluginPopoutFailed": "Impossibile caricare questa pagina. Chiudi la finestra e riprova."
 }

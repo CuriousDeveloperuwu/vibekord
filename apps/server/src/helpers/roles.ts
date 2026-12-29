@@ -15,6 +15,7 @@ import { publishRole } from '../db/publishers';
 import { getRole } from '../db/queries/roles';
 import { roles } from '../db/schema';
 import { eventBus } from '../plugins/event-bus';
+import { closeRevokedTunnels } from '../plugins/tunnel-connections';
 import { enqueueActivityLog } from '../queues/activity-log';
 import { invariant } from '../utils/invariant';
 import { parseInput } from './parse-input';
@@ -119,6 +120,7 @@ const updateRole = async (
   if (permissions && role.id !== OWNER_ROLE_ID) {
     await syncRolePermissions(role.id, permissions);
     await stopRevokedVoiceStreams();
+    await closeRevokedTunnels();
   }
 
   const updatedRole = await loadRole(role.id);

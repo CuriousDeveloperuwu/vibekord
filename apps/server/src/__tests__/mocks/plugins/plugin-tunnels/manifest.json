@@ -1,0 +1,9 @@
+{
+  "id": "plugin-tunnels",
+  "name": "plugin-tunnels",
+  "version": "1.0.0",
+  "sdkVersion": 3,
+  "author": "Test Author",
+  "description": "WebSocket services next to the server",
+  "tunnels": ["127.0.0.1:1"]
+}

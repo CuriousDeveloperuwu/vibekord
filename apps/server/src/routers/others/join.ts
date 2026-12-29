@@ -32,6 +32,7 @@ import { logger } from '../../logger';
 import { pluginManager } from '../../plugins';
 import { eventBus } from '../../plugins/event-bus';
 import { markRoomMemberOnline } from '../../plugins/rooms';
+import { markTunnelLoginOnline } from '../../plugins/tunnel-connections';
 import { enqueueActivityLog } from '../../queues/activity-log';
 import { enqueueLogin } from '../../queues/logins';
 import { VoiceRuntime } from '../../runtimes/voice';
@@ -191,6 +192,7 @@ const joinServerRoute = publicProcedure
     });
 
     markRoomMemberOnline(ctx.user.id);
+    markTunnelLoginOnline(ownWs, ctx.token);
     eventBus.emit('user:joined', {
       userId: ctx.user.id,
       username: ctx.user.name

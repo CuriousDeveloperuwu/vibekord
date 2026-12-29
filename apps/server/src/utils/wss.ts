@@ -6,6 +6,7 @@ import {
   getErrorMessage,
   OWNER_ROLE_ID,
   Permission,
+  PLUGIN_TUNNEL_PATH,
   ServerEvents,
   UserStatus,
   type TConnectionParams
@@ -22,10 +23,16 @@ import { getUserRoles } from '../db/queries/roles';
 import { getUserById, getUserByToken } from '../db/queries/users';
 import { getWsInfo } from '../helpers/get-ws-info';
 import { removeUserFromVoice } from '../helpers/remove-user-from-voice';
+import { getRequestUrl } from '../http/helpers';
+import { pluginTunnelUpgradeHandler } from '../http/plugin-tunnel';
 import { logger } from '../logger';
 import { eventBus } from '../plugins/event-bus';
 import { setViewedPage } from '../plugins/page-viewers';
 import { markRoomMemberOffline } from '../plugins/rooms';
+import {
+  closeUserTunnels,
+  markTunnelLoginOffline
+} from '../plugins/tunnel-connections';
 import { enqueueActivityLog } from '../queues/activity-log';
 import { appRouter } from '../routers';
 import { VoiceRuntime } from '../runtimes/voice';
@@ -74,6 +81,7 @@ const disconnectUser = (
   reason?: string
 ) => {
   userSockets.get(userId)?.forEach((socket) => socket.close(code, reason));
+  closeUserTunnels(userId);
 };
 
 const getOnlineUserIds = (): number[] => Array.from(userSockets.keys());
@@ -235,6 +243,7 @@ const handleSocketClose = async (ws: WebSocket) => {
 
     untrackUserSocket(userId, ws);
     setViewedPage(ws, userId, null);
+    markTunnelLoginOffline(ws);
 
     const hasOtherSessions = userSockets.has(userId);
     const voiceRuntime = VoiceRuntime.findRuntimeByUserId(userId);
@@ -281,7 +290,29 @@ const handleSocketClose = async (ws: WebSocket) => {
 
 const createWsServer = async (server: http.Server) => {
   return new Promise<WebSocketServer>((resolve) => {
-    wss = new WebSocketServer({ server });
+    const trpcServer = new WebSocketServer({ noServer: true });
+
+    wss = trpcServer;
+
+    server.on('error', (error) => trpcServer.emit('error', error));
+
+    server.on('upgrade', (req, socket, head) => {
+      const url = getRequestUrl(req);
+
+      if (url?.pathname === PLUGIN_TUNNEL_PATH) {
+        pluginTunnelUpgradeHandler(req, socket, head).catch((error) => {
+          logger.error('Tunnel error: %s', getErrorMessage(error));
+          socket.destroy();
+        });
+
+        return;
+      }
+
+      // every other path is tRPC, as it always was
+      trpcServer.handleUpgrade(req, socket, head, (ws) =>
+        trpcServer.emit('connection', ws, req)
+      );
+    });
 
     wss.on('connection', (ws) => {
       try {

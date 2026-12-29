@@ -5,6 +5,7 @@ import { publishRole } from '../../db/publishers';
 import { getDefaultRole, getRole } from '../../db/queries/roles';
 import { stopRevokedVoiceStreams } from '../../helpers/voice-stream-permissions';
 import { eventBus } from '../../plugins/event-bus';
+import { closeRevokedTunnels } from '../../plugins/tunnel-connections';
 import { enqueueActivityLog } from '../../queues/activity-log';
 import { invariant } from '../../utils/invariant';
 import { protectedProcedure } from '../../utils/trpc';
@@ -49,6 +50,7 @@ const deleteRoleRoute = protectedProcedure
     publishRole(role.id, 'delete');
 
     await stopRevokedVoiceStreams();
+    await closeRevokedTunnels();
 
     eventBus.emit('role:deleted', { roleId: role.id, name: role.name });
 

@@ -92,6 +92,16 @@ import { PluginTasks } from './plugin-tasks';
 import { PluginWorkers } from './plugin-workers';
 import { PluginRegistry } from './registry';
 import { PluginRooms, setPluginRooms, unloadPluginRooms } from './rooms';
+import {
+  getApprovedTunnelTargets,
+  loadApprovedTunnelTargets,
+  setApprovedTunnelTargets
+} from './tunnel-targets';
+import {
+  PluginTunnels,
+  setPluginTunnels,
+  unloadPluginTunnels
+} from './tunnels';
 
 const PLUGIN_WATCH_DEBOUNCE_MS = 2_000;
 
@@ -518,7 +528,9 @@ class PluginManager {
       homepage: manifest.homepage,
       loadError: this.loadErrors.get(pluginId),
       requestedBudget: manifest.budget,
-      approvedBudget: getApprovedBudget(pluginId)
+      approvedBudget: getApprovedBudget(pluginId),
+      requestedTunnels: manifest.tunnels,
+      approvedTunnels: getApprovedTunnelTargets(pluginId)
     };
   };
 
@@ -608,6 +620,7 @@ class PluginManager {
 
     await this.stateStore.loadAll();
     await loadPluginOrder();
+    await loadApprovedTunnelTargets();
 
     const files = await this.getPluginsFromPath();
 
@@ -844,10 +857,19 @@ class PluginManager {
       this.workers.set(pluginId, workers);
       setPluginRooms(pluginId, rooms);
 
+      const tunnels = new PluginTunnels({
+        pluginId,
+        logger: scopedLogger,
+        targets: manifest.tunnels ?? []
+      });
+
+      setPluginTunnels(pluginId, tunnels);
+
       const ctx = createContext({
         signal: lifetime.signal,
         workers: { create: workers.create },
         rooms: rooms.api,
+        tunnels: tunnels.api,
         clients: {
           onMessage: (handle, policy = {}) => {
             this.permissionRegistry.validatePolicy(pluginId, policy);
@@ -1093,6 +1115,7 @@ class PluginManager {
     this.stopTasks(pluginId);
     this.stopWorkers(pluginId);
     unloadPluginRooms(pluginId);
+    unloadPluginTunnels(pluginId);
     this.clientMessages.unload(pluginId);
     this.apiRegistry.unload(pluginId);
     closePluginVoiceConsumers(pluginId);
@@ -1197,6 +1220,10 @@ class PluginManager {
 
     if (getApprovedBudget(pluginId)) {
       await setApprovedBudget(pluginId, undefined);
+    }
+
+    if (getApprovedTunnelTargets(pluginId)) {
+      await setApprovedTunnelTargets(pluginId, undefined);
     }
 
     // nothing on disk to attribute them to any more

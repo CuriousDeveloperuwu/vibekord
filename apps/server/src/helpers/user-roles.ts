@@ -9,6 +9,7 @@ import {
 import { getChannelsForUser } from '../db/queries/channels';
 import { userRoles } from '../db/schema';
 import { eventBus } from '../plugins/event-bus';
+import { closeRevokedTunnels } from '../plugins/tunnel-connections';
 import { invariant } from '../utils/invariant';
 import { stopRevokedVoiceStreams } from './voice-stream-permissions';
 
@@ -76,6 +77,7 @@ const removeRole = async (userId: number, role: TJoinedRole) => {
   );
 
   await stopRevokedVoiceStreams();
+  await closeRevokedTunnels();
 };
 
 export { assignRole, removeRole };

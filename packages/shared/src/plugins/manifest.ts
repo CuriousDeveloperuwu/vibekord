@@ -1,6 +1,7 @@
 import z from 'zod';
 import { zPluginBudget, type TPluginBudget } from '../rate-limiters';
 import { zHttpUrl, zPluginId } from './primitives';
+import { zPluginTunnelTargets } from './tunnels';
 
 /**
  * The SDK contract this server speaks. A plugin declares the number it was built
@@ -80,6 +81,11 @@ export const zPluginManifest = z.object({
    * owner has approved it, until then the defaults do.
    */
   budget: zPluginBudget.optional(),
+  /**
+   * Internal WebSocket services `ctx.tunnels` may lead to, such as
+   * `["game-service:38281"]`. Each needs the approval of the owner.
+   */
+  tunnels: zPluginTunnelTargets.optional(),
   version: z
     .string()
     .regex(/^\d+\.\d+\.\d+(-[a-zA-Z0-9-.]+)?$/, 'Invalid version format')
@@ -103,6 +109,10 @@ export type TPluginInfo = {
   requestedBudget?: TPluginBudget;
   /** what the owner approved, which can be from an earlier version */
   approvedBudget?: TPluginBudget;
+  /** the services the manifest asks to reach */
+  requestedTunnels?: string[];
+  /** the services the owner approved, which can be from an earlier version */
+  approvedTunnels?: string[];
 };
 
 export type TPluginMetadata = {

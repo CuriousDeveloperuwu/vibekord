@@ -1,6 +1,7 @@
 import { ActivityLogType, DisconnectCode, Permission } from '@sharkord/shared';
 import z from 'zod';
 import { assertCanActOnUser } from '../../helpers/assert-can-act-on-user';
+import { endTunnelLogin } from '../../plugins/tunnel-connections';
 import { enqueueActivityLog } from '../../queues/activity-log';
 import { invariant } from '../../utils/invariant';
 import { protectedProcedure } from '../../utils/trpc';
@@ -30,6 +31,7 @@ const disconnectSessionRoute = protectedProcedure
 
     socket.close(DisconnectCode.KICKED, input.reason);
     socket.session = undefined;
+    endTunnelLogin(socket);
 
     enqueueActivityLog({
       type: ActivityLogType.USER_KICKED,

@@ -10,3 +10,4 @@ export * from './order';
 export * from './primitives';
 export * from './realtime';
 export * from './settings';
+export * from './tunnels';

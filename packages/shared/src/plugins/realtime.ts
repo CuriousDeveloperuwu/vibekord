@@ -9,6 +9,12 @@ export const DEFAULT_PLUGIN_MESSAGE_LIMIT: TRateLimit = {
   windowMs: 10_000
 };
 
+/** how many tunnel connections one user may start, a program can retry every second */
+export const PLUGIN_TUNNEL_TICKET_LIMIT: TRateLimit = {
+  maxRequests: 600,
+  windowMs: 60_000
+};
+
 /** what is left of a limit in the current window */
 export type TPluginBudgetState = {
   maxRequests: number;

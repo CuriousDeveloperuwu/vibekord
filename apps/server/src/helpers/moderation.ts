@@ -5,6 +5,7 @@ import { invalidateUserSessions } from '../db/mutations/users';
 import { publishUser } from '../db/publishers';
 import { users } from '../db/schema';
 import { eventBus } from '../plugins/event-bus';
+import { closeUserTunnels } from '../plugins/tunnel-connections';
 import { enqueueActivityLog } from '../queues/activity-log';
 import { invariant } from '../utils/invariant';
 import type { Context } from '../utils/trpc';
@@ -50,6 +51,7 @@ const banUser = async (
 
   // closed before the row changes, so a banned session cannot act in the gap
   sessions.close(DisconnectCode.BANNED, reason);
+  closeUserTunnels(userId);
 
   await db
     .update(users)
@@ -112,6 +114,7 @@ const kickUser = async (
   await invalidateUserSessions(userId);
 
   sessions.close(DisconnectCode.KICKED, reason);
+  closeUserTunnels(userId);
 
   eventBus.emit('user:kicked', {
     userId,

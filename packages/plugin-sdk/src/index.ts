@@ -73,6 +73,7 @@ import type {
 import type { TPluginApi } from './api';
 import type { TPluginClients, TPluginRooms, TPluginWorkers } from './realtime';
 import type { TPluginTask } from './tasks';
+import type { TPluginTunnels } from './tunnels';
 
 /** What to consume, and where its packets go. */
 export type TConsumeOptions = {
@@ -1101,6 +1102,12 @@ export interface PluginContext<C extends TPluginContract = TPluginContract> {
   /** Long calculations outside the server process. Vibekord only. */
   workers: TPluginWorkers;
 
+  /**
+   * Internal WebSocket services that users of the desktop app reach at
+   * `ws://localhost`, without a public port. Vibekord only.
+   */
+  tunnels: TPluginTunnels;
+
   /** Who is looking at the pages this plugin exports. */
   pages: {
     /**
@@ -1551,3 +1558,4 @@ export {
 export type { TPluginApi, TPluginApiChange, TPluginApiInfo } from './api';
 export type * from './realtime';
 export type { TPluginTask } from './tasks';
+export type * from './tunnels';

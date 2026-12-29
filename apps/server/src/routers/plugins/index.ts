@@ -1,4 +1,5 @@
 import { t } from '../../utils/trpc';
+import { createTunnelTicketRoute } from './create-tunnel-ticket';
 import {
   onCapabilityAccessChangeRoute,
   onCommandsChangeRoute,
@@ -7,7 +8,8 @@ import {
   onMetadataChangeRoute,
   onNotificationRoute,
   onPluginLogRoute,
-  onPushRoute
+  onPushRoute,
+  onTunnelCloseRoute
 } from './events';
 import { executeActionRoute } from './execute-action';
 import { executeCommandRoute } from './execute-command';
@@ -19,6 +21,7 @@ import { getPluginsRoute } from './get-plugins';
 import { getSettingsRoute } from './get-settings';
 import { getUserDataRoute } from './get-user-data';
 import { installRoute } from './install-plugin';
+import { openTunnelRoute } from './open-tunnel';
 import { removeRoute } from './remove-plugin';
 import { resetCapabilityAccessRoute } from './reset-capability-access';
 import { sendMessageRoute } from './send-message';
@@ -26,6 +29,7 @@ import { setActivePageRoute } from './set-active-page';
 import { setBudgetRoute } from './set-budget';
 import { setCapabilityAccessRoute } from './set-capability-access';
 import { setPluginOrderRoute } from './set-plugin-order';
+import { setTunnelTargetsRoute } from './set-tunnel-targets';
 import { setUserDataRoute } from './set-user-data';
 import { togglePluginRoute } from './toggle-plugin';
 import { updateSettingRoute } from './update-setting';
@@ -49,6 +53,10 @@ export const pluginsRouter = t.router({
   sendMessage: sendMessageRoute,
   getBudget: getBudgetRoute,
   setBudget: setBudgetRoute,
+  openTunnel: openTunnelRoute,
+  createTunnelTicket: createTunnelTicketRoute,
+  setTunnelTargets: setTunnelTargetsRoute,
+  onTunnelClose: onTunnelCloseRoute,
   setOrder: setPluginOrderRoute,
   setActivePage: setActivePageRoute,
   onCommandsChange: onCommandsChangeRoute,

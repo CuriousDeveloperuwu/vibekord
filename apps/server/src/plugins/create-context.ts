@@ -130,6 +130,7 @@ type TContextDependencies = {
   tasks: PluginContext['tasks'];
   clients: PluginContext['clients'];
   rooms: PluginContext['rooms'];
+  tunnels: PluginContext['tunnels'];
   workers: PluginContext['workers'];
   pluginId: string;
   dataPath: string;
@@ -358,6 +359,7 @@ const createContext = (deps: TContextDependencies): PluginContext => {
     tasks: deps.tasks,
     clients: deps.clients,
     rooms: deps.rooms,
+    tunnels: deps.tunnels,
     workers: deps.workers,
     events: {
       on: (event, handler) => eventBus.register(pluginId, event, handler),

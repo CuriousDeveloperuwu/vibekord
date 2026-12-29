@@ -17,6 +17,7 @@ import type {
   TPluginMetadata,
   TPluginNotificationEvent,
   TPluginPushEvent,
+  TPluginTunnelCloseEvent,
   TPublicServerSettings,
   TThreadFollowUpdate,
   TThreadSummary,
@@ -129,6 +130,7 @@ type Events = {
   [ServerEvents.PLUGIN_PUSH]: TPluginPushEvent;
   [ServerEvents.PLUGIN_NOTIFICATION]: TPluginNotificationEvent;
   [ServerEvents.PLUGIN_EPHEMERAL_RESPONSE]: TPluginEphemeralResponse;
+  [ServerEvents.PLUGIN_TUNNEL_CLOSE]: TPluginTunnelCloseEvent;
   [ServerEvents.PLUGIN_METADATA_CHANGE]: TPluginMetadata[];
 
   [ServerEvents.EMOJI_CREATE]: TJoinedEmoji;

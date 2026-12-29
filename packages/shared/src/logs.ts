@@ -61,7 +61,10 @@ export type TActivityLogDetailsMap = {
   [ActivityLogType.EDIT_SERVER_SETTINGS]: {
     values: Partial<{
       [K in keyof TSettings]: any;
-    }>;
+    }> & {
+      // services the owner approved, null once the approval is taken back
+      pluginTunnels?: Record<string, string[] | null>;
+    };
   };
   // -------------------- USERS --------------------
   // the "By" fields are absent when a plugin acted, since it is not a user

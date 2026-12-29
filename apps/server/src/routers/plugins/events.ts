@@ -96,6 +96,10 @@ const onEphemeralResponseRoute = protectedProcedure.subscription(
   }
 );
 
+const onTunnelCloseRoute = protectedProcedure.subscription(async ({ ctx }) => {
+  return ctx.pubsub.subscribeFor(ctx.user.id, ServerEvents.PLUGIN_TUNNEL_CLOSE);
+});
+
 export {
   onCapabilityAccessChangeRoute,
   onCommandsChangeRoute,
@@ -104,5 +108,6 @@ export {
   onMetadataChangeRoute,
   onNotificationRoute,
   onPluginLogRoute,
-  onPushRoute
+  onPushRoute,
+  onTunnelCloseRoute
 };

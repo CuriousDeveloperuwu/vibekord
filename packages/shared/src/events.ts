@@ -54,6 +54,7 @@ export enum ServerEvents {
   PLUGIN_PUSH = 'pluginPush',
   PLUGIN_NOTIFICATION = 'pluginNotification',
   PLUGIN_EPHEMERAL_RESPONSE = 'pluginEphemeralResponse',
+  PLUGIN_TUNNEL_CLOSE = 'pluginTunnelClose',
 
   CATEGORY_CREATE = 'categoryCreate',
   CATEGORY_UPDATE = 'categoryUpdate',

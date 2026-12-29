@@ -3,6 +3,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../../db';
 import { passwordRecoveryCodes, users } from '../../db/schema';
+import { closeUserTunnels } from '../../plugins/tunnel-connections';
 import { enqueueActivityLog } from '../../queues/activity-log';
 import { invariant } from '../../utils/invariant';
 import { protectedProcedure } from '../../utils/trpc';
@@ -83,6 +84,8 @@ const updatePasswordRoute = protectedProcedure
         )
         .run();
     });
+
+    closeUserTunnels(ctx.userId);
 
     const sockets = ctx.getUserWs(ctx.userId);
 

@@ -1,6 +1,6 @@
 import { Button, cn } from '@sharkord/ui';
-import { RefreshCw } from 'lucide-react';
-import { memo, useCallback } from 'react';
+import { ChevronDown, ChevronRight, RefreshCw } from 'lucide-react';
+import { memo, useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TServiceCandidate } from '../../shared/types';
 
@@ -54,6 +54,25 @@ type TCandidatesProps = {
 const Candidates = memo(
   ({ candidates, selected, onSelect, onRefresh }: TCandidatesProps) => {
     const { t } = useTranslation();
+    const [isShowingOthers, setIsShowingOthers] = useState(false);
+
+    const handleToggleOthers = useCallback(
+      () => setIsShowingOthers((isShowing) => !isShowing),
+      []
+    );
+
+    const known = candidates?.filter(({ isKnown }) => isKnown);
+    const others = candidates?.filter(({ isKnown }) => !isKnown) ?? [];
+    const ToggleIcon = isShowingOthers ? ChevronDown : ChevronRight;
+
+    const renderCandidate = (candidate: TServiceCandidate) => (
+      <Candidate
+        key={`${candidate.process} ${candidate.ports[0]?.protocol} ${candidate.ports[0]?.port}`}
+        candidate={candidate}
+        isSelected={candidate === selected}
+        onSelect={onSelect}
+      />
+    );
 
     return (
       <section className="space-y-2">
@@ -69,21 +88,28 @@ const Candidates = memo(
             {t('shareService.refresh')}
           </Button>
         </div>
-        {candidates?.length === 0 && (
+        {known?.length === 0 && (
           <p className="text-sm text-muted-foreground">
             {t('shareService.nothingFound')}
           </p>
         )}
-        <div className="max-h-48 space-y-2 overflow-y-auto p-0.5">
-          {candidates?.map((candidate) => (
-            <Candidate
-              key={`${candidate.process} ${candidate.ports[0]?.protocol} ${candidate.ports[0]?.port}`}
-              candidate={candidate}
-              isSelected={candidate === selected}
-              onSelect={onSelect}
-            />
-          ))}
-        </div>
+        <div className="space-y-2 p-0.5">{known?.map(renderCandidate)}</div>
+        {others.length > 0 && (
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-expanded={isShowingOthers}
+            onClick={handleToggleOthers}
+          >
+            <ToggleIcon className="h-4 w-4" />
+            {t('shareService.otherPrograms')}
+          </Button>
+        )}
+        {isShowingOthers && (
+          <div className="max-h-48 space-y-2 overflow-y-auto p-0.5">
+            {others.map(renderCandidate)}
+          </div>
+        )}
       </section>
     );
   }

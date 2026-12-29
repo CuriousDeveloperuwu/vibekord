@@ -1,7 +1,9 @@
 import { ContentHeader } from '@/components/content-header';
 import { ContentHeaderTitle } from '@/components/content-header/content-header-title';
-import { useSharedServices } from '@/features/server/shared-services/hooks';
-import { useOwnUserId, useUsers } from '@/features/server/users/hooks';
+import {
+  useSharedServices,
+  useSharedServiceUsers
+} from '@/features/server/shared-services/hooks';
 import { getDesktopApi } from '@/helpers/desktop-api';
 import { Alert, AlertDescription, Button } from '@sharkord/ui';
 import { MonitorUp } from 'lucide-react';
@@ -13,22 +15,17 @@ import { Service } from './service';
 const SharedServices = memo(() => {
   const { t } = useTranslation('sidebar');
   const state = useSharedServices();
-  const users = useUsers();
-  const ownUserId = useOwnUserId();
+  const users = useSharedServiceUsers();
   const desktopApi = getDesktopApi();
   const isSupported = !!desktopApi?.openShareService;
 
   const handleShare = useCallback(async () => {
-    const others = users
-      .filter(({ id, banned }) => id !== ownUserId && !banned)
-      .map(({ id, name }) => ({ id, name }));
-
     try {
-      await desktopApi?.openShareService?.(others);
+      await desktopApi?.openShareService?.(users);
     } catch {
       toast.error(t('failedShareService'));
     }
-  }, [desktopApi, users, ownUserId, t]);
+  }, [desktopApi, users, t]);
 
   if (!state) return null;
 

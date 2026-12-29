@@ -18,7 +18,8 @@ without it, and original Sharkord servers do not show it.
 ## Share
 
 1. Start your game server, open **Shared services** below **Threads** and press **Share a service**.
-2. Pick the program or enter its port yourself. TCP and UDP ports from 1024 to 65535 work.
+2. Pick the game or enter its port yourself. Games that are not recognized are below
+   **Other programs**. TCP and UDP ports from 1024 to 65535 work.
 3. Share it with everyone who may join, or with selected people only.
 
 You see who is connected, can remove people and can stop at any time. Sharing also ends

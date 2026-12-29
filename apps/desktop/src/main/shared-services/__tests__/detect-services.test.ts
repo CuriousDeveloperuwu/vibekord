@@ -61,6 +61,27 @@ describe('detecting services', () => {
     });
   });
 
+  test('should leave out system services and the search for devices', () => {
+    const asService = (ports: TOpenPort[]) =>
+      ports.map((port) => ({ ...port, isSystemService: true }));
+    const candidates = getCandidates(
+      [
+        ...asService(open('svchost', 1, ['tcp', 5040], ['udp', 5050])),
+        ...asService(open('java', 2, ['tcp', 25565], ['tcp', 5001])),
+        ...open('chrome', 3, ['udp', 5353]),
+        ...open('Spotify', 4, ['udp', 1900], ['udp', 57621], ['tcp', 4381])
+      ],
+      new Set()
+    );
+
+    // a game that was set up as a service is still offered
+    expect(candidates).toMatchObject([
+      { name: 'Minecraft', isKnown: true, ports: [{ port: 25565 }] },
+      { name: 'Spotify', isKnown: false, ports: [{ port: 4381 }] }
+    ]);
+    expect(candidates.map(({ ports }) => ports.length)).toEqual([1, 1]);
+  });
+
   test('should read the sockets of linux', () => {
     const table = [
       'sl local_address rem_address st tx_queue rx_queue tr tm->when retrnsmt uid timeout inode',
@@ -81,16 +102,27 @@ describe('detecting services', () => {
       '  TCP    0.0.0.0:25565          0.0.0.0:0              ABHÖREN          42',
       '  TCP    [::]:25565             [::]:0                 ABHÖREN          42',
       '  TCP    127.0.0.1:5000         127.0.0.1:61000        HERGESTELLT      42',
-      '  UDP    0.0.0.0:9600           *:*                                    43'
+      '  UDP    0.0.0.0:9600           *:*                                    43',
+      '  UDP    0.0.0.0:5050           *:*                                    44'
     ].join('\r\n');
     const tasklist = [
       '"javaw.exe","42","Console","1","1.024 K"',
-      '"acServer.exe","43","Console","1","1.024 K"'
+      '"acServer.exe","43","Console","1","1.024 K"',
+      '"svchost.exe","44","Services","0","1.024 K"'
     ].join('\r\n');
 
-    expect(parseWindowsPorts(netstat, tasklist)).toEqual([
+    const ports = parseWindowsPorts(netstat, tasklist);
+
+    expect(ports).toMatchObject([
       ...open('javaw', 42, ['tcp', 25565], ['tcp', 25565]),
-      ...open('acServer', 43, ['udp', 9600])
+      ...open('acServer', 43, ['udp', 9600]),
+      ...open('svchost', 44, ['udp', 5050])
+    ]);
+    expect(ports.map(({ isSystemService }) => isSystemService)).toEqual([
+      false,
+      false,
+      false,
+      true
     ]);
   });
 

@@ -30,9 +30,16 @@ const LINUX_LOCAL_ADDRESSES = [
   '00000000000000000000000000000000',
   '0000000000000000FFFF00000100007F'
 ];
+// ssdp, web service discovery, mdns, llmnr and spotify connect. browsers and players
+// listen there to find devices, nobody plays on them
+const DISCOVERY_PORTS = [1900, 3702, 5353, 5355, 57621];
 const LOCAL_ADDRESSES = ['0.0.0.0', '127.0.0.1', '*', '[::]'];
 
-type TOpenPort = TSharedServicePort & { pid: number; process: string };
+type TOpenPort = TSharedServicePort & {
+  pid: number;
+  process: string;
+  isSystemService?: boolean;
+};
 
 const splitAddress = (value: string) => {
   const at = value.lastIndexOf(':');
@@ -105,13 +112,20 @@ const readLinuxPorts = async (): Promise<TOpenPort[]> => {
 
 // the state is translated, but a listening socket has no other side
 const parseWindowsPorts = (netstat: string, tasklist: string): TOpenPort[] => {
-  const names = new Map(
+  const processes = new Map(
     tasklist.split(/\r?\n/).flatMap((line) => {
-      const [, name, pid] = /^"([^"]*)","(\d+)"/.exec(line) ?? [];
+      const [, name, pid, session] =
+        /^"([^"]*)","(\d+)","[^"]*","(\d+)"/.exec(line) ?? [];
 
-      return name && pid
-        ? [[Number(pid), name.replace(/\.exe$/i, '')] as const]
-        : [];
+      if (!name || !pid) return [];
+
+      const details = {
+        process: name.replace(/\.exe$/i, ''),
+        // windows keeps its services in the first session, where nobody signs in
+        isSystemService: session === '0'
+      };
+
+      return [[Number(pid), details] as const];
     })
   );
 
@@ -126,12 +140,15 @@ const parseWindowsPorts = (netstat: string, tasklist: string): TOpenPort[] => {
     if (!isTcp && !isUdp) return [];
     if (!LOCAL_ADDRESSES.includes(address)) return [];
 
+    const { process = '', isSystemService = false } = processes.get(pid) ?? {};
+
     return [
       {
         protocol: isTcp ? ('tcp' as const) : ('udp' as const),
         port,
         pid,
-        process: names.get(pid) ?? ''
+        process,
+        isSystemService
       }
     ];
   });
@@ -206,9 +223,11 @@ const getCandidates = (
   for (const entry of openPorts) {
     const { protocol, port, pid } = entry;
     const isTemporary = protocol === 'udp' && port >= FIRST_TEMPORARY_PORT;
+    const isDiscovery = protocol === 'udp' && DISCOVERY_PORTS.includes(port);
+    const isNoise = isTemporary || isDiscovery || entry.isSystemService;
 
     if (!Number.isInteger(port) || port < SHARED_SERVICE_MIN_PORT) continue;
-    if (ownPids.has(pid) || (isTemporary && !isKnownPort(entry))) continue;
+    if (ownPids.has(pid) || (isNoise && !isKnownPort(entry))) continue;
 
     const others = byPid.get(pid) ?? [];
     const isListed = others.some((other) =>

@@ -1,4 +1,10 @@
 import type { IRootState } from '@/features/store';
+import { createSelector } from '@reduxjs/toolkit';
+import {
+  DELETED_USER_IDENTITY_AND_NAME,
+  type TDesktopSharedServiceUser
+} from '@sharkord/shared';
+import { ownUserIdSelector, usersSelector } from '../users/selectors';
 
 export const sharedServicesSelector = (state: IRootState) =>
   state.server.sharedServices;
@@ -18,3 +24,15 @@ export const sharedServiceAddressSelector = (
 
   return connection?.address;
 };
+
+/** who can be picked for a service */
+export const sharedServiceUsersSelector = createSelector(
+  [usersSelector, ownUserIdSelector],
+  (users, ownUserId): TDesktopSharedServiceUser[] =>
+    users
+      .filter(
+        ({ id, name, banned }) =>
+          id !== ownUserId && !banned && name !== DELETED_USER_IDENTITY_AND_NAME
+      )
+      .map(({ id, name }) => ({ id, name }))
+);

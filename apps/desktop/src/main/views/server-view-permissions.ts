@@ -64,10 +64,18 @@ const registerServerViewPermissions = ({
         return;
       }
 
+      // the voice popout has no address of its own, and only the page can open it
+      const isPopoutFullscreen =
+        permission === 'fullscreen' &&
+        details.isMainFrame &&
+        details.requestingUrl === 'about:blank' &&
+        contents.getURL() === 'about:blank';
+
       const isAllowed =
-        (ALLOWED_PERMISSIONS.has(permission) ||
+        isPopoutFullscreen ||
+        ((ALLOWED_PERMISSIONS.has(permission) ||
           (details.isMainFrame && INPUT_LOCK_PERMISSIONS.has(permission))) &&
-        isSameOrigin(details.requestingUrl, contents.getURL());
+          isSameOrigin(details.requestingUrl, contents.getURL()));
 
       if (!isAllowed) {
         serversLogger.warn('permission refused', {

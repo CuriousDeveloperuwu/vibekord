@@ -1,3 +1,4 @@
+import { getOwnerWindow, isElement } from '@/helpers/owner-window';
 import { cn } from '@/lib/utils';
 import { Tooltip } from '@sharkord/ui';
 import { ChevronDown, Users } from 'lucide-react';
@@ -49,7 +50,9 @@ const VoiceGrid = memo(
 
       updateSize();
 
-      const resizeObserver = new ResizeObserver(updateSize);
+      const resizeObserver = new (getOwnerWindow(element).ResizeObserver)(
+        updateSize
+      );
       resizeObserver.observe(element);
 
       return () => resizeObserver.disconnect();
@@ -59,7 +62,7 @@ const VoiceGrid = memo(
       (event: MouseEvent<HTMLDivElement>) => {
         const target = event.target;
         if (
-          !(target instanceof Element) ||
+          !isElement(target) ||
           !event.currentTarget.contains(target) ||
           target.closest(
             'button, input, select, textarea, a, [role="button"], [role="menuitem"], [role="dialog"], [contenteditable], [data-voice-controls]'

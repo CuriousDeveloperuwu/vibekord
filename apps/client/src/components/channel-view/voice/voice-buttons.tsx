@@ -44,7 +44,7 @@ const VoiceButtons = memo(({ currentVoiceChannelId }: TVoiceButtonsProps) => {
 
   return (
     <>
-      <PopoutButton />
+      <PopoutButton channelId={currentVoiceChannelId} />
       <VoiceOptionsController />
       <VolumeController channelId={currentVoiceChannelId} />
       <Tooltip content={voiceChatLabel}>

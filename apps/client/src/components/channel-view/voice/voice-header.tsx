@@ -3,7 +3,7 @@ import { ContentHeaderTitle } from '@/components/content-header/content-header-t
 import { PluginSlotRenderer } from '@/components/plugin-slot-renderer';
 import {
   useChannelById,
-  useIsCurrentVoiceChannelSelected
+  useCurrentVoiceChannelId
 } from '@/features/server/channels/hooks';
 import { PluginSlot } from '@sharkord/shared';
 import { MEDIA_QUERY, useMediaQuery } from '@sharkord/ui';
@@ -18,7 +18,7 @@ type TVoiceHeaderProps = {
 const VoiceHeader = memo(({ channelId }: TVoiceHeaderProps) => {
   const pluginProps = useMemo(() => ({ channelId }), [channelId]);
   const channel = useChannelById(channelId);
-  const isCurrentVoiceChannelSelected = useIsCurrentVoiceChannelSelected();
+  const isConnectedToThisChannel = useCurrentVoiceChannelId() === channelId;
 
   const isDesktop = useMediaQuery(MEDIA_QUERY.md);
   const plugins = (
@@ -32,7 +32,7 @@ const VoiceHeader = memo(({ channelId }: TVoiceHeaderProps) => {
     <ContentHeader
       pluginActions={!isDesktop && plugins}
       actions={
-        isCurrentVoiceChannelSelected && (
+        isConnectedToThisChannel && (
           <VoiceButtons currentVoiceChannelId={channelId} />
         )
       }

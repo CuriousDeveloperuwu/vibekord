@@ -6,7 +6,9 @@ import {
 import { useVoice } from '@/features/server/voice/hooks';
 import { applyAudioOutputDevice } from '@/helpers/audio-output';
 import { createStreamAudioPlayback } from '@/helpers/stream-audio-playback';
+import { usePortalContainer } from '@sharkord/ui';
 import { memo, useEffect, useRef, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
 
 type TStreamAudioProps = {
@@ -31,6 +33,7 @@ const StreamAudio = memo(
     const { ownVoiceState } = useVoice();
     const { devices } = useDevices();
     const volume = useVolume(volumeKey);
+    const portalContainer = usePortalContainer();
     const muted = ownVoiceState.soundMuted || mutedForPreview;
     const playbackRef =
       useRef<ReturnType<typeof createStreamAudioPlayback>>(undefined);
@@ -64,9 +67,12 @@ const StreamAudio = memo(
       );
     }, [audioRef, stream, devices.playbackId]);
 
-    return (
+    const audio = (
       <audio ref={audioRef} className="hidden" autoPlay playsInline {...data} />
     );
+
+    // nobody may have clicked in the voice popout yet, and it could not play sound then
+    return portalContainer ? createPortal(audio, document.body) : audio;
   }
 );
 

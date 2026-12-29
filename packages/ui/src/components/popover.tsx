@@ -1,6 +1,7 @@
 import * as PopoverPrimitive from '@radix-ui/react-popover';
 import * as React from 'react';
 
+import { usePortalContainer } from '../lib/portal-container';
 import { MEDIA_QUERY } from '../lib/use-media-query';
 import { cn } from '../lib/utils';
 
@@ -30,6 +31,8 @@ function PopoverContent({
 }: React.ComponentProps<typeof PopoverPrimitive.Content> & {
   container?: HTMLElement | null;
 }) {
+  const portalContainer = usePortalContainer();
+
   // on touch, focusing a text field on open pulls up the keyboard over half the
   // screen before the user asked to type
   const handleOpenAutoFocus = React.useCallback(
@@ -48,7 +51,7 @@ function PopoverContent({
   // the forwards fill keeps a closing popover faded out when what it opened (the mod
   // sheet from a member card) holds the main thread past the end of the exit animation
   return (
-    <PopoverPrimitive.Portal container={container}>
+    <PopoverPrimitive.Portal container={container ?? portalContainer}>
       <PopoverPrimitive.Content
         data-slot="popover-content"
         align={align}

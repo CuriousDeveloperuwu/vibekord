@@ -25,6 +25,5 @@
   "openVoicePopout": "Abrir a voz em uma janela própria",
   "closeVoicePopout": "Trazer a voz de volta",
   "voicePopoutActive": "A voz está aberta em uma janela própria.",
-  "voicePopoutBlocked": "Não foi possível abrir a janela. Permita pop-ups e tente de novo.",
-  "screenOf": "Tela de {{name}}"
+  "voicePopoutBlocked": "Não foi possível abrir a janela. Permita pop-ups e tente de novo."
 }

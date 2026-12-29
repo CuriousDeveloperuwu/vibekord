@@ -1,4 +1,5 @@
 import { useOwnVoiceUser } from '@/features/server/hooks';
+import { useVoicePopout } from '@/helpers/voice-popout';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { createSpeakingDetector, getLevelDb } from './speaking-detector';
 
@@ -143,10 +144,12 @@ const useIsSpeaking = (audioStream: MediaStream | undefined) => {
   const [isSpeaking, setIsSpeaking] = useState(false);
   const ownVoiceUser = useOwnVoiceUser();
   const soundMuted = ownVoiceUser?.state.soundMuted;
-  const visible = useSyncExternalStore(
+  const isPoppedOut = !!useVoicePopout();
+  const isMainVisible = useSyncExternalStore(
     subscribeToVisibility,
     isDocumentVisible
   );
+  const visible = isMainVisible || isPoppedOut;
 
   useEffect(() => {
     if (!audioStream || soundMuted || !visible) {

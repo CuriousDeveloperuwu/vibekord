@@ -1,3 +1,4 @@
+import { setSelectedChannelId } from '@/features/server/channels/actions';
 import {
   closeVoicePopout,
   openVoicePopout,
@@ -9,19 +10,24 @@ import { memo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
-const PopoutButton = memo(() => {
+type TPopoutButtonProps = {
+  channelId: number;
+};
+
+const PopoutButton = memo(({ channelId }: TPopoutButtonProps) => {
   const { t } = useTranslation('topbar');
   const isOpen = !!useVoicePopout();
   const label = t(isOpen ? 'closeVoicePopout' : 'openVoicePopout');
 
   const handleClick = useCallback(async () => {
     if (isOpen) {
+      setSelectedChannelId(channelId);
       closeVoicePopout();
       return;
     }
 
     if (!(await openVoicePopout())) toast.error(t('voicePopoutBlocked'));
-  }, [isOpen, t]);
+  }, [isOpen, channelId, t]);
 
   return (
     <Tooltip content={label}>

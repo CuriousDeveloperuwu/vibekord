@@ -25,6 +25,5 @@
   "openVoicePopout": "Open voice in its own window",
   "closeVoicePopout": "Bring voice back",
   "voicePopoutActive": "Voice is open in its own window.",
-  "voicePopoutBlocked": "The window could not be opened. Allow pop-ups and try again.",
-  "screenOf": "{{name}}'s screen"
+  "voicePopoutBlocked": "The window could not be opened. Allow pop-ups and try again."
 }

@@ -58,7 +58,8 @@ delay and remembers for one to five minutes where the uplink was full.
 
 Focus, fullscreen, picture-in-picture, replay clips, and
 [cropping and enhancement](docs/streaming.md#cropping-and-enhancement). The whole call can move into its
-own window. Streams keep running there and in picture-in-picture while you use another
+own window, with the same controls as in the channel and its own fullscreen. Chrome does not
+allow fullscreen there, so the grid fills the window instead. Streams keep running there and in picture-in-picture while you use another
 channel or a plugin. NVIDIA decoding on Linux is an opt-in desktop setting.
 
 - [ ] Whether drawing enhanced streams on the main thread costs smoothness, then move it to a worker

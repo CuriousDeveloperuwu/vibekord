@@ -29,6 +29,7 @@ export const startHighlightRecorder = ({
   onStop,
   onManyBuffers
 }: TOptions) => {
+  const doc = video.ownerDocument;
   const input = videoStream.getVideoTracks()[0];
   const audio = audioStream?.getAudioTracks()[0];
   if (
@@ -38,7 +39,7 @@ export const startHighlightRecorder = ({
     video.srcObject !== videoStream ||
     !video.videoWidth ||
     !video.videoHeight ||
-    document.hidden
+    doc.hidden
   )
     throw new Error('Stream is not ready for clipping');
 
@@ -87,7 +88,7 @@ export const startHighlightRecorder = ({
     releaseSlot?.();
     releaseSlot = undefined;
     clearInterval(sourceCheck);
-    document.removeEventListener('visibilitychange', hidden);
+    doc.removeEventListener('visibilitychange', hidden);
     input.removeEventListener('ended', lost);
     input.removeEventListener('mute', onMute);
     input.removeEventListener('unmute', onUnmute);
@@ -115,7 +116,7 @@ export const startHighlightRecorder = ({
     muteTimeout ??= setTimeout(lost, 3000);
   };
   const hidden = () => {
-    if (document.hidden) lost();
+    if (doc.hidden) lost();
   };
   // the element may be reused for another stream without ending this track
   const sourceCheck = setInterval(() => {
@@ -151,7 +152,7 @@ export const startHighlightRecorder = ({
   input.addEventListener('mute', onMute);
   input.addEventListener('unmute', onUnmute);
   audio?.addEventListener('ended', lost);
-  document.addEventListener('visibilitychange', hidden);
+  doc.addEventListener('visibilitychange', hidden);
   try {
     recorder.start(1000);
     releaseSlot = replaySlots.acquire(onManyBuffers);

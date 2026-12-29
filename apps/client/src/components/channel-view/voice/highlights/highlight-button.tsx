@@ -139,14 +139,14 @@ export const HighlightButton = memo(
         recorder.current ||
         !allowed ||
         !supported ||
-        !stream ||
-        document.hidden
+        !stream
       )
         return;
       const video = videoRef.current;
       const track = stream.getVideoTracks()[0];
       if (
         !video ||
+        video.ownerDocument.hidden ||
         video.srcObject !== stream ||
         !video.videoWidth ||
         !video.videoHeight ||

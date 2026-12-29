@@ -25,6 +25,5 @@
   "openVoicePopout": "Otevřít hovor ve vlastním okně",
   "closeVoicePopout": "Vrátit hovor zpět",
   "voicePopoutActive": "Hovor je otevřený ve vlastním okně.",
-  "voicePopoutBlocked": "Okno se nepodařilo otevřít. Povolte vyskakovací okna a zkuste to znovu.",
-  "screenOf": "Obrazovka: {{name}}"
+  "voicePopoutBlocked": "Okno se nepodařilo otevřít. Povolte vyskakovací okna a zkuste to znovu."
 }

@@ -3,6 +3,7 @@ import { XIcon } from 'lucide-react';
 import * as React from 'react';
 import { Drawer } from 'vaul';
 
+import { usePortalContainer } from '../lib/portal-container';
 import { MEDIA_QUERY, useMediaQuery } from '../lib/use-media-query';
 import { cn } from '../lib/utils';
 
@@ -105,10 +106,11 @@ function DialogContent({
   container?: HTMLElement;
 }) {
   const isMobile = useMediaQuery(MEDIA_QUERY.mobile);
+  const portalContainer = usePortalContainer();
 
   if (isMobile && !fullscreen) {
     return (
-      <Drawer.Portal>
+      <Drawer.Portal container={container ?? portalContainer}>
         <Drawer.Overlay className="fixed inset-0 z-50 bg-black/50" />
         <Drawer.Content
           data-slot="dialog-content"
@@ -127,7 +129,10 @@ function DialogContent({
   }
 
   return (
-    <DialogPortal data-slot="dialog-portal" container={container}>
+    <DialogPortal
+      data-slot="dialog-portal"
+      container={container ?? portalContainer}
+    >
       <DialogOverlay />
       <DialogPrimitive.Content
         data-slot="dialog-content"

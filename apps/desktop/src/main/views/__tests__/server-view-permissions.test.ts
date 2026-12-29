@@ -83,6 +83,21 @@ const setup = (allowed: boolean) => {
 };
 
 describe('server view permissions', () => {
+  test('lets the voice popout go fullscreen and nothing else', async () => {
+    const { ask, navigate } = setup(true);
+
+    expect(await ask('fullscreen', 'about:blank')).toBe(false);
+
+    navigate('about:blank');
+
+    expect(await ask('fullscreen', 'about:blank')).toBe(true);
+    expect(await ask('fullscreen', 'about:blank', undefined, false)).toBe(
+      false
+    );
+    expect(await ask('media', 'about:blank')).toBe(false);
+    expect(await ask('notifications', 'about:blank')).toBe(false);
+  });
+
   test('compares origins, not paths, and rejects invalid URLs', () => {
     expect(
       isSameOrigin('https://client.example/a', 'https://client.example/b')

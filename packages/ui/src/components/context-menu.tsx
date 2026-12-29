@@ -2,6 +2,7 @@ import * as ContextMenuPrimitive from '@radix-ui/react-context-menu';
 import { CheckIcon, ChevronRightIcon, CircleIcon } from 'lucide-react';
 import * as React from 'react';
 
+import { usePortalContainer } from '../lib/portal-container';
 import { cn } from '../lib/utils';
 
 function ContextMenu({
@@ -98,8 +99,10 @@ function ContextMenuContent({
 }: React.ComponentProps<typeof ContextMenuPrimitive.Content> & {
   container?: HTMLElement;
 }) {
+  const portalContainer = usePortalContainer();
+
   return (
-    <ContextMenuPrimitive.Portal container={container}>
+    <ContextMenuPrimitive.Portal container={container ?? portalContainer}>
       <ContextMenuPrimitive.Content
         data-slot="context-menu-content"
         className={cn(

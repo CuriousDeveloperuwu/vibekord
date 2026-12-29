@@ -1,3 +1,4 @@
+import { getOwnerWindow } from '@/helpers/owner-window';
 import {
   memo,
   useEffect,
@@ -57,6 +58,7 @@ export const StreamPresentation = memo(
       const video = videoRef.current;
       const container = containerRef.current;
       if (!video || !container) return;
+      const win = getOwnerWindow(container);
       const measureVideo = () => {
         setSource({ width: video.videoWidth, height: video.videoHeight });
       };
@@ -72,14 +74,14 @@ export const StreamPresentation = memo(
       video.addEventListener('resize', measureVideo);
       video.addEventListener('emptied', measureVideo);
       const observer =
-        typeof ResizeObserver === 'undefined'
+        typeof win.ResizeObserver === 'undefined'
           ? undefined
-          : new ResizeObserver(measureBounds);
+          : new win.ResizeObserver(measureBounds);
       observer?.observe(container);
-      window.addEventListener('resize', measureBounds);
+      win.addEventListener('resize', measureBounds);
       return () => {
         observer?.disconnect();
-        window.removeEventListener('resize', measureBounds);
+        win.removeEventListener('resize', measureBounds);
         video.removeEventListener('loadedmetadata', measureVideo);
         video.removeEventListener('resize', measureVideo);
         video.removeEventListener('emptied', measureVideo);

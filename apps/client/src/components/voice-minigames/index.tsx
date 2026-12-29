@@ -1,5 +1,6 @@
 import { useFullscreenPortalContainer } from '@/components/channel-view/voice/hooks/use-fullscreen';
 import { UserAvatar } from '@/components/user-avatar';
+import { useVoicePopoutContainer } from '@/components/voice-popout/use-voice-popout-container';
 import { useCurrentVoiceChannelId } from '@/features/server/channels/hooks';
 import { useOwnUserId, useUserById } from '@/features/server/users/hooks';
 import { useLocalVoicePreferences } from '@/helpers/local-voice-preferences';
@@ -13,7 +14,7 @@ import {
   type TVoiceGameResult,
   type TVoiceGameState
 } from '@sharkord/shared';
-import { Button, ContextMenuItem } from '@sharkord/ui';
+import { Button, ContextMenuItem, usePortalContainer } from '@sharkord/ui';
 import { Coins, X } from 'lucide-react';
 import {
   createContext,
@@ -127,15 +128,17 @@ const ResultOverlay = ({
     const reveal = setTimeout(() => setRevealed(true), COIN_SPIN_MS);
     return () => clearTimeout(reveal);
   }, [result.type]);
+  const portalContainer = usePortalContainer();
+  const doc = portalContainer?.ownerDocument ?? document;
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') dismiss();
     };
-    document.addEventListener('keydown', onKey);
+    doc.addEventListener('keydown', onKey);
     return () => {
-      document.removeEventListener('keydown', onKey);
+      doc.removeEventListener('keydown', onKey);
     };
-  }, [dismiss]);
+  }, [doc, dismiss]);
 
   const first =
     result.type === 'rps' && result.winner === result.second.userId
@@ -310,6 +313,7 @@ export const VoiceMinigamesProvider = ({
       ? (currentChannelId ?? undefined)
       : undefined;
   const fullscreen = useFullscreenPortalContainer();
+  const popoutContainer = useVoicePopoutContainer();
   const [state, setState] = useState<(TState & { channelId: number }) | null>(
     null
   );
@@ -444,7 +448,10 @@ export const VoiceMinigamesProvider = ({
       {children}
       {!hideVoiceGames &&
         channelId !== undefined &&
-        createPortal(<ChallengeNotice />, fullscreen ?? document.body)}
+        createPortal(
+          <ChallengeNotice />,
+          popoutContainer ?? fullscreen ?? document.body
+        )}
     </GamesContext.Provider>
   );
 };

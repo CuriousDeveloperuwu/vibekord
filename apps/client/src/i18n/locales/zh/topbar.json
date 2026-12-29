@@ -25,6 +25,5 @@
   "openVoicePopout": "在独立窗口中打开语音",
   "closeVoicePopout": "收回语音窗口",
   "voicePopoutActive": "语音已在独立窗口中打开。",
-  "voicePopoutBlocked": "无法打开窗口。请允许弹出窗口后重试。",
-  "screenOf": "{{name}} 的屏幕"
+  "voicePopoutBlocked": "无法打开窗口。请允许弹出窗口后重试。"
 }

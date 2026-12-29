@@ -1,3 +1,4 @@
+import { useFullscreenPortalContainer } from '@/components/channel-view/voice/hooks/use-fullscreen';
 import {
   PluginMenuItems,
   type TPluginMenu
@@ -15,7 +16,7 @@ import {
 } from '@sharkord/ui';
 import { Monitor, Router, Volume2, VolumeX } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 type TUserContextMenuProps = {
@@ -41,7 +42,7 @@ type TStreamContextMenuProps = {
 
 const StreamContextMenu = (props: TStreamContextMenuProps) => {
   const { t } = useTranslation('sidebar');
-  const [portalContainer, setPortalContainer] = useState<HTMLElement>();
+  const portalContainer = useFullscreenPortalContainer();
 
   const { volume, isMuted, setVolume, toggleMute } = useStreamVolumeControl(
     props.type === 'external'
@@ -86,15 +87,7 @@ const StreamContextMenu = (props: TStreamContextMenuProps) => {
   }, [props]);
 
   return (
-    <ContextMenu
-      onOpenChange={(open) => {
-        if (!open) return;
-        const fullscreen = document.fullscreenElement;
-        setPortalContainer(
-          fullscreen instanceof HTMLElement ? fullscreen : undefined
-        );
-      }}
-    >
+    <ContextMenu>
       <ContextMenuTrigger asChild={props.asChild} disabled={props.disabled}>
         {props.children}
       </ContextMenuTrigger>

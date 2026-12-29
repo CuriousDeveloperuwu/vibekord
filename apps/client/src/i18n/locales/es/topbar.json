@@ -25,6 +25,5 @@
   "openVoicePopout": "Abrir la voz en su propia ventana",
   "closeVoicePopout": "Traer la voz de vuelta",
   "voicePopoutActive": "La voz está abierta en su propia ventana.",
-  "voicePopoutBlocked": "No se pudo abrir la ventana. Permite las ventanas emergentes e inténtalo de nuevo.",
-  "screenOf": "Pantalla de {{name}}"
+  "voicePopoutBlocked": "No se pudo abrir la ventana. Permite las ventanas emergentes e inténtalo de nuevo."
 }

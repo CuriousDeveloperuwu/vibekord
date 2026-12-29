@@ -1,6 +1,6 @@
 import { Protect } from '@/components/protect';
 import { CoinflipButton } from '@/components/voice-minigames';
-import { useIsCurrentVoiceChannelSelected } from '@/features/server/channels/hooks';
+import { useCurrentVoiceChannelId } from '@/features/server/channels/hooks';
 import { useChannelCan } from '@/features/server/hooks';
 import { leaveVoice } from '@/features/server/voice/actions';
 import {
@@ -59,7 +59,7 @@ const ControlsBar = memo((props: TControlsBarProps) => {
   const ownVoiceState = useOwnVoiceState();
   const channelCan = useChannelCan(channelId);
   const alwaysShowControls = useAlwaysShowVoiceControls();
-  const isConnectedToThisChannel = useIsCurrentVoiceChannelSelected();
+  const isConnectedToThisChannel = useCurrentVoiceChannelId() === channelId;
 
   const permissions = useMemo(
     () => ({

@@ -48,6 +48,8 @@ const expectToKeepPlaying = async (video: Locator, page: Page) => {
 const startStream = async (baseURL: string) => {
   const useFirefox = process.env.VIBEKORD_E2E_RECEIVER === 'firefox';
   const sending = await chromium.launch({
+    // the small headless build refuses fullscreen in a window that a page opened
+    channel: 'chromium',
     args: [
       '--use-fake-device-for-media-stream',
       '--use-fake-ui-for-media-stream',
@@ -140,10 +142,19 @@ test.describe('watching a stream', () => {
         .getByRole('button', { name: 'Open voice in its own window' })
         .click()
     ]);
-    const video = popout.locator('[data-testid="voice-popout-tile"] video');
+    const video = popout.locator('[class~="group/screen-share-card"] video');
 
     await expectToKeepPlaying(video, popout);
     await expect(cardVideo()).toHaveCount(0);
+
+    // this window cannot go fullscreen in chromium, the grid fills it instead
+    const filled = popout.locator('[data-grid-fullscreen="true"]');
+
+    await video.hover();
+    await popout.getByRole('button', { name: 'Grid fullscreen' }).click();
+    await expect(filled).toHaveCount(1);
+    await popout.getByRole('button', { name: 'Exit grid fullscreen' }).click();
+    await expect(filled).toHaveCount(0);
 
     await channelItem(receiver, 'General').click({ force: true });
     await expectToKeepPlaying(video, popout);
@@ -162,6 +173,90 @@ test.describe('watching a stream', () => {
 
     await popout.getByRole('button', { name: 'Bring voice back' }).click();
     await expectToKeepPlaying(cardVideo(), receiver);
+  });
+
+  test('has the controls of the voice channel in its own window', async () => {
+    // a normal window like in the desktop app, only that one can go fullscreen
+    await receiver.evaluate(() =>
+      Object.defineProperty(window, 'documentPictureInPicture', {
+        value: undefined
+      })
+    );
+
+    const [popout] = await Promise.all([
+      receiver.context().waitForEvent('page'),
+      receiver
+        .getByRole('button', { name: 'Open voice in its own window' })
+        .click()
+    ]);
+    const errors: string[] = [];
+    const tiles = popout.locator('[data-card-id]');
+    const screen = popout.locator('[data-card-id^="screen-share-"]');
+    const video = screen.locator('video');
+
+    popout.on('pageerror', ({ message }) => errors.push(message));
+    receiver.on('pageerror', ({ message }) => errors.push(message));
+
+    await popout.setViewportSize({ width: 900, height: 600 });
+    await expect(tiles).toHaveCount(3);
+
+    // the menu has to open in this window and hide the people without video
+    await popout.getByRole('button', { name: 'Voice Options' }).last().click();
+    const options = popout.locator('[data-slot="popover-content"]');
+
+    await expect(options).toBeVisible();
+    await expect(receiver.locator('[data-slot="popover-content"]')).toHaveCount(
+      0
+    );
+    await options
+      .getByText('Hide non-video participants', { exact: true })
+      .click();
+    await expect(tiles).toHaveCount(1);
+    await options
+      .getByText('Hide non-video participants', { exact: true })
+      .click();
+    await expect(tiles).toHaveCount(3);
+    await popout.keyboard.press('Escape');
+    await expect(options).toHaveCount(0);
+
+    // the picture settings of a stream, with the enhancement drawing here
+    await screen.hover();
+    await popout
+      .getByRole('button', { name: 'Stream appearance', exact: true })
+      .click();
+    await options.locator('select').first().selectOption('cas');
+    await expect(screen.locator('canvas')).toBeVisible();
+    await popout.keyboard.press('Escape');
+
+    await video.click();
+    await expect(screen).toHaveAttribute('data-focused', 'true');
+    await screen.hover();
+    await popout
+      .getByRole('button', { name: 'Show/hide participants' })
+      .click();
+    await expect(tiles.filter({ visible: true })).toHaveCount(1);
+
+    // the tile follows the size of this window
+    await popout.setViewportSize({ width: 600, height: 400 });
+    await expect
+      .poll(async () => (await screen.boundingBox())?.width)
+      .toBeLessThan(601);
+
+    await popout.getByRole('button', { name: 'Grid fullscreen' }).click();
+    await expect
+      .poll(() => popout.evaluate(() => !!document.fullscreenElement))
+      .toBe(true);
+    await expectToKeepPlaying(video, popout);
+    await popout.mouse.move(200, 200);
+    await popout.getByRole('button', { name: 'Voice Options' }).last().click();
+    await expect(options).toBeVisible();
+    await popout.keyboard.press('Escape');
+    await popout.getByRole('button', { name: 'Exit grid fullscreen' }).click();
+    await expect
+      .poll(() => popout.evaluate(() => !!document.fullscreenElement))
+      .toBe(false);
+
+    expect(errors).toEqual([]);
   });
 
   test('goes on in picture-in-picture outside of the voice channel', async () => {

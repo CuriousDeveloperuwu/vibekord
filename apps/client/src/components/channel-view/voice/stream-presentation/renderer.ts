@@ -1,3 +1,4 @@
+import { getOwnerWindow } from '@/helpers/owner-window';
 import {
   getPassPlan,
   getRenderSize,
@@ -264,7 +265,7 @@ export const createPresentationRenderer = (canvas: HTMLCanvasElement) => {
     const target = getRenderSize(
       crop,
       display,
-      window.devicePixelRatio || 1,
+      getOwnerWindow(canvas).devicePixelRatio || 1,
       zoom,
       maxOutputSize,
       fullscreen ? 3840 * 2160 : 1920 * 1080

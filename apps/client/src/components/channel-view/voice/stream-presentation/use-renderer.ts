@@ -1,4 +1,5 @@
 import { recordBrowserDiagnostic } from '@/helpers/browser-diagnostics';
+import { getOwnerWindow } from '@/helpers/owner-window';
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { getCrop, type TPresentationPreferences, type TSize } from './model';
 import { createPresentationRenderer } from './renderer';
@@ -45,16 +46,17 @@ export const usePresentationRenderer = (
     onFallback(false);
     if (!enabled || !canvas || !video || !frame || prefs.mode === 'off') return;
 
+    const doc = canvas.ownerDocument;
+    const win = getOwnerWindow(canvas);
     let renderer: ReturnType<typeof createPresentationRenderer> | undefined;
     let videoCallback: number | undefined;
     let animationCallback: number | undefined;
     let redrawCallback: number | undefined;
     let failed = false;
     let disposed = false;
-    let intersecting = typeof IntersectionObserver === 'undefined';
+    let intersecting = typeof win.IntersectionObserver === 'undefined';
     let lastTime = -1;
     let lastSource: MediaProvider | null = null;
-    const doc = canvas.ownerDocument;
     let display = { width: frame.clientWidth, height: frame.clientHeight };
     let fullscreen = doc.fullscreenElement;
 
@@ -74,8 +76,9 @@ export const usePresentationRenderer = (
       if (videoCallback !== undefined)
         video.cancelVideoFrameCallback(videoCallback);
       if (animationCallback !== undefined)
-        cancelAnimationFrame(animationCallback);
-      if (redrawCallback !== undefined) cancelAnimationFrame(redrawCallback);
+        win.cancelAnimationFrame(animationCallback);
+      if (redrawCallback !== undefined)
+        win.cancelAnimationFrame(redrawCallback);
       videoCallback = undefined;
       animationCallback = undefined;
       redrawCallback = undefined;
@@ -179,7 +182,7 @@ export const usePresentationRenderer = (
           schedule();
         });
       } else {
-        animationCallback = requestAnimationFrame(() => {
+        animationCallback = win.requestAnimationFrame(() => {
           animationCallback = undefined;
           if (video.currentTime !== lastTime || video.srcObject !== lastSource)
             renderFrame();
@@ -194,7 +197,7 @@ export const usePresentationRenderer = (
         return;
       }
       if (redrawCallback === undefined) {
-        redrawCallback = requestAnimationFrame(() => {
+        redrawCallback = win.requestAnimationFrame(() => {
           redrawCallback = undefined;
           renderFrame();
           schedule();
@@ -224,9 +227,9 @@ export const usePresentationRenderer = (
       refresh();
     };
     const observer =
-      typeof IntersectionObserver === 'undefined'
+      typeof win.IntersectionObserver === 'undefined'
         ? undefined
-        : new IntersectionObserver(([entry]) => {
+        : new win.IntersectionObserver(([entry]) => {
             intersecting = !!entry?.isIntersecting;
             refresh();
           });
@@ -237,13 +240,13 @@ export const usePresentationRenderer = (
       refresh();
     };
     const resize =
-      typeof ResizeObserver === 'undefined'
+      typeof win.ResizeObserver === 'undefined'
         ? undefined
-        : new ResizeObserver(refreshSize);
+        : new win.ResizeObserver(refreshSize);
     resize?.observe(frame);
     doc.addEventListener('visibilitychange', refresh);
     doc.addEventListener('fullscreenchange', refreshSize);
-    window.addEventListener('resize', refreshSize);
+    win.addEventListener('resize', refreshSize);
     video.addEventListener('playing', refresh);
     video.addEventListener('loadeddata', onReset);
     video.addEventListener('resize', onReset);
@@ -262,7 +265,7 @@ export const usePresentationRenderer = (
       resize?.disconnect();
       doc.removeEventListener('visibilitychange', refresh);
       doc.removeEventListener('fullscreenchange', refreshSize);
-      window.removeEventListener('resize', refreshSize);
+      win.removeEventListener('resize', refreshSize);
       video.removeEventListener('playing', refresh);
       video.removeEventListener('loadeddata', onReset);
       video.removeEventListener('resize', onReset);

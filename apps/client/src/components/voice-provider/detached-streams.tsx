@@ -81,8 +81,9 @@ const DetachedScreenAudio = memo(
 // normally keeps the video running and plays the sound, so both happen here instead.
 const DetachedStreams = memo(() => {
   const { remoteUserStreams, externalStreams, setStreamVisible } = useVoice();
-  const isStageShown = useIsCurrentVoiceChannelSelected();
-  const popout = useVoicePopout();
+  const isChannelSelected = useIsCurrentVoiceChannelSelected();
+  const isPoppedOut = !!useVoicePopout();
+  const isStageShown = isChannelSelected || isPoppedOut;
   const pipStream = usePictureInPictureStream();
   const source = useMemo(
     () =>
@@ -110,7 +111,7 @@ const DetachedStreams = memo(() => {
       !isStageShown && kind === StreamKind.SCREEN && remoteId === +id;
 
     if (!audio || !streams[StreamKind.SCREEN]) return null;
-    if (!popout && !isInPictureInPicture) return null;
+    if (!isInPictureInPicture) return null;
 
     return <DetachedScreenAudio key={id} userId={+id} stream={audio} />;
   });

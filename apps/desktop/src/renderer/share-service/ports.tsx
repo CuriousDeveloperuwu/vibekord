@@ -10,12 +10,11 @@ import type { TPortOption } from './draft';
 
 type TPortRowProps = {
   option: TPortOption;
-  isGamePort: boolean;
+  hint?: string;
   onToggle: (port: TSharedServicePort) => void;
 };
 
-const PortRow = memo(({ option, isGamePort, onToggle }: TPortRowProps) => {
-  const { t } = useTranslation();
+const PortRow = memo(({ option, hint, onToggle }: TPortRowProps) => {
   const id = `${option.protocol}-${option.port}`;
 
   const handleChange = useCallback(() => onToggle(option), [onToggle, option]);
@@ -26,11 +25,7 @@ const PortRow = memo(({ option, isGamePort, onToggle }: TPortRowProps) => {
         <Label htmlFor={id}>
           {`${option.protocol.toUpperCase()} ${option.port}`}
         </Label>
-        <p className="text-xs text-muted-foreground">
-          {isGamePort
-            ? t('shareService.gamePort')
-            : t('shareService.additionalPort')}
-        </p>
+        {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
       </div>
       <Switch
         id={id}
@@ -53,7 +48,19 @@ const Ports = memo(({ options, onChange }: TPortsProps) => {
   const [draft, setDraft] = useState('');
 
   // the order stays, so it is also the first one for those who join
-  const gamePort = options.find(({ isShared }) => isShared);
+  const [onlyPort, ...others] = options;
+  const gamePort =
+    options.find(({ isShared }) => isShared) ??
+    (others.length === 0 ? onlyPort : undefined);
+
+  const getHint = (option: TPortOption) => {
+    // several are open, and the person has not picked one yet
+    if (!gamePort) return undefined;
+
+    return option === gamePort
+      ? t('shareService.gamePort')
+      : t('shareService.additionalPort');
+  };
 
   const parsed = zSharedServicePort.safeParse({
     protocol,
@@ -87,11 +94,11 @@ const Ports = memo(({ options, onChange }: TPortsProps) => {
   const handleAdd = useCallback(() => {
     if (!parsed.success) return;
 
-    const others = options.filter(
+    const rest = options.filter(
       (option) => !isSameSharedServicePort(option, parsed.data)
     );
 
-    onChange([...others, { ...parsed.data, isShared: true }]);
+    onChange([...rest, { ...parsed.data, isShared: true }]);
     setDraft('');
   }, [parsed, options, onChange]);
 
@@ -108,10 +115,20 @@ const Ports = memo(({ options, onChange }: TPortsProps) => {
         <PortRow
           key={`${option.protocol} ${option.port}`}
           option={option}
-          isGamePort={option === gamePort}
+          hint={getHint(option)}
           onToggle={handleToggle}
         />
       ))}
+      {gamePort && (
+        <div className="pt-2">
+          <h3 className="text-sm font-medium">
+            {t('shareService.additionalPorts')}
+          </h3>
+          <p className="text-xs text-muted-foreground">
+            {t('shareService.additionalPortsDescription')}
+          </p>
+        </div>
+      )}
       <div className="flex items-center gap-2">
         <select
           aria-label={t('shareService.protocol')}

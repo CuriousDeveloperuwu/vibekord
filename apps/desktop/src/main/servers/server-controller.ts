@@ -629,6 +629,22 @@ const createServerController = (
     return known?.address;
   };
 
+  // the first ones, which are those that people have saved in their game
+  const getSharedServicePorts = ({
+    serverId,
+    userId,
+    name
+  }: Omit<TServiceKey, 'ports'>) => {
+    const known = sharedServiceAddresses.find(
+      (entry) =>
+        entry.serverId === serverId &&
+        entry.userId === userId &&
+        entry.name === name
+    );
+
+    return known?.ports;
+  };
+
   const getReservedServiceAddresses = (key: TServiceKey) =>
     new Set(
       sharedServiceAddresses
@@ -735,6 +751,7 @@ const createServerController = (
     allowSharedServices,
     revokeSharedServices,
     getSharedServiceAddress,
+    getSharedServicePorts,
     getSavedServices,
     saveService,
     removeSavedService,

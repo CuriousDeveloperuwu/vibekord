@@ -227,6 +227,10 @@ describe('server controller', () => {
     expect(reopened.areDirectConnectionsAllowed('one')).toBe(true);
     expect(reopened.areDirectConnectionsAllowed('unknown')).toBe(false);
     expect(reopened.getSharedServiceAddress(key)).toBe('127.0.0.2');
+    expect(reopened.getSharedServicePorts(key)).toEqual(key.ports);
+    expect(
+      reopened.getSharedServicePorts({ ...key, name: 'Another one' })
+    ).toBeUndefined();
     expect(reopened.getSharedServiceAddress(other)).toBeUndefined();
     expect([...reopened.getReservedServiceAddresses(other)]).toEqual([
       '127.0.0.2'

@@ -205,7 +205,19 @@ test('shows shared services with the garage and folds them away', async ({
 
     fakeApp.setOwn?.([{ serviceId, isDirectAllowed: true, directUserIds: [] }]);
   }, first?.id ?? '');
-  await expect(
-    host.getByRole('switch', { name: 'Allow direct connections' }).first()
-  ).toBeChecked();
+
+  const ownServer = host.getByRole('button', { name: 'Through the server' });
+  const ownDirect = host.getByRole('button', { name: /^Direct Can/ });
+
+  await expect(ownDirect.first()).toHaveAttribute('aria-pressed', 'true');
+  await ownServer.first().click();
+  await ownDirect.first().click();
+
+  const ownChanges = await host.evaluate(() => {
+    const { fakeApp } = window as unknown as TAppWindow;
+
+    return fakeApp.changes.map(({ isOn }) => isOn);
+  });
+
+  expect(ownChanges).toEqual([false, true]);
 });

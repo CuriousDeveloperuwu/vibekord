@@ -162,6 +162,8 @@ export type TDesktopSharedServiceTarget = {
   ports: TSharedServicePort[];
   // connect directly when the person sharing allows it
   isDirectWanted?: boolean;
+  // this page shows the ports of the connection, so they can differ from the shared ones
+  canUseOtherPorts?: boolean;
 };
 
 export type TDesktopDirectConnection = {
@@ -176,6 +178,8 @@ export type TDesktopDirectConnection = {
 export type TDesktopSharedServiceConnection = {
   serviceId: string;
   address: string;
+  // those on this computer, in the order of the service. missing in older apps
+  ports?: TSharedServicePort[];
   direct?: TDesktopDirectConnection;
   pingMs?: number;
 };

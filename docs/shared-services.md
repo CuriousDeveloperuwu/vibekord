@@ -59,8 +59,17 @@ computer. On Windows and Linux every service gets its own address, so two of
 them can use the same port. macOS only has `127.0.0.1`, so there a port can be
 used once.
 
+The address stays the same, so you can save it in the game. A Minecraft world has port
+`25565` on your computer, whichever one it has for the person sharing. Another service with
+one port keeps the port you first got, as long as its name stays the same. If another
+program has that port, the app calculates one from the person sharing and the name of the
+service, so it is always the same as well. Only when that one is taken too, the address can
+be another one for once. Services with
+several ports always keep their numbers.
+
 Minecraft Java also lists the world in its multiplayer menu, as if it were in your
-network. The app announces it on your computer only. Other games have to be given the
+network. The app announces it on your computer only. This also works for a world opened to
+LAN, when the person sharing picked it from the list. Other games have to be given the
 address.
 
 ## Direct connections
@@ -69,8 +78,9 @@ At first everything goes through the server, which hides your IP address from th
 A direct connection leaves the server out and is often faster. It needs the consent of
 both people:
 
-- Who shares turns on **Allow direct connections**, while setting up the service or later
-  in its card.
+- Who shares turns on **Allow direct connections** while setting up the service, or presses
+  **Direct** in its card. The card also asks everyone who is connected to change over, and
+  **Through the server** moves all of them back.
 - Who joins presses **Direct** in the card, or turns on **Use direct connections when
   possible** below the list.
 

@@ -289,12 +289,13 @@ type TListener = {
 };
 
 /**
- * Opens the same ports here, all of them on one loopback address. Resolves with nothing
- * when another program has one of them.
+ * Opens ports here, all of them on one loopback address. They lead to the shared ones in
+ * the same order. Resolves with nothing when another program has one of them.
  */
 const listenOnPorts = async (
   address: string,
-  ports: readonly TSharedServicePort[]
+  ports: readonly TSharedServicePort[],
+  sharedPorts: readonly TSharedServicePort[] = ports
 ): Promise<TListener | undefined> => {
   const servers: (Server | TUdpSocket)[] = [];
   let links: ReturnType<typeof createLinks> | undefined;
@@ -312,10 +313,10 @@ const listenOnPorts = async (
     return true;
   };
 
-  const listenTcp = (port: TSharedServicePort) =>
+  const listenTcp = (port: TSharedServicePort, shared: TSharedServicePort) =>
     new Promise<void>((resolve, reject) => {
       const server = createServer({ allowHalfOpen: true }, (socket) => {
-        const isOpen = openLink(port, (id) => links?.addTcp(id, socket));
+        const isOpen = openLink(shared, (id) => links?.addTcp(id, socket));
 
         if (!isOpen) socket.destroy();
       });
@@ -327,7 +328,7 @@ const listenOnPorts = async (
       );
     });
 
-  const listenUdp = (port: TSharedServicePort) =>
+  const listenUdp = (port: TSharedServicePort, shared: TSharedServicePort) =>
     new Promise<void>((resolve, reject) => {
       const server = createSocket('udp4');
       const flows = new Map<string, (data: Buffer) => void>();
@@ -336,7 +337,7 @@ const listenOnPorts = async (
         const key = `${from.address}:${from.port}`;
 
         if (!flows.has(key)) {
-          openLink(port, (id) => {
+          openLink(shared, (id) => {
             const flow = links?.addUdp(
               id,
               (answer) => server.send(answer, from.port, from.address),
@@ -368,8 +369,12 @@ const listenOnPorts = async (
   };
 
   try {
-    for (const port of ports) {
-      await (port.protocol === 'tcp' ? listenTcp(port) : listenUdp(port));
+    for (const [index, port] of ports.entries()) {
+      const shared = sharedPorts[index] ?? port;
+
+      await (port.protocol === 'tcp'
+        ? listenTcp(port, shared)
+        : listenUdp(port, shared));
     }
   } catch {
     closeServers();

@@ -79,7 +79,9 @@ const OtherService = memo(({ service, canConnect }: TOtherServiceProps) => {
   const { address, direct, pingMs } = connection ?? {};
   // servers from before 0.0.35-rc.6 do not tell who else is there
   const guests = Math.max(1, connectedUserIds.length);
-  const [gameAddress, ...additionalAddresses] = getServiceAddresses(ports);
+  const [gameAddress, ...additionalAddresses] = getServiceAddresses(
+    connection?.ports ?? ports
+  );
   const [isConnecting, setIsConnecting] = useState(false);
 
   const handleConnect = useCallback(async () => {
@@ -97,7 +99,8 @@ const OtherService = memo(({ service, canConnect }: TOtherServiceProps) => {
         name,
         game,
         ports,
-        isDirectWanted
+        isDirectWanted,
+        canUseOtherPorts: true
       });
 
       if (result !== 'connected') toast.error(t(ERRORS[result]));

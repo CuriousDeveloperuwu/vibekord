@@ -197,7 +197,8 @@ const sharedServiceTargetSchema = z.object({
   name: zShownName.pipe(zSharedServiceName),
   game: zSharedServiceName.optional(),
   ports: zSharedServicePorts,
-  isDirectWanted: z.boolean().optional()
+  isDirectWanted: z.boolean().optional(),
+  canUseOtherPorts: z.boolean().optional()
 });
 
 const sharedServiceJoinSchema = z.object({

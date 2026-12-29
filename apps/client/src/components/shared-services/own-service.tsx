@@ -10,8 +10,8 @@ import { Button } from '@sharkord/ui';
 import { memo, Suspense, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { AllowDirect } from './allow-direct';
 import { LazyGarage } from './lazy-garage';
+import { OwnRoute } from './own-route';
 import { ServiceCard } from './service-card';
 import { useGuestNames } from './use-guest-names';
 
@@ -119,7 +119,7 @@ const OwnService = memo(({ service }: TOwnServiceProps) => {
       </div>
       {canConnectDirectly && (
         <div className="border-t border-border p-4">
-          <AllowDirect serviceId={id} isAllowed={isDirectAllowed} />
+          <OwnRoute serviceId={id} isDirectAllowed={isDirectAllowed} />
         </div>
       )}
     </ServiceCard>

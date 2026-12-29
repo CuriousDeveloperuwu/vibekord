@@ -8,6 +8,7 @@ import {
   parseWindowsPorts,
   type TOpenPort
 } from '../detect-services';
+import { findMinecraftPids, parseCommands } from '../find-minecraft';
 
 const open = (
   process: string,
@@ -118,6 +119,43 @@ describe('detecting services', () => {
     });
   });
 
+  test('should recognize a minecraft world that was opened to lan', () => {
+    const candidates = getCandidates(
+      [
+        // it also looks for other worlds
+        ...open('java', 1, ['tcp', 64588], ['udp', 4445]),
+        ...open('java', 2, ['tcp', 8080]),
+        ...open('java', 3, ['tcp', 25565], ['tcp', 25575])
+      ],
+      new Set(),
+      new Set([1, 3])
+    );
+
+    expect(candidates).toMatchObject([
+      { game: 'Minecraft', ports: [{ port: 64588, isSuggested: true }] },
+      {
+        game: 'Minecraft',
+        ports: [
+          { port: 25565, isSuggested: true },
+          // the remote console
+          { port: 25575, isSuggested: false }
+        ]
+      },
+      { game: undefined, ports: [{ port: 8080, isSuggested: false }] }
+    ]);
+  });
+
+  test('should tell minecraft apart by its command', () => {
+    const output = [
+      '42 "C:\\jdk\\javaw.exe" -cp C:\\libraries\\com\\mojang\\client.jar Main',
+      '  43 java -jar tools.jar',
+      '44 ',
+      ''
+    ].join('\r\n');
+
+    expect(parseCommands(output)).toEqual([42]);
+  });
+
   test('should read the sockets of linux', () => {
     const table = [
       'sl local_address rem_address st tx_queue rx_queue tr tm->when retrnsmt uid timeout inode',
@@ -182,6 +220,24 @@ describe('detecting services', () => {
       ...open('game', 43, ['udp', 9600])
     ]);
   });
+
+  test.if(process.platform === 'linux')(
+    'should recognize the command of a real java program',
+    async () => {
+      const program = Bun.spawn(['sleep', '30'], {
+        argv0: 'java-minecraft'
+      });
+      const other = Bun.spawn(['sleep', '30']);
+      const found = await findMinecraftPids([
+        { pid: program.pid, process: 'java' },
+        { pid: other.pid, process: 'java' }
+      ]);
+
+      program.kill();
+      other.kill();
+      expect([...found]).toEqual([program.pid]);
+    }
+  );
 
   test.if(process.platform === 'linux')(
     'should find a real program, but not itself',

@@ -17,12 +17,13 @@ import { ADDRESSES, LOCALHOST } from './addresses';
 import { announceLanWorld } from './announce-lan-world';
 import type { TOpenDirectPeer } from './direct-peers';
 import { openEncryptedChannel, type TChannel } from './encrypted-channel';
+import { getLocalPorts } from './local-ports';
 import { createHostLinks, listenOnPorts } from './port-links';
 
 const WATCH_INTERVAL_MS = 15_000;
 const CLOSED_AFTER_MS = 60_000;
 
-/** the service of one person, also after they shared it again */
+/** the service of one person, also after they shared it again. with the ports here */
 type TServiceKey = {
   serverId: string;
   userId: number;
@@ -51,6 +52,10 @@ type TSharedServicesAccess = {
   confirmDirect: (server: TServer) => Promise<boolean>;
   openDirectPeer: TOpenDirectPeer;
   getAddress: (key: TServiceKey) => string | undefined;
+  /** the first ones that were open here for a service with this name */
+  getPorts: (
+    service: Omit<TServiceKey, 'ports'>
+  ) => TSharedServicePort[] | undefined;
   /** remembered for another service that has one of the same ports */
   getReservedAddresses: (key: TServiceKey) => ReadonlySet<string>;
   rememberAddress: (key: TServiceKey, address: string) => void;
@@ -76,10 +81,13 @@ type TOwnService = {
 type TConnection = {
   server: TServer;
   isDirectWanted: boolean;
+  // asked at most once per connection when the person sharing wants to change over
+  isDirectRefused: boolean;
   channel: TChannel;
   serviceId: string;
   name: string;
   address: string;
+  ports: TSharedServicePort[];
   close: () => void;
 };
 
@@ -298,7 +306,10 @@ const createSharedServices = (
     );
   };
 
-  const listen = async (key: TServiceKey) => {
+  const listenAt = async (
+    key: TServiceKey,
+    sharedPorts: TSharedServicePort[]
+  ) => {
     const isTaken = await isLocalhostTaken(key.ports);
     const remembered = access.getAddress(key);
     const reserved = access.getReservedAddresses(key);
@@ -316,17 +327,56 @@ const createSharedServices = (
     ]) {
       if (address === LOCALHOST && isTaken) continue;
 
-      const listener = await listenOnPorts(address, key.ports);
+      const listener = await listenOnPorts(address, key.ports, sharedPorts);
 
       if (!listener) continue;
 
       // one that is taken for the moment does not replace the usual one
       if (!remembered) access.rememberAddress(key, address);
 
-      return { address, listener };
+      return { address, listener, ports: key.ports };
     }
 
     return undefined;
+  };
+
+  const listen = async (
+    key: Omit<TServiceKey, 'ports'>,
+    localPorts: TSharedServicePort[][],
+    sharedPorts: TSharedServicePort[]
+  ) => {
+    for (const ports of localPorts) {
+      const local = await listenAt({ ...key, ports }, sharedPorts);
+
+      if (local) return local;
+    }
+
+    return undefined;
+  };
+
+  /** the person sharing wants to change over, which also needs the consent here */
+  const acceptDirect = async (server: TServer, serviceId: string) => {
+    const find = () =>
+      connections.find(
+        (other) =>
+          other.server.id === server.id && other.serviceId === serviceId
+      );
+    const connection = find();
+
+    if (!connection || connection.isDirectWanted) return;
+    if (connection.isDirectRefused || !directOptions.has(server.id)) return;
+
+    // also while the question is open
+    connection.isDirectRefused = true;
+
+    const isConfirmed = await access.confirmDirect(server);
+
+    if (!isConfirmed || find() !== connection) return;
+
+    connection.isDirectRefused = false;
+    connection.isDirectWanted = true;
+    applyDirect(server.id);
+    onChange(server.id);
   };
 
   const connectNow = async (
@@ -342,7 +392,15 @@ const createSharedServices = (
       return 'connected';
     }
 
-    const isConfirmed = await access.confirm(server, target);
+    const key = { serverId: server.id, userId, name };
+    // an older page would show the wrong address
+    const possiblePorts = target.canUseOtherPorts
+      ? getLocalPorts({ userId, name, game, ports }, access.getPorts(key))
+      : [ports];
+    const isConfirmed = await access.confirm(server, {
+      ...target,
+      ports: possiblePorts[0] ?? ports
+    });
 
     if (!isConfirmed || !isCurrent()) return 'denied';
 
@@ -353,11 +411,11 @@ const createSharedServices = (
 
     if (!isCurrent()) return 'denied';
 
-    const local = await listen({ serverId: server.id, userId, name, ports });
+    const local = await listen(key, possiblePorts, ports);
 
     if (!local) return 'ports-taken';
 
-    const { address, listener } = local;
+    const { address, listener, ports: localPorts } = local;
     const { id, ticket, token } = await ask({ type: 'connect', serviceId });
 
     if (!id || !ticket || !token || !isCurrent()) {
@@ -392,6 +450,10 @@ const createSharedServices = (
         openDirectPeer: access.openDirectPeer,
         getStunServer: () => getStunServer(server.id),
         onRouteChange: () => onChange(server.id),
+        onDirectRequest: () => {
+          // without an answer everything stays with the server
+          acceptDirect(server, serviceId).catch(() => {});
+        },
         onOpen: (channel) => {
           // signed out in the meantime
           if (!isCurrent()) {
@@ -403,10 +465,12 @@ const createSharedServices = (
           const connection: TConnection = {
             server,
             isDirectWanted,
+            isDirectRefused: false,
             channel,
             serviceId,
             name,
             address,
+            ports: localPorts,
             close: () => {
               close();
               channel.close();
@@ -417,7 +481,12 @@ const createSharedServices = (
           close = () => remove(connection);
           connections = [...connections, connection];
           result = 'connected';
-          stopAnnouncing = announceLanWorld({ name, game, ports, address });
+          stopAnnouncing = announceLanWorld({
+            name,
+            game,
+            ports: localPorts,
+            address
+          });
           applyDirect(server.id);
           onChange(server.id);
 
@@ -527,6 +596,11 @@ const createSharedServices = (
     } else return false;
 
     applyDirect(server.id);
+
+    if (service && isOn) {
+      for (const channel of service.channels.keys()) channel.direct.request();
+    }
+
     onChange(server.id);
 
     return isOn;
@@ -543,9 +617,10 @@ const createSharedServices = (
   ): TDesktopSharedServiceConnection[] =>
     connections
       .filter(({ server }) => server.id === serverId)
-      .map(({ serviceId, address, channel }) => ({
+      .map(({ serviceId, address, ports, channel }) => ({
         serviceId,
         address,
+        ports,
         direct: channel.direct.getState(),
         pingMs: channel.getPing()
       }));

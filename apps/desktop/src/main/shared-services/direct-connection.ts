@@ -10,6 +10,8 @@ const STABLE_AFTER_MS = 60_000;
 
 const signalSchema = z.union([
   z.object({ type: z.literal('want'), isWanted: z.boolean() }),
+  // apps from before 0.0.35-rc.7 ignore it
+  z.object({ type: z.literal('request') }),
   z.object({
     type: z.literal('peer'),
     attempt: z.number().int().positive(),
@@ -41,6 +43,8 @@ type TDirectConnectionOptions = {
   sendSignal: (signal: TSignal) => void;
   setDirect: (peer: TDirectPeer | undefined) => void;
   onMessage: (data: Buffer) => void;
+  /** the other person would like to connect directly */
+  onRequest: () => void;
   onChange: () => void;
 };
 
@@ -55,6 +59,7 @@ const createDirectConnection = ({
   sendSignal,
   setDirect,
   onMessage,
+  onRequest,
   onChange
 }: TDirectConnectionOptions) => {
   let isSupported = false;
@@ -184,6 +189,9 @@ const createDirectConnection = ({
 
       update();
     },
+    request: () => {
+      if (isSupported && isWanted) sendSignal({ type: 'request' });
+    },
     receive: (data: unknown) => {
       const { data: signal } = signalSchema.safeParse(data);
 
@@ -192,6 +200,8 @@ const createDirectConnection = ({
 
       if (signal.type === 'peer') {
         receivePeerSignal(signal);
+      } else if (signal.type === 'request') {
+        onRequest();
       } else if (signal.isWanted !== isOtherWilling) {
         isOtherWilling = signal.isWanted;
         update();

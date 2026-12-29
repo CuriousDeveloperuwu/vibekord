@@ -174,6 +174,7 @@ const start = () => {
         confirmDirectConnections(win, controller, server),
       openDirectPeer: createDirectPeers(),
       getAddress: (key) => controller.getSharedServiceAddress(key),
+      getPorts: (service) => controller.getSharedServicePorts(service),
       getReservedAddresses: (key) =>
         controller.getReservedServiceAddresses(key),
       rememberAddress: (key, address) =>

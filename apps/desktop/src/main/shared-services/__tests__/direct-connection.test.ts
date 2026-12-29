@@ -14,6 +14,7 @@ describe('direct connection', () => {
   let peers: (TDirectPeerOptions & { signals: unknown[]; isClosed: boolean })[];
   let sent: TSignal[];
   let ways: boolean[];
+  let requests: number;
 
   const create = (isInitiator: boolean) =>
     createDirectConnection({
@@ -35,6 +36,9 @@ describe('direct connection', () => {
       sendSignal: (signal) => sent.push(signal),
       setDirect: (peer) => ways.push(!!peer),
       onMessage: () => {},
+      onRequest: () => {
+        requests += 1;
+      },
       onChange: () => {}
     });
 
@@ -54,6 +58,7 @@ describe('direct connection', () => {
     peers = [];
     sent = [];
     ways = [];
+    requests = 0;
   });
 
   afterEach(() => {
@@ -140,6 +145,25 @@ describe('direct connection', () => {
 
     peers[0]?.onOpen();
     expect(ways).toEqual([]);
+  });
+
+  test('should pass on that the other side wants to change over', () => {
+    const host = create(false);
+
+    // an older app, or somebody who does not allow it
+    host.setWanted(true);
+    host.request();
+    expect(sent).toEqual([]);
+
+    host.setSupported();
+    host.request();
+    expect(sent).toEqual([
+      { type: 'want', isWanted: true },
+      { type: 'request' }
+    ]);
+
+    host.receive({ type: 'request' });
+    expect(requests).toBe(1);
   });
 
   test('should ignore what it does not know', () => {

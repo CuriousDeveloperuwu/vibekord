@@ -62,7 +62,8 @@ const getSavedDraft = (
   return {
     savedId: id,
     name,
-    game,
+    // it can have been saved before its game was recognized
+    game: game ?? candidate?.game,
     process,
     options: open ?? saved,
     isDirectAllowed,

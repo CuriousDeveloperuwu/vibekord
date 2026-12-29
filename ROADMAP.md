@@ -77,6 +77,13 @@ settings that work offline, verified updates and local
 - [ ] Privacy filter and matching client and server logs in an exported report
 - [ ] A shared profile and custom colors
 
+### Presence
+
+People can make themselves invisible in their own profile. The server then tells everyone,
+also Sharkord clients and plugins, that they are offline, and hides that they are typing.
+They still show up in voice channels, plugin pages and shared services they use, and in the
+sessions and logs for admins. Covered by `invisible.test.ts` and `invisible.pw.ts`.
+
 ### Phones
 
 A phone layout for the web client, see [Phone browser](docs/mobile-web.md).
@@ -114,7 +121,9 @@ recognized games, icons and notifications are covered by tests, the view by
 - [ ] The packaged app on Windows and macOS, and behind a TLS reverse proxy
 - [ ] Direct connections between two networks with UDP port 40001 open, checked so far with two apps
       on one computer, also changing over and losing the connection during a transfer
-- [ ] A connected world in the multiplayer menu of Minecraft, checked so far without the game
+- [ ] A connected world in the multiplayer menu of Minecraft, checked so far with its Java on
+      Linux but without the game. Worlds opened to LAN are recognized by their command
+- [ ] The person sharing changes everyone over between server and direct, covered by tests
 - [ ] A code that both people compare, so that a manipulated server is noticed
 
 ## Known problems

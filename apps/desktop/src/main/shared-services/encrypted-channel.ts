@@ -40,6 +40,8 @@ type TChannelOptions = {
   getStunServer: () => string | undefined;
   /** the way to the other app or its ping is another one now */
   onRouteChange: () => void;
+  /** the other person would like to connect directly */
+  onDirectRequest?: () => void;
   /** returns what takes the messages, the first one can follow at once */
   onOpen: (channel: TChannel) => (message: Buffer) => void;
   onClose: () => void;
@@ -53,7 +55,7 @@ type TChannel = {
   getBacklog: () => number;
   direct: Pick<
     ReturnType<typeof createDirectConnection>,
-    'setWanted' | 'getState'
+    'setWanted' | 'request' | 'getState'
   >;
   getPing: () => number | undefined;
   close: () => void;
@@ -165,6 +167,7 @@ const openEncryptedChannel = ({
   openDirectPeer,
   getStunServer,
   onRouteChange,
+  onDirectRequest = () => {},
   onOpen,
   onClose
 }: TChannelOptions) =>
@@ -215,6 +218,7 @@ const openEncryptedChannel = ({
         sendSignal: routes.sendSignal,
         setDirect: routes.setDirect,
         onMessage: (data) => attempt(() => routes.receive(data, true)),
+        onRequest: onDirectRequest,
         onChange: onRouteChange
       });
 

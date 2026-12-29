@@ -11,6 +11,7 @@ import { readdir, readFile, readlink } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import type { TServiceCandidate } from '../../shared/types';
+import { findMinecraftPids } from './find-minecraft';
 
 const run = promisify(execFile);
 const RUN_OPTIONS = {
@@ -30,9 +31,10 @@ const LINUX_LOCAL_ADDRESSES = [
   '00000000000000000000000000000000',
   '0000000000000000FFFF00000100007F'
 ];
-// ssdp, web service discovery, mdns, llmnr and spotify connect. browsers and players
-// listen there to find devices, nobody plays on them
-const DISCOVERY_PORTS = [1900, 3702, 5353, 5355, 57621];
+// ssdp, web service discovery, minecraft worlds, mdns, llmnr and spotify connect.
+// programs listen there to find others, nobody plays on them
+const DISCOVERY_PORTS = [1900, 3702, 4445, 5353, 5355, 57621];
+const MINECRAFT = KNOWN_GAMES.find(({ name }) => name === 'Minecraft');
 const LOCAL_ADDRESSES = ['0.0.0.0', '127.0.0.1', '*', '[::]'];
 
 type TOpenPort = TSharedServicePort & {
@@ -242,7 +244,8 @@ const findGame = (entries: TOpenPort[]) => {
 /** groups what is open by program, with the known games first */
 const getCandidates = (
   openPorts: TOpenPort[],
-  ownPids: ReadonlySet<number>
+  ownPids: ReadonlySet<number>,
+  minecraftPids: ReadonlySet<number> = new Set()
 ): TServiceCandidate[] => {
   const isKnownPort = (port: TSharedServicePort) =>
     KNOWN_GAMES.some(({ ports }) =>
@@ -268,8 +271,10 @@ const getCandidates = (
     if (!isListed) byPid.set(pid, [...others, entry]);
   }
 
-  const candidates = [...byPid.values()].map((entries) => {
-    const known = findGame(entries);
+  const candidates = [...byPid].map(([pid, entries]) => {
+    const known = minecraftPids.has(pid) ? MINECRAFT : findGame(entries);
+    // a game with a port of its own choice, such as a minecraft world opened to lan
+    const isOnlyPort = !!known && entries.length === 1;
     // the port to join comes first, those the game does not need come last
     const getRank = (port: TSharedServicePort) => {
       const rank = known?.ports.findIndex((entry) =>
@@ -284,7 +289,7 @@ const getCandidates = (
         protocol,
         port,
         // everything else could be a remote console, so the person has to pick it
-        isSuggested: getRank({ protocol, port }) !== Infinity
+        isSuggested: isOnlyPort || getRank({ protocol, port }) !== Infinity
       }))
       .sort((a, b) => {
         const [rankA, rankB] = [getRank(a), getRank(b)];
@@ -308,8 +313,12 @@ const getCandidates = (
 };
 
 /** reads what the system lists. nothing is probed, and nothing leaves this computer */
-const detectServices = async (ownPids: ReadonlySet<number>) =>
-  getCandidates(await readOpenPorts(), ownPids);
+const detectServices = async (ownPids: ReadonlySet<number>) => {
+  const openPorts = await readOpenPorts();
+  const minecraftPids = await findMinecraftPids(openPorts);
+
+  return getCandidates(openPorts, ownPids, minecraftPids);
+};
 
 export {
   detectServices,

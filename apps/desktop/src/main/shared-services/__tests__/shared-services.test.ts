@@ -18,6 +18,7 @@ import { ADDRESSES } from '../addresses';
 import { announceLanWorld } from '../announce-lan-world';
 import { COOLDOWN_MS } from '../direct-connection';
 import { createKeyExchange } from '../encrypted-channel';
+import { getOwnPort } from '../local-ports';
 import {
   CLOSED_AFTER_MS,
   createSharedServices,
@@ -113,6 +114,10 @@ describe.skipIf(!isTestable)('shared services', () => {
       openDirectPeer: network.open,
       getAddress: (key) =>
         remembered.find((entry) => isSameService(entry, key))?.address,
+      getPorts: ({ userId, name }) =>
+        remembered.find(
+          (entry) => entry.userId === userId && entry.name === name
+        )?.ports,
       getReservedAddresses: (key) =>
         new Set(
           remembered
@@ -419,6 +424,48 @@ describe.skipIf(!isTestable)('shared services', () => {
     expect(guest.remembered).toHaveLength(1);
   });
 
+  test('should keep the address when the service has another port', async () => {
+    const [first, second] = [await startEcho(), await startEcho()];
+    const { guest, host, serviceId } = await setUp([first]);
+    const target = { canUseOtherPorts: true };
+
+    const reconnect = async (
+      port: TSharedServicePort,
+      options: Partial<TDesktopSharedServiceTarget>
+    ) => {
+      guest.manager.disconnect('guest', serviceId);
+
+      const id = await host.share({ ports: [port] });
+
+      expect(await guest.connect(id, [port], options)).toBe('connected');
+
+      const [connection] = guest.manager
+        .getConnections('guest')
+        .filter((entry) => entry.serviceId === id);
+
+      return connection!;
+    };
+
+    const { address, ports } = await reconnect(second, target);
+
+    expect({ address, ports }).toEqual({
+      address: '127.0.0.2',
+      ports: [first]
+    });
+
+    // it leads to the new port
+    const program = await dial(first.port, address);
+
+    program.socket.write('hello');
+    await waitFor(() => program.size() === 5);
+    expect(guest.remembered).toHaveLength(1);
+
+    // an older page would show the shared port, so that one is open
+    const old = await reconnect(second, {});
+
+    expect(old.ports).toEqual([second]);
+  });
+
   test('should give two hosts of the same game their own addresses', async () => {
     const port = await startEcho();
     const first = createApp('first');
@@ -454,6 +501,36 @@ describe.skipIf(!isTestable)('shared services', () => {
 
     expect(await guest.connect(serviceId, ports)).toBe('ports-taken');
     expect(guest.manager.getAll()).toEqual([]);
+  });
+
+  test('should use the port of the person when the usual one is taken', async () => {
+    const usual = await listen(() => {});
+
+    keep(usual.server as Server);
+
+    for (const address of ADDRESSES.slice(1)) {
+      const other = await listen(() => {}, usual.port, address);
+
+      keep(other.server as Server);
+    }
+
+    const host = createApp('host');
+    const guest = createApp('guest');
+    const service = {
+      userId: 1,
+      name: 'Game',
+      ports: [{ protocol: 'tcp' as const, port: usual.port }]
+    };
+    const serviceId = await host.share({ ports: service.ports });
+    const result = await guest.connect(serviceId, service.ports, {
+      canUseOtherPorts: true
+    });
+    const [connection] = guest.manager.getConnections('guest');
+
+    expect(result).toBe('connected');
+    expect(connection?.ports).toEqual([
+      { protocol: 'tcp', port: getOwnPort(service) }
+    ]);
   });
 
   test('should leave localhost to a program that has the port already', async () => {
@@ -634,7 +711,10 @@ describe.skipIf(!isTestable)('shared services', () => {
   describe('direct connections', () => {
     const DIRECT = { stunServer: 'stun:stun.example.com' };
 
-    const setUpDirect = async (ports: TSharedServicePort[]) => {
+    const setUpDirect = async (
+      ports: TSharedServicePort[],
+      isDirectWanted = true
+    ) => {
       const host = createApp('host');
       const guest = createApp('guest');
       const serviceId = await host.share({ ports }, true);
@@ -645,9 +725,7 @@ describe.skipIf(!isTestable)('shared services', () => {
 
       await allow(DIRECT);
 
-      const result = await guest.connect(serviceId, ports, {
-        isDirectWanted: true
-      });
+      const result = await guest.connect(serviceId, ports, { isDirectWanted });
 
       expect(result).toBe('connected');
 
@@ -841,6 +919,54 @@ describe.skipIf(!isTestable)('shared services', () => {
       expect(await host.manager.setDirect(guest.server, serviceId, true)).toBe(
         false
       );
+    });
+
+    test('should change over for everyone when the host wants it', async () => {
+      const port = await startEcho();
+      const setup = await setUpDirect([port], false);
+      const { host, guest, serviceId, getStatus, waitForStatus } = setup;
+      const setDirect = (isOn: boolean) =>
+        host.manager.setDirect(host.server, serviceId, isOn);
+
+      await waitFor(() => {
+        const [connection] = guest.manager.getConnections('guest');
+
+        return !!connection?.direct?.isOtherWilling;
+      });
+      // allowing it alone changes nothing
+      expect(getStatus()).toBe('off');
+      expect(guest.askedDirect).toEqual([]);
+
+      await setDirect(true);
+      await waitForStatus('active');
+      expect(guest.askedDirect).toEqual(['guest']);
+
+      await setDirect(false);
+      await waitForStatus('off');
+      await setDirect(true);
+      await waitForStatus('active');
+    }, 20_000);
+
+    test('should stay with the server when the guest refuses, and ask once', async () => {
+      const port = await startEcho();
+      const setup = await setUpDirect([port], false);
+      const { host, guest, serviceId, getStatus } = setup;
+
+      guest.denyDirect();
+      await waitFor(() => {
+        const [connection] = guest.manager.getConnections('guest');
+
+        return !!connection?.direct?.isOtherWilling;
+      });
+
+      for (let turn = 0; turn < 3; turn++) {
+        await host.manager.setDirect(host.server, serviceId, true);
+        await Bun.sleep(50);
+      }
+
+      expect(guest.askedDirect).toEqual(['guest']);
+      expect(getStatus()).toBe('off');
+      expect(network.stunServers).toEqual([]);
     });
 
     test('should end with the consent', async () => {

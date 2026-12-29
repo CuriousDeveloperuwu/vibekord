@@ -9,6 +9,7 @@ import {
 import { randomBytes, randomUUID } from 'crypto';
 import { getUserIdsWithPermission } from '../db/queries/roles';
 import { getSharedServicesSettings } from '../helpers/shared-services-settings';
+import { logger } from '../logger';
 import { pubsub } from '../utils/pubsub';
 
 const MAX_SERVICES_PER_USER = 5;
@@ -17,7 +18,7 @@ const MAX_CONNECTIONS_PER_SERVICE = 64;
 // a short burst passes at full speed
 const BURST_MS = 250;
 
-type TLogin = { userId: number; token: string };
+type TLogin = { userId: number; userName: string; token: string };
 
 type TService = TLogin &
   TSharedServiceOffer & {
@@ -30,9 +31,12 @@ type TConnectionRole = 'host' | 'guest';
 type TConnection = {
   id: string;
   serviceId: string;
+  serviceName: string;
   host: TLogin;
   guest: TLogin;
   isConnected: boolean;
+  connectedAt: number;
+  bytes: number;
   timeout: ReturnType<typeof setTimeout>;
   // closes whatever the two apps have opened for it by now
   closers: Set<(reason: string) => void>;
@@ -56,6 +60,36 @@ const isAllowed = (service: TService, userId: number) => {
   return service.allowedUserIds?.includes(userId) ?? true;
 };
 
+// in quotes and escaped, the name comes from a user
+const describeService = (name: string) => JSON.stringify(name);
+
+const logConnectionEnd = (
+  { isConnected, connectedAt, bytes, guest, host, serviceName }: TConnection,
+  reason: string
+) => {
+  const service = `${describeService(serviceName)} of ${host.userName}`;
+
+  if (!isConnected) {
+    logger.info(
+      '[Shared services] %s could not connect to %s: %s',
+      guest.userName,
+      service,
+      reason
+    );
+
+    return;
+  }
+
+  logger.info(
+    '[Shared services] %s disconnected from %s after %s min and %s MB: %s',
+    guest.userName,
+    service,
+    ((Date.now() - connectedAt) / 60_000).toFixed(1),
+    (bytes / 1_000_000).toFixed(1),
+    reason
+  );
+};
+
 const endConnection = (connection: TConnection, reason: string) => {
   if (!connections.delete(connection.id)) return;
 
@@ -77,6 +111,8 @@ const endConnection = (connection: TConnection, reason: string) => {
 
   for (const close of connection.closers) close(reason);
 
+  logConnectionEnd(connection, reason);
+
   if (connection.isConnected) publishSharedServicesChange();
 };
 
@@ -97,7 +133,15 @@ const endServicesWhere = (
 
   if (ended.length === 0) return;
 
-  for (const { id } of ended) services.delete(id);
+  for (const { id, name, userName } of ended) {
+    services.delete(id);
+    logger.info(
+      '[Shared services] %s no longer shares %s: %s',
+      userName,
+      describeService(name),
+      reason
+    );
+  }
 
   endConnectionsWhere(({ serviceId }) => !services.has(serviceId), reason);
   publishSharedServicesChange();
@@ -114,6 +158,12 @@ const createSharedService = (login: TLogin, offer: TSharedServiceOffer) => {
   const id = randomUUID();
 
   services.set(id, { ...login, ...offer, id, removedUserIds: new Set() });
+  logger.info(
+    '[Shared services] %s shares %s (%s)',
+    login.userName,
+    describeService(offer.name),
+    offer.ports.map(({ protocol, port }) => `${protocol} ${port}`).join(', ')
+  );
   publishSharedServicesChange();
 
   return id;
@@ -140,7 +190,10 @@ const removeSharedServiceUser = (service: TService, userId: number) => {
   publishSharedServicesChange();
 };
 
-const getSharedServices = (login: TLogin, canUse: boolean): TSharedService[] =>
+const getSharedServices = (
+  login: Omit<TLogin, 'userName'>,
+  canUse: boolean
+): TSharedService[] =>
   [...services.values()]
     .filter(
       (service) =>
@@ -194,9 +247,16 @@ const createSharedServiceConnection = (
   const connection: TConnection = {
     id,
     serviceId: service.id,
-    host: { userId: service.userId, token: service.token },
+    serviceName: service.name,
+    host: {
+      userId: service.userId,
+      userName: service.userName,
+      token: service.token
+    },
     guest,
     isConnected: false,
+    connectedAt: 0,
+    bytes: 0,
     timeout: setTimeout(
       () => endConnection(connection, 'The other side did not connect'),
       SHARED_SERVICE_CONNECT_TIMEOUT_MS
@@ -244,20 +304,32 @@ const consumeSharedServiceTicket = (ticket: string, token: string) => {
 };
 
 const markSharedServiceConnected = (connection: TConnection) => {
+  const { guest, host, serviceName } = connection;
+
   connection.isConnected = true;
+  connection.connectedAt = Date.now();
+  logger.info(
+    '[Shared services] %s connected to %s of %s',
+    guest.userName,
+    describeService(serviceName),
+    host.userName
+  );
   clearTimeout(connection.timeout);
   publishSharedServicesChange();
 };
 
 /** counts for both users and returns how long the connection has to wait */
 const throttleSharedService = (
-  { host, guest }: TConnection,
+  connection: TConnection,
   bytes: number,
   now = Date.now()
 ) => {
+  const { host, guest } = connection;
   const { maxMbitPerUser } = getSharedServicesSettings();
   const durationMs = (bytes * 8) / (maxMbitPerUser * 1_000);
   let delayMs = 0;
+
+  connection.bytes += bytes;
 
   for (const userId of new Set([host.userId, guest.userId])) {
     const from = Math.max(busyUntil.get(userId) ?? 0, now - BURST_MS);

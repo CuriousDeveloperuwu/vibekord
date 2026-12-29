@@ -29,6 +29,7 @@ const connectRoute = protectedProcedure
 
     const connection = createSharedServiceConnection(service, {
       userId: ctx.userId,
+      userName: ctx.user.name,
       token: ctx.token
     });
 

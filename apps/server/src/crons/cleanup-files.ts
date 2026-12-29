@@ -13,7 +13,7 @@ const cleanupFiles = async () => {
     return;
   }
 
-  logger.info(
+  logger.debug(
     `${chalk.dim('[Cron]')} Found ${orphanedFileIds.length} orphaned files. Cleaning up...`
   );
 

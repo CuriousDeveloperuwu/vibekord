@@ -24,7 +24,7 @@ const shareRoute = protectedProcedure
     });
 
     const serviceId = createSharedService(
-      { userId: ctx.userId, token: ctx.token },
+      { userId: ctx.userId, userName: ctx.user.name, token: ctx.token },
       input
     );
 

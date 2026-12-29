@@ -22,6 +22,7 @@ import { config, SERVER_INTERNAL_ANNOUNCED_IP } from '../config';
 import { publishVoicePresence } from '../db/publishers';
 import { addInternalIceCandidates } from '../helpers/add-internal-ice-candidates';
 import { recordServerDiagnostic } from '../helpers/diagnostics';
+import { logScreenShare } from '../helpers/log-screen-share';
 import { monitorMediaTransport } from '../helpers/media-transport-diagnostics';
 import { logger } from '../logger';
 import { eventBus } from '../plugins/event-bus';
@@ -806,6 +807,10 @@ class VoiceRuntime {
     };
     recordServerDiagnostic('info', 'producer created', diagnostic);
 
+    if (type === StreamKind.SCREEN) {
+      logScreenShare(userId, this.id, 'started');
+    }
+
     eventBus.emit('voice:producer_added', {
       channelId: this.id,
       userId,
@@ -815,6 +820,11 @@ class VoiceRuntime {
 
     producer.observer.on('close', () => {
       recordServerDiagnostic('info', 'producer closed', diagnostic);
+
+      if (type === StreamKind.SCREEN) {
+        logScreenShare(userId, this.id, 'stopped');
+      }
+
       eventBus.emit('voice:producer_removed', {
         channelId: this.id,
         userId,

@@ -11,7 +11,6 @@ import {
 import { initTRPC, TRPCError } from '@trpc/server';
 import chalk from 'chalk';
 import type WebSocket from 'ws';
-import { config } from '../config';
 import { getRateLimit } from '../helpers/rate-limits';
 import { logger } from '../logger';
 import type { TConnectionInfo } from '../types';
@@ -93,10 +92,6 @@ const t = initTRPC
   });
 
 const timingMiddleware = t.middleware(async ({ path, next }) => {
-  if (!config.server.debug) {
-    return next();
-  }
-
   const start = performance.now();
   const result = await next();
   const end = performance.now();

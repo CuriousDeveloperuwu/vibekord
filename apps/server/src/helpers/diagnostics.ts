@@ -24,8 +24,9 @@ const recordServerDiagnostic = (
       if (++count > 2000) return;
     } else if (++warningCount > 300) return;
     const record = createDiagnosticEvent('server', level, event, data, now);
+    // the record has its own level, and only diagnostics.log is meant to get it
     if (record)
-      logger[level]('diagnostic %s', JSON.stringify({ ...record, session }));
+      logger.debug('diagnostic %s', JSON.stringify({ ...record, session }));
   } catch {
     // diagnostics must not change media or HTTP lifecycle behavior
   }

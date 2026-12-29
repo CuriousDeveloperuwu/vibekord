@@ -68,13 +68,13 @@ const nativeSharePost = async (
         'whip response',
         { method: 'POST', status: res.statusCode, whipId: claimed.id }
       );
-      logger.info(
+      logger.debug(
         '[OBS WHIP] HTTP response finished status=%d',
         res.statusCode
       );
     });
     res.once('close', () => {
-      logger.info(
+      logger.debug(
         '[OBS WHIP] HTTP response closed finished=%s',
         res.writableFinished
       );
@@ -91,7 +91,7 @@ const nativeSharePost = async (
     }
     const { answer, id } = await startNativeShare(session, offer);
     if (res.destroyed) {
-      logger.info('[OBS WHIP] Response destroyed before sending answer');
+      logger.debug('[OBS WHIP] Response destroyed before sending answer');
       endSession(session);
       return;
     }
@@ -104,7 +104,7 @@ const nativeSharePost = async (
     res.end(answer);
   } catch (error) {
     if (session) {
-      logger.info('[OBS WHIP] POST failed after claiming session');
+      logger.debug('[OBS WHIP] POST failed after claiming session');
       endSession(session);
     }
     handleError(res, error);

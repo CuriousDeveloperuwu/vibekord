@@ -51,6 +51,9 @@ new keys for every connection. The server passes it on without reading it. It st
 who is connected, when and how much. The keys are not compared by the people yet, so a
 manipulated server could pretend to be the other side. Only use servers you trust.
 
+The server log says who shares what, who connects and for how long, how much was sent and
+why it ended.
+
 ## Turn it off
 
 The switch in the server settings ends every connection at once and hides the entry.

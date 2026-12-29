@@ -23,7 +23,7 @@ import {
   getMockedToken,
   initTest
 } from '../../__tests__/helpers';
-import { tdb } from '../../__tests__/setup';
+import { findTestLog, tdb, testLogs } from '../../__tests__/setup';
 import { pluginStorage, rolePermissions } from '../../db/schema';
 import { endLoginAccess } from '../../helpers/login-access';
 import {
@@ -528,6 +528,34 @@ describe('shared services', () => {
       connection.guestSide.ws.terminate();
       await expectEnded(connection);
     });
+  });
+
+  test('should log who shared what, with whom and why it ended', async () => {
+    const serviceId = await host.caller.sharedServices.share({
+      ...offer,
+      name: 'My "game"'
+    });
+    const connection = await connect(serviceId);
+
+    connection.guestSide.ws.send(Buffer.alloc(50_000));
+    connection.guestSide.ws.send(Buffer.alloc(50_000));
+    await waitFor(() => connection.hostSide.received.length === 2);
+    connection.guestSide.ws.terminate();
+    await expectEnded(connection);
+    await host.caller.sharedServices.stop({ serviceId });
+
+    const lines = testLogs
+      .filter(({ message }) => message.includes('[Shared services]'))
+      .map(({ level, message }) => `${level} ${message}`);
+
+    expect(lines).toHaveLength(4);
+    expect(lines[0]).toEndWith('"My \\"game\\"" tcp 25565');
+    expect(lines[1]).toContain('connected to');
+    expect(lines[2]).toContain('disconnected from');
+    expect(lines[2]).toEndWith('0.0 0.1 The other side is gone');
+    expect(lines[3]).toEndWith('The service was stopped');
+    expect(lines.every((line) => line.startsWith('info'))).toBe(true);
+    expect(findTestLog('info', host.mockedToken)).toBeUndefined();
   });
 
   describe('losing the access', () => {

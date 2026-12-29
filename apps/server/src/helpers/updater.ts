@@ -49,7 +49,7 @@ class Updater {
     this.isUpdating = true;
 
     try {
-      logger.info('Checking for updates...');
+      logger.debug('Checking for updates...');
 
       // if an update is available, it will be downloaded automatically
       // the app will restart to apply the update

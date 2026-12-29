@@ -77,7 +77,7 @@ const endSession = (s: TSession) => {
     whipId: s.id,
     transportId: s.transport?.id
   });
-  logger.info(
+  logger.debug(
     '[OBS WHIP] Ending session: user=%d channel=%d phase=%s ice=%s dtls=%s transportClosed=%s sameMember=%s',
     s.userId,
     s.runtime.id,
@@ -156,7 +156,7 @@ const issueNativeShare = (runtime: VoiceRuntime, userId: number) => {
 const stopNativeShare = (runtime: VoiceRuntime, userId: number) => {
   const s = byUser.get(userId);
   if (s?.runtime === runtime) {
-    logger.info('[OBS WHIP] Stop requested user=%d', userId);
+    logger.debug('[OBS WHIP] Stop requested user=%d', userId);
     endSession(s);
   }
 };
@@ -221,7 +221,7 @@ const startNativeShare = async (s: TSession, sdp: string) => {
     });
     transport.observer.once('close', () => queueMicrotask(() => endSession(s)));
     transport.on('dtlsstatechange', (state) => {
-      logger.info('[OBS WHIP] DTLS user=%d state=%s', s.userId, state);
+      logger.debug('[OBS WHIP] DTLS user=%d state=%s', s.userId, state);
       if (state === 'connected') {
         clearTimeout(s.timer);
         // Compact summaries by default; full worker dumps are opt-in.
@@ -242,7 +242,7 @@ const startNativeShare = async (s: TSession, sdp: string) => {
         };
         video?.on('trace', onTrace);
         void video?.enableTraceEvent(['keyframe']).catch(() => {
-          logger.info('[OBS RTP] keyframe trace unavailable');
+          logger.debug('[OBS RTP] keyframe trace unavailable');
         });
         const timer = setInterval(async () => {
           if (sampling || transport.closed) return;
@@ -354,7 +354,7 @@ const startNativeShare = async (s: TSession, sdp: string) => {
             } else previousAudio = undefined;
             if (!verbose && samples > 120) return;
             if (verbose) {
-              logger.info(
+              logger.debug(
                 '[OBS RTP] ingress user=%d %s',
                 s.userId,
                 JSON.stringify({
@@ -380,7 +380,7 @@ const startNativeShare = async (s: TSession, sdp: string) => {
               if (!consumer || consumer.closed) {
                 viewerSummary.push(`${userId}:no-consumer`);
                 if (verbose)
-                  logger.info('[OBS RTP] viewer=%d no video consumer', userId);
+                  logger.debug('[OBS RTP] viewer=%d no video consumer', userId);
                 continue;
               }
               const viewerTransport = s.runtime.getConsumerTransport(userId);
@@ -404,14 +404,14 @@ const startNativeShare = async (s: TSession, sdp: string) => {
                 await consumer
                   .requestKeyFrame()
                   .then(() => {
-                    logger.info(
+                    logger.debug(
                       '[OBS RTP] viewer=%d keyframe requested attempt=%d',
                       userId,
                       count + 1
                     );
                   })
                   .catch(() => {
-                    logger.info(
+                    logger.debug(
                       '[OBS RTP] viewer=%d keyframe request failed',
                       userId
                     );
@@ -421,7 +421,7 @@ const startNativeShare = async (s: TSession, sdp: string) => {
                 `${userId}:${consumer.paused || consumer.producerPaused ? 'paused' : dtlsState}/${Math.round((outbound?.bitrate ?? 0) / 1000)}kbps`
               );
               if (verbose) {
-                logger.info(
+                logger.debug(
                   '[OBS RTP] viewer=%d %s',
                   userId,
                   JSON.stringify({
@@ -440,7 +440,7 @@ const startNativeShare = async (s: TSession, sdp: string) => {
               const inbound = producerStats.find(
                 (stat) => stat.type === 'inbound-rtp'
               );
-              logger.info(
+              logger.debug(
                 '[OBS RTP] user=%d codec=%s ingress=%d kbps keyframes=%d viewers=%s',
                 s.userId,
                 producer.rtpParameters.codecs[0]?.mimeType ?? 'unknown',
@@ -451,7 +451,7 @@ const startNativeShare = async (s: TSession, sdp: string) => {
             }
           } catch {
             // A viewer may disconnect while a worker request is in flight.
-            if (!transport.closed) logger.info('[OBS RTP] sample unavailable');
+            if (!transport.closed) logger.debug('[OBS RTP] sample unavailable');
           } finally {
             sampling = false;
           }
@@ -471,11 +471,11 @@ const startNativeShare = async (s: TSession, sdp: string) => {
       if (state === 'failed' || state === 'closed') endSession(s);
     });
     transport.on('icestatechange', (state) => {
-      logger.info('[OBS WHIP] ICE user=%d state=%s', s.userId, state);
+      logger.debug('[OBS WHIP] ICE user=%d state=%s', s.userId, state);
       if (state === 'disconnected' || state === 'closed') endSession(s);
     });
     transport.observer.once('close', () => {
-      logger.info(
+      logger.debug(
         '[OBS WHIP] Transport closed user=%d phase=%s',
         s.userId,
         s.phase
@@ -498,7 +498,7 @@ const startNativeShare = async (s: TSession, sdp: string) => {
       );
       producers.push({ kind, producer });
       producer.observer.once('close', () => {
-        logger.info(
+        logger.debug(
           '[OBS WHIP] Producer closed user=%d kind=%s transportClosed=%s',
           s.userId,
           kind,
@@ -522,7 +522,7 @@ const startNativeShare = async (s: TSession, sdp: string) => {
       s.runtime.addProducer(s.userId, kind, producer);
       s.published.set(kind, producer);
     }
-    logger.info(
+    logger.debug(
       '[OBS WHIP] Session accepted user=%d channel=%d',
       s.userId,
       s.runtime.id
@@ -600,7 +600,7 @@ const deleteNativeShare = (token: string | undefined, id: string) => {
   if (!s || s.id !== id || s.phase !== 'active')
     throw new NativeShareError(404, 'OBS session not found');
   endSession(s);
-  logger.info('[OBS WHIP] DELETE completed user=%d', s.userId);
+  logger.debug('[OBS WHIP] DELETE completed user=%d', s.userId);
   recordServerDiagnostic('info', 'whip delete', { whipId: id, status: 200 });
 };
 

@@ -319,10 +319,42 @@ window. A plugin does not have to do anything for it, but this helps to know:
 - All other plugins are loaded there too, so a page finds what they have put on `window`.
   Their background components stay in the app.
 - Module variables are not shared between the windows. Keep what has to survive the move
-  on the server or in the user data. The page starts anew when it moves.
+  on the server or in the user data. The page starts anew when it moves, unless it
+  asks for [`moveLive`](#moving-a-running-page).
 - Hooks and actions work as in the app. Dialogs, toasts and other pages open in the app,
   and plugin hotkeys are only heard there or as global hotkeys of the desktop app.
 - `usePageVisible()` is `true` while the window is open.
+
+### Moving a running page
+
+```tsx
+export const pages: TPluginPages = [
+  { id: 'game', label: 'Game', component: Game, moveLive: true }
+];
+
+const Game = () => {
+  const pageWindow = usePageWindow();
+
+  useEffect(() => {
+    pageWindow.addEventListener('keydown', handleKey);
+
+    return () => pageWindow.removeEventListener('keydown', handleKey);
+  }, [pageWindow]);
+  ...
+};
+```
+
+With `moveLive` the page keeps its state, its inputs and its scroll position when it goes
+to a window and back. It is the same page, so its code stays in the app:
+
+- `window` and `document` are those of the app. Use `usePageWindow()` for keys, messages
+  of frames, pointer lock and sizes, and `pageWindow.document.body` for overlays.
+  Handlers on React elements work without a change.
+- An `<iframe>` loads again when it moves, no browser can prevent that. Send it what it has
+  to show whenever it reports that it is ready.
+- `requestAnimationFrame` follows the app. In a browser it stops while the app is minimized,
+  the desktop app keeps it running.
+- Older clients ignore `moveLive` and start the page anew.
 
 ## Profile pictures
 

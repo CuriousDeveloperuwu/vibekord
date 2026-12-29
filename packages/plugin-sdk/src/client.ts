@@ -149,6 +149,24 @@ const useSettings = <C extends TPluginContract = TPluginContract>() =>
  */
 const usePageVisible = () => store.hooks.usePageVisible();
 
+const useAppWindow = (): Window => window;
+
+/**
+ * The window the page is in. For a `moveLive` page it changes when the user opens the page
+ * in a window of its own, so pass it to the effects that listen on it:
+ *
+ * ```ts
+ * const pageWindow = usePageWindow();
+ *
+ * useEffect(() => {
+ *   pageWindow.addEventListener('keydown', handleKey);
+ *
+ *   return () => pageWindow.removeEventListener('keydown', handleKey);
+ * }, [pageWindow]);
+ * ```
+ */
+const usePageWindow = store.hooks.usePageWindow ?? useAppWindow;
+
 /** react to changes in the current user's access to a declared plugin permission */
 const usePermission = (key: string) =>
   store.hooks.useCanUse(PluginCapabilityType.PERMISSION, key);
@@ -386,6 +404,7 @@ export {
   useNotificationClick,
   useNotify,
   usePageVisible,
+  usePageWindow,
   usePermission,
   usePush,
   UserPicker,

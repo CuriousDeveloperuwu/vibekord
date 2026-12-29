@@ -20,7 +20,9 @@ const getMountedPages = (
   mounted: TMountedPage[],
   available: TSidebarPluginPage[],
   active: TActivePluginPage | undefined,
-  previousKey: string | undefined
+  previousKey: string | undefined,
+  // moved to a window of its own while running, stays until that is closed
+  live: TActivePluginPage[] = []
 ): TMountedPage[] => {
   const keepAliveByKey = new Map(
     available.map((page) => [getPageKey(page), !!page.keepAlive])
@@ -29,8 +31,13 @@ const getMountedPages = (
   const activeKey = active && getPageKey(active);
   const isActiveAvailable = !!activeKey && keepAliveByKey.has(activeKey);
 
+  const liveKeys = new Set(
+    live.map(getPageKey).filter((key) => keepAliveByKey.has(key))
+  );
+
   let next = mounted.filter(
-    ({ key }) => key === activeKey || keepAliveByKey.get(key)
+    ({ key }) =>
+      key === activeKey || keepAliveByKey.get(key) || liveKeys.has(key)
   );
 
   if (!isActiveAvailable) next = next.filter(({ key }) => key !== activeKey);
@@ -48,8 +55,19 @@ const getMountedPages = (
     }
   }
 
+  // gone for a moment while the plugin was reloaded, its window is still open
+  for (const page of live) {
+    const key = getPageKey(page);
+
+    if (!liveKeys.has(key) || next.some((entry) => entry.key === key)) continue;
+
+    const { pluginId, pageId, params } = page;
+
+    next.push({ pluginId, pageId, params, key, openedAt: 0 });
+  }
+
   const hidden = next
-    .filter(({ key }) => key !== activeKey)
+    .filter(({ key }) => key !== activeKey && !liveKeys.has(key))
     .sort((a, b) => b.openedAt - a.openedAt);
   const dropped = new Set(hidden.slice(MAX_HIDDEN_PAGES));
 

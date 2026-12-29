@@ -657,6 +657,11 @@ export type TPluginHooks = {
   useNotificationClick: (handler: (data: unknown) => void) => void;
   /** whether the page the component belongs to is the one on screen. */
   usePageVisible: () => boolean;
+  /**
+   * the window the page is in, which changes when a `moveLive` page moves. absent in
+   * the client of an official Sharkord server.
+   */
+  usePageWindow?: () => Window;
   /** absent in the client of an official Sharkord server. */
   useTunnel?: (tunnelId: string) => TPluginTunnelControls;
   /** @deprecated kept for SDK v2 plugins, use `useVoiceDevices().playbackId` */

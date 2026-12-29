@@ -95,4 +95,36 @@ describe('getMountedPages', () => {
     ]);
     expect(getMountedPages(second, available, undefined, 'a:two')).toBe(second);
   });
+
+  test('should keep a page that is live in its own window', () => {
+    const available = [page('game', false), page('stats', false)];
+    const live = [open('game')];
+    const first = getMountedPages([], available, open('game'), undefined);
+    const second = getMountedPages(
+      first,
+      available,
+      open('stats'),
+      'a:game',
+      live
+    );
+
+    expect(second.map(({ pageId }) => pageId)).toEqual(['game', 'stats']);
+    expect(
+      getMountedPages(second, available, open('stats'), 'a:stats', live)
+    ).toBe(second);
+
+    const closed = getMountedPages(second, available, open('stats'), 'a:stats');
+
+    expect(closed.map(({ pageId }) => pageId)).toEqual(['stats']);
+  });
+
+  test('should bring a live page back after its plugin was gone', () => {
+    const live = [open('game')];
+    const available = [page('game', false)];
+    const gone = getMountedPages([], [], undefined, undefined, live);
+    const back = getMountedPages(gone, available, undefined, undefined, live);
+
+    expect(gone).toEqual([]);
+    expect(back.map(({ pageId }) => pageId)).toEqual(['game']);
+  });
 });

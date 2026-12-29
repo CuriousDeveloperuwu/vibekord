@@ -23,7 +23,7 @@ type TPluginPagesProps = {
 
 type TPagesState = {
   mounted: TMountedPage[];
-  activeKey: string | undefined;
+  openKey: string | undefined;
 };
 
 const PluginPages = memo(({ isExpanded, onCollapse }: TPluginPagesProps) => {
@@ -36,23 +36,30 @@ const PluginPages = memo(({ isExpanded, onCollapse }: TPluginPagesProps) => {
     activePage && isActivePageAvailable ? getPageKey(activePage) : undefined;
   const isPoppedOut = (key: string) =>
     popouts.some((popout) => popout.key === key);
-  // a page in its own window must not run here as well
-  const available = allPages.filter((page) => !isPoppedOut(getPageKey(page)));
+  const livePopouts = popouts.filter(({ isLive }) => isLive);
+  const reloadedKeys = popouts
+    .filter(({ isLive }) => !isLive)
+    .map(({ key }) => key);
+  // one that was loaded again in its own window must not run here as well
+  const available = allPages.filter(
+    (page) => !reloadedKeys.includes(getPageKey(page))
+  );
   const activeKey = openKey && !isPoppedOut(openKey) ? openKey : undefined;
   const [state, setState] = useState<TPagesState>({
     mounted: [],
-    activeKey: undefined
+    openKey: undefined
   });
 
   const mounted = getMountedPages(
     state.mounted,
     available,
     activePage,
-    state.activeKey
+    state.openKey,
+    livePopouts
   );
 
-  if (mounted !== state.mounted || activeKey !== state.activeKey) {
-    setState({ mounted, activeKey });
+  if (mounted !== state.mounted || openKey !== state.openKey) {
+    setState({ mounted, openKey });
   }
 
   const placeholder = openKey && !activeKey && (
@@ -83,6 +90,7 @@ const PluginPages = memo(({ isExpanded, onCollapse }: TPluginPagesProps) => {
           pageId={pageId}
           params={params}
           isActive={key === activeKey}
+          popout={livePopouts.find((popout) => popout.key === key)?.window}
         />
       ))}
     </div>

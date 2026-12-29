@@ -1,5 +1,6 @@
 import { useFullscreenElement } from '@/components/channel-view/voice/hooks/use-fullscreen';
 import { PluginPageRenderer } from '@/components/plugin-page-renderer';
+import { PluginPageWindowContext } from '@/features/server/plugins/page-window-context';
 import type { TPluginPopout } from '@/helpers/plugin-popouts';
 import { PortalContainerProvider } from '@sharkord/ui';
 import { memo } from 'react';
@@ -25,12 +26,14 @@ const PluginPopout = memo(({ popout }: TPluginPopoutProps) => {
         className="relative flex h-dvh w-full flex-col gap-2 overflow-auto bg-background text-foreground"
       >
         {component && (
-          <PluginPageRenderer
-            pluginId={pluginId}
-            pageId={pageId}
-            params={params}
-            component={component}
-          />
+          <PluginPageWindowContext.Provider value={target}>
+            <PluginPageRenderer
+              pluginId={pluginId}
+              pageId={pageId}
+              params={params}
+              component={component}
+            />
+          </PluginPageWindowContext.Provider>
         )}
         {isFailed && (
           <p className="m-auto text-sm text-muted-foreground">

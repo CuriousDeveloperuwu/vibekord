@@ -482,6 +482,44 @@ const BoardPage = () => {
   );
 };
 
+// everything that would start again if the page did not move as it is
+const LivePage = () => {
+  const { hooks } = window.__SHARKORD_STORE__;
+  const pageWindow = hooks.usePageWindow();
+  const visible = hooks.usePageVisible();
+  const [menu, setMenu] = React.useState('start');
+  const [key, setKey] = React.useState('');
+  const [mounts, setMounts] = React.useState(0);
+
+  React.useEffect(() => {
+    window.liveMounts = (window.liveMounts ?? 0) + 1;
+    setMounts(window.liveMounts);
+  }, []);
+
+  React.useEffect(() => {
+    const handleKey = (event) => setKey(event.key);
+
+    pageWindow.addEventListener('keydown', handleKey);
+
+    return () => pageWindow.removeEventListener('keydown', handleKey);
+  }, [pageWindow]);
+
+  return React.createElement(
+    'div',
+    { 'data-testid': 'e2e-live', 'data-visible': String(visible) },
+    React.createElement('button', { onClick: () => setMenu('team') }, 'Open team'),
+    React.createElement('input', { 'aria-label': 'Nickname' }),
+    React.createElement('output', { 'data-testid': 'live-menu' }, menu),
+    React.createElement('output', { 'data-testid': 'live-key' }, key),
+    React.createElement('output', { 'data-testid': 'live-mounts' }, mounts),
+    React.createElement(
+      'div',
+      { 'data-testid': 'live-list', style: { height: 100, overflow: 'auto' } },
+      React.createElement('div', { style: { height: 1000 } }, 'long list')
+    )
+  );
+};
+
 export const pages = [
   {
     id: 'board',
@@ -493,6 +531,12 @@ export const pages = [
     id: 'navigation',
     label: 'Navigation',
     component: NavigationPage
+  },
+  {
+    id: 'live',
+    label: 'Live',
+    component: LivePage,
+    moveLive: true
   }
 ];
 

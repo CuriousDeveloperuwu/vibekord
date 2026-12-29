@@ -71,3 +71,57 @@ test('plugin windows close with the app', async ({ page }) => {
   await expect(board.getByTestId('e2e-board')).toBeVisible();
   await Promise.all([board.waitForEvent('close'), page.reload()]);
 });
+
+test('a live page moves to its window and back as it is', async ({ page }) => {
+  const getList = (target: Page) => target.getByTestId('live-list');
+  const getScroll = (target: Page) =>
+    getList(target).evaluate((element) => element.scrollTop);
+
+  await page.getByRole('button', { name: 'Live', exact: true }).click();
+  await page.getByRole('button', { name: 'Open team' }).click();
+  await page.getByLabel('Nickname').fill('Ash');
+  await getList(page).evaluate((element) => {
+    element.scrollTop = 300;
+  });
+
+  const mounts = await page.getByTestId('live-mounts').innerText();
+  const live = await popOut(page);
+
+  await expect(live.getByTestId('live-menu')).toHaveText('team');
+  await expect(live.getByLabel('Nickname')).toHaveValue('Ash');
+  await expect(live.getByTestId('live-mounts')).toHaveText(mounts);
+  await expect(page.getByTestId('e2e-live')).toHaveCount(0);
+  expect(await getScroll(live)).toBe(300);
+
+  // it can still be used there, also with the keyboard
+  await live.getByLabel('Nickname').fill('Misty');
+  await live.keyboard.press('w');
+  await expect(live.getByTestId('live-key')).toHaveText('w');
+
+  // the page has no keepAlive, only its window keeps it running
+  await page.getByText('General', { exact: true }).first().click();
+  await expect(live.getByTestId('e2e-live')).toHaveAttribute(
+    'data-visible',
+    'true'
+  );
+  await page.getByRole('button', { name: 'Live', exact: true }).click();
+  await expect(
+    page.getByText('This page is open in its own window.')
+  ).toBeVisible();
+
+  await Promise.all([
+    live.waitForEvent('close'),
+    page.getByRole('button', { name: 'Bring back' }).last().click()
+  ]);
+  await expect(page.getByTestId('live-menu')).toHaveText('team');
+  await expect(page.getByLabel('Nickname')).toHaveValue('Mistyw');
+  await expect(page.getByTestId('live-mounts')).toHaveText(mounts);
+
+  // also when the window is closed by hand
+  const again = await popOut(page);
+
+  await expect(again.getByTestId('live-menu')).toHaveText('team');
+  await again.close({ runBeforeUnload: true });
+  await expect(page.getByTestId('live-menu')).toHaveText('team');
+  await expect(page.getByTestId('live-mounts')).toHaveText(mounts);
+});

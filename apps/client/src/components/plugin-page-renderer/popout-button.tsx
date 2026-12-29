@@ -1,4 +1,7 @@
-import { useActivePluginPage } from '@/features/server/hooks';
+import {
+  useActivePluginPage,
+  useActiveSidebarPluginPage
+} from '@/features/server/hooks';
 import {
   closePluginPopout,
   openPluginPopout,
@@ -18,6 +21,8 @@ type TPluginPopoutButtonProps = {
 const PluginPopoutButton = memo(({ title }: TPluginPopoutButtonProps) => {
   const { t } = useTranslation('topbar');
   const page = useActivePluginPage();
+  const sidebarPage = useActiveSidebarPluginPage();
+  const isLive = sidebarPage?.moveLive;
   const popouts = usePluginPopouts();
   const key = page && getPageKey(page);
   const isOpen = popouts.some((popout) => popout.key === key);
@@ -32,10 +37,10 @@ const PluginPopoutButton = memo(({ title }: TPluginPopoutButtonProps) => {
       return;
     }
 
-    if (!openPluginPopout(key, page, title)) {
+    if (!openPluginPopout(key, page, title, isLive)) {
       toast.error(t('voicePopoutBlocked'));
     }
-  }, [page, key, isOpen, title, t]);
+  }, [page, key, isOpen, title, isLive, t]);
 
   return (
     <Tooltip content={label}>

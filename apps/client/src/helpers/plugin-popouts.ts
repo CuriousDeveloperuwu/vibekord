@@ -5,6 +5,8 @@ import { mirrorAppearance } from './mirror-appearance';
 type TPluginPopout = TActivePluginPage & {
   key: string;
   window: Window;
+  /** the page moved here as it was and still belongs to the app */
+  isLive: boolean;
 };
 
 type TPluginWindow = Window & Record<string, unknown>;
@@ -72,7 +74,8 @@ const setPluginPopoutParams = (
 const openPluginPopout = (
   key: string,
   { pluginId, pageId, params }: TActivePluginPage,
-  title: string
+  title: string,
+  isLive = false
 ) => {
   if (findPopout(key)) {
     focusPluginPopout(key);
@@ -97,7 +100,10 @@ const openPluginPopout = (
     stopMirroring();
     closePluginPopout(key);
   });
-  setPopouts([...popouts, { key, pluginId, pageId, params, window: next }]);
+  setPopouts([
+    ...popouts,
+    { key, pluginId, pageId, params, window: next, isLive }
+  ]);
 
   return true;
 };

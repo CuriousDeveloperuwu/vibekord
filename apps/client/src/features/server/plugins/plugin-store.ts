@@ -15,6 +15,7 @@ import { messageActions } from './message-actions';
 import { navigationActions } from './navigation';
 import { onPluginNotificationClick } from './notification-click-registry';
 import { usePluginPageVisible } from './page-visible-context';
+import { usePluginPageWindow } from './page-window-context';
 import { onPluginPush } from './push-registry';
 import { useClientEvent } from './use-client-event';
 import { usePluginAudio } from './use-plugin-audio';
@@ -119,6 +120,7 @@ const pluginStore: TPluginStore = {
     useNotify: usePluginNotify,
     useNotificationClick: usePluginNotificationClick,
     usePageVisible: usePluginPageVisible,
+    usePageWindow: usePluginPageWindow,
     usePlaybackDeviceId: usePluginPlaybackDeviceId
   },
   components: {

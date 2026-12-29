@@ -1,20 +1,26 @@
 import { useMuteHiddenPlugins } from '@/features/app/hooks';
+import { usePluginPage } from '@/features/server/plugins/hooks';
 import { PluginPageVisibleContext } from '@/features/server/plugins/page-visible-context';
+import { PluginPageWindowContext } from '@/features/server/plugins/page-window-context';
 import { cn } from '@/lib/utils';
 import { memo, useEffect, useRef } from 'react';
 import { PluginPageRenderer } from '.';
 import type { TMountedPage } from './mounted-pages';
+import { MovableContent } from './movable-content';
 import { muteMedia } from './mute-media';
 
 type TPluginPageProps = Pick<TMountedPage, 'pluginId' | 'pageId' | 'params'> & {
   isActive: boolean;
+  popout: Window | undefined;
 };
 
 const PluginPage = memo(
-  ({ pluginId, pageId, params, isActive }: TPluginPageProps) => {
+  ({ pluginId, pageId, params, isActive, popout }: TPluginPageProps) => {
     const ref = useRef<HTMLDivElement>(null);
     const muteHiddenPlugins = useMuteHiddenPlugins();
-    const isMuted = !isActive && muteHiddenPlugins;
+    const page = usePluginPage(pluginId, pageId);
+    const isVisible = isActive || !!popout;
+    const isMuted = !isVisible && muteHiddenPlugins;
 
     useEffect(() => {
       if (!isMuted || !ref.current) return;
@@ -22,8 +28,12 @@ const PluginPage = memo(
       return muteMedia(ref.current);
     }, [isMuted]);
 
+    const content = (
+      <PluginPageRenderer pluginId={pluginId} pageId={pageId} params={params} />
+    );
+
     return (
-      <PluginPageVisibleContext.Provider value={isActive}>
+      <PluginPageVisibleContext.Provider value={isVisible}>
         <div
           ref={ref}
           className={cn(
@@ -31,11 +41,13 @@ const PluginPage = memo(
             isActive ? 'flex' : 'hidden'
           )}
         >
-          <PluginPageRenderer
-            pluginId={pluginId}
-            pageId={pageId}
-            params={params}
-          />
+          {page?.moveLive ? (
+            <PluginPageWindowContext.Provider value={popout ?? window}>
+              <MovableContent popout={popout}>{content}</MovableContent>
+            </PluginPageWindowContext.Provider>
+          ) : (
+            content
+          )}
         </div>
       </PluginPageVisibleContext.Provider>
     );

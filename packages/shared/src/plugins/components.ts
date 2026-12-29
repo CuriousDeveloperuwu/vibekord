@@ -398,6 +398,12 @@ export type TPluginPage = {
    * all of them, so anything that must survive is still yours to save.
    */
   keepAlive?: boolean;
+  /**
+   * Moves the running page when the user opens it in a window of its own or brings it
+   * back, instead of starting it again there. Its code stays in the app, so listen for
+   * keys and messages on `usePageWindow()` rather than on `window`.
+   */
+  moveLive?: boolean;
 };
 
 /**
@@ -585,7 +591,8 @@ export const parsePluginPages = (value: unknown): TPluginPage[] =>
   parseLabeledComponents<TPluginPage>(value, []).map((page) => ({
     ...page,
     icon: parsePageIcon(page.icon),
-    keepAlive: page.keepAlive === true
+    keepAlive: page.keepAlive === true,
+    moveLive: page.moveLive === true
   }));
 
 export const parseMessageComponentsExport = (

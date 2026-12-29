@@ -15,7 +15,10 @@ const PluginPopouts = memo(() => {
     };
   }, []);
 
-  return popouts.map((popout) => (
+  // a live page is drawn into its window from where it has been all along
+  const reloaded = popouts.filter(({ isLive }) => !isLive);
+
+  return reloaded.map((popout) => (
     <PluginPopout key={popout.key} popout={popout} />
   ));
 });

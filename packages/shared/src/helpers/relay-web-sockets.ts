@@ -80,12 +80,15 @@ const forward = (
   };
 
   const wait = () => {
-    timer = setTimeout(() => {
-      timer = undefined;
+    timer = setTimeout(
+      () => {
+        timer = undefined;
 
-      if (Date.now() < waitUntil) wait();
-      else resume();
-    }, Math.max(waitUntil - Date.now(), 0));
+        if (Date.now() < waitUntil) wait();
+        else resume();
+      },
+      Math.max(waitUntil - Date.now(), 0)
+    );
   };
 
   from.on('message', (data, isBinary) => {

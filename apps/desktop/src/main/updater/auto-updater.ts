@@ -4,6 +4,7 @@ import type { TUpdateState } from '../../shared/types';
 import { showConfirmDialog } from '../dialogs/show-confirm-dialog';
 import { i18n } from '../i18n';
 import { createLogger } from '../logs/logger';
+import { InstallDismissedError } from './arch-package';
 import {
   checkDesktopRelease,
   desktopAssetUrl,
@@ -115,6 +116,8 @@ const installUpdate = async () => {
     // The installer or atomic replacement owns the stage now. Do not remove
     // the running Windows installer or Linux rollback backup.
   } catch (error) {
+    // the download stays ready for another try
+    if (error instanceof InstallDismissedError) return;
     logger.error('update installation failed', error);
     if (staged === update) {
       staged = undefined;
@@ -173,7 +176,12 @@ const downloadUpdate = async (automatic = false) => {
   let file: TStagedUpdate | undefined;
   let adopted = false;
   try {
-    const url = desktopAssetUrl(release, process.platform, process.arch);
+    const url = desktopAssetUrl(
+      release,
+      process.platform,
+      process.arch,
+      isNativeArchInstall()
+    );
     file = await createUpdateStage(release.asset);
     signal.throwIfAborted();
     await downloadVerifiedUpdate(

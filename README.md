@@ -148,7 +148,7 @@ Windows and macOS packaging use `package:dev-win` and `package:dev-mac` respecti
 
 The desktop app ships its own copy of the web client. Turn off **Use the Vibekord interface everywhere** in the settings to load the one a server delivers instead.
 
-Packaged desktop clients look for newer Vibekord releases on GitHub and offer release candidates if you allow them. Writable AppImages and NSIS installs can download and install a verified update after you confirm it. Other packages open the release page.
+Packaged desktop clients look for newer Vibekord releases on GitHub and offer release candidates if you allow them. Writable AppImages, NSIS installs and the Arch package can download and install a verified update after you confirm it. The Arch package uses `pacman`, so the system asks for your password. Other packages open the release page.
 
 Use the source build for this development branch. Official Sharkord release binaries, Docker images and installers are upstream products, not Vibekord builds. The [upstream documentation](https://sharkord.com/docs) is useful for general configuration, but its release instructions and automatic updater workflow must not be assumed to publish or install Vibekord.
 

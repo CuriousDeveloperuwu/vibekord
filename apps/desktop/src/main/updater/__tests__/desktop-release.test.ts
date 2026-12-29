@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { receivesReleaseCandidates } from '../../../shared/desktop-settings';
 import {
+  desktopAssetUrl,
   desktopReleaseUrl,
   selectDesktopRelease,
   selectDesktopReleaseInfo
@@ -224,7 +225,7 @@ test('only an uploaded matching package with a bounded SHA-256 digest is eligibl
   ).toBeUndefined();
 });
 
-test('Arch installs offer matching native updates without a downloadable installer', () => {
+test('Arch installs only offer the matching native package', () => {
   const appImage = release('0.2.0', 'Vibekord-0.2.0-linux-x86_64.AppImage');
   const native = release('0.1.5', 'vibekord-0.1.5-1-x86_64.pkg.tar.zst');
   const candidate = {
@@ -251,4 +252,33 @@ test('Arch installs offer matching native updates without a downloadable install
   expect(
     selectDesktopReleaseInfo([native, candidate], '0.1.4', 'linux', 'x64', true)
   ).toBeNull();
+});
+
+test('Arch installs download the verified native package', () => {
+  const base = release(
+    '0.2.0-rc.11',
+    'vibekord-0.2.0rc11-1-x86_64.pkg.tar.zst'
+  );
+  const selected = selectDesktopReleaseInfo(
+    [
+      {
+        ...base,
+        tag_name: 'v0.0.34-rc.11',
+        prerelease: true,
+        assets: [
+          { ...base.assets[0], size: 1234, digest: 'sha256:' + 'a'.repeat(64) }
+        ]
+      }
+    ],
+    '0.1.4',
+    'linux',
+    'x64',
+    true,
+    true
+  );
+
+  expect(desktopAssetUrl(selected!, 'linux', 'x64', true)).toBe(
+    'https://github.com/CuriousDeveloperuwu/vibekord/releases/download/v0.0.34-rc.11/vibekord-0.2.0rc11-1-x86_64.pkg.tar.zst'
+  );
+  expect(() => desktopAssetUrl(selected!, 'linux', 'x64')).toThrow();
 });

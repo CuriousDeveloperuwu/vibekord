@@ -57,7 +57,17 @@ const compareVersions = (left: string, right: string) => {
   return BigInt(a[4]) > BigInt(b[4]) ? 1 : -1;
 };
 
-const getPackageName = (version: string, platform: string, arch: string) => {
+const getPackageName = (
+  version: string,
+  platform: string,
+  arch: string,
+  nativeArch = false
+) => {
+  if (nativeArch) {
+    if (platform !== 'linux' || arch !== 'x64') return;
+    return `vibekord-${version.replace('-rc.', 'rc')}-1-x86_64.pkg.tar.zst`;
+  }
+
   const prefix = `Vibekord-${version}`;
 
   if (platform === 'linux' && arch === 'x64') {
@@ -135,7 +145,7 @@ const selectDesktopReleaseInfo = (
       if (!stable && (!parsed[4] || parsed[4] !== candidate?.[1])) continue;
       if (compareVersions(version, latest?.version ?? currentVersion) <= 0)
         continue;
-      const verified = nativeArch ? undefined : validAsset(asset);
+      const verified = validAsset(asset);
       latest = {
         version,
         tag: release.tag_name,
@@ -208,12 +218,14 @@ const desktopReleaseUrl = (version: string, tag = TAG_PREFIX + version) => {
 const desktopAssetUrl = (
   release: TDesktopRelease,
   platform: string,
-  arch: string
+  arch: string,
+  nativeArch = false
 ) => {
   desktopReleaseUrl(release.version, release.tag);
   if (
     !release.asset ||
-    release.asset.name !== getPackageName(release.version, platform, arch) ||
+    release.asset.name !==
+      getPackageName(release.version, platform, arch, nativeArch) ||
     !validAsset({
       name: release.asset.name,
       digest: `sha256:${release.asset.sha256}`,

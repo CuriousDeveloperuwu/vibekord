@@ -19,6 +19,11 @@ import {
   rm
 } from 'node:fs/promises';
 import { dirname, isAbsolute, join } from 'node:path';
+import {
+  canInstallArchPackage,
+  installArchPackage,
+  startAfterExit
+} from './arch-package';
 import type { TVerifiedAsset } from './desktop-release';
 import { verifyUpdateFile } from './verified-download';
 
@@ -49,15 +54,16 @@ export const isNativeArchInstall = () =>
   process.platform === 'linux' &&
   existsSync(join(process.resourcesPath, 'arch-package'));
 
-export const supportsInAppInstall = () =>
-  app.isPackaged &&
-  !isNativeArchInstall() &&
-  (process.platform === 'linux' ? !!appImage() : !!nsisDirectory());
+export const supportsInAppInstall = () => {
+  if (!app.isPackaged) return false;
+  if (isNativeArchInstall()) return canInstallArchPackage();
+  return process.platform === 'linux' ? !!appImage() : !!nsisDirectory();
+};
 
 const cacheRoot = () => join(app.getPath('userData'), 'verified-updates');
 
 export const cleanOldUpdates = async () => {
-  if (process.platform !== 'win32') return;
+  if (process.platform !== 'win32' && !isNativeArchInstall()) return;
   const root = cacheRoot();
   const entries = await readdir(root, { withFileTypes: true }).catch(() => []);
   for (const entry of entries) {
@@ -82,9 +88,9 @@ export const createUpdateStage = async (
 ): Promise<TStagedUpdate> => {
   if (!supportsInAppInstall())
     throw new Error('Installation type cannot update itself');
-  const target = process.platform === 'linux' ? appImage() : undefined;
-  if (process.platform === 'linux' && !target)
-    throw new Error('AppImage path unavailable');
+  const isAppImage = process.platform === 'linux' && !isNativeArchInstall();
+  const target = isAppImage ? appImage() : undefined;
+  if (isAppImage && !target) throw new Error('AppImage path unavailable');
   const root = target ? dirname(target) : cacheRoot();
   if (!target) await mkdir(root, { recursive: true, mode: 0o700 });
   const directory = await mkdtemp(
@@ -106,6 +112,13 @@ export const installVerifiedUpdate = async (
   // Check again at the actual execution boundary, not just at download time.
   await verifyUpdateFile(stage.path, stage.asset);
   signal.throwIfAborted();
+  if (isNativeArchInstall() && !stage.target) {
+    await installArchPackage(stage.path);
+    await discardUpdateStage(stage).catch(() => undefined);
+    startAfterExit(process.pid, process.argv.slice(1));
+    app.quit();
+    return;
+  }
   if (
     process.platform === 'linux' &&
     stage.target &&

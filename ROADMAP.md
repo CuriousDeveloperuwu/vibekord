@@ -10,7 +10,7 @@ Keep this file short: update a line when its status changes, do not add a report
 
 | | |
 | --- | --- |
-| Current release | [v0.0.35-rc.3](https://github.com/CuriousDeveloperuwu/vibekord/releases/tag/v0.0.35-rc.3), an experimental candidate |
+| Current release | [v0.0.35-rc.4](https://github.com/CuriousDeveloperuwu/vibekord/releases/tag/v0.0.35-rc.4), an experimental candidate |
 | Upstream baseline | Sharkord Desktop 0.1.5 and web/server 0.0.35 |
 | Automated checks | Unit tests, Chromium E2E, package and audit checks run in CI |
 | Before a stable release | Real hardware, Windows and macOS packages, Firefox audio, security and license review, see [Release acceptance](#release-acceptance) |

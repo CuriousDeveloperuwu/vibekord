@@ -2,24 +2,29 @@
 
 ## Requirements
 
-- [Bun](https://bun.sh/)
+- [Bun](https://bun.sh/) 1.4.4 (match CI and the lockfile)
+- Python 3.12 and Node.js 22 for the standalone audit/test suites
+- For native capture, the tools listed in the [capture README](apps/desktop/native/capture/README.md)
 - [Tmux](https://github.com/tmux/tmux) (optional)
 
 ## Setup
 
 1. Clone the repository.
-2. Run `bun install`.
+2. Run `bun install --frozen-lockfile`.
 3. Start the app:
    - With tmux: `./start.sh`
    - Without tmux: run `bun dev` in both `apps/client` and `apps/server`
 
 Development data is stored in `apps/server/data`, including the database and uploaded files.
-Delete that folder if you want a clean reset.
+Use a separate disposable checkout and data directory for tests. Never delete or
+seed an existing server data directory or desktop profile. Back up real data
+before testing migrations on copies.
 
 ## Desktop app
 
-`apps/desktop` is an Electron shell with a server rail. Each server is loaded from its own
-host in an isolated session, so it always runs the client version that server ships.
+`apps/desktop` is an Electron shell with a server rail. Every server has its own isolated
+session. The app uses its own copy of the web client on supported servers, see
+[Bundled client](docs/bundled-client.md).
 
 ```bash
 cd apps/desktop
@@ -35,22 +40,23 @@ download the binary.
 The desktop app has its own version in `apps/desktop/package.json`. A server release does
 not touch it, and a desktop release does not touch the server's.
 
-Desktop releases run from the **Desktop Release** workflow. It builds Linux, Windows and
-macOS on their own runners and publishes a draft release to
-[Sharkord/sharkord-desktop](https://github.com/Sharkord/sharkord-desktop), then tags this
-repo with `desktop-v<version>`. Publish the draft to ship it, installed apps pick it up
-through their auto updater. Desktop releases cannot live in this repo: the server updater
-installs whatever the latest release here is.
+The **Server Release Candidate** and **Desktop Release Candidate** workflows build and check
+all packages and upload them as artifacts. They do not publish, tag or commit anything, so a
+release is created by hand from verified artifacts. **Publish Development Image** is
+different: it pushes the `vibekord:dev` image.
 
-The desktop app and a server's client only work together when their
-`DESKTOP_BRIDGE_VERSION` (`packages/shared/src/desktop.ts`) matches, otherwise that server
-runs as a plain website in the app. When a change bumps it, release the desktop app
-**before** the server release that carries the matching client, so users already have the
-new app when their server updates.
+Before a release, go through the [release acceptance](ROADMAP.md#release-acceptance) and
+[Third-party parts](docs/third-party.md). Never point the updater or a workflow at the
+upstream repository.
+
+The desktop bridge supports older versions, and clients it does not know get the plain
+website. Look at `packages/shared/src/desktop.ts` before changing it, and test old and new
+clients together.
 
 ## Mock data
 
-To start from a server that looks used rather than empty, stop the dev server and run:
+Only in a disposable development checkout with no real data, stop the dev
+server and run:
 
 ```bash
 cd apps/server
@@ -74,14 +80,11 @@ search), `--seed <number>` changes the cast, and `--counting <n>` resizes the nu
 
 ## Testing
 
-To run tests, use the following command:
+From the repository root, run the workspace test suite:
 
 ```bash
 bun run test
 ```
 
-(if you only run `bun test` it's gonna fail, you NEED to run `bun run test`)
-
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines on how to contribute to this project.
+Do not use plain `bun test` in the root. End-to-end, media, streaming and package checks are
+in [Testing](docs/testing.md).

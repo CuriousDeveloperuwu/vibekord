@@ -1,4 +1,5 @@
 import {
+  isSameSharedServicePort,
   parseClientPreferences,
   patchClientPreferences,
   type TClientPreferences,
@@ -13,6 +14,10 @@ import type {
   TServersState,
   TSettingsTab
 } from '../../shared/types';
+import {
+  isSameService,
+  type TServiceKey
+} from '../shared-services/shared-services';
 import { isSameTunnel, type TTunnelKey } from '../tunnels/tunnels';
 import type { TServerViews } from '../views/server-views';
 import { fetchServer, type TFetch } from './fetch-server';
@@ -21,6 +26,7 @@ import { readStore, writeStore } from './server-store';
 
 // a plugin that keeps making up tunnel ids must not fill the file
 const MAX_TUNNEL_PORTS_PER_SERVER = 200;
+const MAX_SERVICE_ADDRESSES_PER_SERVER = 200;
 
 const isSameServer = (first: TServer, second: TServer) =>
   first.name === second.name &&
@@ -44,6 +50,8 @@ const createServerController = (
   let allowedLinkSchemes = stored.allowedLinkSchemes;
   let tunnelAllowedIds = stored.tunnelAllowedIds;
   let tunnelPorts = stored.tunnelPorts;
+  let sharedServicesAllowedIds = stored.sharedServicesAllowedIds;
+  let sharedServiceAddresses = stored.sharedServiceAddresses;
   let adding = false;
   let pendingAddress: string | null = null;
   let settingsOpen = false;
@@ -68,6 +76,8 @@ const createServerController = (
       allowedLinkSchemes,
       tunnelAllowedIds,
       tunnelPorts,
+      sharedServicesAllowedIds,
+      sharedServiceAddresses,
       unreadableGlobalMedia: stored.unreadableGlobalMedia
     });
   };
@@ -118,7 +128,9 @@ const createServerController = (
     settingsPaneIds: views.getSettingsPaneIds(),
     allowedLinkSchemes,
     tunnelAllowedIds,
-    tunnels: views.getTunnels()
+    tunnels: views.getTunnels(),
+    sharedServicesAllowedIds,
+    sharedServices: views.getSharedServices()
   });
 
   const isSelectedUnloaded = () => {
@@ -534,6 +546,75 @@ const createServerController = (
     save();
   };
 
+  const areSharedServicesAllowed = (id: string) =>
+    sharedServicesAllowedIds.includes(id);
+
+  const allowSharedServices = (id: string) => {
+    const isKnown = servers.some((server) => server.id === id);
+
+    if (areSharedServicesAllowed(id) || !isKnown) return;
+
+    sharedServicesAllowedIds = [...sharedServicesAllowedIds, id];
+
+    save();
+    notify();
+  };
+
+  const forgetSharedServices = (id: string) => {
+    sharedServicesAllowedIds = sharedServicesAllowedIds.filter(
+      (allowedId) => allowedId !== id
+    );
+    sharedServiceAddresses = sharedServiceAddresses.filter(
+      ({ serverId }) => serverId !== id
+    );
+  };
+
+  const revokeSharedServices = (id: string) => {
+    forgetSharedServices(id);
+    save();
+    views.disconnectSharedServices(id);
+    notify();
+  };
+
+  const getSharedServiceAddress = (key: TServiceKey) => {
+    const known = sharedServiceAddresses.find((entry) =>
+      isSameService(entry, key)
+    );
+
+    return known?.address;
+  };
+
+  const getReservedServiceAddresses = (key: TServiceKey) =>
+    new Set(
+      sharedServiceAddresses
+        .filter(
+          (entry) =>
+            !isSameService(entry, key) &&
+            entry.ports.some((port) =>
+              key.ports.some((own) => isSameSharedServicePort(port, own))
+            )
+        )
+        .map(({ address }) => address)
+    );
+
+  const rememberSharedServiceAddress = (key: TServiceKey, address: string) => {
+    const { serverId, userId, name, ports } = key;
+    const others = sharedServiceAddresses.filter(
+      (entry) => entry.serverId !== serverId
+    );
+    const own = sharedServiceAddresses.filter(
+      (entry) => entry.serverId === serverId && !isSameService(entry, key)
+    );
+
+    sharedServiceAddresses = [
+      ...others,
+      ...own.slice(1 - MAX_SERVICE_ADDRESSES_PER_SERVER),
+      { serverId, userId, name, ports, address }
+    ];
+
+    save();
+  };
+
   const remove = (id: string) => {
     servers = servers.filter((candidate) => candidate.id !== id);
     mediaAllowedIds = mediaAllowedIds.filter((allowedId) => allowedId !== id);
@@ -550,6 +631,7 @@ const createServerController = (
     );
 
     forgetTunnels(id);
+    forgetSharedServices(id);
 
     views.remove(id);
 
@@ -600,7 +682,14 @@ const createServerController = (
     getTunnelPort,
     getReservedTunnelPorts,
     rememberTunnelPort,
-    closeTunnel: views.closeTunnel
+    closeTunnel: views.closeTunnel,
+    areSharedServicesAllowed,
+    allowSharedServices,
+    revokeSharedServices,
+    getSharedServiceAddress,
+    getReservedServiceAddresses,
+    rememberSharedServiceAddress,
+    endSharedService: views.endSharedService
   };
 };
 

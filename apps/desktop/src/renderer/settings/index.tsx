@@ -45,6 +45,8 @@ type TSettingsPageProps = Pick<
   | 'allowedLinkSchemes'
   | 'tunnelAllowedIds'
   | 'tunnels'
+  | 'sharedServicesAllowedIds'
+  | 'sharedServices'
   | 'settingsMode'
   | 'settingsEntries'
   | 'settingsPaneIds'
@@ -81,6 +83,8 @@ const SettingsPage = memo(
     allowedLinkSchemes,
     tunnelAllowedIds,
     tunnels,
+    sharedServicesAllowedIds,
+    sharedServices,
     tab,
     selectedServerId,
     settingsMode,
@@ -204,6 +208,8 @@ const SettingsPage = memo(
             allowedLinkSchemes={allowedLinkSchemes}
             tunnelAllowedIds={tunnelAllowedIds}
             tunnels={tunnels}
+            sharedServicesAllowedIds={sharedServicesAllowedIds}
+            sharedServices={sharedServices}
           />
         ),
         app(
@@ -273,6 +279,8 @@ const SettingsPage = memo(
       allowedLinkSchemes,
       tunnelAllowedIds,
       tunnels,
+      sharedServicesAllowedIds,
+      sharedServices,
       panes,
       server?.name
     ]);

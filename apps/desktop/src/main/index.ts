@@ -2,7 +2,8 @@ import {
   createDefaultGlobalMediaPreferences,
   desktopMediaForServer,
   LANGUAGE_PREFERENCE,
-  nativeCaptureSettings
+  nativeCaptureSettings,
+  THEME_PREFERENCE
 } from '@sharkord/shared';
 import {
   app,
@@ -43,10 +44,13 @@ import { createSourcePicker } from './screen-share/source-picker';
 import { confirmExternalLink } from './servers/confirm-external-link';
 import { confirmMediaAccess } from './servers/confirm-media-access';
 import { confirmRemoveServer } from './servers/confirm-remove-server';
+import { confirmSharedServices } from './servers/confirm-shared-services';
 import { confirmTunnels } from './servers/confirm-tunnels';
 import { createServerController } from './servers/server-controller';
 import { createServerIcon } from './servers/server-icon';
 import { STORE_FILE_NAME } from './servers/server-store';
+import { readOpenPorts } from './shared-services/detect-services';
+import { createShareWindow } from './shared-services/share-window';
 import { applyGpuEncodingSetting } from './startup/apply-gpu-encoding-setting';
 import { enableChromiumFeatures } from './startup/enable-chromium-features';
 import { setAutoStart, wasLaunchedAtLogin } from './startup/set-auto-start';
@@ -105,6 +109,15 @@ const start = () => {
     controller.setSourcePickerOpen(open)
   );
 
+  const shareWindow = createShareWindow(win, () => {
+    const { settings } = controller.getState();
+
+    return {
+      language: settings.clientPreferences?.[LANGUAGE_PREFERENCE],
+      theme: settings.clientPreferences?.[THEME_PREFERENCE]
+    };
+  });
+
   const views = createServerViews(win, shellView, {
     onChange: () => controller.notify(),
     onIconChange: (serverId) => controller.refresh(serverId),
@@ -141,6 +154,18 @@ const start = () => {
       getPort: (key) => controller.getTunnelPort(key),
       getReservedPorts: (key) => controller.getReservedTunnelPorts(key),
       rememberPort: (key, port) => controller.rememberTunnelPort(key, port)
+    },
+    sharedServicesAccess: {
+      openShareWindow: shareWindow.open,
+      closeShareWindow: shareWindow.close,
+      confirm: (server, target) =>
+        confirmSharedServices(win, controller, server, target),
+      getAddress: (key) => controller.getSharedServiceAddress(key),
+      getReservedAddresses: (key) =>
+        controller.getReservedServiceAddresses(key),
+      rememberAddress: (key, address) =>
+        controller.rememberSharedServiceAddress(key, address),
+      readOpenPorts
     },
     pickSource: sourcePicker.pick,
     pickAudio: sourcePicker.pickAudio,

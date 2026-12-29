@@ -126,6 +126,32 @@
     "allow": "允许",
     "deny": "拒绝"
   },
+  "sharedServiceDialog": {
+    "title": "允许 {{name}} 打开共享服务吗？",
+    "message": "您正在连接 {{user}} 共享的“{{service}}”。\n\n服务器：{{address}}\n此电脑上的端口：{{ports}}\n\n请只连接您信任的人的服务。允许后，此服务器不会再次询问。",
+    "allow": "允许",
+    "deny": "拒绝"
+  },
+  "shareService": {
+    "title": "共享服务",
+    "heading": "在 {{name}} 上共享服务",
+    "description": "其他人可以连接到此电脑上的程序，例如您的游戏服务器。只有您能看到此列表。",
+    "running": "正在此电脑上运行",
+    "refresh": "刷新",
+    "nothingFound": "未找到正在运行的程序。您可以自行添加端口。",
+    "name": "名称",
+    "ports": "端口",
+    "portsDescription": "请只共享您了解的端口。远程控制端口会让其他人控制该程序。",
+    "protocol": "协议",
+    "port": "端口",
+    "addPort": "添加",
+    "everyone": "所有有权限的人",
+    "everyoneDescription": "任何可以在此服务器上使用共享服务的人都可以加入。",
+    "searchUsers": "搜索用户",
+    "localAddressHint": "在程序看来，每个加入的人都像在此电脑上。按 IP 地址封禁会影响所有人。",
+    "share": "共享",
+    "failed": "无法共享该服务，请重试。"
+  },
   "externalLinkDialog": {
     "title": "要打开外部应用程序吗？",
     "message": "此链接将在你的电脑上打开一个应用程序：\n\n{{url}}\n\n请仅在信任此链接来源时继续。",
@@ -316,7 +342,15 @@
     "revokeTunnels": "撤销",
     "closeTunnel": "关闭",
     "tunnelConnections": "连接数：{{count}}",
-    "tunnelUsualPort": "端口 {{port}} 正被其他程序使用。在它空闲之前会使用另一个端口。"
+    "tunnelUsualPort": "端口 {{port}} 正被其他程序使用。在它空闲之前会使用另一个端口。",
+    "sharedServices": "共享服务",
+    "sharedServicesDescription": "服务器用户之间相互共享的游戏和其他程序。",
+    "noSharedServices": "没有共享或已连接的服务。",
+    "revokeSharedServices": "撤销",
+    "stopSharedService": "停止共享",
+    "disconnectSharedService": "断开连接",
+    "sharedByYou": "由您共享。连接数：{{count}}",
+    "sharedServiceAddress": "可通过 {{address}} 访问"
   },
   "updateDialog": {
     "title": "更新已就绪",

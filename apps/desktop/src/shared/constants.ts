@@ -10,6 +10,8 @@ enum IpcChannel {
   REVOKE_LINK_SCHEME = 'servers:revoke-link-scheme',
   REVOKE_TUNNELS = 'servers:revoke-tunnels',
   CLOSE_TUNNEL = 'servers:close-tunnel',
+  REVOKE_SHARED_SERVICES = 'servers:revoke-shared-services',
+  END_SHARED_SERVICE = 'servers:end-shared-service',
   SET_OVERLAY = 'servers:set-overlay',
   SELECT_SERVER = 'servers:select',
   RETRY_SERVER = 'servers:retry',

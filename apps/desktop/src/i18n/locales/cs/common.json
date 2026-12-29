@@ -126,6 +126,32 @@
     "allow": "Povolit",
     "deny": "Zamítnout"
   },
+  "sharedServiceDialog": {
+    "title": "Povolit serveru {{name}} otevírat sdílené služby?",
+    "message": "Připojujete se ke službě \"{{service}}\", kterou sdílí {{user}}.\n\nServer: {{address}}\nPorty na tomto počítači: {{ports}}\n\nPřipojujte se jen ke službám lidí, kterým věříte. Po povolení se vás aplikace na tento server znovu nezeptá.",
+    "allow": "Povolit",
+    "deny": "Zakázat"
+  },
+  "shareService": {
+    "title": "Sdílet službu",
+    "heading": "Sdílet službu na {{name}}",
+    "description": "Ostatní se mohou připojit k programu na tomto počítači, například k vašemu hernímu serveru. Tento seznam vidíte jen vy.",
+    "running": "Spuštěno na tomto počítači",
+    "refresh": "Obnovit",
+    "nothingFound": "Nebyly nalezeny žádné spuštěné programy. Port můžete přidat sami.",
+    "name": "Název",
+    "ports": "Porty",
+    "portsDescription": "Sdílejte jen porty, které znáte. Port pro vzdálenou správu dává ostatním kontrolu nad programem.",
+    "protocol": "Protokol",
+    "port": "Port",
+    "addPort": "Přidat",
+    "everyone": "Všichni s přístupem",
+    "everyoneDescription": "Připojit se může každý, kdo smí na tomto serveru používat sdílené služby.",
+    "searchUsers": "Hledat uživatele",
+    "localAddressHint": "Pro program vypadá každý připojený jako někdo na tomto počítači. Blokování podle IP adresy se týká všech.",
+    "share": "Sdílet",
+    "failed": "Službu se nepodařilo sdílet. Zkuste to znovu."
+  },
   "externalLinkDialog": {
     "title": "Otevřít externí aplikaci?",
     "message": "Tento odkaz otevře aplikaci ve vašem počítači:\n\n{{url}}\n\nPokračujte pouze tehdy, pokud důvěřujete zdroji tohoto odkazu.",
@@ -316,7 +342,15 @@
     "revokeTunnels": "Odebrat",
     "closeTunnel": "Zavřít",
     "tunnelConnections": "Připojení: {{count}}",
-    "tunnelUsualPort": "Port {{port}} používá jiný program. Dokud se neuvolní, je otevřený jiný port."
+    "tunnelUsualPort": "Port {{port}} používá jiný program. Dokud se neuvolní, je otevřený jiný port.",
+    "sharedServices": "Sdílené služby",
+    "sharedServicesDescription": "Hry a další programy, které mezi sebou sdílejí uživatelé serveru.",
+    "noSharedServices": "Nic není sdíleno ani připojeno.",
+    "revokeSharedServices": "Odebrat povolení",
+    "stopSharedService": "Ukončit sdílení",
+    "disconnectSharedService": "Odpojit",
+    "sharedByYou": "Sdílíte vy. Připojení: {{count}}",
+    "sharedServiceAddress": "Dostupné na {{address}}"
   },
   "updateDialog": {
     "title": "Aktualizace je připravena",

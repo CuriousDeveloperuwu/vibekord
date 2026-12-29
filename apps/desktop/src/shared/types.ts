@@ -4,8 +4,11 @@ import type {
   TDesktopMismatch,
   TDesktopSettingsEntries,
   TDesktopSettingsMode,
+  TDesktopSharedServiceUser,
   TDesktopTunnel,
-  TDesktopUnreadState
+  TDesktopUnreadState,
+  TSharedServiceOffer,
+  TSharedServicePort
 } from '@sharkord/shared';
 import type { TDesktopSettings } from './desktop-settings';
 import type {
@@ -23,6 +26,40 @@ type TServer = {
 type TAllowedLinkScheme = {
   serverId: string;
   protocol: string;
+};
+
+/** something on this computer that listens on ports */
+type TServiceCandidate = {
+  name: string;
+  process: string;
+  isKnown: boolean;
+  ports: (TSharedServicePort & { isSuggested: boolean })[];
+};
+
+type TActiveSharedService = {
+  serverId: string;
+  serviceId: string;
+  name: string;
+  isOwn: boolean;
+  // of the own service, or where the other one can be reached
+  connections: number;
+  address?: string;
+};
+
+type TShareServiceState = {
+  serverName: string;
+  users: TDesktopSharedServiceUser[];
+  language?: string;
+  theme?: string;
+};
+
+/** of the window in which the person decides what is shared */
+type TShareServiceApi = {
+  getState: () => Promise<TShareServiceState>;
+  detect: () => Promise<TServiceCandidate[]>;
+  // resolves with what went wrong, the window closes otherwise
+  share: (offer: TSharedServiceOffer) => Promise<string | null>;
+  cancel: () => Promise<void>;
 };
 
 type TActiveTunnel = TDesktopTunnel & {
@@ -71,6 +108,8 @@ type TServersState = {
   allowedLinkSchemes: TAllowedLinkScheme[];
   tunnelAllowedIds: string[];
   tunnels: TActiveTunnel[];
+  sharedServicesAllowedIds: string[];
+  sharedServices: TActiveSharedService[];
 };
 
 type TAddServerError = 'invalid-url' | 'unreachable' | 'duplicate';
@@ -118,6 +157,8 @@ type TDesktopApi = {
     pluginId: string,
     tunnelId: string
   ) => Promise<void>;
+  revokeSharedServices: (serverId: string) => Promise<void>;
+  endSharedService: (serverId: string, serviceId: string) => Promise<void>;
   setOverlay: (open: boolean) => Promise<void>;
   selectServer: (id: string) => Promise<void>;
   retryServer: (id: string) => Promise<void>;
@@ -167,6 +208,7 @@ type TPerformanceOverlayApi = {
 };
 
 export type {
+  TActiveSharedService,
   TActiveTunnel,
   TAddServerError,
   TAllowedLinkScheme,
@@ -180,7 +222,10 @@ export type {
   TServerSettingsPane,
   TServersState,
   TServerStatus,
+  TServiceCandidate,
   TSettingsTab,
+  TShareServiceApi,
+  TShareServiceState,
   TSourcePickRequest,
   TUpdateState,
   TUpdateStatus

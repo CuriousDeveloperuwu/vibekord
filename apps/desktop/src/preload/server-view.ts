@@ -13,6 +13,8 @@ import {
   type TDesktopEntry,
   type TDesktopHotkeyError,
   type TDesktopHotkeyPhase,
+  type TDesktopSharedServiceConnection,
+  type TDesktopSharedServiceRequest,
   type TDesktopTunnel,
   type TNativeCaptureStats,
   type TNativePreviewPacket,
@@ -301,6 +303,83 @@ const tunnelBridge: Pick<
   }
 };
 
+// a page that acts on its own cannot make the app ask the person
+const assertUserAction = () => {
+  if (!navigator.userActivation.isActive) {
+    throw new Error('This needs a click or a key press');
+  }
+};
+
+const sharedServicesBridge: Pick<
+  TDesktopBridge,
+  | 'openShareService'
+  | 'stopSharedService'
+  | 'syncSharedServices'
+  | 'joinSharedService'
+  | 'connectSharedService'
+  | 'disconnectSharedService'
+  | 'onSharedServiceConnections'
+  | 'onSharedServiceRequest'
+> = {
+  openShareService: async (users) => {
+    assertUserAction();
+    await ipcRenderer.invoke(BridgeChannel.OPEN_SHARE_SERVICE, users);
+  },
+  stopSharedService: (serviceId) =>
+    ipcRenderer.invoke(BridgeChannel.STOP_SHARED_SERVICE, serviceId),
+  syncSharedServices: (serviceIds) => {
+    ipcRenderer.send(BridgeChannel.SYNC_SHARED_SERVICES, serviceIds);
+  },
+  joinSharedService: (join) => {
+    ipcRenderer.send(BridgeChannel.JOIN_SHARED_SERVICE, join);
+  },
+  connectSharedService: async (target) => {
+    assertUserAction();
+
+    return ipcRenderer.invoke(BridgeChannel.CONNECT_SHARED_SERVICE, target);
+  },
+  disconnectSharedService: (serviceId) =>
+    ipcRenderer.invoke(BridgeChannel.DISCONNECT_SHARED_SERVICE, serviceId),
+  onSharedServiceConnections: (listener) => {
+    const receive = (
+      _event: IpcRendererEvent,
+      connections: TDesktopSharedServiceConnection[]
+    ) => listener(connections);
+
+    ipcRenderer.on(BridgeChannel.SHARED_SERVICE_CONNECTIONS_CHANGED, receive);
+
+    return () => {
+      ipcRenderer.removeListener(
+        BridgeChannel.SHARED_SERVICE_CONNECTIONS_CHANGED,
+        receive
+      );
+    };
+  },
+  onSharedServiceRequest: (listener) => {
+    const receive = (
+      _event: IpcRendererEvent,
+      requestId: string,
+      request: TDesktopSharedServiceRequest
+    ) => {
+      listener(request)
+        .catch(() => ({}))
+        .then((answer) =>
+          ipcRenderer.send(
+            BridgeChannel.SHARED_SERVICE_REQUEST,
+            requestId,
+            answer
+          )
+        );
+    };
+
+    ipcRenderer.on(BridgeChannel.SHARED_SERVICE_REQUEST, receive);
+
+    return () => {
+      ipcRenderer.removeListener(BridgeChannel.SHARED_SERVICE_REQUEST, receive);
+    };
+  }
+};
+
 let isClaimed = false;
 
 const entry: TDesktopEntry = {
@@ -335,7 +414,9 @@ const entry: TDesktopEntry = {
     return clientVersion >= SETTINGS_DESKTOP_BRIDGE_VERSION
       ? {
           ...bridge,
-          ...(clientVersion >= DESKTOP_BRIDGE_VERSION ? tunnelBridge : {}),
+          ...(clientVersion >= DESKTOP_BRIDGE_VERSION
+            ? { ...tunnelBridge, ...sharedServicesBridge }
+            : {}),
           ...(clientVersion >= SOURCE_LOSS_DESKTOP_BRIDGE_VERSION
             ? {
                 getNativeSourceLoss: () =>

@@ -18,11 +18,15 @@ import {
   zPluginId,
   zPluginTunnelId,
   zPluginTunnelInfo,
+  zSharedServiceName,
+  zSharedServicePorts,
   type TClientPreferences,
   type TClientPreferencesPatch,
   type TDesktopConnectionState,
   type TDesktopMismatch,
   type TDesktopSettingsEntries,
+  type TDesktopSharedServiceAnswer,
+  type TDesktopSharedServiceRequest,
   type TDesktopUnreadState,
   type TSharedMediaPreferences
 } from '@sharkord/shared';
@@ -36,6 +40,7 @@ import {
   WebContentsView,
   type BrowserWindow,
   type DesktopCapturerSource,
+  type IpcMainInvokeEvent,
   type WebFrameMain
 } from 'electron';
 import { randomUUID } from 'node:crypto';
@@ -104,6 +109,10 @@ import {
   supportsWindowsProcessLoopback
 } from '../screen-share/windows-application-audio';
 import type { TMediaAccessScope } from '../servers/confirm-media-access';
+import {
+  createSharedServices,
+  type TSharedServicesAccess
+} from '../shared-services/shared-services';
 import type { TTunnelTicket } from '../tunnels/tunnel-listener';
 import {
   createTunnels,
@@ -176,6 +185,30 @@ const tunnelTicketSchema = z.object({
 
 const TUNNEL_TICKET_TIMEOUT_MS = 10_000;
 
+const sharedServiceUsersSchema = z
+  .array(z.object({ id: z.number().int().positive(), name: zShownName }))
+  .max(10_000);
+
+const sharedServiceTargetSchema = z.object({
+  serviceId: z.uuid(),
+  userId: z.number().int().positive(),
+  userName: zShownName,
+  name: zShownName.pipe(zSharedServiceName),
+  ports: zSharedServicePorts
+});
+
+const sharedServiceJoinSchema = z.object({
+  serviceId: z.uuid(),
+  connectionId: z.uuid()
+});
+
+const sharedServiceAnswerSchema = tunnelTicketSchema.partial().extend({
+  id: z.uuid().optional(),
+  error: z.string().max(1_000).optional()
+});
+
+const SHARED_SERVICE_ANSWER_TIMEOUT_MS = 10_000;
+
 const ERR_ABORTED = -3;
 // the dark background of the client, shown until its page paints instead of white
 const VIEW_BACKGROUND = '#0a0a0a';
@@ -242,6 +275,7 @@ type TServerViewsOptions = {
     microphoneLabels?: readonly string[]
   ) => TSharedMediaPreferences | null;
   tunnelAccess: TTunnelAccess;
+  sharedServicesAccess: TSharedServicesAccess;
   onOpenMediaSettings: () => void;
   onOpenServerSettings: () => void;
   onCloseServerSettings: () => void;
@@ -273,6 +307,7 @@ const createServerViews = (
     getNativeEncoderBackend = () => 'auto',
     getGlobalMediaPreferences,
     tunnelAccess,
+    sharedServicesAccess,
     onOpenMediaSettings,
     onOpenServerSettings,
     onCloseServerSettings,
@@ -296,6 +331,25 @@ const createServerViews = (
 
     onChange();
   });
+  const sharedServices = createSharedServices(
+    sharedServicesAccess,
+    (serverId) => {
+      const view = views.get(serverId);
+
+      if (view && !view.webContents.isDestroyed()) {
+        view.webContents.send(
+          BridgeChannel.SHARED_SERVICE_CONNECTIONS_CHANGED,
+          sharedServices.getConnections(serverId)
+        );
+      }
+
+      onChange();
+    }
+  );
+  const closeLocalPorts = (serverId: string) => {
+    tunnels.closeServer(serverId);
+    sharedServices.closeServer(serverId);
+  };
   const unread = new Map<string, TDesktopUnreadState>();
   const pageStates = new Map<string, TPageState>();
 
@@ -1294,6 +1348,125 @@ const createServerViews = (
       }
     );
 
+    const sharedServiceRequests = new Map<
+      string,
+      (answer: TDesktopSharedServiceAnswer) => void
+    >();
+    // only the page is signed in, so it asks its server
+    const askSharedServices = (request: TDesktopSharedServiceRequest) =>
+      new Promise<TDesktopSharedServiceAnswer>((resolve) => {
+        if (view.webContents.isDestroyed()) {
+          resolve({});
+
+          return;
+        }
+
+        const requestId = randomUUID();
+        const finish = (answer: TDesktopSharedServiceAnswer) => {
+          clearTimeout(timeout);
+          sharedServiceRequests.delete(requestId);
+          resolve(answer);
+        };
+        const timeout = setTimeout(
+          () => finish({}),
+          SHARED_SERVICE_ANSWER_TIMEOUT_MS
+        );
+
+        sharedServiceRequests.set(requestId, finish);
+        view.webContents.send(
+          BridgeChannel.SHARED_SERVICE_REQUEST,
+          requestId,
+          request
+        );
+      });
+    const assertSignedInPage = (event: IpcMainInvokeEvent) => {
+      if (
+        !isCurrentServerFrame(event.senderFrame) ||
+        connectionStates.get(server.id) !== 'connected'
+      )
+        throw new Error('Invalid shared service request');
+    };
+
+    view.webContents.ipc.on(
+      BridgeChannel.SHARED_SERVICE_REQUEST,
+      (event, requestId: unknown, answer: unknown) => {
+        if (!isCurrentServerFrame(event.senderFrame)) return;
+        if (typeof requestId !== 'string') return;
+
+        const { data = {} } = sharedServiceAnswerSchema.safeParse(answer);
+
+        sharedServiceRequests.get(requestId)?.(data);
+      }
+    );
+    view.webContents.ipc.on(
+      BridgeChannel.SYNC_SHARED_SERVICES,
+      (event, serviceIds: unknown) => {
+        const { data } = z.array(z.string()).safeParse(serviceIds);
+
+        if (data && isCurrentServerFrame(event.senderFrame)) {
+          sharedServices.sync(server, data, askSharedServices).catch(() => {});
+        }
+      }
+    );
+    view.webContents.ipc.on(
+      BridgeChannel.JOIN_SHARED_SERVICE,
+      (event, join: unknown) => {
+        const { data } = sharedServiceJoinSchema.safeParse(join);
+
+        if (!data || !isCurrentServerFrame(event.senderFrame)) return;
+
+        // whoever wanted to connect sees that it did not work
+        sharedServices.join(server, data).catch(() => {});
+      }
+    );
+    view.webContents.ipc.handle(
+      BridgeChannel.OPEN_SHARE_SERVICE,
+      (event, users: unknown) => {
+        assertSignedInPage(event);
+
+        // a server in the background must not open a window over another one
+        if (!view.getVisible()) return;
+
+        sharedServices.openShare(
+          server,
+          sharedServiceUsersSchema.parse(users),
+          askSharedServices
+        );
+      }
+    );
+    view.webContents.ipc.handle(
+      BridgeChannel.CONNECT_SHARED_SERVICE,
+      (event, target: unknown) => {
+        assertSignedInPage(event);
+
+        return sharedServices.connect(
+          server,
+          sharedServiceTargetSchema.parse(target),
+          askSharedServices
+        );
+      }
+    );
+    view.webContents.ipc.handle(
+      BridgeChannel.DISCONNECT_SHARED_SERVICE,
+      (event, serviceId: unknown) => {
+        if (
+          isCurrentServerFrame(event.senderFrame) &&
+          typeof serviceId === 'string'
+        )
+          sharedServices.disconnect(server.id, serviceId);
+      }
+    );
+    view.webContents.ipc.handle(
+      BridgeChannel.STOP_SHARED_SERVICE,
+      async (event, serviceId: unknown) => {
+        if (
+          isCurrentServerFrame(event.senderFrame) &&
+          typeof serviceId === 'string'
+        )
+          await sharedServices.stop(server.id, serviceId);
+      }
+    );
+
     const ticketRequests = new Map<
       string,
       (ticket: TTunnelTicket | null) => void
@@ -1490,7 +1663,7 @@ const createServerViews = (
         }
         // while it reconnects the ports stay open
         if (parsed.data === 'signed-out' || parsed.data === 'disconnected') {
-          tunnels.closeServer(server.id);
+          closeLocalPorts(server.id);
         }
         changed();
       }
@@ -1522,7 +1695,7 @@ const createServerViews = (
         applyBackgroundThrottling(server.id);
 
         clearServerHotkeys(server.id);
-        tunnels.closeServer(server.id);
+        closeLocalPorts(server.id);
         changed();
       }
     );
@@ -1596,7 +1769,7 @@ const createServerViews = (
 
         stopSystemAudio(server.id);
         clearServerHotkeys(server.id);
-        tunnels.closeServer(server.id);
+        closeLocalPorts(server.id);
         changed();
       }
     );
@@ -1685,7 +1858,7 @@ const createServerViews = (
     view.webContents.on('destroyed', () => {
       stopSystemAudio(server.id);
       clearServerHotkeys(server.id);
-      tunnels.closeServer(server.id);
+      closeLocalPorts(server.id);
     });
 
     let quickBindingSignature = '';
@@ -2285,7 +2458,10 @@ const createServerViews = (
     getSettingsPaneIds,
     getTunnels: tunnels.getAll,
     closeTunnel: (key: TTunnelKey) => tunnels.close(key),
-    closeTunnels: tunnels.closeServer
+    closeTunnels: tunnels.closeServer,
+    getSharedServices: sharedServices.getAll,
+    endSharedService: sharedServices.end,
+    disconnectSharedServices: sharedServices.disconnectServer
   };
 };
 

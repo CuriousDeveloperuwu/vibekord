@@ -24,7 +24,11 @@ export default defineConfig({
         input: {
           index: path.resolve(__dirname, 'src/preload/index.ts'),
           'server-view': path.resolve(__dirname, 'src/preload/server-view.ts'),
-          performance: path.resolve(__dirname, 'src/preload/performance.ts')
+          performance: path.resolve(__dirname, 'src/preload/performance.ts'),
+          'share-service': path.resolve(
+            __dirname,
+            'src/preload/share-service.ts'
+          )
         },
         output: { format: 'cjs', entryFileNames: '[name].js' }
       }
@@ -36,7 +40,11 @@ export default defineConfig({
       rollupOptions: {
         input: {
           index: path.resolve(__dirname, 'src/renderer/index.html'),
-          performance: path.resolve(__dirname, 'src/renderer/performance.html')
+          performance: path.resolve(__dirname, 'src/renderer/performance.html'),
+          'share-service': path.resolve(
+            __dirname,
+            'src/renderer/share-service.html'
+          )
         }
       }
     },

@@ -54,7 +54,15 @@ enum BridgeChannel {
   OPEN_TUNNEL = 'tunnels:open',
   CLOSE_TUNNEL = 'tunnels:close',
   TUNNELS_CHANGED = 'tunnels:changed',
-  TUNNEL_TICKET = 'tunnels:ticket'
+  TUNNEL_TICKET = 'tunnels:ticket',
+  OPEN_SHARE_SERVICE = 'shared-services:open-share',
+  STOP_SHARED_SERVICE = 'shared-services:stop',
+  SYNC_SHARED_SERVICES = 'shared-services:sync',
+  JOIN_SHARED_SERVICE = 'shared-services:join',
+  CONNECT_SHARED_SERVICE = 'shared-services:connect',
+  DISCONNECT_SHARED_SERVICE = 'shared-services:disconnect',
+  SHARED_SERVICE_CONNECTIONS_CHANGED = 'shared-services:connections-changed',
+  SHARED_SERVICE_REQUEST = 'shared-services:request'
 }
 
 export { BridgeChannel };

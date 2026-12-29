@@ -55,6 +55,7 @@ const createFakeViews = () => {
       exceptId?: string;
     }[],
     closedTunnels: [] as string[],
+    disconnectedServices: [] as string[],
     dirty: false,
     settingsPanes: [] as { id: string | null; visible: boolean }[]
   };
@@ -91,6 +92,9 @@ const createFakeViews = () => {
     getSettingsPaneIds: () => [],
     getTunnels: () => [],
     closeTunnels: (id: string) => calls.closedTunnels.push(id),
+    getSharedServices: () => [],
+    disconnectSharedServices: (id: string) =>
+      calls.disconnectedServices.push(id),
     setClientPreferences: (
       preferences: TClientPreferences,
       exceptId?: string
@@ -193,6 +197,46 @@ describe('server controller', () => {
     expect(controller.getState().settingsOpen).toBe(false);
   });
 
+  test('shared services keep their address until the server is revoked', async () => {
+    const { controller, calls } = create();
+
+    await controller.add(startServer('one', 'One'));
+
+    const key = {
+      serverId: 'one',
+      userId: 7,
+      name: 'Minecraft',
+      ports: [{ protocol: 'tcp' as const, port: 25565 }]
+    };
+    const other = { ...key, userId: 8 };
+    const unrelated = {
+      ...key,
+      ports: [{ protocol: 'udp' as const, port: 25565 }]
+    };
+
+    controller.allowSharedServices('unknown');
+    controller.allowSharedServices('one');
+    controller.rememberSharedServiceAddress(key, '127.0.0.2');
+
+    // as after a restart
+    const { controller: reopened } = create();
+
+    expect(reopened.areSharedServicesAllowed('one')).toBe(true);
+    expect(reopened.areSharedServicesAllowed('unknown')).toBe(false);
+    expect(reopened.getSharedServiceAddress(key)).toBe('127.0.0.2');
+    expect(reopened.getSharedServiceAddress(other)).toBeUndefined();
+    expect([...reopened.getReservedServiceAddresses(other)]).toEqual([
+      '127.0.0.2'
+    ]);
+    expect(reopened.getReservedServiceAddresses(unrelated).size).toBe(0);
+
+    controller.revokeSharedServices('one');
+
+    expect(calls.disconnectedServices).toEqual(['one']);
+    expect(controller.areSharedServicesAllowed('one')).toBe(false);
+    expect(controller.getSharedServiceAddress(key)).toBeUndefined();
+  });
+
   test('a first start exposes desktop settings without any servers', () => {
     const { controller } = create();
 
@@ -215,7 +259,9 @@ describe('server controller', () => {
       settingsPaneIds: [],
       allowedLinkSchemes: [],
       tunnelAllowedIds: [],
-      tunnels: []
+      tunnels: [],
+      sharedServicesAllowedIds: [],
+      sharedServices: []
     });
   });
 

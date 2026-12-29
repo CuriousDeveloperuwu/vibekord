@@ -1,0 +1,268 @@
+import {
+  isSameSharedServicePort,
+  SHARED_SERVICE_MAX_NAME_LENGTH,
+  SHARED_SERVICE_MAX_PORTS,
+  SHARED_SERVICE_MIN_PORT,
+  type TSharedServicePort
+} from '@sharkord/shared';
+import { execFile } from 'node:child_process';
+import { readdir, readFile, readlink } from 'node:fs/promises';
+import path from 'node:path';
+import { promisify } from 'node:util';
+import type { TServiceCandidate } from '../../shared/types';
+import { KNOWN_SERVICES } from './known-services';
+
+const run = promisify(execFile);
+const RUN_OPTIONS = {
+  timeout: 10_000,
+  maxBuffer: 16 * 1024 * 1024,
+  windowsHide: true
+};
+
+// udp ports above this belong to programs that connect somewhere, not to servers
+const FIRST_TEMPORARY_PORT = 32_768;
+const LINUX_LISTENING = '0A';
+const LINUX_UNCONNECTED = '07';
+// as linux writes them: any address and the loopback one, for ipv4 and ipv6
+const LINUX_LOCAL_ADDRESSES = [
+  '00000000',
+  '0100007F',
+  '00000000000000000000000000000000',
+  '0000000000000000FFFF00000100007F'
+];
+const LOCAL_ADDRESSES = ['0.0.0.0', '127.0.0.1', '*', '[::]'];
+
+type TOpenPort = TSharedServicePort & { pid: number; process: string };
+
+const splitAddress = (value: string) => {
+  const at = value.lastIndexOf(':');
+
+  return { address: value.slice(0, at), port: Number(value.slice(at + 1)) };
+};
+
+const parseLinuxSockets = (
+  table: string,
+  protocol: TSharedServicePort['protocol']
+) => {
+  const wanted = protocol === 'tcp' ? LINUX_LISTENING : LINUX_UNCONNECTED;
+
+  return table
+    .split('\n')
+    .slice(1)
+    .flatMap((line) => {
+      const columns = line.trim().split(/\s+/);
+      const [address = '', port = ''] = (columns[1] ?? '').split(':');
+      const inode = columns[9];
+
+      if (columns[3] !== wanted || !inode) return [];
+      if (!LINUX_LOCAL_ADDRESSES.includes(address)) return [];
+
+      return [{ protocol, port: parseInt(port, 16), inode }];
+    });
+};
+
+const readLinuxPorts = async (): Promise<TOpenPort[]> => {
+  const tables = await Promise.all(
+    (['tcp', 'tcp6', 'udp', 'udp6'] as const).map(async (name) => {
+      const table = await readFile(`/proc/net/${name}`, 'utf8').catch(() => '');
+
+      return parseLinuxSockets(table, name.startsWith('tcp') ? 'tcp' : 'udp');
+    })
+  );
+  const sockets = new Map(tables.flat().map((entry) => [entry.inode, entry]));
+  const entries = await readdir('/proc');
+  const pids = entries.filter((entry) => /^\d+$/.test(entry));
+
+  const found = await Promise.all(
+    pids.map(async (pid) => {
+      // the processes of other users cannot be read, and nobody could share them
+      const files = await readdir(`/proc/${pid}/fd`).catch(() => []);
+      const targets = await Promise.all(
+        files.map((file) => readlink(`/proc/${pid}/fd/${file}`).catch(() => ''))
+      );
+      const own = targets.flatMap((target) => {
+        const [, inode = ''] = /^socket:\[(\d+)\]$/.exec(target) ?? [];
+        const socket = sockets.get(inode);
+
+        return socket ? [socket] : [];
+      });
+
+      if (own.length === 0) return [];
+
+      const name = await readFile(`/proc/${pid}/comm`, 'utf8').catch(() => '');
+
+      return own.map(({ protocol, port }) => ({
+        protocol,
+        port,
+        pid: Number(pid),
+        process: name.trim()
+      }));
+    })
+  );
+
+  return found.flat();
+};
+
+// the state is translated, but a listening socket has no other side
+const parseWindowsPorts = (netstat: string, tasklist: string): TOpenPort[] => {
+  const names = new Map(
+    tasklist.split(/\r?\n/).flatMap((line) => {
+      const [, name, pid] = /^"([^"]*)","(\d+)"/.exec(line) ?? [];
+
+      return name && pid
+        ? [[Number(pid), name.replace(/\.exe$/i, '')] as const]
+        : [];
+    })
+  );
+
+  return netstat.split(/\r?\n/).flatMap((line) => {
+    const columns = line.trim().split(/\s+/);
+    const [type = '', local = '', remote = ''] = columns;
+    const pid = Number(columns.at(-1));
+    const { address, port } = splitAddress(local);
+    const isTcp = type === 'TCP' && /^(0\.0\.0\.0|\[::\]):0$/.test(remote);
+    const isUdp = type === 'UDP' && remote === '*:*';
+
+    if (!isTcp && !isUdp) return [];
+    if (!LOCAL_ADDRESSES.includes(address)) return [];
+
+    return [
+      {
+        protocol: isTcp ? ('tcp' as const) : ('udp' as const),
+        port,
+        pid,
+        process: names.get(pid) ?? ''
+      }
+    ];
+  });
+};
+
+const readWindowsPorts = async () => {
+  const folder = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32');
+  const [netstat, tasklist] = await Promise.all([
+    run(path.join(folder, 'netstat.exe'), ['-ano'], RUN_OPTIONS),
+    run(path.join(folder, 'tasklist.exe'), ['/fo', 'csv', '/nh'], RUN_OPTIONS)
+  ]);
+
+  return parseWindowsPorts(netstat.stdout, tasklist.stdout);
+};
+
+// one field per line: p is the process, c its name, P the protocol and n the address
+const parseMacPorts = (output: string): TOpenPort[] => {
+  const ports: TOpenPort[] = [];
+  let pid = 0;
+  let name = '';
+  let protocol = '';
+
+  for (const line of output.split('\n')) {
+    const value = line.slice(1);
+
+    if (line.startsWith('p')) pid = Number(value);
+    else if (line.startsWith('c')) name = value;
+    else if (line.startsWith('P')) protocol = value.toLowerCase();
+    else if (line.startsWith('n')) {
+      const { address, port } = splitAddress(value);
+
+      if (value.includes('->') || !LOCAL_ADDRESSES.includes(address)) continue;
+
+      if (protocol === 'tcp' || protocol === 'udp') {
+        ports.push({ protocol, port, pid, process: name });
+      }
+    }
+  }
+
+  return ports;
+};
+
+const readMacPorts = async () => {
+  const { stdout } = await run(
+    '/usr/sbin/lsof',
+    ['-nP', '-iTCP', '-sTCP:LISTEN', '-iUDP', '-F', 'pcPn'],
+    RUN_OPTIONS
+  );
+
+  return parseMacPorts(stdout);
+};
+
+const readOpenPorts = async (): Promise<TOpenPort[]> => {
+  if (process.platform === 'linux') return readLinuxPorts();
+  if (process.platform === 'win32') return readWindowsPorts();
+  if (process.platform === 'darwin') return readMacPorts();
+
+  return [];
+};
+
+/** groups what is open by program, with the known games first */
+const getCandidates = (
+  openPorts: TOpenPort[],
+  ownPids: ReadonlySet<number>
+): TServiceCandidate[] => {
+  const isKnownPort = (port: TSharedServicePort) =>
+    KNOWN_SERVICES.some(({ ports }) =>
+      ports.some((known) => isSameSharedServicePort(known, port))
+    );
+  const byPid = new Map<number, TOpenPort[]>();
+
+  for (const entry of openPorts) {
+    const { protocol, port, pid } = entry;
+    const isTemporary = protocol === 'udp' && port >= FIRST_TEMPORARY_PORT;
+
+    if (!Number.isInteger(port) || port < SHARED_SERVICE_MIN_PORT) continue;
+    if (ownPids.has(pid) || (isTemporary && !isKnownPort(entry))) continue;
+
+    const others = byPid.get(pid) ?? [];
+    const isListed = others.some((other) =>
+      isSameSharedServicePort(other, entry)
+    );
+
+    // the same port for ipv4 and ipv6
+    if (!isListed) byPid.set(pid, [...others, entry]);
+  }
+
+  const candidates = [...byPid.values()].map((entries) => {
+    const known = KNOWN_SERVICES.find(({ ports: [first] }) =>
+      entries.some((entry) => first && isSameSharedServicePort(entry, first))
+    );
+    const process = entries[0]?.process ?? '';
+    const ports = entries
+      .map(({ protocol, port }) => ({
+        protocol,
+        port,
+        // everything else could be a remote console, so the person has to pick it
+        isSuggested: !!known?.ports.some((entry) =>
+          isSameSharedServicePort(entry, { protocol, port })
+        )
+      }))
+      .sort(
+        (a, b) =>
+          Number(b.isSuggested) - Number(a.isSuggested) || a.port - b.port
+      )
+      .slice(0, SHARED_SERVICE_MAX_PORTS);
+
+    return {
+      name: (known?.name ?? process).slice(0, SHARED_SERVICE_MAX_NAME_LENGTH),
+      process,
+      isKnown: !!known,
+      ports
+    };
+  });
+
+  return candidates.sort(
+    (a, b) =>
+      Number(b.isKnown) - Number(a.isKnown) || a.name.localeCompare(b.name)
+  );
+};
+
+/** reads what the system lists. nothing is probed, and nothing leaves this computer */
+const detectServices = async (ownPids: ReadonlySet<number>) =>
+  getCandidates(await readOpenPorts(), ownPids);
+
+export {
+  detectServices,
+  getCandidates,
+  parseLinuxSockets,
+  parseMacPorts,
+  parseWindowsPorts,
+  readOpenPorts
+};
+export type { TOpenPort };

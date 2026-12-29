@@ -126,6 +126,32 @@
     "allow": "İzin Ver",
     "deny": "Reddet"
   },
+  "sharedServiceDialog": {
+    "title": "{{name}} paylaşılan hizmetleri açabilsin mi?",
+    "message": "{{user}} tarafından paylaşılan \"{{service}}\" hizmetine bağlanıyorsunuz.\n\nSunucu: {{address}}\nBu bilgisayardaki portlar: {{ports}}\n\nYalnızca güvendiğiniz kişilerin hizmetlerine bağlanın. İzin verirseniz bu sunucu için tekrar sorulmaz.",
+    "allow": "İzin ver",
+    "deny": "Reddet"
+  },
+  "shareService": {
+    "title": "Hizmet paylaş",
+    "heading": "{{name}} üzerinde hizmet paylaş",
+    "description": "Başkaları bu bilgisayardaki bir programa, örneğin oyun sunucunuza bağlanabilir. Bu listeyi yalnızca siz görürsünüz.",
+    "running": "Bu bilgisayarda çalışanlar",
+    "refresh": "Yenile",
+    "nothingFound": "Çalışan program bulunamadı. Portu kendiniz ekleyebilirsiniz.",
+    "name": "Ad",
+    "ports": "Portlar",
+    "portsDescription": "Yalnızca bildiğiniz portları paylaşın. Uzaktan yönetim portu, programın kontrolünü başkalarına verir.",
+    "protocol": "Protokol",
+    "port": "Port",
+    "addPort": "Ekle",
+    "everyone": "Erişimi olan herkes",
+    "everyoneDescription": "Bu sunucuda paylaşılan hizmetleri kullanabilen herkes katılabilir.",
+    "searchUsers": "Kullanıcı ara",
+    "localAddressHint": "Program, katılan herkesi bu bilgisayardaymış gibi görür. IP adresi yasakları herkesi etkiler.",
+    "share": "Paylaş",
+    "failed": "Hizmet paylaşılamadı. Lütfen tekrar deneyin."
+  },
   "externalLinkDialog": {
     "title": "Harici bir uygulama açılsın mı?",
     "message": "Bu bağlantı bilgisayarınızda bir uygulama açacak:\n\n{{url}}\n\nYalnızca bu bağlantının kaynağına güveniyorsanız devam edin.",
@@ -316,7 +342,15 @@
     "revokeTunnels": "Geri al",
     "closeTunnel": "Kapat",
     "tunnelConnections": "Bağlantılar: {{count}}",
-    "tunnelUsualPort": "{{port}} bağlantı noktasını başka bir program kullanıyor. Boşalana kadar farklı bir bağlantı noktası açık."
+    "tunnelUsualPort": "{{port}} bağlantı noktasını başka bir program kullanıyor. Boşalana kadar farklı bir bağlantı noktası açık.",
+    "sharedServices": "Paylaşılan hizmetler",
+    "sharedServicesDescription": "Bir sunucudaki kullanıcıların birbirleriyle paylaştığı oyunlar ve diğer programlar.",
+    "noSharedServices": "Paylaşılan veya bağlı bir şey yok.",
+    "revokeSharedServices": "İzni kaldır",
+    "stopSharedService": "Paylaşımı durdur",
+    "disconnectSharedService": "Bağlantıyı kes",
+    "sharedByYou": "Siz paylaşıyorsunuz. Bağlantılar: {{count}}",
+    "sharedServiceAddress": "{{address}} adresinden erişilebilir"
   },
   "updateDialog": {
     "title": "Güncelleme hazır",

@@ -12,6 +12,10 @@ import {
 import { closeTunnelCall, registerCloseTunnel } from './close-tunnel';
 import { downloadUpdateCall, registerDownloadUpdate } from './download-update';
 import {
+  endSharedServiceCall,
+  registerEndSharedService
+} from './end-shared-service';
+import {
   exportDiagnosticsCall,
   registerExportDiagnostics
 } from './export-diagnostics';
@@ -36,6 +40,10 @@ import {
   registerRevokeLinkScheme,
   revokeLinkSchemeCall
 } from './revoke-link-scheme';
+import {
+  registerRevokeSharedServices,
+  revokeSharedServicesCall
+} from './revoke-shared-services';
 import { registerRevokeTunnels, revokeTunnelsCall } from './revoke-tunnels';
 import { registerSelectServer, selectServerCall } from './select-server';
 import { isTrustedShellUrl } from './sender-trust';
@@ -75,6 +83,8 @@ const IPC_ROUTES = [
   [revokeLinkSchemeCall, registerRevokeLinkScheme],
   [revokeTunnelsCall, registerRevokeTunnels],
   [closeTunnelCall, registerCloseTunnel],
+  [revokeSharedServicesCall, registerRevokeSharedServices],
+  [endSharedServiceCall, registerEndSharedService],
   [setAddingCall, registerSetAdding],
   [setOverlayCall, registerSetOverlay],
   [setRailHiddenCall, registerSetRailHidden],

@@ -98,7 +98,9 @@ const App = memo(() => {
     statuses,
     allowedLinkSchemes,
     tunnelAllowedIds,
-    tunnels
+    tunnels,
+    sharedServicesAllowedIds,
+    sharedServices
   } = state;
   const hasServers = servers.length > 0;
   const showForm = !settingsOpen && (adding || !hasServers);
@@ -140,6 +142,8 @@ const App = memo(() => {
             allowedLinkSchemes={allowedLinkSchemes}
             tunnelAllowedIds={tunnelAllowedIds}
             tunnels={tunnels}
+            sharedServicesAllowedIds={sharedServicesAllowedIds}
+            sharedServices={sharedServices}
             tab={settingsTab}
             selectedServerId={selectedId}
             settingsMode={settingsMode}

@@ -4,6 +4,11 @@ import type {
 } from './client-preferences';
 import type { TAppNotification, TNotificationTarget } from './notifications';
 import type { TPluginTunnelInfo } from './plugins/tunnels';
+import type {
+  TSharedServiceJoin,
+  TSharedServiceOffer,
+  TSharedServicePort
+} from './shared-services';
 
 export type TNativePreviewPacket = {
   captureId: string;
@@ -145,6 +150,47 @@ export type TDesktopTunnel = {
 
 export type TDesktopTunnelTicket = { ticket: string; token: string };
 
+export type TDesktopSharedServiceUser = { id: number; name: string };
+
+export type TDesktopSharedServiceTarget = {
+  serviceId: string;
+  userId: number;
+  userName: string;
+  name: string;
+  ports: TSharedServicePort[];
+};
+
+/** a service of somebody else that programs on this computer can reach right now */
+export type TDesktopSharedServiceConnection = {
+  serviceId: string;
+  address: string;
+};
+
+export const DESKTOP_SHARED_SERVICE_RESULTS = [
+  'connected',
+  'denied',
+  'ports-taken',
+  'unreachable'
+] as const;
+
+export type TDesktopSharedServiceResult =
+  (typeof DESKTOP_SHARED_SERVICE_RESULTS)[number];
+
+/** what the app needs from the server. only the page is signed in, so it asks */
+export type TDesktopSharedServiceRequest =
+  | { type: 'share'; offer: TSharedServiceOffer }
+  | { type: 'stop'; serviceId: string }
+  | { type: 'connect'; serviceId: string }
+  | { type: 'join'; connectionId: string };
+
+export type TDesktopSharedServiceAnswer = {
+  // of the new service or connection
+  id?: string;
+  ticket?: string;
+  token?: string;
+  error?: string;
+};
+
 export type TDesktopBridge = {
   // null when the user does not allow it. the ports are kept by the app
   openTunnel?: (
@@ -152,6 +198,24 @@ export type TDesktopBridge = {
   ) => Promise<TDesktopTunnel | null>;
   closeTunnel?: (pluginId: string, tunnelId: string) => Promise<void>;
   onTunnels?: (listener: (tunnels: TDesktopTunnel[]) => void) => () => void;
+  // the person decides in a window of the app what is shared
+  openShareService?: (users: TDesktopSharedServiceUser[]) => Promise<void>;
+  stopSharedService?: (serviceId: string) => Promise<void>;
+  // the services the server still knows from this login, the app ends all others
+  syncSharedServices?: (serviceIds: string[]) => void;
+  joinSharedService?: (join: TSharedServiceJoin) => void;
+  connectSharedService?: (
+    target: TDesktopSharedServiceTarget
+  ) => Promise<TDesktopSharedServiceResult>;
+  disconnectSharedService?: (serviceId: string) => Promise<void>;
+  onSharedServiceConnections?: (
+    listener: (connections: TDesktopSharedServiceConnection[]) => void
+  ) => () => void;
+  onSharedServiceRequest?: (
+    listener: (
+      request: TDesktopSharedServiceRequest
+    ) => Promise<TDesktopSharedServiceAnswer>
+  ) => () => void;
   // asked for every connection of a local program
   onTunnelTicketRequest?: (
     listener: (

@@ -126,6 +126,32 @@
     "allow": "Permitir",
     "deny": "Denegar"
   },
+  "sharedServiceDialog": {
+    "title": "¿Permitir que {{name}} abra servicios compartidos?",
+    "message": "Te estás conectando a \"{{service}}\", que comparte {{user}}.\n\nServidor: {{address}}\nPuertos en este ordenador: {{ports}}\n\nConéctate solo a servicios de personas en las que confíes. Si lo permites, no se te volverá a preguntar para este servidor.",
+    "allow": "Permitir",
+    "deny": "Denegar"
+  },
+  "shareService": {
+    "title": "Compartir un servicio",
+    "heading": "Compartir un servicio en {{name}}",
+    "description": "Otros pueden conectarse a un programa de este ordenador, por ejemplo tu servidor de juego. Solo tú ves esta lista.",
+    "running": "En ejecución en este ordenador",
+    "refresh": "Actualizar",
+    "nothingFound": "No se encontraron programas en ejecución. Puedes añadir el puerto tú mismo.",
+    "name": "Nombre",
+    "ports": "Puertos",
+    "portsDescription": "Comparte solo puertos que conozcas. Un puerto de control remoto da a otros el control del programa.",
+    "protocol": "Protocolo",
+    "port": "Puerto",
+    "addPort": "Añadir",
+    "everyone": "Todos los que tengan acceso",
+    "everyoneDescription": "Puede entrar cualquiera que pueda usar servicios compartidos en este servidor.",
+    "searchUsers": "Buscar usuarios",
+    "localAddressHint": "Para el programa, todos los que entran parecen estar en este ordenador. Los bloqueos por dirección IP afectan a todos.",
+    "share": "Compartir",
+    "failed": "No se pudo compartir el servicio. Inténtalo de nuevo."
+  },
   "externalLinkDialog": {
     "title": "¿Abrir una aplicación externa?",
     "message": "Este enlace abrirá una aplicación en tu equipo:\n\n{{url}}\n\nContinúa solo si confías en el origen de este enlace.",
@@ -316,7 +342,15 @@
     "revokeTunnels": "Revocar",
     "closeTunnel": "Cerrar",
     "tunnelConnections": "Conexiones: {{count}}",
-    "tunnelUsualPort": "Otro programa usa el puerto {{port}}. Se usa otro puerto hasta que quede libre."
+    "tunnelUsualPort": "Otro programa usa el puerto {{port}}. Se usa otro puerto hasta que quede libre.",
+    "sharedServices": "Servicios compartidos",
+    "sharedServicesDescription": "Juegos y otros programas que los usuarios de un servidor comparten entre sí.",
+    "noSharedServices": "No hay nada compartido ni conectado.",
+    "revokeSharedServices": "Revocar",
+    "stopSharedService": "Dejar de compartir",
+    "disconnectSharedService": "Desconectar",
+    "sharedByYou": "Compartido por ti. Conexiones: {{count}}",
+    "sharedServiceAddress": "Disponible en {{address}}"
   },
   "updateDialog": {
     "title": "Actualización lista",

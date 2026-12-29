@@ -126,6 +126,32 @@
     "allow": "Autoriser",
     "deny": "Refuser"
   },
+  "sharedServiceDialog": {
+    "title": "Autoriser {{name}} à ouvrir des services partagés ?",
+    "message": "Vous vous connectez à « {{service}} », partagé par {{user}}.\n\nServeur : {{address}}\nPorts sur cet ordinateur : {{ports}}\n\nNe vous connectez qu'aux services de personnes de confiance. Si vous acceptez, la question ne sera plus posée pour ce serveur.",
+    "allow": "Autoriser",
+    "deny": "Refuser"
+  },
+  "shareService": {
+    "title": "Partager un service",
+    "heading": "Partager un service sur {{name}}",
+    "description": "D'autres peuvent se connecter à un programme de cet ordinateur, par exemple votre serveur de jeu. Vous seul voyez cette liste.",
+    "running": "En cours d'exécution sur cet ordinateur",
+    "refresh": "Actualiser",
+    "nothingFound": "Aucun programme en cours d'exécution trouvé. Vous pouvez ajouter le port vous-même.",
+    "name": "Nom",
+    "ports": "Ports",
+    "portsDescription": "Ne partagez que des ports que vous connaissez. Un port de contrôle à distance donne aux autres le contrôle du programme.",
+    "protocol": "Protocole",
+    "port": "Port",
+    "addPort": "Ajouter",
+    "everyone": "Toutes les personnes autorisées",
+    "everyoneDescription": "Toute personne autorisée à utiliser les services partagés sur ce serveur peut rejoindre.",
+    "searchUsers": "Rechercher des utilisateurs",
+    "localAddressHint": "Pour le programme, chaque personne connectée semble être sur cet ordinateur. Les bannissements par adresse IP touchent tout le monde.",
+    "share": "Partager",
+    "failed": "Impossible de partager le service. Veuillez réessayer."
+  },
   "externalLinkDialog": {
     "title": "Ouvrir une application externe ?",
     "message": "Ce lien va ouvrir une application sur votre ordinateur :\n\n{{url}}\n\nNe continuez que si vous faites confiance à la provenance de ce lien.",
@@ -316,7 +342,15 @@
     "revokeTunnels": "Révoquer",
     "closeTunnel": "Fermer",
     "tunnelConnections": "Connexions : {{count}}",
-    "tunnelUsualPort": "Un autre programme utilise le port {{port}}. Un autre port est ouvert en attendant qu'il se libère."
+    "tunnelUsualPort": "Un autre programme utilise le port {{port}}. Un autre port est ouvert en attendant qu'il se libère.",
+    "sharedServices": "Services partagés",
+    "sharedServicesDescription": "Jeux et autres programmes que les utilisateurs d'un serveur partagent entre eux.",
+    "noSharedServices": "Rien n'est partagé ni connecté.",
+    "revokeSharedServices": "Révoquer",
+    "stopSharedService": "Arrêter le partage",
+    "disconnectSharedService": "Se déconnecter",
+    "sharedByYou": "Partagé par vous. Connexions : {{count}}",
+    "sharedServiceAddress": "Accessible à {{address}}"
   },
   "updateDialog": {
     "title": "Mise à jour prête",

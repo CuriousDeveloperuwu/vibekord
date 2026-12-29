@@ -100,6 +100,7 @@ const startStream = async (baseURL: string) => {
     .click();
 
   return {
+    sender,
     receiver,
     close: async () => {
       await sending.close();
@@ -111,11 +112,12 @@ const startStream = async (baseURL: string) => {
 test.describe('watching a stream', () => {
   test.setTimeout(120_000);
 
+  let sender: Page;
   let receiver: Page;
   let close: (() => Promise<void>) | undefined;
 
   test.beforeEach(async ({ baseURL }) => {
-    ({ receiver, close } = await startStream(baseURL!));
+    ({ sender, receiver, close } = await startStream(baseURL!));
   });
 
   test.afterEach(() => close?.());
@@ -175,25 +177,28 @@ test.describe('watching a stream', () => {
     await expectToKeepPlaying(cardVideo(), receiver);
   });
 
-  test('goes on next to a plugin in a window of its own', async () => {
+  test('goes on while the sender has voice and a plugin in windows', async () => {
     const [voice] = await Promise.all([
-      receiver.context().waitForEvent('page'),
-      receiver
+      sender.context().waitForEvent('page'),
+      sender
         .getByRole('button', { name: 'Open voice in its own window' })
         .click()
     ]);
-    const video = voice.locator('[class~="group/screen-share-card"] video');
 
-    await receiver.getByRole('button', { name: 'Board', exact: true }).click();
+    await sender.getByRole('button', { name: 'Board', exact: true }).click();
 
     const [plugin] = await Promise.all([
-      receiver.context().waitForEvent('page'),
-      receiver.getByRole('button', { name: 'Open in its own window' }).click()
+      sender.context().waitForEvent('page'),
+      sender
+        .getByRole('button', { name: 'Open in its own window', exact: true })
+        .click()
     ]);
 
     await plugin.getByRole('button', { name: 'Add point' }).click();
     await expect(plugin.getByTestId('board-count')).toHaveText('1');
-    await expectToKeepPlaying(video, voice);
+    await expect(voice.locator('[data-card-id]')).toHaveCount(3);
+    await expectToKeepPlaying(cardVideo(), receiver);
+    expect(voice.isClosed()).toBe(false);
   });
 
   test('has the controls of the voice channel in its own window', async () => {

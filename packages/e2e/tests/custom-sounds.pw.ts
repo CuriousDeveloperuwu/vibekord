@@ -43,9 +43,19 @@ test('custom notification audio is previewable, persists locally and can be rese
     'played'
   );
 
+  // only sounds of your own have a volume, each one its own
+  const volume = () => dialog.getByRole('slider');
+  await expect(volume()).toHaveCount(1);
+  await expect(volume()).toHaveAttribute('aria-valuenow', '100');
+  await volume().press('ArrowLeft');
+  await volume().press('ArrowLeft');
+  await expect(event().getByText('90%')).toBeVisible();
+
   await loginAs(page, 'testowner', 'password123');
   dialog = await openSoundSettings(page);
   await expect(event().getByText('notification.wav')).toBeVisible();
+  await expect(volume()).toHaveAttribute('aria-valuenow', '90');
   await event().getByRole('button', { name: 'Reset', exact: true }).click();
   await expect(event().getByText('Default sound')).toBeVisible();
+  await expect(volume()).toHaveCount(0);
 });

@@ -199,5 +199,7 @@
   "pluginVersionInstallBtn": "Install v{{version}}",
   "pluginVersionPick": "Select a version",
   "resetCodeTitle": "Password Reset Code",
-  "resetCodeDesc": "Share this code privately with {{name}}. They can use it once under \"Forgot password?\" on the login screen until {{time}}."
+  "resetCodeDesc": "Share this code privately with {{name}}. They can use it once under \"Forgot password?\" on the login screen until {{time}}.",
+  "customSoundVolume": "Volume: {{sound}}",
+  "customSoundVolumeError": "Could not save the volume."
 }

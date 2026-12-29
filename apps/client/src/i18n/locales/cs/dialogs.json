@@ -199,5 +199,7 @@
   "pluginVersionInstallBtn": "Nainstalovat v{{version}}",
   "pluginVersionPick": "Vyberte verzi",
   "resetCodeTitle": "Kód pro obnovení hesla",
-  "resetCodeDesc": "Sdílejte tento kód soukromě s {{name}}. Může ho jednou použít v části „Zapomněli jste heslo?“ na přihlašovací obrazovce do {{time}}."
+  "resetCodeDesc": "Sdílejte tento kód soukromě s {{name}}. Může ho jednou použít v části „Zapomněli jste heslo?“ na přihlašovací obrazovce do {{time}}.",
+  "customSoundVolume": "Hlasitost: {{sound}}",
+  "customSoundVolumeError": "Hlasitost se nepodařilo uložit."
 }

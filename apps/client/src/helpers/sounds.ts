@@ -9,6 +9,7 @@ import {
   getCustomSound,
   inspectSoundDuration,
   saveCustomSound,
+  soundVolume,
   validSoundDuration,
   validSoundSize
 } from './custom-sounds';
@@ -534,7 +535,7 @@ const playCustomSound = async (ctx: AudioContext, type: SoundType) => {
   const source = ctx.createBufferSource();
   const gain = ctx.createGain();
   source.buffer = buffer;
-  gain.gain.value = customSoundGain(buffer);
+  gain.gain.value = customSoundGain(buffer) * (soundVolume(sound.volume) / 100);
   source.connect(gain).connect(ctx.destination);
   source.onended = () => {
     source.disconnect();

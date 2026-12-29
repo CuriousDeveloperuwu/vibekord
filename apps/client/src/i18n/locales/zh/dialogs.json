@@ -199,5 +199,7 @@
   "pluginVersionInstallBtn": "安装 v{{version}}",
   "pluginVersionPick": "选择一个版本",
   "resetCodeTitle": "密码重置码",
-  "resetCodeDesc": "请私下将此代码分享给 {{name}}。对方可以在 {{time}} 之前在登录界面的“忘记密码？”中使用一次。"
+  "resetCodeDesc": "请私下将此代码分享给 {{name}}。对方可以在 {{time}} 之前在登录界面的“忘记密码？”中使用一次。",
+  "customSoundVolume": "音量：{{sound}}",
+  "customSoundVolumeError": "无法保存音量。"
 }

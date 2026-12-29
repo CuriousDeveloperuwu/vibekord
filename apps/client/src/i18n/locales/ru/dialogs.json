@@ -199,5 +199,7 @@
   "pluginVersionInstallBtn": "Установить v{{version}}",
   "pluginVersionPick": "Выберите версию",
   "resetCodeTitle": "Код сброса пароля",
-  "resetCodeDesc": "Передайте этот код лично {{name}}. Его можно использовать один раз через «Забыли пароль?» на экране входа до {{time}}."
+  "resetCodeDesc": "Передайте этот код лично {{name}}. Его можно использовать один раз через «Забыли пароль?» на экране входа до {{time}}.",
+  "customSoundVolume": "Громкость: {{sound}}",
+  "customSoundVolumeError": "Не удалось сохранить громкость."
 }

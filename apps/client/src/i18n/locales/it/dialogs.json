@@ -199,5 +199,7 @@
   "pluginVersionInstallBtn": "Installa v{{version}}",
   "pluginVersionPick": "Seleziona una versione",
   "resetCodeTitle": "Codice di reimpostazione password",
-  "resetCodeDesc": "Condividi questo codice in privato con {{name}}. Potrà usarlo una volta da \"Password dimenticata?\" nella schermata di accesso fino alle {{time}}."
+  "resetCodeDesc": "Condividi questo codice in privato con {{name}}. Potrà usarlo una volta da \"Password dimenticata?\" nella schermata di accesso fino alle {{time}}.",
+  "customSoundVolume": "Volume: {{sound}}",
+  "customSoundVolumeError": "Impossibile salvare il volume."
 }

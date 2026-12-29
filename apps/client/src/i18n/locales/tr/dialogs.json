@@ -199,5 +199,7 @@
   "pluginVersionInstallBtn": "v{{version}} sürümünü yükle",
   "pluginVersionPick": "Bir sürüm seçin",
   "resetCodeTitle": "Şifre Sıfırlama Kodu",
-  "resetCodeDesc": "Bu kodu {{name}} ile özel olarak paylaşın. Giriş ekranındaki \"Şifrenizi mi unuttunuz?\" bölümünde {{time}} saatine kadar bir kez kullanılabilir."
+  "resetCodeDesc": "Bu kodu {{name}} ile özel olarak paylaşın. Giriş ekranındaki \"Şifrenizi mi unuttunuz?\" bölümünde {{time}} saatine kadar bir kez kullanılabilir.",
+  "customSoundVolume": "Ses düzeyi: {{sound}}",
+  "customSoundVolumeError": "Ses düzeyi kaydedilemedi."
 }

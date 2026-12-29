@@ -1,11 +1,18 @@
 import type { SoundType } from '@/features/server/types';
-import { getCustomSound, resetCustomSound } from '@/helpers/custom-sounds';
+import {
+  getCustomSound,
+  MAX_SOUND_VOLUME,
+  resetCustomSound,
+  setCustomSoundVolume,
+  soundVolume
+} from '@/helpers/custom-sounds';
 import { playSound, setCustomSound } from '@/helpers/sounds';
-import { Button } from '@sharkord/ui';
+import { Button, Slider } from '@sharkord/ui';
 import {
   memo,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ChangeEvent
@@ -17,13 +24,17 @@ const SoundRow = memo(({ sound }: { sound: SoundType }) => {
   const { t } = useTranslation('dialogs');
   const inputRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState<string>();
+  const [volume, setVolume] = useState(() => soundVolume(undefined));
   const [busy, setBusy] = useState(true);
 
   useEffect(() => {
     let current = true;
     getCustomSound(sound)
       .then((record) => {
-        if (current) setName(record?.name);
+        if (!current) return;
+
+        setName(record?.name);
+        setVolume(soundVolume(record?.volume));
       })
       .catch(() => {
         // the built-in notification is still available
@@ -47,10 +58,26 @@ const SoundRow = memo(({ sound }: { sound: SoundType }) => {
       try {
         await setCustomSound(sound, file);
         setName(file.name);
+        setVolume(soundVolume(undefined));
       } catch {
         toast.error(t('customSoundError'));
       } finally {
         setBusy(false);
+      }
+    },
+    [sound, t]
+  );
+  const changeVolume = useCallback(([next]: number[]) => {
+    if (next !== undefined) setVolume(next);
+  }, []);
+  const saveVolume = useCallback(
+    async ([next]: number[]) => {
+      if (next === undefined) return;
+
+      try {
+        await setCustomSoundVolume(sound, next);
+      } catch {
+        toast.error(t('customSoundVolumeError'));
       }
     },
     [sound, t]
@@ -66,6 +93,12 @@ const SoundRow = memo(({ sound }: { sound: SoundType }) => {
       setBusy(false);
     }
   }, [sound, t]);
+
+  const sliderValue = useMemo(() => [volume], [volume]);
+  const sliderLabels = useMemo(
+    () => [t('customSoundVolume', { sound: t(`soundEvent.${sound}`) })],
+    [sound, t]
+  );
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 py-2">
@@ -108,6 +141,25 @@ const SoundRow = memo(({ sound }: { sound: SoundType }) => {
           {t('customSoundReset')}
         </Button>
       </div>
+      {name && (
+        <div className="w-full">
+          <Slider
+            min={0}
+            max={MAX_SOUND_VOLUME}
+            step={5}
+            value={sliderValue}
+            disabled={busy}
+            onValueChange={changeVolume}
+            onValueCommit={saveVolume}
+            thumbLabels={sliderLabels}
+            rightSlot={
+              <span className="block w-10 text-right text-xs tabular-nums text-muted-foreground">
+                {volume}%
+              </span>
+            }
+          />
+        </div>
+      )}
     </div>
   );
 });

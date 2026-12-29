@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
   customSoundGain,
+  soundVolume,
   validSoundDuration,
   validSoundSize
 } from '../custom-sounds';
@@ -18,6 +19,15 @@ describe('custom notification sounds', () => {
     expect(validSoundDuration(0)).toBe(false);
     expect(validSoundDuration(10)).toBe(true);
     expect(validSoundDuration(10.01)).toBe(false);
+  });
+
+  test('keeps the volume in range and plays older sounds as before', () => {
+    expect(soundVolume(undefined)).toBe(100);
+    expect(soundVolume(NaN)).toBe(100);
+    expect(soundVolume(0)).toBe(0);
+    expect(soundVolume(35)).toBe(35);
+    expect(soundVolume(500)).toBe(200);
+    expect(soundVolume(-1)).toBe(0);
   });
 
   test('limits peak across both channels without amplifying quiet sounds', () => {

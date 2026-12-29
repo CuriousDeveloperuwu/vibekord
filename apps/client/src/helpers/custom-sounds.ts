@@ -3,12 +3,17 @@ import type { SoundType } from '@/features/server/types';
 const MAX_SOUND_BYTES = 2 * 1024 * 1024;
 const MAX_SOUND_SECONDS = 10;
 const SOUND_PEAK = 0.3;
+// in percent of the volume that matches the built-in sounds
+const DEFAULT_SOUND_VOLUME = 100;
+const MAX_SOUND_VOLUME = 200;
 const DB_NAME = 'vibekord-custom-sounds';
 const STORE_NAME = 'sounds';
 
 type TCustomSound = {
   name: string;
   blob: Blob;
+  /** missing for sounds saved before it could be changed */
+  volume?: number;
 };
 
 const validSoundSize = (size: number) =>
@@ -16,6 +21,14 @@ const validSoundSize = (size: number) =>
 
 const validSoundDuration = (duration: number) =>
   Number.isFinite(duration) && duration > 0 && duration <= MAX_SOUND_SECONDS;
+
+const soundVolume = (volume: number | undefined) => {
+  if (volume === undefined || !Number.isFinite(volume)) {
+    return DEFAULT_SOUND_VOLUME;
+  }
+
+  return Math.min(Math.max(volume, 0), MAX_SOUND_VOLUME);
+};
 
 // Keep custom notifications comparable to the built-in sounds and never
 // amplify a quiet recording.
@@ -65,6 +78,12 @@ const getCustomSound = (type: SoundType): Promise<TCustomSound | undefined> =>
 const saveCustomSound = (type: SoundType, sound: TCustomSound) =>
   withSoundStore('readwrite', (store) => store.put(sound, type));
 
+const setCustomSoundVolume = async (type: SoundType, volume: number) => {
+  const sound = await getCustomSound(type);
+
+  if (sound) await saveCustomSound(type, { ...sound, volume });
+};
+
 const resetCustomSound = (type: SoundType) =>
   withSoundStore('readwrite', (store) => store.delete(type));
 
@@ -93,8 +112,11 @@ export {
   customSoundGain,
   getCustomSound,
   inspectSoundDuration,
+  MAX_SOUND_VOLUME,
   resetCustomSound,
   saveCustomSound,
+  setCustomSoundVolume,
+  soundVolume,
   validSoundDuration,
   validSoundSize
 };

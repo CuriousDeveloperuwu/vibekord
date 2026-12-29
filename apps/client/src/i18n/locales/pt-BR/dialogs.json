@@ -199,5 +199,7 @@
   "pluginVersionInstallBtn": "Instalar v{{version}}",
   "pluginVersionPick": "Selecione uma versão",
   "resetCodeTitle": "Código de redefinição de senha",
-  "resetCodeDesc": "Compartilhe este código em particular com {{name}}. Ele poderá usá-lo uma vez em \"Esqueceu a senha?\" na tela de login até {{time}}."
+  "resetCodeDesc": "Compartilhe este código em particular com {{name}}. Ele poderá usá-lo uma vez em \"Esqueceu a senha?\" na tela de login até {{time}}.",
+  "customSoundVolume": "Volume: {{sound}}",
+  "customSoundVolumeError": "Não foi possível salvar o volume."
 }

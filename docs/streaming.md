@@ -33,6 +33,12 @@ remembers the rate that filled the uplink and stays 15% below it for one to five
 A delay that lower rates do not improve counts as a slower route, not as a full line.
 Chromium shares keep the congestion control of the browser.
 
+OBS sends the video at ten times its bitrate, so every frame leaves as one burst and other
+traffic waits behind it. The helper sets this to twice the highest bitrate of the stream,
+at least 5 Mbit/s. Lower values spread frames further, but delay keyframes. The rate is
+fixed while connecting, so it follows the limit and not the current bitrate. Audio is not
+held back.
+
 ## Pausing hidden streams
 
 A stream nobody sees is paused on the server. Every place that shows one reports it with

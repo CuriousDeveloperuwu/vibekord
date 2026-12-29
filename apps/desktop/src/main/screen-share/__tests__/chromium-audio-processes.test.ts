@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   getAudioProcesses,
   getProcessAudioRule,
+  getSystemAudioRules,
   sameAudioProcess
 } from '../chromium-audio-processes';
 
@@ -10,6 +11,21 @@ const output = (pid: string, binary = 'wine64-preloader', name = '') => ({
   'application.process.binary': binary,
   'application.name': name,
   'media.class': 'Stream/Output/Audio'
+});
+
+describe('system audio', () => {
+  test('covers every app when none of them reaches the speaker itself', () => {
+    expect(getSystemAudioRules(true)).toMatchObject({
+      include: [
+        { 'media.class': 'Stream/Output/Audio', 'node.link-group': '' }
+      ],
+      only_speakers: false
+    });
+    expect(getSystemAudioRules(false)).toMatchObject({
+      include: [],
+      only_default_speakers: true
+    });
+  });
 });
 
 describe('Chromium application audio', () => {

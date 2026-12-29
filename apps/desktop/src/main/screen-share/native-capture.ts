@@ -990,7 +990,7 @@ const startNativeCapture = async (
         line
       );
       if (protocolReady && audioPeak)
-        logger.info('Native Windows process audio peak', {
+        logger.info('Native capture audio peak', {
           dbfs: Number(audioPeak[1])
         });
       const failure =

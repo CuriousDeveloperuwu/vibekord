@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "capture-smoke.h"
+#include "capture-profile.h"
 #include "hardware-encoders.h"
 #include "luma-range-sample.h"
 #include "managed-input.h"
@@ -26,6 +27,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <charconv>
 #include <csignal>
 #include <cstdint>
@@ -459,15 +461,27 @@ public:
     NativeAudio& operator=(const NativeAudio&) = delete;
     obs_encoder_t* encoder() const { return encoder_.get(); }
     bool hasSamples() const { return hasSamples_.load(); }
+    // the loudest sample since the last call, a silent share is hard to explain without it
+    long takePeakDbfs() { return std::lround(20.0f * std::log10(std::clamp(peak_.exchange(0.0f), 0.00001f, 1.0f))); }
     void muteForSourceLoss(bool muted) {
         if (source_) obs_source_set_muted(source_.get(), muted);
     }
 private:
     static void onAudio(void* opaque, obs_source_t*, const audio_data* data, bool)
     {
-        if (data && data->frames) static_cast<NativeAudio*>(opaque)->hasSamples_.store(true);
+        if (!data || !data->frames) return;
+        auto* audio = static_cast<NativeAudio*>(opaque);
+        audio->hasSamples_.store(true);
+        float peak = audio->peak_.load();
+        for (const auto* plane : data->data) {
+            if (!plane) continue;
+            const auto* samples = reinterpret_cast<const float*>(plane);
+            for (uint32_t frame = 0; frame < data->frames; ++frame) peak = std::max(peak, std::abs(samples[frame]));
+        }
+        audio->peak_.store(peak);
     }
     std::atomic<bool> hasSamples_{false};
+    std::atomic<float> peak_{0.0f};
 #ifdef _WIN32
     std::unique_ptr<WindowsProcessAudio> processAudio_;
     std::string_view windowsMode_ = "off";
@@ -545,7 +559,7 @@ struct PortalStage {
 };
 #endif
 
-void runWhipSmoke(obs_encoder_t* encoder, obs_source_t* source, const char* token, bool managed, bool withAudio, const char* endpoint,
+void runWhipSmoke(obs_encoder_t* encoder, obs_source_t* source, const char* token, bool managed, uint32_t maximumBitrate, bool withAudio, const char* endpoint,
     const std::function<void()>& retireInitialSource)
 {
 #ifdef _WIN32
@@ -581,6 +595,13 @@ void runWhipSmoke(obs_encoder_t* encoder, obs_source_t* source, const char* toke
     obs_output_set_reconnect_settings(output.get(), 0, 0);
     checkStop(managed);
     std::cout << "whip\tconnecting to WHIP\n" << std::flush;
+    // The output reads the bitrate for its pacing once while it connects. The encoder has to
+    // exist before that, so that it keeps its own bitrate.
+    if (!obs_output_initialize_encoders(output.get(), 0)) throw std::runtime_error("WHIP encoder initialization failed");
+    std::unique_ptr<obs_data_t, decltype(&obs_data_release)> pacedSettings(
+        obs_encoder_get_settings(encoder), obs_data_release);
+    const auto encoderBitrate = obs_data_get_int(pacedSettings.get(), "bitrate");
+    obs_data_set_int(pacedSettings.get(), "bitrate", whipPacingSetting(maximumBitrate));
     if (!obs_output_start(output.get())) throw std::runtime_error("WHIP start rejected; see libobs log");
     // WHIP start is asynchronous. Wait for the start/stop signal, not just
     // obs_output_start's return value. Do not stop a still-negotiating output
@@ -592,6 +613,7 @@ void runWhipSmoke(obs_encoder_t* encoder, obs_source_t* source, const char* toke
     if (!signals.started.load() || signals.stopped.load()) {
         throw std::runtime_error("WHIP negotiation failed or timed out; stop code " + std::to_string(signals.code.load()));
     }
+    obs_data_set_int(pacedSettings.get(), "bitrate", encoderBitrate);
     checkStop(managed);
     const auto firstPacketDeadline = Clock::now() + 15s;
     while ((!obs_output_get_total_bytes(output.get()) || obs_output_get_total_frames(output.get()) <= 0) &&
@@ -632,6 +654,7 @@ void runWhipSmoke(obs_encoder_t* encoder, obs_source_t* source, const char* toke
     const auto initialAttempted = obs_get_total_frames();
     const auto initialLagged = obs_get_lagged_frames();
     bool audioSamplesLogged = false;
+    auto audioPeakAt = Clock::now() + 5s;
     // managed progress feeds the live FPS display
     const auto reportInterval = managed ? 1s : 5s;
     auto reportAt = started + reportInterval;
@@ -726,6 +749,12 @@ void runWhipSmoke(obs_encoder_t* encoder, obs_source_t* source, const char* toke
             audioSamplesLogged = true;
             std::cout << "managed\taudio-samples\n" << std::flush;
         }
+#ifndef _WIN32
+        if (managed && audio && Clock::now() >= audioPeakAt) {
+            audioPeakAt = Clock::now() + 5s;
+            std::cout << ("managed\tapp-audio-peak\t" + std::to_string(audio->takePeakDbfs()) + '\n') << std::flush;
+        }
+#endif
         if (signals.stopped.load() || !obs_output_active(output.get())) {
             if (managed) std::cout << "managed\tfailure\twhip-stopped\t" << signals.code.load() << '\n' << std::flush;
             throw std::runtime_error("WHIP output stopped unexpectedly; stop code " + std::to_string(signals.code.load()));
@@ -1039,7 +1068,7 @@ void runManagedEncoder(std::string_view codec, obs_source_t* source, const char*
         }
         std::cout << "managed\tencoder\t" << backendName(candidate.backend) << '\n' << std::flush;
         // Once negotiation begins, never retry a consumed WHIP token.
-        if (token) runWhipSmoke(encoder.get(), source, token, true, audio, endpoint, retireInitialSource);
+        if (token) runWhipSmoke(encoder.get(), source, token, true, bitrate, audio, endpoint, retireInitialSource);
         else runLocalCapture(encoder.get(), source);
         return;
     }
@@ -1055,7 +1084,7 @@ void runEncodedSmoke(const char* encoderId, obs_source_t* source, const char* wh
     auto encoder = createHardwareEncoder({encoderId, EncoderBackend::Nvenc}, bitrate);
 
     if (whipToken) {
-        runWhipSmoke(encoder.get(), source, whipToken, managed, audio, endpoint, retireInitialSource);
+        runWhipSmoke(encoder.get(), source, whipToken, managed, bitrate, audio, endpoint, retireInitialSource);
         return;
     }
 

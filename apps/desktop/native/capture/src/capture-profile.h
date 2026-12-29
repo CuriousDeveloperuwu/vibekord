@@ -72,6 +72,18 @@ inline uint32_t parseCaptureBitrate(std::string_view value)
     return bitrate;
 }
 
+// obs-webrtc spreads video at ten times the encoder's "bitrate" setting, which sends every
+// frame as one burst and delays everything else on the uplink. Return the value that makes
+// it send at twice the highest bitrate of the stream. The floor keeps keyframes of small
+// streams from taking too long.
+inline uint32_t whipPacingSetting(uint32_t maximumBitrate)
+{
+    constexpr uint32_t minimumPacing = 5000;
+    constexpr uint32_t obsPacingFactor = 10;
+    const uint32_t pacing = maximumBitrate * 2;
+    return (pacing < minimumPacing ? minimumPacing : pacing) / obsPacingFactor;
+}
+
 inline const char* nvencEncoder(std::string_view codec)
 {
     if (codec == "h264") return "obs_nvenc_h264_tex";

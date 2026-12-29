@@ -26,6 +26,19 @@ How screen shares are captured, switched, watched and drawn. Open checks are in 
 - The helper only accepts sources the user approved in the desktop app. The desktop app
   checks the window, process and start time again before it switches.
 
+## Streaming from OBS Studio
+
+Your own OBS can send its picture as your screen share, without the desktop app:
+
+1. Join a voice channel where you may share your screen.
+2. Open **User Settings > Screen Sharing > External OBS / WHIP** and prepare a share.
+3. In OBS, enter the address and the token in **Settings > Stream > WHIP**. The token works
+   once, so create a new one before you connect again.
+4. Use H.264 for the video and Opus for the sound. Stop in OBS or in Vibekord. Leaving the
+   voice channel ends the share too.
+
+Keep the token private and use HTTPS outside of your own network.
+
 ## Bitrate of OBS shares
 
 `native-bitrate-policy.ts` reacts to loss over several seconds and to a rising delay. It

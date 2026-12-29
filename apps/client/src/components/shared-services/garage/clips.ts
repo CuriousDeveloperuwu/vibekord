@@ -21,6 +21,9 @@ import server3 from '@/assets/garage/server-3.webm';
 import server4 from '@/assets/garage/server-4.webm';
 import waiting from '@/assets/garage/waiting.webm';
 
+// every clip has to be vp9 with 4:4:4 colors, others jump while a game keeps the graphics
+// card busy
+
 /** by the number of guests */
 export const SERVER_CLIPS = [server0, server1, server2, server3, server4];
 export const DIRECT_CLIPS = [direct0, direct1, direct2, direct3, direct4];

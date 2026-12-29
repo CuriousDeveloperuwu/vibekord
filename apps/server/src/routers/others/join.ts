@@ -23,6 +23,7 @@ import { getPublicSettings, getSettings } from '../../db/queries/server';
 import { getFollowedThreadsForUser } from '../../db/queries/threads';
 import { getPublicUsers } from '../../db/queries/users';
 import { categories, users } from '../../db/schema';
+import { isInvisible, loadInvisibility } from '../../helpers/invisibility';
 import { markLoginOnline } from '../../helpers/login-access';
 import { getCapabilityAccessRules } from '../../helpers/plugin-capability-access';
 import { resolveSessionLocation } from '../../helpers/resolve-session-location';
@@ -86,6 +87,8 @@ const joinServerRoute = publicProcedure
       code: 'FORBIDDEN',
       message: 'Invalid password'
     });
+
+    await loadInvisibility(ctx.user.id);
 
     ctx.authenticated = true;
     ctx.setWsUserId(ctx.user.id);
@@ -165,10 +168,12 @@ const joinServerRoute = publicProcedure
 
     logger.info('%s joined the server', ctx.user.name);
 
-    ctx.pubsub.publish(ServerEvents.USER_JOIN, {
-      ...foundPublicUser,
-      status: UserStatus.ONLINE
-    });
+    if (!isInvisible(ctx.user.id)) {
+      ctx.pubsub.publish(ServerEvents.USER_JOIN, {
+        ...foundPublicUser,
+        status: UserStatus.ONLINE
+      });
+    }
 
     if (connectionInfo?.ip) {
       ctx.saveUserIp(ctx.user.id, connectionInfo.ip);
@@ -193,10 +198,13 @@ const joinServerRoute = publicProcedure
 
     markRoomMemberOnline(ctx.user.id);
     markLoginOnline(ownWs, ctx.token);
-    eventBus.emit('user:joined', {
-      userId: ctx.user.id,
-      username: ctx.user.name
-    });
+
+    if (!isInvisible(ctx.user.id)) {
+      eventBus.emit('user:joined', {
+        userId: ctx.user.id,
+        username: ctx.user.name
+      });
+    }
 
     const vibekord = negotiateVibekord(input.vibekordOffer);
     setConnectionNegotiation(ownWs, vibekord);

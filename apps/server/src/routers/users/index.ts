@@ -22,6 +22,7 @@ import { getUserSessionsRoute } from './get-user-sessions';
 import { getUsersRoute } from './get-users';
 import { kickRoute } from './kick';
 import { removeRoleRoute } from './remove-role';
+import { setInvisibleRoute } from './set-invisible';
 import { unbanRoute } from './unban';
 import { updatePasswordRoute } from './update-password';
 import { updateUserRoute } from './update-user';
@@ -32,6 +33,7 @@ export const usersRouter = t.router({
   addRole: addRoleRoute,
   removeRole: removeRoleRoute,
   update: updateUserRoute,
+  setInvisible: setInvisibleRoute,
   updatePassword: updatePasswordRoute,
   generateRecoveryCode: generateRecoveryCodeRoute,
   generateResetCode: generateResetCodeRoute,

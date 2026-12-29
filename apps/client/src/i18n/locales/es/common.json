@@ -286,5 +286,8 @@
   "download": "Descargar",
   "recoveryCodeCopied": "Código copiado al portapapeles",
   "tunnelNotAllowed": "No has permitido que este servidor abra puertos locales.",
-  "tunnelUnreachable": "No se pudo contactar con el servicio."
+  "tunnelUnreachable": "No se pudo contactar con el servicio.",
+  "invisible": "Invisible",
+  "invisibleDescription": "Los demás te ven sin conexión. En los canales de voz se te sigue viendo.",
+  "failedSetInvisible": "No se pudo cambiar tu visibilidad"
 }

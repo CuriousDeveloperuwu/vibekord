@@ -286,5 +286,8 @@
   "download": "Télécharger",
   "recoveryCodeCopied": "Code copié dans le presse-papiers",
   "tunnelNotAllowed": "Vous n'avez pas autorisé ce serveur à ouvrir des ports locaux.",
-  "tunnelUnreachable": "Le service est injoignable."
+  "tunnelUnreachable": "Le service est injoignable.",
+  "invisible": "Invisible",
+  "invisibleDescription": "Les autres vous voient hors ligne. Vous restez visible dans les salons vocaux.",
+  "failedSetInvisible": "Impossible de modifier votre visibilité"
 }

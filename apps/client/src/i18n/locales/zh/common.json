@@ -286,5 +286,8 @@
   "download": "下载",
   "recoveryCodeCopied": "代码已复制到剪贴板",
   "tunnelNotAllowed": "你没有允许此服务器打开本地端口。",
-  "tunnelUnreachable": "无法连接到该服务。"
+  "tunnelUnreachable": "无法连接到该服务。",
+  "invisible": "隐身",
+  "invisibleDescription": "其他人会看到你处于离线状态。你在语音频道中仍然可见。",
+  "failedSetInvisible": "无法更改你的可见状态"
 }

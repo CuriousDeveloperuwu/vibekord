@@ -286,5 +286,8 @@
   "download": "Scarica",
   "recoveryCodeCopied": "Codice copiato negli appunti",
   "tunnelNotAllowed": "Non hai consentito a questo server di aprire porte locali.",
-  "tunnelUnreachable": "Impossibile raggiungere il servizio."
+  "tunnelUnreachable": "Impossibile raggiungere il servizio.",
+  "invisible": "Invisibile",
+  "invisibleDescription": "Gli altri ti vedono offline. Nei canali vocali resti visibile.",
+  "failedSetInvisible": "Impossibile cambiare la tua visibilità"
 }

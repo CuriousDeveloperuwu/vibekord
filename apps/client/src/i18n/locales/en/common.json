@@ -286,5 +286,8 @@
   "download": "Download",
   "recoveryCodeCopied": "Code copied to clipboard",
   "tunnelNotAllowed": "You did not allow this server to open local ports.",
-  "tunnelUnreachable": "The service could not be reached."
+  "tunnelUnreachable": "The service could not be reached.",
+  "invisible": "Invisible",
+  "invisibleDescription": "Others see you as offline. You still show up in voice channels.",
+  "failedSetInvisible": "Could not change your visibility"
 }

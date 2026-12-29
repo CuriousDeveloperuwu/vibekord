@@ -56,6 +56,12 @@ export const ownUserSelector = createSelector(
   (ownUserId, users) => users.find((user) => user.id === ownUserId)
 );
 
+// the server tells everyone that an invisible user is offline, also themselves
+export const isOwnUserInvisibleSelector = createSelector(
+  [ownUserSelector],
+  (ownUser) => ownUser?.status === UserStatus.OFFLINE
+);
+
 const NO_ROLE_IDS: number[] = [];
 
 export const ownUserRoleIdsSelector = createSelector(

@@ -2,6 +2,7 @@ import type { IRootState } from '@/features/store';
 import { useSelector } from 'react-redux';
 import {
   filteredUsersSelector,
+  isOwnUserInvisibleSelector,
   isOwnUserSelector,
   ownUserHasRoleSelector,
   ownUserIdSelector,
@@ -25,6 +26,9 @@ export const useIsOwnUser = (userId: number | null) =>
   useSelector((state: IRootState) =>
     userId !== null ? isOwnUserSelector(state, userId) : false
   );
+
+export const useIsOwnUserInvisible = () =>
+  useSelector(isOwnUserInvisibleSelector);
 
 export const useUserById = (userId: number | null) =>
   useSelector((state: IRootState) =>

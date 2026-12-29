@@ -23,6 +23,7 @@ import { channelUserCan } from '../db/queries/channels';
 import { getUserRoles } from '../db/queries/roles';
 import { getUserById, getUserByToken } from '../db/queries/users';
 import { getWsInfo } from '../helpers/get-ws-info';
+import { isInvisible } from '../helpers/invisibility';
 import { endUserAccess, markLoginOffline } from '../helpers/login-access';
 import { removeUserFromVoice } from '../helpers/remove-user-from-voice';
 import { getRequestUrl } from '../http/helpers';
@@ -160,7 +161,9 @@ const createContext = async ({
   };
 
   const getStatusById = (userId: number) =>
-    userSockets.has(userId) ? UserStatus.ONLINE : UserStatus.OFFLINE;
+    userSockets.has(userId) && !isInvisible(userId)
+      ? UserStatus.ONLINE
+      : UserStatus.OFFLINE;
 
   const setWsUserId = (userId: number) => {
     if (!ws) return;
@@ -267,12 +270,16 @@ const handleSocketClose = async (ws: WebSocket) => {
     if (!user) return;
 
     usersIpMap.delete(user.id);
-    pubsub.publish(ServerEvents.USER_LEAVE, user.id);
 
-    eventBus.emit('user:left', {
-      userId: user.id,
-      username: user.name
-    });
+    // everyone else thinks they left long ago
+    if (!isInvisible(user.id)) {
+      pubsub.publish(ServerEvents.USER_LEAVE, user.id);
+
+      eventBus.emit('user:left', {
+        userId: user.id,
+        username: user.name
+      });
+    }
 
     logger.info('%s left the server', user.name);
 

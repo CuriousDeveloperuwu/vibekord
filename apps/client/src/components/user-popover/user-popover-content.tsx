@@ -5,7 +5,11 @@ import { setSelectedChannelId } from '@/features/server/channels/actions';
 import { useCurrentVoiceChannelId } from '@/features/server/channels/hooks';
 import { openDirectMessage } from '@/features/server/dms/actions';
 import { usePublicServerSettings, useUserRoles } from '@/features/server/hooks';
-import { useIsOwnUser, useUserById } from '@/features/server/users/hooks';
+import {
+  useIsOwnUser,
+  useIsOwnUserInvisible,
+  useUserById
+} from '@/features/server/users/hooks';
 import { useVoice } from '@/features/server/voice/hooks';
 import { getFileUrl } from '@/helpers/get-file-url';
 import { getRenderedUsername } from '@/helpers/get-rendered-username';
@@ -30,6 +34,7 @@ import { RoleBadge } from '../role-badge';
 import { UserAvatar } from '../user-avatar';
 import { UserBanner } from '../user-banner';
 import { UserStatusBadge } from '../user-status';
+import { InvisibleSwitch } from './invisible-switch';
 
 type TUserPopoverContentProps = {
   userId: number;
@@ -45,6 +50,7 @@ const UserPopoverContent = memo((props: TUserPopoverContentProps) => {
   const roles = useUserRoles(userId);
   const settings = usePublicServerSettings();
   const isOwnUser = useIsOwnUser(userId);
+  const isInvisible = useIsOwnUserInvisible() && isOwnUser;
   const currentVoiceChannelId = useCurrentVoiceChannelId();
   const { remoteUserStreams, isStreamPaused, setStreamPaused } = useVoice();
   const canWatchStream =
@@ -132,7 +138,9 @@ const UserPopoverContent = memo((props: TUserPopoverContentProps) => {
                 className="h-3 w-3"
               />
               <span className="text-xs text-muted-foreground capitalize">
-                {user.status || UserStatus.OFFLINE}
+                {isInvisible
+                  ? t('invisible')
+                  : user.status || UserStatus.OFFLINE}
               </span>
             </div>
           </div>
@@ -153,6 +161,7 @@ const UserPopoverContent = memo((props: TUserPopoverContentProps) => {
             </p>
           </div>
         )}
+        {isOwnUser && <InvisibleSwitch />}
         {canWatchStream && (
           <Close asChild>
             <Button className="mt-3 w-full" onClick={onWatchStreamClick}>

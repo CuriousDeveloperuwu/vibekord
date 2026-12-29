@@ -288,5 +288,8 @@
   "download": "Stáhnout",
   "recoveryCodeCopied": "Kód zkopírován do schránky",
   "tunnelNotAllowed": "Nepovolili jste tomuto serveru otevírat místní porty.",
-  "tunnelUnreachable": "Ke službě se nepodařilo připojit."
+  "tunnelUnreachable": "Ke službě se nepodařilo připojit.",
+  "invisible": "Neviditelný režim",
+  "invisibleDescription": "Ostatní vás vidí jako offline. V hlasových kanálech jste dál vidět.",
+  "failedSetInvisible": "Viditelnost se nepodařilo změnit"
 }

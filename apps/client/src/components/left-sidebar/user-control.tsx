@@ -1,7 +1,10 @@
 import { PluginSlotRenderer } from '@/components/plugin-slot-renderer';
 import { useCurrentVoiceChannelId } from '@/features/server/channels/hooks';
 import { useChannelCan } from '@/features/server/hooks';
-import { useOwnPublicUser } from '@/features/server/users/hooks';
+import {
+  useIsOwnUserInvisible,
+  useOwnPublicUser
+} from '@/features/server/users/hooks';
 import { useVoice } from '@/features/server/voice/hooks';
 import { cn } from '@/lib/utils';
 import { ChannelPermission, PluginSlot } from '@sharkord/shared';
@@ -16,6 +19,7 @@ import { SettingsButton } from './settings-button';
 const UserControl = memo(() => {
   const { t } = useTranslation('sidebar');
   const ownPublicUser = useOwnPublicUser();
+  const isInvisible = useIsOwnUserInvisible();
   const userId = ownPublicUser?.id;
   const pluginProps = useMemo(
     () => (userId === undefined ? undefined : { userId }),
@@ -48,7 +52,7 @@ const UserControl = memo(() => {
             </span>
             <div className="flex items-center space-x-1">
               <span className="text-xs text-muted-foreground capitalize">
-                {ownPublicUser.status}
+                {isInvisible ? t('common:invisible') : ownPublicUser.status}
               </span>
             </div>
           </div>

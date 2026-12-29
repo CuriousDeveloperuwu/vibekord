@@ -286,5 +286,8 @@
   "download": "İndir",
   "recoveryCodeCopied": "Kod panoya kopyalandı",
   "tunnelNotAllowed": "Bu sunucunun yerel bağlantı noktası açmasına izin vermediniz.",
-  "tunnelUnreachable": "Hizmete ulaşılamadı."
+  "tunnelUnreachable": "Hizmete ulaşılamadı.",
+  "invisible": "Görünmez",
+  "invisibleDescription": "Diğerleri sizi çevrimdışı görür. Ses kanallarında görünmeye devam edersiniz.",
+  "failedSetInvisible": "Görünürlüğünüz değiştirilemedi"
 }

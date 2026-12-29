@@ -77,7 +77,7 @@
 
 - **One app for all your servers:** themes, hotkeys, microphone and stream settings are set
   once and work everywhere, even before you connect.
-- **Invisible mode:** be there without anyone seeing you online. Coming with the next release.
+- **Invisible mode:** be there without anyone seeing you online.
 - **Eight themes, your own sounds** with a volume for each, and nine languages.
 - **A real phone layout** in the browser, for calls, chat and plugins.
 

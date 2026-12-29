@@ -7,6 +7,7 @@ import {
 import { z } from 'zod';
 import { getAffectedOnlineUserIdsForChannel } from '../../db/queries/channels';
 import { assertDmChannel } from '../../db/queries/dms';
+import { isInvisible } from '../../helpers/invisibility';
 import { protectedProcedure } from '../../utils/trpc';
 
 const signalTypingRoute = protectedProcedure
@@ -27,6 +28,9 @@ const signalTypingRoute = protectedProcedure
         ChannelPermission.SEND_MESSAGES
       )
     ]);
+
+    // it would tell that they are here before they write anything
+    if (isInvisible(ctx.userId)) return;
 
     const affectedUserIds = await getAffectedOnlineUserIdsForChannel(
       input.channelId,

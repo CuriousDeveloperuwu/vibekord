@@ -9,8 +9,9 @@ import {
 import { getChannelsForUser } from '../db/queries/channels';
 import { userRoles } from '../db/schema';
 import { eventBus } from '../plugins/event-bus';
-import { closeRevokedTunnels } from '../plugins/tunnel-connections';
+import { publishSharedServicesChange } from '../runtimes/shared-services';
 import { invariant } from '../utils/invariant';
+import { endRevokedAccess } from './login-access';
 import { stopRevokedVoiceStreams } from './voice-stream-permissions';
 
 const assignRole = async (userId: number, role: TJoinedRole) => {
@@ -44,6 +45,9 @@ const assignRole = async (userId: number, role: TJoinedRole) => {
     userId,
     channelsBefore.map((channel) => channel.id)
   );
+
+  // the role can bring services to see
+  publishSharedServicesChange();
 };
 
 const removeRole = async (userId: number, role: TJoinedRole) => {
@@ -77,7 +81,7 @@ const removeRole = async (userId: number, role: TJoinedRole) => {
   );
 
   await stopRevokedVoiceStreams();
-  await closeRevokedTunnels();
+  await endRevokedAccess();
 };
 
 export { assignRole, removeRole };

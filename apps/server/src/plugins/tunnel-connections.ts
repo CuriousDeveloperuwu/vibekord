@@ -1,7 +1,6 @@
 import { Permission } from '@sharkord/shared';
 import { getUserIdsWithPermission } from '../db/queries/roles';
 
-const RECONNECT_MS = 30_000;
 const TICKET_LIFETIME_MS = 30_000;
 const MAX_TICKETS_PER_USER = 64;
 const MAX_CONNECTIONS_PER_USER = 64;
@@ -19,16 +18,8 @@ type TTunnelConnection = TTunnelTicket & {
   close: (reason: string) => void;
 };
 
-type TLoginSession = {
-  sockets: Set<object>;
-  // set while the login has no connection and may still come back
-  removal?: ReturnType<typeof setTimeout>;
-};
-
 const tickets = new Map<string, TTunnelTicket & { expiresAt: number }>();
 const connections = new Set<TTunnelConnection>();
-const sessions = new Map<string, TLoginSession>();
-const socketTokens = new WeakMap<object, string>();
 
 const closeTunnelConnections = (
   matches: (connection: TTunnelTicket) => boolean,
@@ -46,47 +37,11 @@ const closeTunnelConnections = (
   }
 };
 
-const endLogin = (token: string) => {
-  clearTimeout(sessions.get(token)?.removal);
-  sessions.delete(token);
-
+const closeLoginTunnels = (token: string) =>
   closeTunnelConnections(
     (connection) => connection.token === token,
     'Signed out'
   );
-};
-
-const markTunnelLoginOnline = (socket: object | undefined, token: string) => {
-  if (!socket) return;
-
-  const session = sessions.get(token) ?? { sockets: new Set() };
-
-  clearTimeout(session.removal);
-
-  session.removal = undefined;
-  session.sockets.add(socket);
-  sessions.set(token, session);
-  socketTokens.set(socket, token);
-};
-
-// a short interruption must not end a tunnel, the app connects again by itself
-const markTunnelLoginOffline = (socket: object) => {
-  const token = socketTokens.get(socket);
-  const session = token === undefined ? undefined : sessions.get(token);
-
-  if (token === undefined || !session) return;
-  if (!session.sockets.delete(socket) || session.sockets.size > 0) return;
-
-  session.removal = setTimeout(() => endLogin(token), RECONNECT_MS);
-};
-
-const endTunnelLogin = (socket: object) => {
-  const token = socketTokens.get(socket);
-
-  if (token !== undefined) endLogin(token);
-};
-
-const isTunnelLoginActive = (token: string) => sessions.has(token);
 
 const closeUserTunnels = (userId: number) =>
   closeTunnelConnections(
@@ -172,18 +127,14 @@ const getTunnelConnectionCount = () => connections.size;
 
 export {
   addTunnelConnection,
+  closeLoginTunnels,
   closeRevokedTunnels,
   closeTunnelConnections,
   closeUserTunnels,
   consumeTunnelTicket,
   createTunnelTicket,
-  endTunnelLogin,
   getTunnelConnectionCount,
-  isTunnelLoginActive,
-  markTunnelLoginOffline,
-  markTunnelLoginOnline,
   MAX_CONNECTIONS_PER_USER,
-  RECONNECT_MS,
   removeTunnelConnection,
   TICKET_LIFETIME_MS
 };

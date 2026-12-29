@@ -9,6 +9,7 @@ import { messagesRouter } from './messages';
 import { othersRouter } from './others';
 import { pluginsRouter } from './plugins';
 import { rolesRouter } from './roles';
+import { sharedServicesRouter } from './shared-services';
 import { threadsRouter } from './threads';
 import { usersRouter } from './users';
 import { voiceRouter } from './voice';
@@ -26,7 +27,8 @@ const appRouter = t.router({
   invites: invitesRouter,
   voice: voiceRouter,
   categories: categoriesRouter,
-  plugins: pluginsRouter
+  plugins: pluginsRouter,
+  sharedServices: sharedServicesRouter
 });
 
 type AppRouter = typeof appRouter;

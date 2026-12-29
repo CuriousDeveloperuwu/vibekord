@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-empty-object-type */
+import type { TSharedServicesSettings } from './shared-services';
 import type { ChannelType } from './statics/channel-type';
 import type { TChannel, TRole, TSettings } from './tables';
 
@@ -64,6 +65,7 @@ export type TActivityLogDetailsMap = {
     }> & {
       // services the owner approved, null once the approval is taken back
       pluginTunnels?: Record<string, string[] | null>;
+      sharedServices?: TSharedServicesSettings;
     };
   };
   // -------------------- USERS --------------------

@@ -8,6 +8,7 @@ import {
   Permission,
   PLUGIN_TUNNEL_PATH,
   ServerEvents,
+  SHARED_SERVICE_PATH,
   UserStatus,
   type TConnectionParams
 } from '@sharkord/shared';
@@ -22,17 +23,15 @@ import { channelUserCan } from '../db/queries/channels';
 import { getUserRoles } from '../db/queries/roles';
 import { getUserById, getUserByToken } from '../db/queries/users';
 import { getWsInfo } from '../helpers/get-ws-info';
+import { endUserAccess, markLoginOffline } from '../helpers/login-access';
 import { removeUserFromVoice } from '../helpers/remove-user-from-voice';
 import { getRequestUrl } from '../http/helpers';
 import { pluginTunnelUpgradeHandler } from '../http/plugin-tunnel';
+import { sharedServiceUpgradeHandler } from '../http/shared-service';
 import { logger } from '../logger';
 import { eventBus } from '../plugins/event-bus';
 import { setViewedPage } from '../plugins/page-viewers';
 import { markRoomMemberOffline } from '../plugins/rooms';
-import {
-  closeUserTunnels,
-  markTunnelLoginOffline
-} from '../plugins/tunnel-connections';
 import { enqueueActivityLog } from '../queues/activity-log';
 import { appRouter } from '../routers';
 import { VoiceRuntime } from '../runtimes/voice';
@@ -81,7 +80,7 @@ const disconnectUser = (
   reason?: string
 ) => {
   userSockets.get(userId)?.forEach((socket) => socket.close(code, reason));
-  closeUserTunnels(userId);
+  endUserAccess(userId);
 };
 
 const getOnlineUserIds = (): number[] => Array.from(userSockets.keys());
@@ -243,7 +242,7 @@ const handleSocketClose = async (ws: WebSocket) => {
 
     untrackUserSocket(userId, ws);
     setViewedPage(ws, userId, null);
-    markTunnelLoginOffline(ws);
+    markLoginOffline(ws);
 
     const hasOtherSessions = userSockets.has(userId);
     const voiceRuntime = VoiceRuntime.findRuntimeByUserId(userId);
@@ -302,6 +301,15 @@ const createWsServer = async (server: http.Server) => {
       if (url?.pathname === PLUGIN_TUNNEL_PATH) {
         pluginTunnelUpgradeHandler(req, socket, head).catch((error) => {
           logger.error('Tunnel error: %s', getErrorMessage(error));
+          socket.destroy();
+        });
+
+        return;
+      }
+
+      if (url?.pathname === SHARED_SERVICE_PATH) {
+        sharedServiceUpgradeHandler(req, socket, head).catch((error) => {
+          logger.error('Shared service error: %s', getErrorMessage(error));
           socket.destroy();
         });
 

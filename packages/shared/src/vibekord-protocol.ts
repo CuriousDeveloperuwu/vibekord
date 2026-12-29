@@ -6,7 +6,8 @@ export const VIBEKORD_CAPABILITIES = [
   'single-encoding-v1',
   'voice-ice-restart-v1',
   'voice-minigames-v1',
-  'plugin-tunnels-v1'
+  'plugin-tunnels-v1',
+  'shared-services-v1'
 ] as const;
 export type TVibekordCapability = (typeof VIBEKORD_CAPABILITIES)[number];
 export type TVibekordNegotiation = {

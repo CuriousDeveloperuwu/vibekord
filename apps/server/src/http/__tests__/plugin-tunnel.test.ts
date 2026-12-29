@@ -32,6 +32,7 @@ import {
 import { loadMockedPlugins, resetPluginMocks } from '../../__tests__/mocks';
 import { tdb } from '../../__tests__/setup';
 import { userRoles } from '../../db/schema';
+import { endLoginAccess } from '../../helpers/login-access';
 import {
   banUser,
   kickUser,
@@ -41,7 +42,6 @@ import { PLUGINS_PATH } from '../../helpers/paths';
 import { pluginManager } from '../../plugins';
 import {
   closeRevokedTunnels,
-  endTunnelLogin,
   getTunnelConnectionCount
 } from '../../plugins/tunnel-connections';
 import { pubsub } from '../../utils/pubsub';
@@ -256,7 +256,7 @@ describe('plugin tunnels', () => {
     for (const ws of clients) ws.terminate();
 
     clients.clear();
-    endTunnelLogin(login.socket);
+    endLoginAccess(login.socket);
     await pluginManager.togglePlugin(pluginId, false);
     await waitFor(() => getTunnelConnectionCount() === 0);
   });
@@ -438,7 +438,7 @@ describe('plugin tunnels', () => {
       401
     );
 
-    endTunnelLogin(otherUser.socket);
+    endLoginAccess(otherUser.socket);
   });
 
   test('should refuse who may not use the service', async () => {
@@ -451,7 +451,7 @@ describe('plugin tunnels', () => {
     await expect(user.plugins.createTunnelTicket(input)).rejects.toThrow(
       'Insufficient permissions'
     );
-    endTunnelLogin(socket);
+    endLoginAccess(socket);
 
     const ticket = await getTicket();
 
@@ -508,7 +508,7 @@ describe('plugin tunnels', () => {
       })
     ).rejects.toThrow('different services');
 
-    endTunnelLogin(socket);
+    endLoginAccess(socket);
 
     const info = await pluginManager.getPluginInfo(pluginId);
 

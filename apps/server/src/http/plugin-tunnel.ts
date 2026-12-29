@@ -5,23 +5,23 @@ import {
   PLUGIN_TUNNEL_HANDSHAKE_TIMEOUT_MS,
   PLUGIN_TUNNEL_MAX_MESSAGE_BYTES,
   PLUGIN_TUNNEL_PATH_HEADER,
-  relayWebSockets,
-  UploadHeaders
+  relayWebSockets
 } from '@sharkord/shared';
 import { TRPCError } from '@trpc/server';
-import { STATUS_CODES, type IncomingMessage } from 'http';
+import type { IncomingMessage } from 'http';
 import type { Duplex } from 'stream';
 import { WebSocket, WebSocketServer } from 'ws';
 import { getUserByToken } from '../db/queries/users';
+import { isLoginActive } from '../helpers/login-access';
 import { logger } from '../logger';
 import {
   addTunnelConnection,
   consumeTunnelTicket,
-  isTunnelLoginActive,
   removeTunnelConnection,
   type TTunnelConnection
 } from '../plugins/tunnel-connections';
 import { openPluginTunnel } from '../plugins/tunnels';
+import { getHeader, getUpgradeAccess, refuseUpgrade } from './upgrade';
 
 const POLICY_VIOLATION = 1008;
 const MAX_PROTOCOLS = 32;
@@ -39,20 +39,6 @@ const tunnelServer = new WebSocketServer({
   // the service has answered by now, so the program gets its choice
   handleProtocols: (_offered, req) => chosenProtocols.get(req) || false
 });
-
-const refuse = (socket: Duplex, status: number) => {
-  if (socket.destroyed || !socket.writable) return;
-
-  socket.end(
-    `HTTP/1.1 ${status} ${STATUS_CODES[status]}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`
-  );
-};
-
-const getHeader = (req: IncomingMessage, name: string) => {
-  const value = req.headers[name];
-
-  return typeof value === 'string' ? value : '';
-};
 
 const getProtocols = (req: IncomingMessage) =>
   getHeader(req, 'sec-websocket-protocol')
@@ -81,14 +67,12 @@ const pluginTunnelUpgradeHandler = async (
 
     ended = true;
     sockets.service?.terminate();
-    refuse(socket, status);
+    refuseUpgrade(socket, status);
   };
 
   socket.on('error', () => giveUp(400));
 
-  const [, ticket = ''] =
-    /^Bearer ([0-9a-f]{64})$/.exec(getHeader(req, 'authorization')) ?? [];
-  const token = getHeader(req, UploadHeaders.TOKEN);
+  const { ticket, token } = getUpgradeAccess(req);
   const path = getHeader(req, PLUGIN_TUNNEL_PATH_HEADER);
   const protocols = getProtocols(req);
 
@@ -143,7 +127,7 @@ const pluginTunnelUpgradeHandler = async (
   try {
     const user = await getUserByToken(token);
 
-    if (user?.id !== userId || !isTunnelLoginActive(token)) {
+    if (user?.id !== userId || !isLoginActive(token)) {
       release();
       giveUp(401);
 

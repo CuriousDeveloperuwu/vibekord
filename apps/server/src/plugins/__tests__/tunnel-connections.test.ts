@@ -1,14 +1,16 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test';
 import {
+  endLoginAccess,
+  isLoginActive,
+  markLoginOffline,
+  markLoginOnline,
+  RECONNECT_MS
+} from '../../helpers/login-access';
+import {
   addTunnelConnection,
   consumeTunnelTicket,
   createTunnelTicket,
-  endTunnelLogin,
-  isTunnelLoginActive,
-  markTunnelLoginOffline,
-  markTunnelLoginOnline,
   MAX_CONNECTIONS_PER_USER,
-  RECONNECT_MS,
   removeTunnelConnection,
   TICKET_LIFETIME_MS
 } from '../tunnel-connections';
@@ -33,26 +35,26 @@ describe('tunnel connections', () => {
     const socket = {};
     const reasons: string[] = [];
 
-    markTunnelLoginOnline(socket, details.token);
+    markLoginOnline(socket, details.token);
     addTunnelConnection({
       ...details,
       close: (reason) => reasons.push(reason)
     });
 
-    markTunnelLoginOffline(socket);
+    markLoginOffline(socket);
     jest.advanceTimersByTime(RECONNECT_MS - 1);
 
     // the same login on a new socket
     const next = {};
 
-    markTunnelLoginOnline(next, details.token);
+    markLoginOnline(next, details.token);
     jest.advanceTimersByTime(RECONNECT_MS * 2);
     expect(reasons).toEqual([]);
 
-    markTunnelLoginOffline(next);
+    markLoginOffline(next);
     jest.advanceTimersByTime(RECONNECT_MS);
     expect(reasons).toEqual(['Signed out']);
-    expect(isTunnelLoginActive(details.token)).toBe(false);
+    expect(isLoginActive(details.token)).toBe(false);
   });
 
   test('should end at once with the login, and only that one', () => {
@@ -65,19 +67,19 @@ describe('tunnel connections', () => {
       close: () => ended.push('b')
     };
 
-    markTunnelLoginOnline(first, 'login-a');
-    markTunnelLoginOnline(second, 'login-b');
+    markLoginOnline(first, 'login-a');
+    markLoginOnline(second, 'login-b');
     addTunnelConnection({ ...details, close: () => ended.push('a') });
     addTunnelConnection(remaining);
 
     const ticket = createTunnelTicket(details)!;
 
-    endTunnelLogin(first);
+    endLoginAccess(first);
 
     expect(ended).toEqual(['a']);
     expect(consumeTunnelTicket(ticket, details.token)).toBeUndefined();
 
-    endTunnelLogin(second);
+    endLoginAccess(second);
     expect(ended).toEqual(['a', 'b']);
   });
 
@@ -118,6 +120,6 @@ describe('tunnel connections', () => {
 
     for (const connection of connections) removeTunnelConnection(connection);
 
-    endTunnelLogin({});
+    endLoginAccess({});
   });
 });

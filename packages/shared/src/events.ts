@@ -56,6 +56,9 @@ export enum ServerEvents {
   PLUGIN_EPHEMERAL_RESPONSE = 'pluginEphemeralResponse',
   PLUGIN_TUNNEL_CLOSE = 'pluginTunnelClose',
 
+  SHARED_SERVICES_CHANGE = 'sharedServicesChange',
+  SHARED_SERVICE_JOIN = 'sharedServiceJoin',
+
   CATEGORY_CREATE = 'categoryCreate',
   CATEGORY_UPDATE = 'categoryUpdate',
   CATEGORY_DELETE = 'categoryDelete',

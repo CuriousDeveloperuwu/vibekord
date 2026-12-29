@@ -10,9 +10,9 @@ import { publishUser } from '../db/publishers';
 import { getUserByIdentity } from '../db/queries/users';
 import { emojis, files, messageReactions, messages, users } from '../db/schema';
 import { eventBus } from '../plugins/event-bus';
-import { closeUserTunnels } from '../plugins/tunnel-connections';
 import { enqueueActivityLog } from '../queues/activity-log';
 import { pubsub } from '../utils/pubsub';
+import { endUserAccess } from './login-access';
 
 const placeholderReactions = alias(messageReactions, 'placeholder_reactions');
 
@@ -112,7 +112,7 @@ const deleteUserAccount = async (
     tx.delete(users).where(eq(users.id, userId)).run();
   });
 
-  closeUserTunnels(userId);
+  endUserAccess(userId);
 
   pubsub.publish(ServerEvents.USER_DELETE, {
     isWipe: wipe,

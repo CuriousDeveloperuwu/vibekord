@@ -4,10 +4,8 @@ import {
   zPluginTunnelId
 } from '@sharkord/shared';
 import z from 'zod';
-import {
-  createTunnelTicket,
-  isTunnelLoginActive
-} from '../../plugins/tunnel-connections';
+import { isLoginActive } from '../../helpers/login-access';
+import { createTunnelTicket } from '../../plugins/tunnel-connections';
 import { openPluginTunnel } from '../../plugins/tunnels';
 import { invariant } from '../../utils/invariant';
 import { protectedProcedure } from '../../utils/trpc';
@@ -27,7 +25,7 @@ const createTunnelTicketRoute = protectedProcedure
     await openPluginTunnel(pluginId, tunnelId, ctx.userId);
 
     // the login can end while the plugin decides
-    invariant(isTunnelLoginActive(ctx.token), {
+    invariant(isLoginActive(ctx.token), {
       code: 'UNAUTHORIZED',
       message: 'You must be authenticated to perform this action.'
     });

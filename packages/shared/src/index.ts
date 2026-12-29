@@ -12,6 +12,7 @@ export * from './native-capture';
 export * from './notifications';
 export * from './plugins';
 export * from './rate-limiters';
+export * from './shared-services';
 export * from './statics';
 export * from './stream-quality-settings';
 export * from './tables';

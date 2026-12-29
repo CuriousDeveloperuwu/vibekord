@@ -1,6 +1,6 @@
 import { DisconnectCode } from '@sharkord/shared';
 import z from 'zod';
-import { endTunnelLogin } from '../../plugins/tunnel-connections';
+import { endLoginAccess } from '../../helpers/login-access';
 import { invariant } from '../../utils/invariant';
 import { protectedProcedure } from '../../utils/trpc';
 
@@ -30,7 +30,7 @@ const disconnectOwnSessionRoute = protectedProcedure
 
     socket.close(DisconnectCode.KICKED, 'Disconnected from another session.');
     socket.session = undefined;
-    endTunnelLogin(socket);
+    endLoginAccess(socket);
   });
 
 export { disconnectOwnSessionRoute };

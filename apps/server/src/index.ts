@@ -16,6 +16,7 @@ import { loadDb } from './db';
 import { startServerResourceDiagnostics } from './helpers/diagnostics';
 import { getHost } from './helpers/get-host';
 import { loadRateLimits } from './helpers/rate-limits';
+import { loadSharedServicesSettings } from './helpers/shared-services-settings';
 import './helpers/updater';
 import { pluginManager } from './plugins';
 import { enqueueActivityLog } from './queues/activity-log';
@@ -26,6 +27,7 @@ import { printDebug } from './utils/print-debug';
 
 await loadDb();
 await loadRateLimits();
+await loadSharedServicesSettings();
 await pluginManager.init();
 await createServers();
 await loadMediasoup();

@@ -23,6 +23,7 @@ import { getPublicSettings, getSettings } from '../../db/queries/server';
 import { getFollowedThreadsForUser } from '../../db/queries/threads';
 import { getPublicUsers } from '../../db/queries/users';
 import { categories, users } from '../../db/schema';
+import { markLoginOnline } from '../../helpers/login-access';
 import { getCapabilityAccessRules } from '../../helpers/plugin-capability-access';
 import { resolveSessionLocation } from '../../helpers/resolve-session-location';
 import { safeCompare } from '../../helpers/safe-compare';
@@ -32,7 +33,6 @@ import { logger } from '../../logger';
 import { pluginManager } from '../../plugins';
 import { eventBus } from '../../plugins/event-bus';
 import { markRoomMemberOnline } from '../../plugins/rooms';
-import { markTunnelLoginOnline } from '../../plugins/tunnel-connections';
 import { enqueueActivityLog } from '../../queues/activity-log';
 import { enqueueLogin } from '../../queues/logins';
 import { VoiceRuntime } from '../../runtimes/voice';
@@ -192,7 +192,7 @@ const joinServerRoute = publicProcedure
     });
 
     markRoomMemberOnline(ctx.user.id);
-    markTunnelLoginOnline(ownWs, ctx.token);
+    markLoginOnline(ownWs, ctx.token);
     eventBus.emit('user:joined', {
       userId: ctx.user.id,
       username: ctx.user.name

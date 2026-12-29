@@ -63,26 +63,60 @@ const passClose = (socket: TRelaySocket, code: number, reason: string) => {
   socket.close(code, reason);
 };
 
-const forward = (from: TRelaySocket, to: TRelaySocket) => {
+/** takes the size of a message and returns how long the next one has to wait */
+type TThrottle = (bytes: number) => number;
+
+const forward = (
+  from: TRelaySocket,
+  to: TRelaySocket,
+  throttle: TThrottle | undefined
+) => {
+  let waitUntil = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const resume = () => {
+    if (timer || !from.isPaused) return;
+    if (to.bufferedAmount <= RESUME_BELOW_BYTES) from.resume();
+  };
+
+  const wait = () => {
+    timer = setTimeout(() => {
+      timer = undefined;
+
+      if (Date.now() < waitUntil) wait();
+      else resume();
+    }, waitUntil - Date.now());
+  };
+
   from.on('message', (data, isBinary) => {
     if (to.readyState !== OPEN) return;
 
-    to.send(data, { binary: isBinary }, () => {
-      if (from.isPaused && to.bufferedAmount <= RESUME_BELOW_BYTES) {
-        from.resume();
-      }
-    });
+    to.send(data, { binary: isBinary }, resume);
 
     if (to.bufferedAmount > PAUSE_ABOVE_BYTES) from.pause();
+
+    const delayMs = throttle?.(data.length) ?? 0;
+
+    if (delayMs <= 0) return;
+
+    // what was read already still arrives while paused, and makes the wait longer
+    waitUntil = Date.now() + delayMs;
+    from.pause();
+
+    if (!timer) wait();
   });
 
   from.on('close', (code, reason) => passClose(to, code, reason.toString()));
 };
 
 /** forwards messages, close codes and backpressure between two open sockets */
-export const relayWebSockets = (a: TRelaySocket, b: TRelaySocket) => {
-  forward(a, b);
-  forward(b, a);
+export const relayWebSockets = (
+  a: TRelaySocket,
+  b: TRelaySocket,
+  throttle?: TThrottle
+) => {
+  forward(a, b, throttle);
+  forward(b, a, throttle);
 };
 
 /** ends a connection whose other side is gone without having closed it */
@@ -110,8 +144,13 @@ export const keepWebSocketAlive = (
     if (socket.readyState === OPEN) socket.ping();
   }, intervalMs);
 
-  socket.on('pong', () => {
+  // a throttled socket is paused most of the time, but what it delivers proves it is there
+  const markAlive = () => {
     answered = true;
-  });
+    pausedPings = 0;
+  };
+
+  socket.on('pong', markAlive);
+  socket.on('message', markAlive);
   socket.on('close', () => clearInterval(timer));
 };

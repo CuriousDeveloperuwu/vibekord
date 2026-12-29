@@ -19,6 +19,7 @@ import type {
   TPluginPushEvent,
   TPluginTunnelCloseEvent,
   TPublicServerSettings,
+  TSharedServiceJoin,
   TThreadFollowUpdate,
   TThreadSummary,
   TVoiceChannelState,
@@ -132,6 +133,9 @@ type Events = {
   [ServerEvents.PLUGIN_EPHEMERAL_RESPONSE]: TPluginEphemeralResponse;
   [ServerEvents.PLUGIN_TUNNEL_CLOSE]: TPluginTunnelCloseEvent;
   [ServerEvents.PLUGIN_METADATA_CHANGE]: TPluginMetadata[];
+
+  [ServerEvents.SHARED_SERVICES_CHANGE]: null;
+  [ServerEvents.SHARED_SERVICE_JOIN]: TSharedServiceJoin;
 
   [ServerEvents.EMOJI_CREATE]: TJoinedEmoji;
   [ServerEvents.EMOJI_UPDATE]: TJoinedEmoji;

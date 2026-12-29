@@ -2,6 +2,7 @@
   <h1>Vibekord</h1>
   <p><strong>Your own place to talk, stream and play with friends.</strong></p>
   <p>Self-hosted voice, chat and game streaming. One server file, your data, your rules.</p>
+  <p>Packed with features of its own, and still <a href="#works-with-sharkord">compatible with Sharkord</a>.</p>
 
 [![Release](https://img.shields.io/github/v/release/CuriousDeveloperuwu/vibekord?include_prereleases)](https://github.com/CuriousDeveloperuwu/vibekord/releases)
 [![License](https://img.shields.io/github/license/CuriousDeveloperuwu/vibekord)](LICENSE)
@@ -88,6 +89,21 @@ uploads, invites, roles and permissions, moderation, push-to-talk and single sig
 Some features need the desktop app, a certain system or graphics card. The
 [roadmap](ROADMAP.md) names what has not been tested everywhere yet.
 
+## Works with Sharkord
+
+Vibekord grew out of [Sharkord](https://github.com/Sharkord/sharkord) and still speaks its
+language. All the features above come on top, so nobody has to switch at the same time:
+
+- **Your friends keep their app:** Sharkord apps can join a Vibekord server.
+- **Your app works there too:** Vibekord Desktop connects to Sharkord servers and brings its
+  themes, noise suppression and sharper picture along.
+- **Plugins carry over:** plugins made for Sharkord's plugin SDK v2 and v3 load in Vibekord.
+- **Bring your server:** Vibekord uses the same data formats. Try it with a
+  [copy of your data](docs/hosting.md#coming-from-sharkord) first.
+
+Features that need both sides, such as shared services, need a Vibekord server and the
+Vibekord app. [How it fits together](docs/bundled-client.md)
+
 ## Get started
 
 ### 1. Start a server
@@ -152,7 +168,6 @@ covers the desktop app, tests and releases.
 Vibekord started as a fork of [Sharkord](https://github.com/Sharkord/sharkord) and is
 developed independently, with a lot of help from AI. Thank you to everyone who built the
 foundation. If you like it, [support the original project](https://ko-fi.com/B0B71U3476) too.
-Apps and servers of both projects still [work together](docs/bundled-client.md).
 
 MIT licensed, see [LICENSE](LICENSE). The built-in capture uses
 [OBS Studio](https://github.com/obsproject/obs-studio), which is under the GPL. All parts and

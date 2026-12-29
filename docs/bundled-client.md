@@ -52,16 +52,9 @@ Before adding a version, compare the tRPC procedures and shared types with the
 previous one and test the client against the original server. An unknown
 subscription ends the session, so guard new ones with `isServerAtLeast`.
 
-## Checked
+## Limits
 
-Electron 44 on Linux against original Sharkord 0.0.34 and 0.0.35 servers: login,
-reload, messages, pinning, upload, voice in both directions, DeepFilterNet and a
-stream from the original client. Also an unknown version, the disabled setting and
-an enforced content security policy.
-
-## Open
-
-- Windows, macOS and packaged builds, single sign-on, admin settings on 0.0.34.
 - The version is only known after signing in. An unsupported server asks to sign in
   again after switching.
 - Native OBS sharing over WHIP, minigames and fast ICE recovery need server support.
+- Not checked yet: Windows, macOS, packaged builds, single sign-on, admin settings on 0.0.34.

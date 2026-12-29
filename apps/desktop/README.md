@@ -1,7 +1,8 @@
-# Sharkord Desktop
+# Vibekord Desktop
 
-Electron shell around Sharkord servers. Each server is loaded from its own host
-in an isolated session, so it always runs the client version that server ships.
+Electron shell around Vibekord and Sharkord servers. Each server has its own isolated
+session. The app shows its own copy of the web client on supported servers, see
+[Bundled client](../../docs/bundled-client.md).
 See [DEVELOPMENT.md](../../DEVELOPMENT.md) for running it and for how desktop
 releases work.
 
@@ -23,7 +24,7 @@ That has three consequences:
 
 - Gatekeeper blocks the first launch of a downloaded copy. Open it from System
   Settings, Privacy & Security, Open Anyway, or clear the quarantine flag with
-  `xattr -dr com.apple.quarantine /Applications/Sharkord.app`.
+  `xattr -dr com.apple.quarantine /Applications/Vibekord.app`.
 - The app cannot update itself, Squirrel.Mac only installs an update signed like
   the running app. It reports new versions and links to the release instead.
 - Every release ships `arm64` (Apple Silicon) and `x64` (Intel) builds, pick the
@@ -40,9 +41,9 @@ caches and crash reports.
 
 | Platform | Location                                     |
 | -------- | -------------------------------------------- |
-| Linux    | `~/.config/sharkord-app`                     |
-| Windows  | `%APPDATA%\sharkord-app`                     |
-| macOS    | `~/Library/Application Support/sharkord-app` |
+| Linux    | `~/.config/vibekord-app`                     |
+| Windows  | `%APPDATA%\vibekord-app`                     |
+| macOS    | `~/Library/Application Support/vibekord-app` |
 
 On Linux `~/.config` follows `XDG_CONFIG_HOME` when it is set.
 
@@ -54,23 +55,23 @@ Packaged builds only, written by the auto updater.
 
 | Platform | Location                                                                                    |
 | -------- | ------------------------------------------------------------------------------------------- |
-| Linux    | `~/.cache/sharkord-app-updater`                                                             |
-| Windows  | `%LOCALAPPDATA%\sharkord-app-updater`                                                       |
-| macOS    | `~/Library/Caches/sharkord-app-updater` and `~/Library/Caches/com.sharkord.Sharkord.ShipIt` |
+| Linux    | `~/.cache/vibekord-app-updater`                                                             |
+| Windows  | `%LOCALAPPDATA%\vibekord-app-updater`                                                       |
+| macOS    | `~/Library/Caches/vibekord-app-updater` and `~/Library/Caches/com.vibekord.Vibekord.ShipIt` |
 
 ### Installed app
 
 | Platform | Location                                                                                                            |
 | -------- | ------------------------------------------------------------------------------------------------------------------- |
-| Linux    | wherever the AppImage was saved. While it runs it is mounted read-only under `/tmp/.mount_Sharko…`                  |
-| Windows  | `%LOCALAPPDATA%\Programs\Sharkord`, with a Start menu shortcut in `%APPDATA%\Microsoft\Windows\Start Menu\Programs` |
-| macOS    | wherever `Sharkord.app` was dragged to, usually `/Applications`                                                     |
+| Linux    | wherever the AppImage was saved. While it runs it is mounted read-only under `/tmp/.mount_Vibeko…`                  |
+| Windows  | `%LOCALAPPDATA%\Programs\Vibekord`, with a Start menu shortcut in `%APPDATA%\Microsoft\Windows\Start Menu\Programs` |
+| macOS    | wherever `Vibekord.app` was dragged to, usually `/Applications`                                                     |
 
 ### Integration with the system
 
 | Platform | What                                         | Location                                                                    |
 | -------- | -------------------------------------------- | --------------------------------------------------------------------------- |
-| Linux    | launcher entry, icon and `sharkord://` links | `~/.local/share/applications/com.sharkord.Sharkord.desktop`                 |
+| Linux    | launcher entry, icon and `sharkord://` links | `~/.local/share/applications/com.vibekord.Vibekord.desktop`                 |
 | Linux    | default handler for `sharkord://`            | `~/.config/mimeapps.list`                                                   |
 | Linux    | open on startup                              | `~/.config/autostart/sharkord.desktop`                                      |
 | Windows  | `sharkord://` handler                        | registry, `HKEY_CURRENT_USER\Software\Classes\sharkord`                     |

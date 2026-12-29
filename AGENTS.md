@@ -1,7 +1,10 @@
 # AGENTS.md
 
-Guide for AI agents working on Sharkord. Read [CONTRIBUTING.md](CONTRIBUTING.md) for
-project scope and PR rules — this file covers how the code is organized.
+Guide for AI agents working on Vibekord. It covers the scope and how the code is organized.
+
+Vibekord is a small self-hosted chat, voice and streaming app for friends and small groups.
+It is not a Discord clone and not made for large communities. Keep it simple to host.
+Commit messages follow `feat: short description`, `fix: …` or `chore: …`.
 
 For Vibekord development, also read [ROADMAP.md](ROADMAP.md) before changing code.
 Keep its feature inventory and verification statuses current. The final Codex
@@ -35,7 +38,7 @@ IDs, local profile libraries or unapproved hardware labels. Use an interactive
 frequency-response EQ with one selected-band editor, and show the microphone
 level in the draggable gate control. Keep the processed client test available.
 
-Core principle from CONTRIBUTING: **no over-engineering**. Follow the existing pattern,
+Core principle: **no over-engineering**. Follow the existing pattern,
 add the smallest thing that works, don't introduce unneeded abstractions or dependencies for a
 single use case, only if absolutely necessary. If you find yourself writing a lot of new code, check if it can be
 done with existing helpers or patterns first.
@@ -278,7 +281,7 @@ How server tests work:
 
 ### Route test coverage (mandatory)
 
-Every route must have tests covering **all of its cases**, added in the same PR as the
+Every route must have tests covering **all of its cases**, added together with the
 route. For each route that means, at minimum:
 
 1. The happy path, asserting the persisted result — not just that it didn't throw.

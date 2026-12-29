@@ -7,7 +7,6 @@
 [![Last Commit](https://img.shields.io/github/last-commit/CuriousDeveloperuwu/vibekord/vibekord-dev)](https://github.com/CuriousDeveloperuwu/vibekord/commits/vibekord-dev)
 
 [Development branch](https://github.com/CuriousDeveloperuwu/vibekord/tree/vibekord-dev) •
-[Issues](https://github.com/CuriousDeveloperuwu/vibekord/issues) •
 [Upstream Sharkord](https://github.com/Sharkord/sharkord)
 
 </div>
@@ -24,8 +23,8 @@ Vibekord keeps Sharkord's lightweight, self-hosted communication platform while 
 This comparison uses Sharkord Desktop 0.1.5 and web/server 0.0.35 as the
 baseline. **Shared** means both projects offer the feature. **Extended** means
 Vibekord adds to a shared feature. **Vibekord only**, **Replaced**,
-**Disabled** and **Changed** describe the remaining differences. See the [parity report](docs/upstream-parity-0.1.4.md)
-for test coverage and platform limits.
+**Disabled** and **Changed** describe the remaining differences. Platform limits and open
+checks are in the [roadmap](ROADMAP.md).
 
 | Feature | Sharkord | Vibekord | Status |
 | --- | --- | --- | --- |
@@ -48,7 +47,7 @@ for test coverage and platform limits.
 | Managed OBS capture | Chromium desktop capture | Optional native libobs helper, with local encoder selection where supported | Vibekord only |
 | Screen-share quality | Chromium quality controls | Shared settings across Chromium and managed OBS, plus opt-in adaptive screen quality | Extended |
 | Video codecs | WebRTC codec negotiation and desktop GPU encoding | Additional H.264 profile handling, including Constrained High, and native H.264/AV1 options where supported | Extended |
-| Game streaming | Manual source selection | Quick Stream hotkey, local game matching, per-game quality profiles and picker fallback | Vibekord only |
+| Game streaming | Manual source selection | Quick Stream hotkey, local game matching and picker fallback | Vibekord only |
 | League of Legends capture | Manual source selection | Experimental client-to-game capture follow and recovery on supported platforms | Vibekord only |
 | Stream viewing | Voice grid, pause, fullscreen and picture-in-picture | Immersive multi-stream fullscreen, stage layout and controls for hiding paused streams | Extended |
 | Playback volume | Standard user and stream playback controls | Independent user and stream volume with amplification up to 200% | Extended |
@@ -64,7 +63,7 @@ for test coverage and platform limits.
 | Performance optimizations | Upstream runtime | Deferred server/settings bundles, lower voice-indicator polling, streaming file hashing and cheaper server CPU sampling | Extended |
 | Sender-side simulcast | Configurable multi-encoding streams | Vibekord senders use one encoding. Sharkord peers can still send simulcast | Replaced |
 | DTLN microphone engine | Selectable engine | Removed from active capture. Legacy settings migrate to a supported mode | Replaced |
-| Server and desktop updates | Upstream update feeds on supported deployments | Desktop checks for stable Vibekord releases and offers a manual download. Automatic installation and server updates are disabled. | Different |
+| Server and desktop updates | Upstream update feeds on supported deployments | Desktop installs verified Vibekord releases after confirmation where the package allows it. Automatic server updates are disabled | Changed |
 | Published installers and images | Official Sharkord installers, server binaries and Docker images | Separate Vibekord identity with local builds and candidate artifacts | Changed |
 
 Feature availability depends on the client, OS, permissions and hardware.
@@ -83,7 +82,7 @@ External OBS Studio can publish to the built-in WHIP endpoint as your own screen
 3. Put the WHIP URL and one-time bearer token in **Settings → Stream → WHIP** in OBS. Generate a fresh token before reconnecting.
 4. Start with one H.264 video stream and optional Opus audio. Stop in OBS or from the Vibekord controls. Leaving voice ends the share.
 
-Use HTTPS remotely and keep bearer tokens private. For matched Chromium and OBS comparisons, see the [streaming benchmark procedure](docs/streaming-audit-0059.md).
+Use HTTPS remotely and keep bearer tokens private. To compare Chromium and OBS, see [Testing](docs/testing.md#streaming-quality).
 
 ## Build and run from source
 
@@ -97,7 +96,7 @@ bun run --filter 'client' build
 bun run --filter '@sharkord/server' build
 ```
 
-Server binaries are written to `apps/server/build/out/` and currently retain their upstream filenames:
+Server binaries are written to `apps/server/build/out/`:
 
 | Platform | Binary |
 | --- | --- |
@@ -147,13 +146,9 @@ bun run --filter '@sharkord/desktop' package:dev-linux
 
 Windows and macOS packaging use `package:dev-win` and `package:dev-mac` respectively, on suitable build hosts with the required platform tools. These development scripts do not publish releases.
 
-The Electron desktop app loads the web client served by each connected server. To test Vibekord's frontend changes, connect to a server built from Vibekord; connecting the desktop app to an official Sharkord server still loads Sharkord's frontend.
+The desktop app ships its own copy of the web client. Turn off **Use the Vibekord interface everywhere** in the settings to load the one a server delivers instead.
 
-Packaged desktop clients check GitHub for public stable Vibekord releases tagged
-`desktop-v<version>` (for example, `desktop-v0.1.5`). Publish the matching desktop
-installer assets with that release so clients can detect an update for their
-platform. Drafts, release candidates and server tags are excluded. The Updates
-settings open the release page for manual download and installation.
+Packaged desktop clients look for newer Vibekord releases on GitHub and offer release candidates if you allow them. Writable AppImages and NSIS installs can download and install a verified update after you confirm it. Other packages open the release page.
 
 Use the source build for this development branch. Official Sharkord release binaries, Docker images and installers are upstream products, not Vibekord builds. The [upstream documentation](https://sharkord.com/docs) is useful for general configuration, but its release instructions and automatic updater workflow must not be assumed to publish or install Vibekord.
 
@@ -166,21 +161,21 @@ bun run test
 
 Use the root `bun run test` command rather than a single root `bun test`. For server-only tests, use `bun run --filter '@sharkord/server' test`. Make sure the configured test WebRTC port range is not occupied by another application.
 
-See the inherited [development guide](DEVELOPMENT.md) and [contributing guide](CONTRIBUTING.md) for workspace conventions. The development guide also describes the fork’s candidate-build workflow.
+The [development guide](DEVELOPMENT.md) covers setup, test data and release builds.
 
 ## Voice, audio and game streaming
 
 - **Microphone processing.** Local 48 kHz processing includes noise suppression, gain, ten-band vocal EQ, a de-esser, compression, a limiter and a noise gate. The processed microphone test and diagnostics show the active engine, sample rate and fallback when available.
 - **Desktop media settings.** Open the gear on the desktop server rail to configure voice, camera and streaming before connecting to a server. Settings save locally. Saved EQ profiles can be assigned to a microphone and exported in a media backup. Compatible clients receive active settings through the desktop bridge after media permission.
-- **Quick Stream.** A configurable hotkey starts or stops a game stream in the active voice session. Local game detection, per-game quality profiles and League of Legends capture follow depend on platform support and capture consent. Game detection and profiles stay on the device.
+- **Quick Stream.** A configurable hotkey starts or stops a game stream in the active voice session. It uses your saved streaming settings. Local game detection and League of Legends capture follow depend on platform support and capture consent. Game detection stays on the device.
 
 ## Sharkord compatibility
 
-The desktop shell loads the web client served by each server. Core chat and media use the upstream protocol, with optional negotiated extensions for Vibekord features. The [upstream comparison](docs/upstream-parity-0.1.4.md) records the current baseline, mixed Chromium tests and the remaining Firefox audio issue.
+The desktop app uses its own interface on Vibekord and supported Sharkord servers, see [Bundled client](docs/bundled-client.md). Core chat and media use the upstream protocol, with optional negotiated extensions for Vibekord features.
 
 ## Roadmap
 
-The [roadmap](ROADMAP.md) tracks feature status, known issues and release acceptance. Current priorities include real-device audio, Firefox interoperability, desktop platform testing, capture lifecycle, and CPU, memory and latency measurements under sustained workloads.
+The [roadmap](ROADMAP.md) lists what works, what still has to be checked and the known problems.
 
 ## License and credits
 
@@ -188,9 +183,7 @@ Vibekord is based on [Sharkord](https://github.com/Sharkord/sharkord). The origi
 
 [OBS Studio](https://github.com/obsproject/obs-studio) is a separate open-source project under the GPL. External OBS/WHIP does not require bundling `libobs`; the managed native capture helper links `libobs`, and experimental desktop packages may include a staged OBS runtime. Review the exact runtime, modules, third-party notices and corresponding source obligations before distributing such packages.
 
-See the [distribution audit](docs/distribution-audit-0082.md) for dependency, DSP/model, WASM, asset and build-size evidence, including unresolved redistribution checks.
-
-For the remaining regression and release work, see the [technical handover](docs/handover-0087.md). Release readiness is tracked in the roadmap.
+[Third-party parts](docs/third-party.md) lists what Vibekord ships, where it comes from and which license checks are open.
 
 Built with [Bun](https://bun.sh), [tRPC](https://trpc.io), [mediasoup](https://mediasoup.org), [Drizzle ORM](https://orm.drizzle.team), [React](https://react.dev), [Radix UI](https://www.radix-ui.com), [shadcn/ui](https://ui.shadcn.com) and [Tailwind CSS](https://tailwindcss.com).
 

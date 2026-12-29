@@ -225,6 +225,15 @@ and pushes go on, so pause what nobody sees. At most four hidden pages are kept,
 the one left longest ago goes first. Reloading the client or losing access ends
 all of them.
 
+Hidden pages are silent unless the user turns that off in the settings. The
+client mutes `<audio>` and `<video>` elements of the page and `usePluginAudio`.
+It cannot reach Web Audio, `new Audio()` and sandboxed frames, so silence those
+yourself while `usePageVisible()` is `false`.
+
+What a page adds to `document.body` stays visible when the page is hidden.
+Remove or hide it yourself, and keep its `z-index` below 40: from there on it
+covers the drawers on phones and the dialogs of the client.
+
 ## Profile pictures
 
 `useUserAvatarUrl(userId)` in a component, `actions.getUserAvatarUrl(userId)`

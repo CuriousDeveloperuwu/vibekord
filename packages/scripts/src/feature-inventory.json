@@ -35,7 +35,6 @@
       "CLAUDE.md",
       "README.md",
       "ROADMAP.md",
-      "CONTRIBUTING.md",
       "DEVELOPMENT.md",
       "LICENSE"
     ],
@@ -950,8 +949,7 @@
       "implementation": [
         "packages/scripts/src/dsp-audit.mjs",
         "packages/scripts/src/resource-audit.py",
-        "docs/dsp-audit-0068.md",
-        "docs/resource-audit-0069.md"
+        "docs/testing.md"
       ],
       "tests": [
         "packages/scripts/src/dsp-audit.test.mjs",
@@ -978,14 +976,14 @@
       ],
       "implementation": [
         "packages/scripts/opus-audit/",
-        "docs/opus-firefox-0066.md",
+        "docs/testing.md",
         "packages/e2e/playwright.config.ts"
       ],
       "tests": [
         "packages/scripts/opus-audit/measure.test.mjs"
       ],
       "pending": [
-        "docs/audio-e2e-0070.md",
+        "docs/testing.md",
         "packages/e2e/tests/audio-e2e.pw.ts",
         "packages/e2e/interop-0074/run.mjs",
         "packages/e2e/stability-0075/soak.mjs"
@@ -1108,8 +1106,7 @@
       ],
       "implementation": [
         "AGENTS.md",
-        "CONTRIBUTING.md",
-        "DEVELOPMENT.md",
+          "DEVELOPMENT.md",
         "README.md",
         "ROADMAP.md",
         "docs/",
@@ -1121,7 +1118,7 @@
         "packages/scripts/src/streaming-audit.test.mjs"
       ],
       "pending": [
-        "docs/architecture-audit-0076.md",
+        "docs/testing.md",
         "packages/scripts/src/audit-baseline.py"
       ],
       "contract": "Source and test evidence by pinned revision; distinguish presence, reviewed, passed, failed, blocked, unsupported and not-run; no release claim from static inventory.",

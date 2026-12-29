@@ -25,6 +25,9 @@ and the document enters fullscreen, so its dialogs stay visible and it never rem
 iPhones have no fullscreen for pages. There the page and the voice grid cover the
 app, while the browser bars stay. Installed on the home screen, the bars are gone too.
 
+The exit button stays visible on touch devices and is above anything a plugin draws.
+With a mouse it appears at the top edge.
+
 Swipes inside a plugin page belong to the plugin. The header still opens the drawers.
 
 ## Checked

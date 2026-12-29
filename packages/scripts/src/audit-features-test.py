@@ -115,7 +115,7 @@ class FeatureAuditTest(unittest.TestCase):
 
     def test_committed_manifest_reference_snapshot(self):
         root = Path(__file__).resolve().parents[3]
-        m = json.loads((root / "docs/feature-inventory-0077.json").read_text())
+        m = json.loads((root / "packages/scripts/src/feature-inventory.json").read_text())
         self.assertEqual(len(m["upstream_routes"]), 13)
         self.assertEqual(sum(map(len, m["upstream_routes"].values())), 151)
         self.assertEqual(set(m["expected_additions"]), {"voice.createNativeShare", "voice.stopNativeShare"})

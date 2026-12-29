@@ -8,7 +8,7 @@ import re
 import subprocess
 import sys
 
-MANIFEST = "docs/feature-inventory-0077.json"
+MANIFEST = "packages/scripts/src/feature-inventory.json"
 ROUTERS = "apps/server/src/routers"
 NAME = r"[A-Za-z_$][A-Za-z0-9_$]*"
 

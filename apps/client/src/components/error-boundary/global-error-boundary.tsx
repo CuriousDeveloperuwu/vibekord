@@ -7,7 +7,7 @@ import {
   CardHeader,
   CardTitle
 } from '@sharkord/ui';
-import { Bug, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { memo, type ReactNode, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -19,9 +19,6 @@ type TGlobalErrorFallbackProps = {
   error: Error;
   reset: () => void;
 };
-
-const GITHUB_ISSUES_URL =
-  'https://github.com/CuriousDeveloperuwu/vibekord/issues';
 
 const copyErrorDetails = (
   error: Error,
@@ -79,17 +76,6 @@ const GlobalErrorFallback = memo(
                 {t('reloadApp')}
               </Button>
 
-              <Button asChild variant="outline" className="sm:w-auto">
-                <a
-                  href={GITHUB_ISSUES_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  <Bug className="h-4 w-4" />
-                  {t('reportIssueOnGithub')}
-                </a>
-              </Button>
-
               <Button
                 variant="outline"
                 className="sm:w-auto"
@@ -130,13 +116,6 @@ const GlobalErrorFallback = memo(
 
             <div className="flex justify-center text-xs text-muted-foreground sm:justify-between">
               <span>v{VITE_APP_VERSION}</span>
-              <a
-                href={GITHUB_ISSUES_URL}
-                target="_blank"
-                className="hidden hover:text-foreground sm:inline"
-              >
-                {GITHUB_ISSUES_URL}
-              </a>
             </div>
           </CardContent>
         </Card>

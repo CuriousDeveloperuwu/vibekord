@@ -9,3 +9,5 @@
 /data-test/
 __pycache__/
 *.log
+/data/
+/.worktrees/

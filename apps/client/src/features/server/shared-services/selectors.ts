@@ -15,15 +15,24 @@ export const sharedServicesOpenSelector = (state: IRootState) =>
 export const sharedServiceConnectionsSelector = (state: IRootState) =>
   state.server.sharedServiceConnections;
 
-export const sharedServiceAddressSelector = (
+export const sharedServiceConnectionSelector = (
   state: IRootState,
   serviceId: string
 ) => {
   const connections = sharedServiceConnectionsSelector(state);
-  const connection = connections.find((entry) => entry.serviceId === serviceId);
 
-  return connection?.address;
+  return connections.find((entry) => entry.serviceId === serviceId);
 };
+
+export const ownSharedServiceSelector = (
+  state: IRootState,
+  serviceId: string
+) =>
+  state.server.ownSharedServices.find((entry) => entry.serviceId === serviceId);
+
+/** the server allows direct connections */
+export const sharedServicesDirectSelector = (state: IRootState) =>
+  !!state.server.sharedServices?.direct;
 
 /** who can be picked for a service */
 export const sharedServiceUsersSelector = createSelector(

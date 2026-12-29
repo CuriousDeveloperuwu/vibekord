@@ -16,6 +16,9 @@ import {
   hkdfSync
 } from 'node:crypto';
 import { WebSocket } from 'ws';
+import { createDirectConnection } from './direct-connection';
+import type { TOpenDirectPeer } from './direct-peers';
+import { createMessageRoutes, type TCipher } from './message-routes';
 
 const CIPHER = 'aes-256-gcm';
 const KEY_BYTES = 32;
@@ -33,6 +36,10 @@ type TChannelOptions = {
   role: TChannelRole;
   serviceId: string;
   connectionId: string;
+  openDirectPeer: TOpenDirectPeer;
+  getStunServer: () => string | undefined;
+  /** the way to the other app or its ping is another one now */
+  onRouteChange: () => void;
   /** returns what takes the messages, the first one can follow at once */
   onOpen: (channel: TChannel) => (message: Buffer) => void;
   onClose: () => void;
@@ -40,8 +47,15 @@ type TChannelOptions = {
 
 type TChannel = {
   send: (message: Buffer) => void;
+  /** can get lost or arrive out of order on a direct connection */
+  sendDatagram: (message: Buffer) => void;
   /** what the network has not taken yet */
   getBacklog: () => number;
+  direct: Pick<
+    ReturnType<typeof createDirectConnection>,
+    'setWanted' | 'getState'
+  >;
+  getPing: () => number | undefined;
   close: () => void;
 };
 
@@ -53,54 +67,46 @@ const getUrl = (serverUrl: string) => {
   return url;
 };
 
-// both sides count along, so a message that is missing, repeated or out of order
-// cannot be read
-const createNonces = () => {
-  let count = 0n;
+const createNonce = (count: number) => {
+  const nonce = Buffer.alloc(12);
 
-  return () => {
-    const nonce = Buffer.alloc(12);
+  nonce.writeBigUInt64BE(BigInt(count), 4);
 
-    nonce.writeBigUInt64BE(count, 4);
-    count += 1n;
-
-    return nonce;
-  };
+  return nonce;
 };
 
-const createCipher = (key: Buffer) => {
-  const nextNonce = createNonces();
+const seal = (key: Buffer, count: number, message: Buffer) => {
+  const cipher = createCipheriv(CIPHER, key, createNonce(count));
 
-  return (message: Buffer) => {
-    const cipher = createCipheriv(CIPHER, key, nextNonce());
-
-    return Buffer.concat([
-      cipher.update(message),
-      cipher.final(),
-      cipher.getAuthTag()
-    ]);
-  };
+  return Buffer.concat([
+    cipher.update(message),
+    cipher.final(),
+    cipher.getAuthTag()
+  ]);
 };
 
-const createDecipher = (key: Buffer) => {
-  const nextNonce = createNonces();
+const open = (key: Buffer, count: number, data: Buffer) => {
+  if (data.length < TAG_BYTES) throw new Error('Message too short');
 
-  return (message: Buffer) => {
-    if (message.length < TAG_BYTES) throw new Error('Message too short');
+  const end = data.length - TAG_BYTES;
+  const decipher = createDecipheriv(CIPHER, key, createNonce(count), {
+    authTagLength: TAG_BYTES
+  });
 
-    const end = message.length - TAG_BYTES;
-    const decipher = createDecipheriv(CIPHER, key, nextNonce(), {
-      authTagLength: TAG_BYTES
-    });
+  decipher.setAuthTag(data.subarray(end));
 
-    decipher.setAuthTag(message.subarray(end));
-
-    return Buffer.concat([
-      decipher.update(message.subarray(0, end)),
-      decipher.final()
-    ]);
-  };
+  return Buffer.concat([
+    decipher.update(data.subarray(0, end)),
+    decipher.final()
+  ]);
 };
+
+// the number of a message is part of it, so one that is missing, repeated or out of
+// order cannot be read as another
+const createCipher = (sendKey: Buffer, receiveKey: Buffer): TCipher => ({
+  seal: (count, message) => seal(sendKey, count, message),
+  open: (count, data) => open(receiveKey, count, data)
+});
 
 /** new keys for every connection. the private one never leaves this function */
 const createKeyExchange = (
@@ -130,14 +136,15 @@ const createKeyExchange = (
     const salt = createHash('sha256').update(hostKey).update(guestKey).digest();
     const info = `vibekord shared service ${VERSION} ${serviceId} ${connectionId}`;
     const keys = Buffer.from(
-      hkdfSync('sha256', secret, salt, info, KEY_BYTES * 2)
+      hkdfSync('sha256', secret, salt, info, KEY_BYTES * 4)
     );
-    const ofHost = keys.subarray(0, KEY_BYTES);
-    const ofGuest = keys.subarray(KEY_BYTES);
+    const getKey = (index: number) =>
+      keys.subarray(index * KEY_BYTES, (index + 1) * KEY_BYTES);
+    const [sending, receiving] = role === 'host' ? [0, 1] : [1, 0];
 
     return {
-      encrypt: createCipher(role === 'host' ? ofHost : ofGuest),
-      decrypt: createDecipher(role === 'host' ? ofGuest : ofHost)
+      stream: createCipher(getKey(sending), getKey(receiving)),
+      datagram: createCipher(getKey(sending + 2), getKey(receiving + 2))
     };
   };
 
@@ -155,6 +162,9 @@ const openEncryptedChannel = ({
   role,
   serviceId,
   connectionId,
+  openDirectPeer,
+  getStunServer,
+  onRouteChange,
   onOpen,
   onClose
 }: TChannelOptions) =>
@@ -170,14 +180,65 @@ const openEncryptedChannel = ({
         [UploadHeaders.TOKEN]: token
       }
     });
-    let decrypt: ((message: Buffer) => Buffer) | undefined;
-    let onMessage: ((message: Buffer) => void) | undefined;
+    let connection: ReturnType<typeof connect> | undefined;
     let isReady = false;
 
     const timeout = setTimeout(
       () => ws.terminate(),
       SHARED_SERVICE_CONNECT_TIMEOUT_MS
     );
+
+    // somebody changed it on the way, or the other app speaks another version
+    const attempt = (receiveMessage: () => void) => {
+      try {
+        receiveMessage();
+      } catch {
+        ws.terminate();
+      }
+    };
+
+    const connect = (ciphers: ReturnType<typeof finish>) => {
+      const routes = createMessageRoutes({
+        ...ciphers,
+        sendToServer: (data) => {
+          if (ws.readyState === WebSocket.OPEN) ws.send(data);
+        },
+        onMessage: (message) => onMessage(message),
+        onSupported: () => direct.setSupported(),
+        onSignal: (signal) => direct.receive(signal),
+        onPing: onRouteChange
+      });
+      const direct = createDirectConnection({
+        isInitiator: role === 'guest',
+        openPeer: openDirectPeer,
+        getStunServer,
+        sendSignal: routes.sendSignal,
+        setDirect: routes.setDirect,
+        onMessage: (data) => attempt(() => routes.receive(data, true)),
+        onChange: onRouteChange
+      });
+
+      const onMessage = onOpen({
+        send: routes.send,
+        sendDatagram: routes.sendDatagram,
+        getBacklog: () => (routes.isDirect() ? 0 : ws.bufferedAmount),
+        direct,
+        getPing: routes.getPing,
+        close: () => {
+          direct.close();
+          ws.close();
+        }
+      });
+      routes.start();
+
+      return {
+        receive: (data: Buffer) => routes.receive(data, false),
+        close: () => {
+          direct.close();
+          routes.close();
+        }
+      };
+    };
 
     const receive = (data: Buffer, isBinary: boolean) => {
       if (!isReady) {
@@ -191,44 +252,37 @@ const openEncryptedChannel = ({
         return;
       }
 
-      if (decrypt) {
-        onMessage?.(decrypt(data));
+      if (connection) {
+        connection.receive(data);
 
         return;
       }
 
-      const keys = finish(data);
+      const ciphers = finish(data);
 
-      decrypt = keys.decrypt;
       clearTimeout(timeout);
       keepWebSocketAlive(ws);
-
-      onMessage = onOpen({
-        send: (message) => {
-          if (ws.readyState === WebSocket.OPEN) ws.send(keys.encrypt(message));
-        },
-        getBacklog: () => ws.bufferedAmount,
-        close: () => ws.close()
-      });
+      connection = connect(ciphers);
       resolve();
     };
 
     ws.on('message', (data: Buffer, isBinary) => {
       if (ws.readyState !== WebSocket.OPEN) return;
 
-      try {
-        receive(data, isBinary);
-      } catch {
-        // somebody changed it on the way, or the other app speaks another version
-        ws.terminate();
-      }
+      attempt(() => receive(data, isBinary));
     });
     ws.on('error', () => {});
     ws.on('close', () => {
       clearTimeout(timeout);
 
-      if (decrypt) onClose();
-      else reject(new Error('Could not connect to the other app'));
+      if (!connection) {
+        reject(new Error('Could not connect to the other app'));
+
+        return;
+      }
+
+      connection.close();
+      onClose();
     });
   });
 

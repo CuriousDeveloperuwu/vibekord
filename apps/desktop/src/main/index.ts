@@ -41,6 +41,7 @@ import { openLogsFolder } from './logs/open-logs-folder';
 import { buildAppMenu, getAppMenuKey } from './menu/app-menu';
 import { configureNativeCapturePrewarm } from './screen-share/native-capture';
 import { createSourcePicker } from './screen-share/source-picker';
+import { confirmDirectConnections } from './servers/confirm-direct-connections';
 import { confirmExternalLink } from './servers/confirm-external-link';
 import { confirmMediaAccess } from './servers/confirm-media-access';
 import { confirmRemoveServer } from './servers/confirm-remove-server';
@@ -50,6 +51,7 @@ import { createServerController } from './servers/server-controller';
 import { createServerIcon } from './servers/server-icon';
 import { STORE_FILE_NAME } from './servers/server-store';
 import { readOpenPorts } from './shared-services/detect-services';
+import { createDirectPeers } from './shared-services/direct-peers';
 import { createShareWindow } from './shared-services/share-window';
 import { applyGpuEncodingSetting } from './startup/apply-gpu-encoding-setting';
 import { enableChromiumFeatures } from './startup/enable-chromium-features';
@@ -109,14 +111,22 @@ const start = () => {
     controller.setSourcePickerOpen(open)
   );
 
-  const shareWindow = createShareWindow(win, () => {
-    const { settings } = controller.getState();
+  const shareWindow = createShareWindow(
+    win,
+    () => {
+      const { settings } = controller.getState();
 
-    return {
-      language: settings.clientPreferences?.[LANGUAGE_PREFERENCE],
-      theme: settings.clientPreferences?.[THEME_PREFERENCE]
-    };
-  });
+      return {
+        language: settings.clientPreferences?.[LANGUAGE_PREFERENCE],
+        theme: settings.clientPreferences?.[THEME_PREFERENCE]
+      };
+    },
+    {
+      get: (serverId) => controller.getSavedServices(serverId),
+      save: (serverId, service) => controller.saveService(serverId, service),
+      remove: (serverId, id) => controller.removeSavedService(serverId, id)
+    }
+  );
 
   const views = createServerViews(win, shellView, {
     onChange: () => controller.notify(),
@@ -160,6 +170,9 @@ const start = () => {
       closeShareWindow: shareWindow.close,
       confirm: (server, target) =>
         confirmSharedServices(win, controller, server, target),
+      confirmDirect: (server) =>
+        confirmDirectConnections(win, controller, server),
+      openDirectPeer: createDirectPeers(),
       getAddress: (key) => controller.getSharedServiceAddress(key),
       getReservedAddresses: (key) =>
         controller.getReservedServiceAddresses(key),

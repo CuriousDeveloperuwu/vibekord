@@ -6,6 +6,7 @@ export * from './events';
 export * from './extensions';
 export * from './global-media-preferences';
 export * from './helpers';
+export * from './known-games';
 export * from './logs';
 export * from './microphone-calibration';
 export * from './native-capture';

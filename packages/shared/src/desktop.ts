@@ -7,7 +7,8 @@ import type { TPluginTunnelInfo } from './plugins/tunnels';
 import type {
   TSharedServiceJoin,
   TSharedServiceOffer,
-  TSharedServicePort
+  TSharedServicePort,
+  TSharedServicesDirect
 } from './shared-services';
 
 export type TNativePreviewPacket = {
@@ -157,13 +158,32 @@ export type TDesktopSharedServiceTarget = {
   userId: number;
   userName: string;
   name: string;
+  game?: string;
   ports: TSharedServicePort[];
+  // connect directly when the person sharing allows it
+  isDirectWanted?: boolean;
+};
+
+export type TDesktopDirectConnection = {
+  isWanted: boolean;
+  // the other side allows it as well
+  isOtherWilling: boolean;
+  // through the server unless it is active
+  status: 'off' | 'connecting' | 'active' | 'failed';
 };
 
 /** a service of somebody else that programs on this computer can reach right now */
 export type TDesktopSharedServiceConnection = {
   serviceId: string;
   address: string;
+  direct?: TDesktopDirectConnection;
+  pingMs?: number;
+};
+
+export type TDesktopOwnSharedService = {
+  serviceId: string;
+  isDirectAllowed: boolean;
+  directUserIds: number[];
 };
 
 export const DESKTOP_SHARED_SERVICE_RESULTS = [
@@ -202,12 +222,21 @@ export type TDesktopBridge = {
   openShareService?: (users: TDesktopSharedServiceUser[]) => Promise<void>;
   stopSharedService?: (serviceId: string) => Promise<void>;
   // the services the server still knows from this login, the app ends all others
-  syncSharedServices?: (serviceIds: string[]) => void;
+  syncSharedServices?: (
+    serviceIds: string[],
+    direct?: TSharedServicesDirect
+  ) => void;
   joinSharedService?: (join: TSharedServiceJoin) => void;
   connectSharedService?: (
     target: TDesktopSharedServiceTarget
   ) => Promise<TDesktopSharedServiceResult>;
   disconnectSharedService?: (serviceId: string) => Promise<void>;
+  // for an own service or a connected one. the app asks before the first time and
+  // resolves with whether it is on
+  setDirectConnection?: (serviceId: string, isOn: boolean) => Promise<boolean>;
+  onOwnSharedServices?: (
+    listener: (services: TDesktopOwnSharedService[]) => void
+  ) => () => void;
   onSharedServiceConnections?: (
     listener: (connections: TDesktopSharedServiceConnection[]) => void
   ) => () => void;

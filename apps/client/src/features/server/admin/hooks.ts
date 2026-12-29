@@ -66,13 +66,24 @@ export const useAdminSharedServices = () => {
   const [settings, setSettings] = useState<
     TSharedServicesSettings | undefined
   >();
+  const [stunPort, setStunPort] = useState<number>();
+  // undefined on servers that have no icons yet
+  const [hasSteamGridDbKey, setHasSteamGridDbKey] = useState<boolean>();
 
   const fetchSettings = useCallback(async () => {
     setLoading(true);
 
     const trpc = getTRPCClient();
 
-    setSettings(await trpc.sharedServices.getSettings.query());
+    const {
+      hasSteamGridDbKey: hasKey,
+      stunPort: port,
+      ...stored
+    } = await trpc.sharedServices.getSettings.query();
+
+    setSettings(stored);
+    setStunPort(port);
+    setHasSteamGridDbKey(hasKey);
     setLoading(false);
   }, []);
 
@@ -80,7 +91,7 @@ export const useAdminSharedServices = () => {
     fetchSettings();
   }, [fetchSettings]);
 
-  return { settings, loading };
+  return { settings, stunPort, hasSteamGridDbKey, loading };
 };
 
 export const useAdminUpdates = () => {

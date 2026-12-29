@@ -12,8 +12,12 @@ export type TPluginNotificationTarget = {
   data?: unknown;
 };
 
+export type TSharedServicesNotificationTarget = { type: 'shared-services' };
+
 export type TNotificationTarget =
-  TMessageNotificationTarget | TPluginNotificationTarget;
+  | TMessageNotificationTarget
+  | TPluginNotificationTarget
+  | TSharedServicesNotificationTarget;
 
 export type TAppNotification = {
   title: string;

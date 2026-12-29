@@ -5,6 +5,7 @@ import z from 'zod';
 import { config } from '../config';
 import { getWsInfo } from '../helpers/get-ws-info';
 import { MEDIA_PROXY_PATH } from '../helpers/media-proxy';
+import { SERVICE_ICON_PATH } from '../helpers/service-icons';
 import { logger } from '../logger';
 import { pluginManager } from '../plugins';
 import { SERVER_VERSION } from '../utils/env';
@@ -43,6 +44,7 @@ import { pluginUploadRouteHandler } from './plugin-upload';
 import { pluginsComponentsRouteHandler } from './plugins-components';
 import { publicRouteHandler } from './public';
 import { resetPasswordRouteHandler } from './reset-password';
+import { serviceIconRouteHandler } from './service-icon';
 import { uploadFileRouteHandler } from './upload';
 
 // parsed once per request and handed to every handler, so nothing below re-parses the url
@@ -99,6 +101,7 @@ const routeHandlers: Partial<
     prefix: {
       [NATIVE_SHARE_PATH]: nativeShareFeedback,
       '/public': publicRouteHandler,
+      [SERVICE_ICON_PATH]: serviceIconRouteHandler,
       '/plugin-components': pluginsComponentsRouteHandler,
       '/plugin-bundle': pluginBundleRouteHandler
     }

@@ -8,8 +8,7 @@ import { ShareService } from './share-service';
 
 await i18nReady;
 
-const { serverName, users, language, theme } =
-  await window.shareService.getState();
+const { language, theme, ...state } = await window.shareService.getState();
 
 await i18n.changeLanguage(language ?? detectLanguage(navigator.languages));
 applyThemePreset(document.documentElement, theme);
@@ -25,6 +24,6 @@ const root = createRoot(container);
 
 root.render(
   <StrictMode>
-    <ShareService serverName={serverName} users={users} />
+    <ShareService {...state} />
   </StrictMode>
 );

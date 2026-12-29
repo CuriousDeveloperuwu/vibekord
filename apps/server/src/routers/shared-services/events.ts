@@ -5,6 +5,7 @@ import {
   type TSharedServicesState
 } from '@sharkord/shared';
 import { observable } from '@trpc/server/observable';
+import { getStunServer } from '../../helpers/direct-connections';
 import { getSharedServicesSettings } from '../../helpers/shared-services-settings';
 import { logger } from '../../logger';
 import { getSharedServices } from '../../runtimes/shared-services';
@@ -21,15 +22,18 @@ const onChangeRoute = protectedProcedure.subscription(({ ctx }) =>
         ctx.hasPermission(Permission.SHARE_SERVICES),
         ctx.hasPermission(Permission.USE_SHARED_SERVICES)
       ]);
-      const { enabled } = getSharedServicesSettings();
+      const { enabled, allowDirect } = getSharedServicesSettings();
 
       if (!enabled || (!canShare && !canUse)) return null;
 
+      const connectionInfo = ctx.getConnectionInfo();
+      const stunServer = getStunServer(connectionInfo?.ip);
       const login = { userId: ctx.userId, token: ctx.token };
 
       return {
         canShare,
         canUse,
+        direct: allowDirect ? { stunServer } : undefined,
         services: getSharedServices(login, canUse)
       };
     };

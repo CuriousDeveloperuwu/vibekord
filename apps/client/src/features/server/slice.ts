@@ -7,6 +7,7 @@ import type {
   TChannel,
   TChannelUserPermissionsMap,
   TCommandsMapByPlugin,
+  TDesktopOwnSharedService,
   TDesktopSharedServiceConnection,
   TDirectMessageConversation,
   TExternalStream,
@@ -116,6 +117,8 @@ export interface IServerState {
   // null while the server does not offer them to this user
   sharedServices: TSharedServicesState | null;
   sharedServiceConnections: TDesktopSharedServiceConnection[];
+  // what only the app knows about the services shared from here
+  ownSharedServices: TDesktopOwnSharedService[];
 }
 
 // Personal settings, read again when the desktop app or another tab changes them
@@ -195,7 +198,8 @@ const initialState: IServerState = {
   threadsOpen: false,
   sharedServicesOpen: false,
   sharedServices: null,
-  sharedServiceConnections: []
+  sharedServiceConnections: [],
+  ownSharedServices: []
 };
 
 const closeMainViews = (state: IServerState) => {
@@ -1120,6 +1124,12 @@ export const serverSlice = createSlice({
       action: PayloadAction<TDesktopSharedServiceConnection[]>
     ) => {
       state.sharedServiceConnections = action.payload;
+    },
+    setOwnSharedServices: (
+      state,
+      action: PayloadAction<TDesktopOwnSharedService[]>
+    ) => {
+      state.ownSharedServices = action.payload;
     },
     setDmsOpen: (state, action: PayloadAction<boolean>) => {
       if (action.payload) closeMainViews(state);

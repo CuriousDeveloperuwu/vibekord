@@ -52,6 +52,9 @@ export interface TAppState {
   notifyDms: boolean;
   notifyReplies: boolean;
   notifyPlugins: boolean;
+  notifyPublicServices: boolean;
+  notifyPrivateServices: boolean;
+  preferDirectServices: boolean;
   notificationSounds: boolean;
   messageSentSound: boolean;
   mutedChannelIds: number[];
@@ -135,6 +138,18 @@ const loadPreferences = () => ({
   notifyPlugins: getLocalStorageItemBool(
     LocalStorageKey.NOTIFY_PLUGINS,
     isDesktopApp()
+  ),
+  notifyPublicServices: getLocalStorageItemBool(
+    LocalStorageKey.NOTIFY_PUBLIC_SERVICES,
+    isDesktopApp()
+  ),
+  notifyPrivateServices: getLocalStorageItemBool(
+    LocalStorageKey.NOTIFY_PRIVATE_SERVICES,
+    isDesktopApp()
+  ),
+  preferDirectServices: getLocalStorageItemBool(
+    LocalStorageKey.PREFER_DIRECT_SERVICES,
+    false
   ),
   notificationSounds: getLocalStorageItemBool(
     LocalStorageKey.NOTIFICATION_SOUNDS,
@@ -302,6 +317,15 @@ export const appSlice = createSlice({
     },
     setNotifyPlugins: (state, action: PayloadAction<boolean>) => {
       state.notifyPlugins = action.payload;
+    },
+    setNotifyPublicServices: (state, action: PayloadAction<boolean>) => {
+      state.notifyPublicServices = action.payload;
+    },
+    setNotifyPrivateServices: (state, action: PayloadAction<boolean>) => {
+      state.notifyPrivateServices = action.payload;
+    },
+    setPreferDirectServices: (state, action: PayloadAction<boolean>) => {
+      state.preferDirectServices = action.payload;
     },
     setNotificationSounds: (state, action: PayloadAction<boolean>) => {
       state.notificationSounds = action.payload;

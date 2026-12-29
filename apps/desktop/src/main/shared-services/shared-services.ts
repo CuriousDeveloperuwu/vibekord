@@ -1,5 +1,6 @@
 import {
   isSameSharedServicePort,
+  type TDesktopOwnSharedService,
   type TDesktopSharedServiceAnswer,
   type TDesktopSharedServiceConnection,
   type TDesktopSharedServiceRequest,
@@ -8,10 +9,13 @@ import {
   type TDesktopSharedServiceUser,
   type TSharedServiceJoin,
   type TSharedServiceOffer,
-  type TSharedServicePort
+  type TSharedServicePort,
+  type TSharedServicesDirect
 } from '@sharkord/shared';
 import type { TActiveSharedService, TServer } from '../../shared/types';
 import { ADDRESSES, LOCALHOST } from './addresses';
+import { announceLanWorld } from './announce-lan-world';
+import type { TOpenDirectPeer } from './direct-peers';
 import { openEncryptedChannel, type TChannel } from './encrypted-channel';
 import { createHostLinks, listenOnPorts } from './port-links';
 
@@ -31,7 +35,11 @@ type TSharedServicesAccess = {
   openShareWindow: (
     server: TServer,
     users: TDesktopSharedServiceUser[],
-    share: (offer: TSharedServiceOffer) => Promise<string | null>
+    sharedPorts: TSharedServicePort[],
+    share: (
+      offer: TSharedServiceOffer,
+      isDirectAllowed: boolean
+    ) => Promise<string | null>
   ) => void;
   closeShareWindow: (serverId: string) => void;
   /** asks once per server */
@@ -39,6 +47,9 @@ type TSharedServicesAccess = {
     server: TServer,
     target: TDesktopSharedServiceTarget
   ) => Promise<boolean>;
+  /** asks once per server, the other person could find out the ip address */
+  confirmDirect: (server: TServer) => Promise<boolean>;
+  openDirectPeer: TOpenDirectPeer;
   getAddress: (key: TServiceKey) => string | undefined;
   /** remembered for another service that has one of the same ports */
   getReservedAddresses: (key: TServiceKey) => ReadonlySet<string>;
@@ -56,12 +67,16 @@ type TOwnService = {
   name: string;
   ports: TSharedServicePort[];
   ask: TAsk;
-  channels: Set<TChannel>;
+  isDirectAllowed: boolean;
+  // with the user who is connected, unknown on older servers
+  channels: Map<TChannel, number | undefined>;
   watch: ReturnType<typeof setInterval>;
 };
 
 type TConnection = {
-  serverId: string;
+  server: TServer;
+  isDirectWanted: boolean;
+  channel: TChannel;
   serviceId: string;
   name: string;
   address: string;
@@ -90,6 +105,33 @@ const createSharedServices = (
 
   // the server lists a new service before its answer is here
   const sharing = new Set<string>();
+  // of the servers that allow direct connections
+  const directOptions = new Map<string, TSharedServicesDirect>();
+
+  const getStunServer = (serverId: string) => {
+    const options = directOptions.get(serverId);
+
+    return options?.stunServer || undefined;
+  };
+
+  // what the person wants only counts while the server allows it
+  const applyDirect = (serverId: string) => {
+    const isAllowed = directOptions.has(serverId);
+
+    for (const service of services.values()) {
+      if (service.server.id !== serverId) continue;
+
+      for (const channel of service.channels.keys()) {
+        channel.direct.setWanted(isAllowed && service.isDirectAllowed);
+      }
+    }
+
+    for (const { server, channel, isDirectWanted } of connections) {
+      if (server.id === serverId) {
+        channel.direct.setWanted(isAllowed && isDirectWanted);
+      }
+    }
+  };
 
   const getGeneration = (serverId: string) => generations.get(serverId) ?? 0;
 
@@ -101,7 +143,7 @@ const createSharedServices = (
     services.delete(serviceId);
     clearInterval(service.watch);
 
-    for (const channel of service.channels) channel.close();
+    for (const channel of [...service.channels.keys()]) channel.close();
 
     onChange(service.server.id);
   };
@@ -145,6 +187,7 @@ const createSharedServices = (
   const share = async (
     server: TServer,
     offer: TSharedServiceOffer,
+    isDirectAllowed: boolean,
     ask: TAsk
   ) => {
     const generation = getGeneration(server.id);
@@ -169,7 +212,8 @@ const createSharedServices = (
       name: offer.name,
       ports: offer.ports,
       ask,
-      channels: new Set(),
+      isDirectAllowed,
+      channels: new Map(),
       watch: watchService(server.id, id)
     });
     onChange(server.id);
@@ -181,13 +225,23 @@ const createSharedServices = (
     server: TServer,
     users: TDesktopSharedServiceUser[],
     ask: TAsk
-  ) =>
-    access.openShareWindow(server, users, (offer) => share(server, offer, ask));
+  ) => {
+    const own = [...services.values()].filter(
+      (service) => service.server.id === server.id
+    );
+
+    access.openShareWindow(
+      server,
+      users,
+      own.flatMap(({ ports }) => ports),
+      (offer, isDirectAllowed) => share(server, offer, isDirectAllowed, ask)
+    );
+  };
 
   /** somebody connects to a service that was approved here */
   const join = async (
     server: TServer,
-    { serviceId, connectionId }: TSharedServiceJoin
+    { serviceId, connectionId, userId }: TSharedServiceJoin
   ) => {
     const service = services.get(serviceId);
 
@@ -206,6 +260,9 @@ const createSharedServices = (
       role: 'host',
       serviceId,
       connectionId,
+      openDirectPeer: access.openDirectPeer,
+      getStunServer: () => getStunServer(server.id),
+      onRouteChange: () => onChange(server.id),
       onOpen: (channel) => {
         // stopped in the meantime
         if (!services.has(serviceId)) {
@@ -216,7 +273,8 @@ const createSharedServices = (
 
         const links = createHostLinks(channel, service.ports);
 
-        service.channels.add(channel);
+        service.channels.set(channel, userId);
+        applyDirect(server.id);
         onChange(server.id);
         close = () => {
           links.close();
@@ -276,7 +334,7 @@ const createSharedServices = (
     target: TDesktopSharedServiceTarget,
     ask: TAsk
   ): Promise<TDesktopSharedServiceResult> => {
-    const { serviceId, userId, name, ports } = target;
+    const { serviceId, userId, name, game, ports } = target;
     const generation = getGeneration(server.id);
     const isCurrent = () => getGeneration(server.id) === generation;
 
@@ -287,6 +345,13 @@ const createSharedServices = (
     const isConfirmed = await access.confirm(server, target);
 
     if (!isConfirmed || !isCurrent()) return 'denied';
+
+    const isDirectWanted =
+      !!target.isDirectWanted &&
+      directOptions.has(server.id) &&
+      (await access.confirmDirect(server));
+
+    if (!isCurrent()) return 'denied';
 
     const local = await listen({ serverId: server.id, userId, name, ports });
 
@@ -301,7 +366,10 @@ const createSharedServices = (
       return 'unreachable';
     }
 
+    let stopAnnouncing = () => {};
+
     const remove = (connection: TConnection) => {
+      stopAnnouncing();
       listener.close();
 
       if (!connections.includes(connection)) return;
@@ -321,6 +389,9 @@ const createSharedServices = (
         role: 'guest',
         serviceId,
         connectionId: id,
+        openDirectPeer: access.openDirectPeer,
+        getStunServer: () => getStunServer(server.id),
+        onRouteChange: () => onChange(server.id),
         onOpen: (channel) => {
           // signed out in the meantime
           if (!isCurrent()) {
@@ -330,7 +401,9 @@ const createSharedServices = (
           }
 
           const connection: TConnection = {
-            serverId: server.id,
+            server,
+            isDirectWanted,
+            channel,
             serviceId,
             name,
             address,
@@ -344,6 +417,8 @@ const createSharedServices = (
           close = () => remove(connection);
           connections = [...connections, connection];
           result = 'connected';
+          stopAnnouncing = announceLanWorld({ name, game, ports, address });
+          applyDirect(server.id);
           onChange(server.id);
 
           return receive;
@@ -367,7 +442,7 @@ const createSharedServices = (
 
   const disconnect = (serverId: string, serviceId: string) => {
     const connection = connections.find(
-      (other) => other.serverId === serverId && other.serviceId === serviceId
+      (other) => other.server.id === serverId && other.serviceId === serviceId
     );
 
     connection?.close();
@@ -386,8 +461,14 @@ const createSharedServices = (
   const sync = async (
     server: TServer,
     serviceIds: readonly string[],
+    direct: TSharedServicesDirect | undefined,
     ask: TAsk
   ) => {
+    if (direct) directOptions.set(server.id, direct);
+    else directOptions.delete(server.id);
+
+    applyDirect(server.id);
+
     endOwnWhere(
       ({ id, server: { id: serverId } }) =>
         serverId === server.id && !serviceIds.includes(id)
@@ -404,8 +485,51 @@ const createSharedServices = (
     generations.set(serverId, getGeneration(serverId) + 1);
 
     for (const connection of connections) {
-      if (connection.serverId === serverId) connection.close();
+      if (connection.server.id === serverId) connection.close();
     }
+  };
+
+  /** also ends the consent for direct connections */
+  const revokeServer = (serverId: string) => {
+    disconnectServer(serverId);
+
+    for (const service of services.values()) {
+      if (service.server.id === serverId) service.isDirectAllowed = false;
+    }
+
+    applyDirect(serverId);
+    onChange(serverId);
+  };
+
+  /** resolves with whether it is on */
+  const setDirect = async (
+    server: TServer,
+    serviceId: string,
+    isOn: boolean
+  ) => {
+    if (isOn) {
+      const isConfirmed =
+        directOptions.has(server.id) && (await access.confirmDirect(server));
+
+      if (!isConfirmed) return false;
+    }
+
+    // either side can have ended while the person was asked
+    const service = services.get(serviceId);
+    const connection = connections.find(
+      (other) => other.serviceId === serviceId
+    );
+
+    if (service?.server.id === server.id) {
+      service.isDirectAllowed = isOn;
+    } else if (connection?.server.id === server.id) {
+      connection.isDirectWanted = isOn;
+    } else return false;
+
+    applyDirect(server.id);
+    onChange(server.id);
+
+    return isOn;
   };
 
   const closeServer = (serverId: string) => {
@@ -418,8 +542,26 @@ const createSharedServices = (
     serverId: string
   ): TDesktopSharedServiceConnection[] =>
     connections
-      .filter((connection) => connection.serverId === serverId)
-      .map(({ serviceId, address }) => ({ serviceId, address }));
+      .filter(({ server }) => server.id === serverId)
+      .map(({ serviceId, address, channel }) => ({
+        serviceId,
+        address,
+        direct: channel.direct.getState(),
+        pingMs: channel.getPing()
+      }));
+
+  const getOwn = (serverId: string): TDesktopOwnSharedService[] =>
+    [...services.values()]
+      .filter(({ server }) => server.id === serverId)
+      .map(({ id, isDirectAllowed, channels }) => ({
+        serviceId: id,
+        isDirectAllowed,
+        directUserIds: [...channels].flatMap(([channel, userId]) => {
+          const { status } = channel.direct.getState();
+
+          return status === 'active' && userId ? [userId] : [];
+        })
+      }));
 
   const getAll = (): TActiveSharedService[] => [
     ...[...services.values()].map(({ server, id, name, channels }) => ({
@@ -429,8 +571,8 @@ const createSharedServices = (
       isOwn: true,
       connections: channels.size
     })),
-    ...connections.map(({ serverId, serviceId, name, address }) => ({
-      serverId,
+    ...connections.map(({ server, serviceId, name, address }) => ({
+      serverId: server.id,
       serviceId,
       name,
       isOwn: false,
@@ -453,9 +595,11 @@ const createSharedServices = (
     disconnect,
     sync,
     end,
-    disconnectServer,
+    setDirect,
+    revokeServer,
     closeServer,
     getConnections,
+    getOwn,
     getAll
   };
 };

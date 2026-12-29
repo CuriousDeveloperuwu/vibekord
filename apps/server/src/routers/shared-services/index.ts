@@ -7,6 +7,7 @@ import { removeUserRoute } from './remove-user';
 import { shareRoute } from './share';
 import { stopRoute } from './stop';
 import { updateSettingsRoute } from './update-settings';
+import { updateSteamGridDbKeyRoute } from './update-steam-grid-db-key';
 
 export const sharedServicesRouter = t.router({
   share: shareRoute,
@@ -16,6 +17,7 @@ export const sharedServicesRouter = t.router({
   join: joinRoute,
   getSettings: getSettingsRoute,
   updateSettings: updateSettingsRoute,
+  updateSteamGridDbKey: updateSteamGridDbKeyRoute,
   onChange: onChangeRoute,
   onJoin: onJoinRoute
 });

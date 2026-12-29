@@ -1,12 +1,19 @@
 import {
   zSharedServiceOffer,
   type TDesktopSharedServiceUser,
-  type TSharedServiceOffer
+  type TSharedServiceOffer,
+  type TSharedServicePort
 } from '@sharkord/shared';
 import { app, BrowserWindow } from 'electron';
+import { randomUUID } from 'node:crypto';
 import path from 'path';
+import { z } from 'zod';
 import { ShareServiceChannel } from '../../shared/share-service-channels';
-import type { TServer, TShareServiceState } from '../../shared/types';
+import type {
+  TSavedService,
+  TServer,
+  TShareServiceState
+} from '../../shared/types';
 import { createLogger } from '../logs/logger';
 import { detectServices } from './detect-services';
 
@@ -16,19 +23,38 @@ const WIDTH = 520;
 const HEIGHT = 680;
 const PAGE = 'share-service.html';
 
+const shareRequestSchema = z.object({
+  offer: zSharedServiceOffer,
+  savedId: z.string().optional(),
+  process: z.string().max(256).optional(),
+  isSaved: z.boolean(),
+  isDirectAllowed: z.boolean()
+});
+
+type TSavedServices = {
+  get: (serverId: string) => TSavedService[];
+  save: (serverId: string, service: TSavedService) => void;
+  remove: (serverId: string, id: string) => void;
+};
+
 type TAppearance = Pick<TShareServiceState, 'language' | 'theme'>;
 
 /** the window in which the person decides what is shared. no server can draw in it */
 const createShareWindow = (
   parent: BrowserWindow,
-  getAppearance: () => TAppearance
+  getAppearance: () => TAppearance,
+  savedServices: TSavedServices
 ) => {
   let current: { serverId: string; win: BrowserWindow } | undefined;
 
   const open = (
     server: TServer,
     users: TDesktopSharedServiceUser[],
-    share: (offer: TSharedServiceOffer) => Promise<string | null>
+    sharedPorts: TSharedServicePort[],
+    share: (
+      offer: TSharedServiceOffer,
+      isDirectAllowed: boolean
+    ) => Promise<string | null>
   ) => {
     if (current) {
       current.win.focus();
@@ -67,7 +93,9 @@ const createShareWindow = (
     ipc.handle(ShareServiceChannel.GET_STATE, (): TShareServiceState => ({
       ...getAppearance(),
       serverName: server.name,
-      users
+      users,
+      saved: savedServices.get(server.id),
+      sharedPorts
     }));
     ipc.handle(ShareServiceChannel.DETECT, () => {
       const ownPids = new Set(app.getAppMetrics().map(({ pid }) => pid));
@@ -75,12 +103,32 @@ const createShareWindow = (
       return detectServices(ownPids);
     });
     ipc.handle(ShareServiceChannel.SHARE, async (_event, input: unknown) => {
-      const error = await share(zSharedServiceOffer.parse(input));
+      const { offer, savedId, process, isSaved, isDirectAllowed } =
+        shareRequestSchema.parse(input);
+      const error = await share(offer, isDirectAllowed);
 
-      if (error === null && !win.isDestroyed()) win.close();
+      if (error !== null) return error;
 
-      return error;
+      if (isSaved) {
+        const id = savedId ?? randomUUID();
+
+        savedServices.save(server.id, {
+          ...offer,
+          process,
+          isDirectAllowed,
+          id
+        });
+      } else if (savedId) {
+        savedServices.remove(server.id, savedId);
+      }
+
+      if (!win.isDestroyed()) win.close();
+
+      return null;
     });
+    ipc.handle(ShareServiceChannel.REMOVE, (_event, savedId: unknown) =>
+      savedServices.remove(server.id, z.string().parse(savedId))
+    );
     ipc.handle(ShareServiceChannel.CANCEL, () => win.close());
 
     const devUrl = process.env.ELECTRON_RENDERER_URL;

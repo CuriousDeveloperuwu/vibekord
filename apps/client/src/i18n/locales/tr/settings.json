@@ -820,5 +820,18 @@
   "sharedServicesEnabledLabel": "Paylaşılan hizmetlere izin ver",
   "sharedServicesEnabledDesc": "Kimlerin paylaşabileceğini ve katılabileceğini Roller bölümünde seçin. Kapatmak tüm bağlantıları sonlandırır.",
   "sharedServicesMbitLabel": "Kullanıcı başına bant genişliği (Mbit/sn)",
-  "sharedServicesMbitDesc": "Tüm trafik bu sunucudan geçer."
+  "sharedServicesMbitDesc": "Bu sunucudan geçen trafik için. Doğrudan bağlantılar sayılmaz.",
+  "sharedServicesDirectLabel": "Doğrudan bağlantılara izin ver",
+  "sharedServicesDirectDesc": "İki kişi, ikisi de kabul ederse sunucu olmadan bağlanabilir. O zaman birbirlerinin IP adresini öğrenebilirler.",
+  "sharedServicesStunLabel": "Başka STUN sunucusu (isteğe bağlı)",
+  "sharedServicesStunDesc": "Farklı ağlar arasındaki doğrudan bağlantılar için bu sunucunun {{port}} numaralı UDP portu açık olmalıdır. Yalnızca bu mümkün değilse başka bir STUN sunucusu girin. Kişilerin IP adreslerini görür.",
+  "steamGridDbKeyLabel": "SteamGridDB API anahtarı",
+  "steamGridDbKeyDesc": "İsteğe bağlı. Daha iyi oyun simgeleri sağlar. Anahtar yoksa simgeler Steam’den gelir.",
+  "steamGridDbKeyPlaceholder": "Anahtarını yapıştır",
+  "steamGridDbKeyStored": "Kayıtlı bir anahtar var",
+  "steamGridDbKeySave": "Anahtarı kaydet",
+  "steamGridDbKeyRemove": "Anahtarı kaldır",
+  "steamGridDbKeySaved": "Anahtar kaydedildi. Önce SteamGridDB kullanılır.",
+  "steamGridDbKeyRemoved": "Anahtar kaldırıldı. Simgeler Steam’den gelir.",
+  "steamGridDbKeyCreate": "Ücretsiz anahtar oluştur"
 }

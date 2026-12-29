@@ -30,6 +30,10 @@ export default defineConfig({
           index: path.resolve(__dirname, 'src/preload/index.ts'),
           'server-view': path.resolve(__dirname, 'src/preload/server-view.ts'),
           performance: path.resolve(__dirname, 'src/preload/performance.ts'),
+          'direct-peers': path.resolve(
+            __dirname,
+            'src/preload/direct-peers.ts'
+          ),
           'share-service': path.resolve(
             __dirname,
             'src/preload/share-service.ts'

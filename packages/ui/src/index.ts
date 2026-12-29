@@ -30,6 +30,7 @@ export * from './components/paginated-list';
 export * from './components/popover';
 export * from './components/select';
 export * from './components/separator';
+export * from './components/service-icon';
 export * from './components/settings-layout';
 export * from './components/settings-section';
 export * from './components/settings-sidebar';

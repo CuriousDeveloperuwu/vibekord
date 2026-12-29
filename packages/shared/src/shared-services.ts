@@ -19,6 +19,17 @@ export const SHARED_SERVICE_MAX_MESSAGE_BYTES = 66 * 1_024;
 export const SHARED_SERVICES_MIN_MBIT = 1;
 export const SHARED_SERVICES_MAX_MBIT = 1_000;
 
+/** where an app learns under which address others can reach it. empty for none */
+export const zStunServer = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(255)
+  .regex(/^((stun:)?[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{1,5})?)?$/)
+  .transform((server) =>
+    server === '' || server.startsWith('stun:') ? server : `stun:${server}`
+  );
+
 export const zSharedServicePort = z.object({
   protocol: z.enum(['tcp', 'udp']),
   port: z
@@ -58,6 +69,9 @@ export const zSharedServiceName = z
 /** what the person sharing approved in the desktop app */
 export const zSharedServiceOffer = z.object({
   name: zSharedServiceName,
+  // the game it was recognized as, for its icon. servers ignore names they do not know
+  game: zSharedServiceName.optional(),
+  // the first one is the port to join, the others are additional
   ports: zSharedServicePorts,
   // null lets everyone in who may use shared services
   allowedUserIds: z
@@ -73,17 +87,27 @@ export type TSharedService = {
   id: string;
   userId: number;
   name: string;
+  // both are missing on servers from before 0.0.35-rc.6
+  game?: string;
+  icon?: string;
   ports: TSharedServicePort[];
   // shared from this login, so this app has the ports
   isOwn: boolean;
   isRestricted: boolean;
-  // only the person sharing learns who is connected
+  // only for the person sharing and for those who are connected themselves
   connectedUserIds: number[];
 };
+
+/** what the apps need to connect with each other directly */
+export const zSharedServicesDirect = z.object({ stunServer: zStunServer });
+
+export type TSharedServicesDirect = z.infer<typeof zSharedServicesDirect>;
 
 export type TSharedServicesState = {
   canShare: boolean;
   canUse: boolean;
+  // missing while the server does not allow it, and on older ones
+  direct?: TSharedServicesDirect;
   services: TSharedService[];
 };
 
@@ -91,6 +115,8 @@ export type TSharedServicesState = {
 export type TSharedServiceJoin = {
   serviceId: string;
   connectionId: string;
+  // missing on servers from before 0.0.35-rc.6
+  userId?: number;
 };
 
 export type TSharedServiceConnection = {
@@ -104,7 +130,15 @@ export const zSharedServicesSettings = z.object({
     .number()
     .int()
     .min(SHARED_SERVICES_MIN_MBIT)
-    .max(SHARED_SERVICES_MAX_MBIT)
+    .max(SHARED_SERVICES_MAX_MBIT),
+  allowDirect: z.boolean(),
+  stunServer: zStunServer
 });
 
 export type TSharedServicesSettings = z.infer<typeof zSharedServicesSettings>;
+
+/** empty removes it. the key itself is never sent back */
+export const zSteamGridDbKey = z
+  .string()
+  .trim()
+  .regex(/^[a-z0-9]{0,128}$/i);

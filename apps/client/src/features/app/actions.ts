@@ -316,6 +316,29 @@ export const setNotifyPlugins = async (enabled: boolean) => {
   setLocalStorageItemBool(LocalStorageKey.NOTIFY_PLUGINS, enabled);
 };
 
+export const setNotifyPublicServices = async (enabled: boolean) => {
+  if (enabled) {
+    await assertNotificationsPermission();
+  }
+
+  store.dispatch(appSliceActions.setNotifyPublicServices(enabled));
+  setLocalStorageItemBool(LocalStorageKey.NOTIFY_PUBLIC_SERVICES, enabled);
+};
+
+export const setNotifyPrivateServices = async (enabled: boolean) => {
+  if (enabled) {
+    await assertNotificationsPermission();
+  }
+
+  store.dispatch(appSliceActions.setNotifyPrivateServices(enabled));
+  setLocalStorageItemBool(LocalStorageKey.NOTIFY_PRIVATE_SERVICES, enabled);
+};
+
+export const setPreferDirectServices = (enabled: boolean) => {
+  store.dispatch(appSliceActions.setPreferDirectServices(enabled));
+  setLocalStorageItemBool(LocalStorageKey.PREFER_DIRECT_SERVICES, enabled);
+};
+
 export const setNotificationSounds = (enabled: boolean) => {
   store.dispatch(appSliceActions.setNotificationSounds(enabled));
   setLocalStorageItemBool(LocalStorageKey.NOTIFICATION_SOUNDS, enabled);

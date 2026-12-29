@@ -10,7 +10,11 @@ import { MonitorUp } from 'lucide-react';
 import { memo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { Service } from './service';
+import { DirectPreference } from './direct-preference';
+import { Notifications } from './notifications';
+import { OtherService } from './other-service';
+import { OwnService } from './own-service';
+import { Section } from './section';
 
 const SharedServices = memo(() => {
   const { t } = useTranslation('sidebar');
@@ -29,7 +33,10 @@ const SharedServices = memo(() => {
 
   if (!state) return null;
 
-  const { canShare, canUse, services } = state;
+  const { canShare, canUse, direct, services } = state;
+  const canConnectDirectly = !!direct && !!desktopApi?.setDirectConnection;
+  const own = services.filter(({ isOwn }) => isOwn);
+  const others = services.filter(({ isOwn }) => !isOwn);
 
   return (
     <>
@@ -39,7 +46,7 @@ const SharedServices = memo(() => {
         </ContentHeaderTitle>
       </ContentHeader>
       <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
-        <div className="mx-auto max-w-3xl space-y-4">
+        <div className="mx-auto max-w-3xl space-y-8">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <p className="max-w-lg text-sm text-muted-foreground">
               {t('sharedServicesDescription')}
@@ -55,18 +62,29 @@ const SharedServices = memo(() => {
               </AlertDescription>
             </Alert>
           )}
-          {services.length === 0 && (
-            <p className="py-12 text-center text-sm text-muted-foreground">
-              {t('noSharedServices')}
-            </p>
+          {own.length > 0 && (
+            <Section title={t('youAreSharing')}>
+              {own.map((service) => (
+                <OwnService key={service.id} service={service} />
+              ))}
+            </Section>
           )}
-          {services.map((service) => (
-            <Service
-              key={service.id}
-              service={service}
-              canConnect={canUse && isSupported}
-            />
-          ))}
+          <Section title={t('sharedByOthers')}>
+            {others.length === 0 && (
+              <p className="rounded-lg border border-border bg-card px-4 py-8 text-center text-sm text-muted-foreground">
+                {t('noSharedServices')}
+              </p>
+            )}
+            {others.map((service) => (
+              <OtherService
+                key={service.id}
+                service={service}
+                canConnect={canUse && isSupported}
+              />
+            ))}
+          </Section>
+          {canUse && canConnectDirectly && <DirectPreference />}
+          <Notifications />
         </div>
       </div>
     </>

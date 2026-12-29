@@ -91,6 +91,15 @@ export const notifyRepliesSelector = (state: IRootState) =>
 export const notifyPluginsSelector = (state: IRootState) =>
   state.app.notifyPlugins;
 
+export const notifyPublicServicesSelector = (state: IRootState) =>
+  state.app.notifyPublicServices;
+
+export const notifyPrivateServicesSelector = (state: IRootState) =>
+  state.app.notifyPrivateServices;
+
+export const preferDirectServicesSelector = (state: IRootState) =>
+  state.app.preferDirectServices;
+
 export const messageJumpTargetSelector = (state: IRootState) =>
   state.app.messageJumpTarget;
 

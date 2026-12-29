@@ -20,6 +20,7 @@ import {
   zPluginTunnelInfo,
   zSharedServiceName,
   zSharedServicePorts,
+  zSharedServicesDirect,
   type TClientPreferences,
   type TClientPreferencesPatch,
   type TDesktopConnectionState,
@@ -194,12 +195,15 @@ const sharedServiceTargetSchema = z.object({
   userId: z.number().int().positive(),
   userName: zShownName,
   name: zShownName.pipe(zSharedServiceName),
-  ports: zSharedServicePorts
+  game: zSharedServiceName.optional(),
+  ports: zSharedServicePorts,
+  isDirectWanted: z.boolean().optional()
 });
 
 const sharedServiceJoinSchema = z.object({
   serviceId: z.uuid(),
-  connectionId: z.uuid()
+  connectionId: z.uuid(),
+  userId: z.number().int().positive().optional()
 });
 
 const sharedServiceAnswerSchema = tunnelTicketSchema.partial().extend({
@@ -343,6 +347,10 @@ const createServerViews = (
           BridgeChannel.SHARED_SERVICE_CONNECTIONS_CHANGED,
           sharedServices.getConnections(serverId)
         );
+        view.webContents.send(
+          BridgeChannel.OWN_SHARED_SERVICES_CHANGED,
+          sharedServices.getOwn(serverId)
+        );
       }
 
       onChange();
@@ -410,6 +418,7 @@ const createServerViews = (
   const favicons = new Map<string, string>();
   // insertion ordered, the last one joined voice most recently
   const voiceServerIds = new Set<string>();
+  const openPopouts = new Map<string, number>();
   let activeId: string | null = null;
   let layoutState: TLayout = { railVisible: false, fullShell: false };
   let settingsPane: (TServerSettingsPane & { server: TServer }) | null = null;
@@ -466,7 +475,7 @@ const createServerViews = (
     }
 
     view.webContents.setBackgroundThrottling(
-      backgroundThrottled && !voiceServerIds.has(id)
+      backgroundThrottled && !voiceServerIds.has(id) && !openPopouts.get(id)
     );
   };
 
@@ -1402,11 +1411,14 @@ const createServerViews = (
     );
     view.webContents.ipc.on(
       BridgeChannel.SYNC_SHARED_SERVICES,
-      (event, serviceIds: unknown) => {
+      (event, serviceIds: unknown, options: unknown) => {
         const { data } = z.array(z.string()).safeParse(serviceIds);
+        const { data: direct } = zSharedServicesDirect.safeParse(options);
 
         if (data && isCurrentServerFrame(event.senderFrame)) {
-          sharedServices.sync(server, data, askSharedServices).catch(() => {});
+          sharedServices
+            .sync(server, data, direct, askSharedServices)
+            .catch(() => {});
         }
       }
     );
@@ -1445,6 +1457,18 @@ const createServerViews = (
           server,
           sharedServiceTargetSchema.parse(target),
           askSharedServices
+        );
+      }
+    );
+    view.webContents.ipc.handle(
+      BridgeChannel.SET_DIRECT_CONNECTION,
+      (event, serviceId: unknown, isOn: unknown) => {
+        assertSignedInPage(event);
+
+        return sharedServices.setDirect(
+          server,
+          z.uuid().parse(serviceId),
+          z.boolean().parse(isOn)
         );
       }
     );
@@ -2132,6 +2156,19 @@ const createServerViews = (
     });
 
     view.webContents.on('did-create-window', (popout) => {
+      // a page that moved into the window still draws with the frames of the view
+      const countPopout = (change: number) => {
+        openPopouts.set(server.id, (openPopouts.get(server.id) ?? 0) + change);
+
+        // they also close because the view is gone
+        if (view.webContents && !view.webContents.isDestroyed()) {
+          applyBackgroundThrottling(server.id);
+        }
+      };
+
+      countPopout(1);
+      popout.once('closed', () => countPopout(-1));
+
       popout.webContents.setWindowOpenHandler(({ url }) => {
         openExternal(server, url);
 
@@ -2475,7 +2512,7 @@ const createServerViews = (
     closeTunnels: tunnels.closeServer,
     getSharedServices: sharedServices.getAll,
     endSharedService: sharedServices.end,
-    disconnectSharedServices: sharedServices.disconnectServer
+    revokeSharedServices: sharedServices.revokeServer
   };
 };
 

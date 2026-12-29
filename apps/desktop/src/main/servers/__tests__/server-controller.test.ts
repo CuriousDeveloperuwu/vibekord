@@ -93,8 +93,7 @@ const createFakeViews = () => {
     getTunnels: () => [],
     closeTunnels: (id: string) => calls.closedTunnels.push(id),
     getSharedServices: () => [],
-    disconnectSharedServices: (id: string) =>
-      calls.disconnectedServices.push(id),
+    revokeSharedServices: (id: string) => calls.disconnectedServices.push(id),
     setClientPreferences: (
       preferences: TClientPreferences,
       exceptId?: string
@@ -216,6 +215,8 @@ describe('server controller', () => {
 
     controller.allowSharedServices('unknown');
     controller.allowSharedServices('one');
+    controller.allowDirectConnections('unknown');
+    controller.allowDirectConnections('one');
     controller.rememberSharedServiceAddress(key, '127.0.0.2');
 
     // as after a restart
@@ -223,6 +224,8 @@ describe('server controller', () => {
 
     expect(reopened.areSharedServicesAllowed('one')).toBe(true);
     expect(reopened.areSharedServicesAllowed('unknown')).toBe(false);
+    expect(reopened.areDirectConnectionsAllowed('one')).toBe(true);
+    expect(reopened.areDirectConnectionsAllowed('unknown')).toBe(false);
     expect(reopened.getSharedServiceAddress(key)).toBe('127.0.0.2');
     expect(reopened.getSharedServiceAddress(other)).toBeUndefined();
     expect([...reopened.getReservedServiceAddresses(other)]).toEqual([
@@ -234,7 +237,49 @@ describe('server controller', () => {
 
     expect(calls.disconnectedServices).toEqual(['one']);
     expect(controller.areSharedServicesAllowed('one')).toBe(false);
+    expect(controller.areDirectConnectionsAllowed('one')).toBe(false);
     expect(controller.getSharedServiceAddress(key)).toBeUndefined();
+  });
+
+  test('saved services stay on this computer until the server is removed', async () => {
+    const { controller } = create();
+
+    await controller.add(startServer('one', 'One'));
+    await controller.add(startServer('two', 'Two'));
+
+    const service = {
+      id: 'saved',
+      name: 'Factorio',
+      game: 'Factorio',
+      process: 'factorio',
+      ports: [{ protocol: 'udp' as const, port: 34197 }],
+      allowedUserIds: [7]
+    };
+
+    controller.saveService('unknown', service);
+    controller.saveService('one', service);
+    controller.saveService('one', { ...service, id: 'other' });
+    controller.saveService('one', { ...service, name: 'Our factory' });
+
+    // as after a restart
+    const { controller: reopened } = create();
+    const saved = reopened.getSavedServices('one');
+
+    expect(saved).toMatchObject([
+      { ...service, name: 'Our factory' },
+      { id: 'other' }
+    ]);
+    expect(reopened.getSavedServices('two')).toEqual([]);
+    expect(reopened.getSavedServices('unknown')).toEqual([]);
+
+    controller.removeSavedService('two', 'saved');
+    controller.removeSavedService('one', 'other');
+
+    expect(controller.getSavedServices('one')).toHaveLength(1);
+
+    controller.remove('one');
+
+    expect(controller.getSavedServices('one')).toEqual([]);
   });
 
   test('a first start exposes desktop settings without any servers', () => {

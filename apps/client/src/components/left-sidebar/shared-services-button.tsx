@@ -20,8 +20,6 @@ const SharedServicesButton = memo(() => {
 
   if (!state) return null;
 
-  const { services } = state;
-
   return (
     <Tooltip
       content={isOpen ? t('closeSharedServices') : t('openSharedServices')}
@@ -39,9 +37,6 @@ const SharedServicesButton = memo(() => {
         <MonitorUp className="h-4 w-4" />
         <span className="flex-1 text-left">{t('sharedServices')}</span>
         {isOpen && <X className="h-4 w-4" />}
-        {services.length > 0 && (
-          <span className="text-xs tabular-nums">{services.length}</span>
-        )}
       </button>
     </Tooltip>
   );

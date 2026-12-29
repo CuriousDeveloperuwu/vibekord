@@ -11,6 +11,9 @@ stable release. The MIT license of the project does not cover these parts.
 | OBS / libobs | [GPL](https://github.com/obsproject/obs-studio/blob/master/COPYING), linked by the native capture helper and bundled with its modules in packages. External OBS over WHIP is not affected | Exact revisions, licenses and matching source for the helper, modules and libraries in every package |
 | Electron, mediasoup worker, venmic, system libraries | Versions in `bun.lock` and the packaging workflows | Collect the notices from the finished packages |
 | ws | `ws@8`, MIT, built into the desktop app for plugin tunnels | Include its license in the packages |
+| GameDig | The names of the games in `apps/server/src/helpers/game-names.ts` come from [node-gamedig](https://github.com/gamedig/node-gamedig), MIT | Include its license in the packages |
+| Garage of shared services | Own render, the scenes on the screens are drawn by us | None |
+| Icons of games | Loaded by the server from Steam or SteamGridDB while it runs, not shipped | None |
 | DTLN | Removed, old files are still in the Git history | Keep the attribution for old releases |
 
 - Do not edit the RNNoise bundle or remove its source.

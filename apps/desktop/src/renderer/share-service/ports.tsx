@@ -6,24 +6,32 @@ import {
 import { Button, Input, Label, Switch } from '@sharkord/ui';
 import { memo, useCallback, useState, type ChangeEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-
-type TPortOption = TSharedServicePort & { isShared: boolean };
+import type { TPortOption } from './draft';
 
 type TPortRowProps = {
   option: TPortOption;
+  isGamePort: boolean;
   onToggle: (port: TSharedServicePort) => void;
 };
 
-const PortRow = memo(({ option, onToggle }: TPortRowProps) => {
+const PortRow = memo(({ option, isGamePort, onToggle }: TPortRowProps) => {
+  const { t } = useTranslation();
   const id = `${option.protocol}-${option.port}`;
 
   const handleChange = useCallback(() => onToggle(option), [onToggle, option]);
 
   return (
     <div className="flex items-center justify-between gap-4">
-      <Label htmlFor={id}>
-        {`${option.protocol.toUpperCase()} ${option.port}`}
-      </Label>
+      <div>
+        <Label htmlFor={id}>
+          {`${option.protocol.toUpperCase()} ${option.port}`}
+        </Label>
+        <p className="text-xs text-muted-foreground">
+          {isGamePort
+            ? t('shareService.gamePort')
+            : t('shareService.additionalPort')}
+        </p>
+      </div>
       <Switch
         id={id}
         checked={option.isShared}
@@ -43,6 +51,9 @@ const Ports = memo(({ options, onChange }: TPortsProps) => {
   const [protocol, setProtocol] =
     useState<TSharedServicePort['protocol']>('tcp');
   const [draft, setDraft] = useState('');
+
+  // the order stays, so it is also the first one for those who join
+  const gamePort = options.find(({ isShared }) => isShared);
 
   const parsed = zSharedServicePort.safeParse({
     protocol,
@@ -90,10 +101,14 @@ const Ports = memo(({ options, onChange }: TPortsProps) => {
       <p className="text-xs text-muted-foreground">
         {t('shareService.portsDescription')}
       </p>
+      <p className="text-xs text-muted-foreground">
+        {t('shareService.portsWarning')}
+      </p>
       {options.map((option) => (
         <PortRow
           key={`${option.protocol} ${option.port}`}
           option={option}
+          isGamePort={option === gamePort}
           onToggle={handleToggle}
         />
       ))}
@@ -128,4 +143,3 @@ const Ports = memo(({ options, onChange }: TPortsProps) => {
 });
 
 export { Ports };
-export type { TPortOption };

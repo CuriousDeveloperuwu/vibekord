@@ -867,5 +867,18 @@
   "sharedServicesEnabledLabel": "Allow shared services",
   "sharedServicesEnabledDesc": "Choose in Roles who may share and join. Turning this off ends all connections.",
   "sharedServicesMbitLabel": "Bandwidth per user (Mbit/s)",
-  "sharedServicesMbitDesc": "All traffic goes through this server."
+  "sharedServicesMbitDesc": "For traffic through this server. Direct connections do not count.",
+  "sharedServicesDirectLabel": "Allow direct connections",
+  "sharedServicesDirectDesc": "People can connect without the server in between, if both of them agree. They could then find out each other's IP address.",
+  "sharedServicesStunLabel": "Other STUN server (optional)",
+  "sharedServicesStunDesc": "Direct connections between different networks need UDP port {{port}} of this server to be open. Only enter another STUN server if that is not possible. It would see people's IP addresses.",
+  "steamGridDbKeyLabel": "SteamGridDB API key",
+  "steamGridDbKeyDesc": "Optional. Gets better game icons. Without a key, icons come from Steam.",
+  "steamGridDbKeyPlaceholder": "Paste your key",
+  "steamGridDbKeyStored": "A key is saved",
+  "steamGridDbKeySave": "Save key",
+  "steamGridDbKeyRemove": "Remove key",
+  "steamGridDbKeySaved": "Key saved. SteamGridDB is used first.",
+  "steamGridDbKeyRemoved": "Key removed. Icons come from Steam.",
+  "steamGridDbKeyCreate": "Create a free key"
 }

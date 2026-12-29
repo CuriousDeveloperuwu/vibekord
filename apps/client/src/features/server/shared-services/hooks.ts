@@ -1,7 +1,9 @@
 import type { IRootState } from '@/features/store';
 import { useSelector } from 'react-redux';
 import {
-  sharedServiceAddressSelector,
+  ownSharedServiceSelector,
+  sharedServiceConnectionSelector,
+  sharedServicesDirectSelector,
   sharedServicesOpenSelector,
   sharedServicesSelector,
   sharedServiceUsersSelector
@@ -12,10 +14,18 @@ export const useSharedServices = () => useSelector(sharedServicesSelector);
 export const useSharedServicesOpen = () =>
   useSelector(sharedServicesOpenSelector);
 
-export const useSharedServiceAddress = (serviceId: string) =>
+export const useSharedServiceConnection = (serviceId: string) =>
   useSelector((state: IRootState) =>
-    sharedServiceAddressSelector(state, serviceId)
+    sharedServiceConnectionSelector(state, serviceId)
   );
+
+export const useOwnSharedService = (serviceId: string) =>
+  useSelector((state: IRootState) =>
+    ownSharedServiceSelector(state, serviceId)
+  );
+
+export const useSharedServicesDirect = () =>
+  useSelector(sharedServicesDirectSelector);
 
 export const useSharedServiceUsers = () =>
   useSelector(sharedServiceUsersSelector);

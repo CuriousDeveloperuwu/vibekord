@@ -867,5 +867,18 @@
   "sharedServicesEnabledLabel": "允许共享服务",
   "sharedServicesEnabledDesc": "在角色中选择谁可以共享和加入。关闭后会结束所有连接。",
   "sharedServicesMbitLabel": "每位用户的带宽 (Mbit/s)",
-  "sharedServicesMbitDesc": "所有流量都经过此服务器。"
+  "sharedServicesMbitDesc": "适用于经过此服务器的流量。直连不计入。",
+  "sharedServicesDirectLabel": "允许直连",
+  "sharedServicesDirectDesc": "双方都同意时，可以不经过服务器直接连接。届时他们可能会查到彼此的 IP 地址。",
+  "sharedServicesStunLabel": "其他 STUN 服务器（可选）",
+  "sharedServicesStunDesc": "不同网络之间的直连需要开放此服务器的 UDP 端口 {{port}}。仅在无法开放时才填写其他 STUN 服务器，它会看到用户的 IP 地址。",
+  "steamGridDbKeyLabel": "SteamGridDB API 密钥",
+  "steamGridDbKeyDesc": "可选。可获得更好的游戏图标。没有密钥时，图标来自 Steam。",
+  "steamGridDbKeyPlaceholder": "粘贴你的密钥",
+  "steamGridDbKeyStored": "已保存密钥",
+  "steamGridDbKeySave": "保存密钥",
+  "steamGridDbKeyRemove": "移除密钥",
+  "steamGridDbKeySaved": "密钥已保存。将优先使用 SteamGridDB。",
+  "steamGridDbKeyRemoved": "密钥已移除。图标来自 Steam。",
+  "steamGridDbKeyCreate": "创建免费密钥"
 }

@@ -146,7 +146,9 @@ describe('server store', () => {
       tunnelAllowedIds: [],
       tunnelPorts: [],
       sharedServicesAllowedIds: [],
-      sharedServiceAddresses: []
+      directConnectionsAllowedIds: [],
+      sharedServiceAddresses: [],
+      savedServices: []
     });
   });
 
@@ -161,7 +163,9 @@ describe('server store', () => {
       tunnelAllowedIds: [],
       tunnelPorts: [],
       sharedServicesAllowedIds: [],
-      sharedServiceAddresses: []
+      directConnectionsAllowedIds: [],
+      sharedServiceAddresses: [],
+      savedServices: []
     });
 
     expect(readStore(filePath).servers).toEqual([SERVER, OTHER]);
@@ -178,7 +182,9 @@ describe('server store', () => {
       tunnelAllowedIds: [],
       tunnelPorts: [],
       sharedServicesAllowedIds: [],
-      sharedServiceAddresses: []
+      directConnectionsAllowedIds: [],
+      sharedServiceAddresses: [],
+      savedServices: []
     });
 
     expect(readStore(filePath).railHidden).toBe(true);
@@ -195,7 +201,9 @@ describe('server store', () => {
       tunnelAllowedIds: [],
       tunnelPorts: [],
       sharedServicesAllowedIds: [],
-      sharedServiceAddresses: []
+      directConnectionsAllowedIds: [],
+      sharedServiceAddresses: [],
+      savedServices: []
     });
 
     expect(readStore(filePath).selectedId).toBe(OTHER.id);
@@ -233,7 +241,9 @@ describe('server store', () => {
       tunnelAllowedIds: [],
       tunnelPorts: [],
       sharedServicesAllowedIds: [],
-      sharedServiceAddresses: []
+      directConnectionsAllowedIds: [],
+      sharedServiceAddresses: [],
+      savedServices: []
     });
 
     expect(readStore(filePath).settings).toEqual({
@@ -373,7 +383,9 @@ describe('server store', () => {
       tunnelAllowedIds: [],
       tunnelPorts: [],
       sharedServicesAllowedIds: [],
-      sharedServiceAddresses: []
+      directConnectionsAllowedIds: [],
+      sharedServiceAddresses: [],
+      savedServices: []
     });
 
     expect(readStore(filePath).mediaAllowedIds).toEqual([OTHER.id]);
@@ -427,7 +439,9 @@ describe('server store', () => {
       tunnelAllowedIds: [],
       tunnelPorts: [],
       sharedServicesAllowedIds: [],
-      sharedServiceAddresses: []
+      directConnectionsAllowedIds: [],
+      sharedServiceAddresses: [],
+      savedServices: []
     });
 
     expect(readStore(nested).servers).toEqual([SERVER]);
@@ -444,7 +458,9 @@ describe('server store', () => {
       tunnelAllowedIds: [],
       tunnelPorts: [],
       sharedServicesAllowedIds: [],
-      sharedServiceAddresses: []
+      directConnectionsAllowedIds: [],
+      sharedServiceAddresses: [],
+      savedServices: []
     });
     writeStore(filePath, {
       servers: [OTHER],
@@ -456,7 +472,9 @@ describe('server store', () => {
       tunnelAllowedIds: [],
       tunnelPorts: [],
       sharedServicesAllowedIds: [],
-      sharedServiceAddresses: []
+      directConnectionsAllowedIds: [],
+      sharedServiceAddresses: [],
+      savedServices: []
     });
 
     expect(readStore(filePath)).toEqual({
@@ -469,7 +487,9 @@ describe('server store', () => {
       tunnelAllowedIds: [],
       tunnelPorts: [],
       sharedServicesAllowedIds: [],
-      sharedServiceAddresses: []
+      directConnectionsAllowedIds: [],
+      sharedServiceAddresses: [],
+      savedServices: []
     });
   });
 
@@ -486,7 +506,9 @@ describe('server store', () => {
       tunnelAllowedIds: [],
       tunnelPorts: [],
       sharedServicesAllowedIds: [],
-      sharedServiceAddresses: []
+      directConnectionsAllowedIds: [],
+      sharedServiceAddresses: [],
+      savedServices: []
     });
   });
 
@@ -503,7 +525,9 @@ describe('server store', () => {
       tunnelAllowedIds: [],
       tunnelPorts: [],
       sharedServicesAllowedIds: [],
-      sharedServiceAddresses: []
+      directConnectionsAllowedIds: [],
+      sharedServiceAddresses: [],
+      savedServices: []
     });
   });
 

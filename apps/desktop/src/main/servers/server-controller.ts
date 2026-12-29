@@ -9,6 +9,7 @@ import { isMismatchStatus } from '../../shared/is-mismatch-status';
 import type {
   TAddServerError,
   TDesktopSettings,
+  TSavedService,
   TServer,
   TServerSettingsPane,
   TServersState,
@@ -51,7 +52,9 @@ const createServerController = (
   let tunnelAllowedIds = stored.tunnelAllowedIds;
   let tunnelPorts = stored.tunnelPorts;
   let sharedServicesAllowedIds = stored.sharedServicesAllowedIds;
+  let directConnectionsAllowedIds = stored.directConnectionsAllowedIds;
   let sharedServiceAddresses = stored.sharedServiceAddresses;
+  let savedServices = stored.savedServices;
   let adding = false;
   let pendingAddress: string | null = null;
   let settingsOpen = false;
@@ -77,7 +80,9 @@ const createServerController = (
       tunnelAllowedIds,
       tunnelPorts,
       sharedServicesAllowedIds,
+      directConnectionsAllowedIds,
       sharedServiceAddresses,
+      savedServices,
       unreadableGlobalMedia: stored.unreadableGlobalMedia
     });
   };
@@ -560,7 +565,22 @@ const createServerController = (
     notify();
   };
 
+  const areDirectConnectionsAllowed = (id: string) =>
+    directConnectionsAllowedIds.includes(id);
+
+  const allowDirectConnections = (id: string) => {
+    const isKnown = servers.some((server) => server.id === id);
+
+    if (areDirectConnectionsAllowed(id) || !isKnown) return;
+
+    directConnectionsAllowedIds = [...directConnectionsAllowedIds, id];
+    save();
+  };
+
   const forgetSharedServices = (id: string) => {
+    directConnectionsAllowedIds = directConnectionsAllowedIds.filter(
+      (allowedId) => allowedId !== id
+    );
     sharedServicesAllowedIds = sharedServicesAllowedIds.filter(
       (allowedId) => allowedId !== id
     );
@@ -572,8 +592,33 @@ const createServerController = (
   const revokeSharedServices = (id: string) => {
     forgetSharedServices(id);
     save();
-    views.disconnectSharedServices(id);
+    views.revokeSharedServices(id);
     notify();
+  };
+
+  const getSavedServices = (id: string): TSavedService[] =>
+    savedServices.filter(({ serverId }) => serverId === id);
+
+  const saveService = (serverId: string, service: TSavedService) => {
+    const isKnownServer = servers.some(({ id }) => id === serverId);
+
+    if (!isKnownServer) return;
+
+    const entry = { ...service, serverId };
+    const isKnown = savedServices.some(({ id }) => id === service.id);
+
+    // an edited one keeps its place in the list
+    savedServices = isKnown
+      ? savedServices.map((other) => (other.id === service.id ? entry : other))
+      : [...savedServices, entry];
+    save();
+  };
+
+  const removeSavedService = (serverId: string, id: string) => {
+    savedServices = savedServices.filter(
+      (entry) => entry.serverId !== serverId || entry.id !== id
+    );
+    save();
   };
 
   const getSharedServiceAddress = (key: TServiceKey) => {
@@ -632,6 +677,7 @@ const createServerController = (
 
     forgetTunnels(id);
     forgetSharedServices(id);
+    savedServices = savedServices.filter(({ serverId }) => serverId !== id);
 
     views.remove(id);
 
@@ -684,9 +730,14 @@ const createServerController = (
     rememberTunnelPort,
     closeTunnel: views.closeTunnel,
     areSharedServicesAllowed,
+    areDirectConnectionsAllowed,
+    allowDirectConnections,
     allowSharedServices,
     revokeSharedServices,
     getSharedServiceAddress,
+    getSavedServices,
+    saveService,
+    removeSavedService,
     getReservedServiceAddresses,
     rememberSharedServiceAddress,
     endSharedService: views.endSharedService

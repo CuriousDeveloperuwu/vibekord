@@ -13,6 +13,7 @@ import {
   type TDesktopEntry,
   type TDesktopHotkeyError,
   type TDesktopHotkeyPhase,
+  type TDesktopOwnSharedService,
   type TDesktopSharedServiceConnection,
   type TDesktopSharedServiceRequest,
   type TDesktopTunnel,
@@ -318,6 +319,8 @@ const sharedServicesBridge: Pick<
   | 'joinSharedService'
   | 'connectSharedService'
   | 'disconnectSharedService'
+  | 'setDirectConnection'
+  | 'onOwnSharedServices'
   | 'onSharedServiceConnections'
   | 'onSharedServiceRequest'
 > = {
@@ -327,8 +330,8 @@ const sharedServicesBridge: Pick<
   },
   stopSharedService: (serviceId) =>
     ipcRenderer.invoke(BridgeChannel.STOP_SHARED_SERVICE, serviceId),
-  syncSharedServices: (serviceIds) => {
-    ipcRenderer.send(BridgeChannel.SYNC_SHARED_SERVICES, serviceIds);
+  syncSharedServices: (serviceIds, direct) => {
+    ipcRenderer.send(BridgeChannel.SYNC_SHARED_SERVICES, serviceIds, direct);
   },
   joinSharedService: (join) => {
     ipcRenderer.send(BridgeChannel.JOIN_SHARED_SERVICE, join);
@@ -340,6 +343,30 @@ const sharedServicesBridge: Pick<
   },
   disconnectSharedService: (serviceId) =>
     ipcRenderer.invoke(BridgeChannel.DISCONNECT_SHARED_SERVICE, serviceId),
+  setDirectConnection: async (serviceId, isOn) => {
+    if (isOn) assertUserAction();
+
+    return ipcRenderer.invoke(
+      BridgeChannel.SET_DIRECT_CONNECTION,
+      serviceId,
+      isOn
+    );
+  },
+  onOwnSharedServices: (listener) => {
+    const receive = (
+      _event: IpcRendererEvent,
+      services: TDesktopOwnSharedService[]
+    ) => listener(services);
+
+    ipcRenderer.on(BridgeChannel.OWN_SHARED_SERVICES_CHANGED, receive);
+
+    return () => {
+      ipcRenderer.removeListener(
+        BridgeChannel.OWN_SHARED_SERVICES_CHANGED,
+        receive
+      );
+    };
+  },
   onSharedServiceConnections: (listener) => {
     const receive = (
       _event: IpcRendererEvent,

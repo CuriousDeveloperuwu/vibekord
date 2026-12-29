@@ -1,5 +1,6 @@
 import {
   isSameSharedServicePort,
+  KNOWN_GAMES,
   SHARED_SERVICE_MAX_NAME_LENGTH,
   SHARED_SERVICE_MAX_PORTS,
   SHARED_SERVICE_MIN_PORT,
@@ -10,7 +11,6 @@ import { readdir, readFile, readlink } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import type { TServiceCandidate } from '../../shared/types';
-import { KNOWN_SERVICES } from './known-services';
 
 const run = promisify(execFile);
 const RUN_OPTIONS = {
@@ -209,13 +209,43 @@ const readOpenPorts = async (): Promise<TOpenPort[]> => {
   return [];
 };
 
+// linux cuts the names of programs
+const LINUX_NAME_LENGTH = 15;
+
+const isProgramOf = (program: string, prefix: string) => {
+  const name = program.toLowerCase();
+  const start = prefix.toLowerCase();
+
+  if (name.startsWith(start)) return true;
+
+  return name.length === LINUX_NAME_LENGTH && start.startsWith(name);
+};
+
+/** the program tells more than the port, which several games can share */
+const findGame = (entries: TOpenPort[]) => {
+  const [first] = entries;
+  const program = first?.process ?? '';
+  const byProgram = KNOWN_GAMES.find(({ processes = [] }) =>
+    processes.some((prefix) => isProgramOf(program, prefix))
+  );
+
+  if (byProgram) return byProgram;
+
+  return KNOWN_GAMES.find(
+    ({ hasOwnPort, ports: [port] }) =>
+      hasOwnPort &&
+      port &&
+      entries.some((entry) => isSameSharedServicePort(entry, port))
+  );
+};
+
 /** groups what is open by program, with the known games first */
 const getCandidates = (
   openPorts: TOpenPort[],
   ownPids: ReadonlySet<number>
 ): TServiceCandidate[] => {
   const isKnownPort = (port: TSharedServicePort) =>
-    KNOWN_SERVICES.some(({ ports }) =>
+    KNOWN_GAMES.some(({ ports }) =>
       ports.some((known) => isSameSharedServicePort(known, port))
     );
   const byPid = new Map<number, TOpenPort[]>();
@@ -239,36 +269,41 @@ const getCandidates = (
   }
 
   const candidates = [...byPid.values()].map((entries) => {
-    const known = KNOWN_SERVICES.find(({ ports: [first] }) =>
-      entries.some((entry) => first && isSameSharedServicePort(entry, first))
-    );
+    const known = findGame(entries);
+    // the port to join comes first, those the game does not need come last
+    const getRank = (port: TSharedServicePort) => {
+      const rank = known?.ports.findIndex((entry) =>
+        isSameSharedServicePort(entry, port)
+      );
+
+      return rank === undefined || rank === -1 ? Infinity : rank;
+    };
     const process = entries[0]?.process ?? '';
     const ports = entries
       .map(({ protocol, port }) => ({
         protocol,
         port,
         // everything else could be a remote console, so the person has to pick it
-        isSuggested: !!known?.ports.some((entry) =>
-          isSameSharedServicePort(entry, { protocol, port })
-        )
+        isSuggested: getRank({ protocol, port }) !== Infinity
       }))
-      .sort(
-        (a, b) =>
-          Number(b.isSuggested) - Number(a.isSuggested) || a.port - b.port
-      )
+      .sort((a, b) => {
+        const [rankA, rankB] = [getRank(a), getRank(b)];
+
+        return rankA === rankB ? a.port - b.port : rankA - rankB;
+      })
       .slice(0, SHARED_SERVICE_MAX_PORTS);
 
     return {
       name: (known?.name ?? process).slice(0, SHARED_SERVICE_MAX_NAME_LENGTH),
       process,
-      isKnown: !!known,
+      game: known?.name,
       ports
     };
   });
 
   return candidates.sort(
     (a, b) =>
-      Number(b.isKnown) - Number(a.isKnown) || a.name.localeCompare(b.name)
+      Number(!!b.game) - Number(!!a.game) || a.name.localeCompare(b.name)
   );
 };
 

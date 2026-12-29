@@ -867,5 +867,18 @@
   "sharedServicesEnabledLabel": "Autoriser les services partagés",
   "sharedServicesEnabledDesc": "Choisissez dans Rôles qui peut partager et rejoindre. La désactivation met fin à toutes les connexions.",
   "sharedServicesMbitLabel": "Bande passante par utilisateur (Mbit/s)",
-  "sharedServicesMbitDesc": "Tout le trafic passe par ce serveur."
+  "sharedServicesMbitDesc": "Pour le trafic qui passe par ce serveur. Les connexions directes ne comptent pas.",
+  "sharedServicesDirectLabel": "Autoriser les connexions directes",
+  "sharedServicesDirectDesc": "Deux personnes peuvent se connecter sans passer par le serveur si elles sont d'accord. Chacune pourrait alors découvrir l'adresse IP de l'autre.",
+  "sharedServicesStunLabel": "Autre serveur STUN (facultatif)",
+  "sharedServicesStunDesc": "Les connexions directes entre réseaux différents nécessitent que le port UDP {{port}} de ce serveur soit ouvert. N'indiquez un autre serveur STUN que si ce n'est pas possible. Il verrait les adresses IP des personnes.",
+  "steamGridDbKeyLabel": "Clé API SteamGridDB",
+  "steamGridDbKeyDesc": "Facultatif. Donne de meilleures icônes de jeux. Sans clé, les icônes viennent de Steam.",
+  "steamGridDbKeyPlaceholder": "Collez votre clé",
+  "steamGridDbKeyStored": "Une clé est enregistrée",
+  "steamGridDbKeySave": "Enregistrer la clé",
+  "steamGridDbKeyRemove": "Supprimer la clé",
+  "steamGridDbKeySaved": "Clé enregistrée. SteamGridDB est utilisé en premier.",
+  "steamGridDbKeyRemoved": "Clé supprimée. Les icônes viennent de Steam.",
+  "steamGridDbKeyCreate": "Créer une clé gratuite"
 }

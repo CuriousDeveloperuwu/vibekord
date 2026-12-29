@@ -47,6 +47,14 @@ describe('notification schema', () => {
     ).toBe(true);
   });
 
+  test('accepts a notification that leads to the shared services', () => {
+    const target = { type: 'shared-services' };
+
+    expect(notificationSchema.parse({ ...VALID, target })).toMatchObject({
+      target
+    });
+  });
+
   test('rejects plugin data too large to carry around', () => {
     expect(
       notificationSchema.safeParse({

@@ -28,9 +28,12 @@ import {
   notifyDmsSelector,
   notifyMentionsOnlySelector,
   notifyPluginsSelector,
+  notifyPrivateServicesSelector,
+  notifyPublicServicesSelector,
   notifyRepliesSelector,
   pauseNewStreamsByDefaultSelector,
   pluginSlotDebugSelector,
+  preferDirectServicesSelector,
   pushToTalkSelectedSelector,
   selectedDmChannelIdSelector,
   selectedThreadSelector,
@@ -120,6 +123,15 @@ export const useMessageJumpTarget = () =>
 export const useNotifyReplies = () => useSelector(notifyRepliesSelector);
 
 export const useNotifyPlugins = () => useSelector(notifyPluginsSelector);
+
+export const useNotifyPublicServices = () =>
+  useSelector(notifyPublicServicesSelector);
+
+export const useNotifyPrivateServices = () =>
+  useSelector(notifyPrivateServicesSelector);
+
+export const usePreferDirectServices = () =>
+  useSelector(preferDirectServicesSelector);
 
 export const useVoiceChatSidebar = () =>
   useSelector(voiceChatSidebarDataSelector);

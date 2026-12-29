@@ -867,5 +867,18 @@
   "sharedServicesEnabledLabel": "Permitir serviços compartilhados",
   "sharedServicesEnabledDesc": "Escolha em Cargos quem pode compartilhar e se conectar. Desativar encerra todas as conexões.",
   "sharedServicesMbitLabel": "Largura de banda por usuário (Mbit/s)",
-  "sharedServicesMbitDesc": "Todo o tráfego passa por este servidor."
+  "sharedServicesMbitDesc": "Para o tráfego que passa por este servidor. Conexões diretas não contam.",
+  "sharedServicesDirectLabel": "Permitir conexões diretas",
+  "sharedServicesDirectDesc": "Duas pessoas podem se conectar sem passar pelo servidor, se ambas concordarem. Assim poderiam descobrir o endereço IP uma da outra.",
+  "sharedServicesStunLabel": "Outro servidor STUN (opcional)",
+  "sharedServicesStunDesc": "Conexões diretas entre redes diferentes precisam que a porta UDP {{port}} deste servidor esteja aberta. Informe outro servidor STUN só se isso não for possível. Ele veria os endereços IP das pessoas.",
+  "steamGridDbKeyLabel": "Chave de API do SteamGridDB",
+  "steamGridDbKeyDesc": "Opcional. Traz ícones de jogos melhores. Sem uma chave, os ícones vêm da Steam.",
+  "steamGridDbKeyPlaceholder": "Cole sua chave",
+  "steamGridDbKeyStored": "Há uma chave salva",
+  "steamGridDbKeySave": "Salvar chave",
+  "steamGridDbKeyRemove": "Remover chave",
+  "steamGridDbKeySaved": "Chave salva. O SteamGridDB é usado primeiro.",
+  "steamGridDbKeyRemoved": "Chave removida. Os ícones vêm da Steam.",
+  "steamGridDbKeyCreate": "Criar uma chave gratuita"
 }

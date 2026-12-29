@@ -29,7 +29,7 @@ describe('detecting services', () => {
     expect(game).toEqual({
       name: "Garry's Mod",
       process: 'srcds',
-      isKnown: true,
+      game: "Garry's Mod",
       ports: [
         { protocol: 'udp', port: 27015, isSuggested: true },
         // the remote console
@@ -38,7 +38,7 @@ describe('detecting services', () => {
     });
     expect(other).toMatchObject({
       name: 'backup',
-      isKnown: false,
+      game: undefined,
       ports: [{ port: 5000, isSuggested: false }]
     });
   });
@@ -76,10 +76,46 @@ describe('detecting services', () => {
 
     // a game that was set up as a service is still offered
     expect(candidates).toMatchObject([
-      { name: 'Minecraft', isKnown: true, ports: [{ port: 25565 }] },
-      { name: 'Spotify', isKnown: false, ports: [{ port: 4381 }] }
+      { name: 'Minecraft', game: 'Minecraft', ports: [{ port: 25565 }] },
+      { name: 'Spotify', game: undefined, ports: [{ port: 4381 }] }
     ]);
     expect(candidates.map(({ ports }) => ports.length)).toEqual([1, 1]);
+  });
+
+  test('should start with the port to join', () => {
+    const [game] = getCandidates(
+      open('acServer', 1, ['tcp', 5000], ['tcp', 8081], ['udp', 9600]),
+      new Set()
+    );
+
+    expect(game?.ports).toEqual([
+      { protocol: 'udp', port: 9600, isSuggested: true },
+      { protocol: 'tcp', port: 8081, isSuggested: true },
+      { protocol: 'tcp', port: 5000, isSuggested: false }
+    ]);
+  });
+
+  test('should tell games with the same port apart by their program', () => {
+    const candidates = getCandidates(
+      [
+        ...open('FactoryServer-L', 1, ['udp', 7777], ['tcp', 7777]),
+        // cut by linux
+        ...open('dontstarve_dedi', 2, ['udp', 10999]),
+        ...open('cs2', 3, ['udp', 27015], ['tcp', 27015]),
+        ...open('factorio', 4, ['udp', 5000]),
+        ...open('unknown', 5, ['udp', 7777])
+      ],
+      new Set()
+    );
+    const names = candidates.map(({ game, process }) => [process, game]);
+
+    expect(Object.fromEntries(names)).toEqual({
+      'FactoryServer-L': 'Satisfactory',
+      dontstarve_dedi: "Don't Starve Together",
+      cs2: 'Counter-Strike 2',
+      factorio: 'Factorio',
+      unknown: undefined
+    });
   });
 
   test('should read the sockets of linux', () => {

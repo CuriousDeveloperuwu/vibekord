@@ -6,38 +6,50 @@ import {
   SHARED_SERVICES_MIN_MBIT,
   type TSharedServicesSettings
 } from '@sharkord/shared';
-import { Group, LoadingCard, SettingsSection, Switch } from '@sharkord/ui';
-import { memo, useCallback, useEffect } from 'react';
+import {
+  Group,
+  Input,
+  LoadingCard,
+  SettingsSection,
+  Switch
+} from '@sharkord/ui';
+import { memo, useCallback, useEffect, type ChangeEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NumberInput } from '../number-input';
+import { SteamGridDbKey } from './steam-grid-db-key';
 
 const INITIAL_VALUES: TSharedServicesSettings = {
   enabled: false,
-  maxMbitPerUser: SHARED_SERVICES_MIN_MBIT
+  maxMbitPerUser: SHARED_SERVICES_MIN_MBIT,
+  allowDirect: false,
+  stunServer: ''
 };
 
 const SharedServices = memo(() => {
   const { t } = useTranslation('settings');
-  const { settings, loading } = useAdminSharedServices();
+  const { settings, stunPort, hasSteamGridDbKey, loading } =
+    useAdminSharedServices();
 
   const onSave = useCallback(async (values: TSharedServicesSettings) => {
     const trpc = getTRPCClient();
 
     await trpc.sharedServices.updateSettings.mutate({
-      enabled: values.enabled,
+      ...values,
       maxMbitPerUser: Math.round(values.maxMbitPerUser)
     });
   }, []);
 
-  const { values, onChange, reset } = useSettingsForm<TSharedServicesSettings>({
-    initialValues: INITIAL_VALUES,
-    onSave,
-    successMessage: t('settingsUpdated'),
-    errorMessage: t('failedUpdateSettings')
-  });
+  const { values, errors, onChange, reset } =
+    useSettingsForm<TSharedServicesSettings>({
+      initialValues: INITIAL_VALUES,
+      onSave,
+      successMessage: t('settingsUpdated'),
+      errorMessage: t('failedUpdateSettings')
+    });
 
   useEffect(() => {
-    if (settings) reset(settings);
+    // older servers do not have all of them
+    if (settings) reset({ ...INITIAL_VALUES, ...settings });
   }, [settings, reset]);
 
   const handleEnabledChange = useCallback(
@@ -47,6 +59,17 @@ const SharedServices = memo(() => {
 
   const handleMaxMbitChange = useCallback(
     (maxMbitPerUser: number) => onChange('maxMbitPerUser', maxMbitPerUser),
+    [onChange]
+  );
+
+  const handleAllowDirectChange = useCallback(
+    (allowDirect: boolean) => onChange('allowDirect', allowDirect),
+    [onChange]
+  );
+
+  const handleStunServerChange = useCallback(
+    (event: ChangeEvent<HTMLInputElement>) =>
+      onChange('stunServer', event.target.value),
     [onChange]
   );
 
@@ -81,6 +104,34 @@ const SharedServices = memo(() => {
           onChange={handleMaxMbitChange}
         />
       </Group>
+      <Group
+        label={t('sharedServicesDirectLabel')}
+        description={t('sharedServicesDirectDesc')}
+      >
+        <Switch
+          aria-label={t('sharedServicesDirectLabel')}
+          checked={values.allowDirect}
+          onCheckedChange={handleAllowDirectChange}
+        />
+      </Group>
+      {values.allowDirect && (
+        <Group
+          label={t('sharedServicesStunLabel')}
+          description={t('sharedServicesStunDesc', { port: stunPort })}
+        >
+          <Input
+            className="max-w-sm"
+            aria-label={t('sharedServicesStunLabel')}
+            placeholder="stun.example.com:3478"
+            value={values.stunServer}
+            error={errors.stunServer}
+            onChange={handleStunServerChange}
+          />
+        </Group>
+      )}
+      {hasSteamGridDbKey !== undefined && (
+        <SteamGridDbKey hasStoredKey={hasSteamGridDbKey} />
+      )}
     </SettingsSection>
   );
 });

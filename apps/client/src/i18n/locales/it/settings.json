@@ -867,5 +867,18 @@
   "sharedServicesEnabledLabel": "Consenti servizi condivisi",
   "sharedServicesEnabledDesc": "Scegli in Ruoli chi può condividere e connettersi. Disattivandolo si chiudono tutte le connessioni.",
   "sharedServicesMbitLabel": "Banda per utente (Mbit/s)",
-  "sharedServicesMbitDesc": "Tutto il traffico passa da questo server."
+  "sharedServicesMbitDesc": "Per il traffico che passa da questo server. Le connessioni dirette non contano.",
+  "sharedServicesDirectLabel": "Consenti connessioni dirette",
+  "sharedServicesDirectDesc": "Due persone possono connettersi senza passare dal server, se entrambe sono d'accordo. Potrebbero così scoprire l'indirizzo IP dell'altra.",
+  "sharedServicesStunLabel": "Altro server STUN (facoltativo)",
+  "sharedServicesStunDesc": "Le connessioni dirette tra reti diverse richiedono che la porta UDP {{port}} di questo server sia aperta. Inserisci un altro server STUN solo se non è possibile. Vedrebbe gli indirizzi IP delle persone.",
+  "steamGridDbKeyLabel": "Chiave API di SteamGridDB",
+  "steamGridDbKeyDesc": "Facoltativa. Fornisce icone dei giochi migliori. Senza chiave, le icone arrivano da Steam.",
+  "steamGridDbKeyPlaceholder": "Incolla la tua chiave",
+  "steamGridDbKeyStored": "Una chiave è salvata",
+  "steamGridDbKeySave": "Salva chiave",
+  "steamGridDbKeyRemove": "Rimuovi chiave",
+  "steamGridDbKeySaved": "Chiave salvata. SteamGridDB viene usato per primo.",
+  "steamGridDbKeyRemoved": "Chiave rimossa. Le icone arrivano da Steam.",
+  "steamGridDbKeyCreate": "Crea una chiave gratuita"
 }

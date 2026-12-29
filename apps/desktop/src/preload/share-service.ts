@@ -5,7 +5,8 @@ import type { TShareServiceApi } from '../shared/types';
 const api: TShareServiceApi = {
   getState: () => ipcRenderer.invoke(ShareServiceChannel.GET_STATE),
   detect: () => ipcRenderer.invoke(ShareServiceChannel.DETECT),
-  share: (offer) => ipcRenderer.invoke(ShareServiceChannel.SHARE, offer),
+  share: (request) => ipcRenderer.invoke(ShareServiceChannel.SHARE, request),
+  remove: (savedId) => ipcRenderer.invoke(ShareServiceChannel.REMOVE, savedId),
   cancel: () => ipcRenderer.invoke(ShareServiceChannel.CANCEL)
 };
 

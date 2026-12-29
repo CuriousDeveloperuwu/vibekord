@@ -18,6 +18,8 @@ const WINDOW_BYTES = 1024 * 1024;
 // a late datagram is worth nothing to a game, so it is dropped instead of queued
 const MAX_UDP_BACKLOG_BYTES = 512 * 1024;
 const UDP_IDLE_MS = 60_000;
+// until then they do not get lost, so none arrives before its link is open
+const UDP_SETTLED_MS = 1_000;
 const MAX_LINKS = 256;
 const HEADER_BYTES = 5;
 const MAX_ID = 0xffffffff;
@@ -40,7 +42,7 @@ type TLink = {
   destroy: () => void;
 };
 
-type TSend = Pick<TChannel, 'send' | 'getBacklog'>;
+type TSend = Pick<TChannel, 'send' | 'sendDatagram' | 'getBacklog'>;
 
 const createMessage = (
   type: MessageType,
@@ -55,7 +57,7 @@ const createMessage = (
   return Buffer.concat([header, data]);
 };
 
-const createLinks = ({ send, getBacklog }: TSend) => {
+const createLinks = ({ send, sendDatagram, getBacklog }: TSend) => {
   const links = new Map<number, TLink>();
   // a link can be gone while its socket still hands over the rest
   const sockets = new Set<TTcpSocket>();
@@ -120,6 +122,7 @@ const createLinks = ({ send, getBacklog }: TSend) => {
     write: (data: Buffer) => void,
     close: () => void
   ) => {
+    const openedAt = Date.now();
     let timer: ReturnType<typeof setTimeout>;
 
     const touch = () => {
@@ -147,9 +150,12 @@ const createLinks = ({ send, getBacklog }: TSend) => {
       forward: (data: Buffer) => {
         touch();
 
-        if (getBacklog() <= MAX_UDP_BACKLOG_BYTES) {
-          report(MessageType.DATA, id, data);
-        }
+        if (!links.has(id) || getBacklog() > MAX_UDP_BACKLOG_BYTES) return;
+
+        const message = createMessage(MessageType.DATA, id, data);
+
+        if (Date.now() - openedAt < UDP_SETTLED_MS) send(message);
+        else sendDatagram(message);
       }
     };
   };

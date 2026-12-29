@@ -62,6 +62,8 @@ enum BridgeChannel {
   CONNECT_SHARED_SERVICE = 'shared-services:connect',
   DISCONNECT_SHARED_SERVICE = 'shared-services:disconnect',
   SHARED_SERVICE_CONNECTIONS_CHANGED = 'shared-services:connections-changed',
+  OWN_SHARED_SERVICES_CHANGED = 'shared-services:own-changed',
+  SET_DIRECT_CONNECTION = 'shared-services:set-direct',
   SHARED_SERVICE_REQUEST = 'shared-services:request'
 }
 

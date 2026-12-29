@@ -8,6 +8,12 @@ import {
 } from '@sharkord/shared';
 import { randomBytes, randomUUID } from 'crypto';
 import { getUserIdsWithPermission } from '../db/queries/roles';
+import { findGameName } from '../helpers/game-names';
+import {
+  forgetServiceIcons,
+  getServiceIconPath,
+  loadServiceIcon
+} from '../helpers/service-icons';
 import { getSharedServicesSettings } from '../helpers/shared-services-settings';
 import { logger } from '../logger';
 import { pubsub } from '../utils/pubsub';
@@ -147,6 +153,23 @@ const endServicesWhere = (
   publishSharedServicesChange();
 };
 
+const showIcon = async (game: string) => {
+  const isNew = await loadServiceIcon(game);
+
+  if (isNew) publishSharedServicesChange();
+};
+
+/** after the source of the icons has changed */
+const reloadSharedServiceIcons = () => {
+  forgetServiceIcons();
+
+  const games = [...services.values()].flatMap(({ game }) => game ?? []);
+
+  for (const game of new Set(games)) showIcon(game);
+
+  publishSharedServicesChange();
+};
+
 /** undefined when the user shares too many services already */
 const createSharedService = (login: TLogin, offer: TSharedServiceOffer) => {
   const own = [...services.values()].filter(
@@ -156,8 +179,15 @@ const createSharedService = (login: TLogin, offer: TSharedServiceOffer) => {
   if (own.length >= MAX_SERVICES_PER_USER) return undefined;
 
   const id = randomUUID();
+  const game = findGameName(offer.game ?? offer.name);
 
-  services.set(id, { ...login, ...offer, id, removedUserIds: new Set() });
+  services.set(id, {
+    ...login,
+    ...offer,
+    game,
+    id,
+    removedUserIds: new Set()
+  });
   logger.info(
     '[Shared services] %s shares %s (%s)',
     login.userName,
@@ -165,6 +195,9 @@ const createSharedService = (login: TLogin, offer: TSharedServiceOffer) => {
     offer.ports.map(({ protocol, port }) => `${protocol} ${port}`).join(', ')
   );
   publishSharedServicesChange();
+
+  // nobody waits for it, the icon is shown once it is here
+  if (game) showIcon(game);
 
   return id;
 };
@@ -205,17 +238,23 @@ const getSharedServices = (
       const connected = [...connections.values()].filter(
         ({ serviceId, isConnected }) => serviceId === service.id && isConnected
       );
+      const connectedUserIds = [
+        ...new Set(connected.map(({ guest }) => guest.userId))
+      ];
+      const isConnected = connected.some(
+        ({ guest }) => guest.token === login.token
+      );
 
       return {
         id: service.id,
         userId: service.userId,
         name: service.name,
+        game: service.game,
+        icon: service.game && getServiceIconPath(service.game),
         ports: service.ports,
         isOwn,
         isRestricted: service.allowedUserIds !== null,
-        connectedUserIds: isOwn
-          ? [...new Set(connected.map(({ guest }) => guest.userId))]
-          : []
+        connectedUserIds: isOwn || isConnected ? connectedUserIds : []
       };
     });
 
@@ -274,7 +313,8 @@ const createSharedServiceConnection = (
 
   pubsub.publishFor(service.userId, ServerEvents.SHARED_SERVICE_JOIN, {
     serviceId: service.id,
-    connectionId: id
+    connectionId: id,
+    userId: guest.userId
   });
 
   return { connectionId: id, ticket };
@@ -403,6 +443,7 @@ export {
   MAX_CONNECTIONS_PER_USER,
   MAX_SERVICES_PER_USER,
   publishSharedServicesChange,
+  reloadSharedServiceIcons,
   removeSharedServiceUser,
   throttleSharedService
 };

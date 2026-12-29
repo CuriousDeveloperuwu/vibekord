@@ -32,8 +32,25 @@ type TAllowedLinkScheme = {
 type TServiceCandidate = {
   name: string;
   process: string;
-  isKnown: boolean;
+  // undefined for programs that are not a game we know
+  game?: string;
   ports: (TSharedServicePort & { isSuggested: boolean })[];
+};
+
+/** set up once and offered again. it stays on this computer */
+type TSavedService = TSharedServiceOffer & {
+  id: string;
+  // finds it again, also with another port
+  process?: string;
+  isDirectAllowed?: boolean;
+};
+
+type TShareRequest = {
+  offer: TSharedServiceOffer;
+  savedId?: string;
+  process?: string;
+  isSaved: boolean;
+  isDirectAllowed: boolean;
 };
 
 type TActiveSharedService = {
@@ -49,6 +66,9 @@ type TActiveSharedService = {
 type TShareServiceState = {
   serverName: string;
   users: TDesktopSharedServiceUser[];
+  saved: TSavedService[];
+  // of what is shared on this server right now
+  sharedPorts: TSharedServicePort[];
   language?: string;
   theme?: string;
 };
@@ -58,7 +78,8 @@ type TShareServiceApi = {
   getState: () => Promise<TShareServiceState>;
   detect: () => Promise<TServiceCandidate[]>;
   // resolves with what went wrong, the window closes otherwise
-  share: (offer: TSharedServiceOffer) => Promise<string | null>;
+  share: (request: TShareRequest) => Promise<string | null>;
+  remove: (savedId: string) => Promise<void>;
   cancel: () => Promise<void>;
 };
 
@@ -218,12 +239,14 @@ export type {
   TPickableSource,
   TProcessGroup,
   TProcessUsage,
+  TSavedService,
   TServer,
   TServerSettingsPane,
   TServersState,
   TServerStatus,
   TServiceCandidate,
   TSettingsTab,
+  TShareRequest,
   TShareServiceApi,
   TShareServiceState,
   TSourcePickRequest,

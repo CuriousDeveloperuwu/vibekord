@@ -94,7 +94,8 @@ desktop app, see [Tunnels](docs/plugin-sdk.md#tunnels). The server, the ports an
 versions are covered by tests.
 
 A plugin page can move into a window of its own, several at once and next to the voice
-window, see [Windows](docs/plugin-sdk.md#windows).
+window, see [Windows](docs/plugin-sdk.md#windows). A page with `moveLive` keeps running
+while it moves there and back, covered by `plugin-windows.pw.ts`.
 
 - [ ] A real co-op game under load, plugin workers on Windows and macOS
 - [ ] Plugin windows on Windows and macOS, checked so far in Chromium and the app on Linux
@@ -104,15 +105,23 @@ window, see [Windows](docs/plugin-sdk.md#windows).
 
 People share a local program, such as a game server, with others through the server,
 encrypted between their desktop apps, see [Shared services](docs/shared-services.md).
-Off by default. The whole way was run with two real apps on Linux.
+Off by default. The whole way was run with two real apps on Linux. Saved services,
+recognized games, icons and notifications are covered by tests, the view by
+`shared-services.pw.ts`.
 
+- [ ] Icons with a real SteamGridDB key, checked so far against a copy of its answers
 - [ ] Minecraft and a UDP game over the internet, ping and load on the server
 - [ ] The packaged app on Windows and macOS, and behind a TLS reverse proxy
-- [ ] A direct connection as an option, the server stays the default
+- [ ] Direct connections between two networks with UDP port 40001 open, checked so far with two apps
+      on one computer, also changing over and losing the connection during a transfer
+- [ ] A connected world in the multiplayer menu of Minecraft, checked so far without the game
 - [ ] A code that both people compare, so that a manipulated server is noticed
 
 ## Known problems
 
+- One report of a whole screen shared with OBS on Linux without sound. Capture from
+  PipeWire works in tests with EasyEffects, so the cause is open. `obs.log` now shows
+  the peak of the captured sound every five seconds.
 - Firefox receives no usable mono audio in the test setup, also between two Sharkord peers.
   It is open whether the browser, the test or the app causes it.
 - With more than about 2% random packet loss the OBS bitrate still falls to its minimum.
@@ -127,6 +136,9 @@ Measure before and after on the same machine. Open questions:
 - Hidden server views keep their memory. Compare one, three and five servers.
 - Long chats are not virtualized.
 - Voice routers exist for unused channels, statistics are collected for all rooms.
+- Ping of the person sharing with OBS. One report of 15 ms more at about 10 Mbit/s. OBS sent
+  every frame as one burst, the helper now spreads them. At 10 Mbit/s on a simulated 20 Mbit/s
+  uplink the worst ping fell from 62 to 9 ms. Still to confirm on the reported connection.
 - Frame copies, latency and GPU use of Chromium compared with OBS.
 
 ## Security

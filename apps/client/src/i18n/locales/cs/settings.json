@@ -867,5 +867,18 @@
   "sharedServicesEnabledLabel": "Povolit sdílené služby",
   "sharedServicesEnabledDesc": "V rolích vyberte, kdo smí sdílet a připojovat se. Vypnutím ukončíte všechna připojení.",
   "sharedServicesMbitLabel": "Šířka pásma na uživatele (Mbit/s)",
-  "sharedServicesMbitDesc": "Veškerý provoz jde přes tento server."
+  "sharedServicesMbitDesc": "Pro provoz přes tento server. Přímá připojení se nepočítají.",
+  "sharedServicesDirectLabel": "Povolit přímá připojení",
+  "sharedServicesDirectDesc": "Lidé se mohou spojit bez serveru, pokud s tím oba souhlasí. Pak by mohli navzájem zjistit své IP adresy.",
+  "sharedServicesStunLabel": "Jiný STUN server (volitelné)",
+  "sharedServicesStunDesc": "Přímá připojení mezi různými sítěmi potřebují otevřený UDP port {{port}} tohoto serveru. Jiný STUN server zadejte, jen když to není možné. Viděl by IP adresy lidí.",
+  "steamGridDbKeyLabel": "Klíč API SteamGridDB",
+  "steamGridDbKeyDesc": "Volitelné. Zajistí lepší ikony her. Bez klíče pocházejí ikony ze Steamu.",
+  "steamGridDbKeyPlaceholder": "Vložte svůj klíč",
+  "steamGridDbKeyStored": "Klíč je uložen",
+  "steamGridDbKeySave": "Uložit klíč",
+  "steamGridDbKeyRemove": "Odebrat klíč",
+  "steamGridDbKeySaved": "Klíč uložen. SteamGridDB se použije jako první.",
+  "steamGridDbKeyRemoved": "Klíč odebrán. Ikony pocházejí ze Steamu.",
+  "steamGridDbKeyCreate": "Vytvořit klíč zdarma"
 }

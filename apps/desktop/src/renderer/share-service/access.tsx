@@ -1,5 +1,5 @@
 import type { TDesktopSharedServiceUser } from '@sharkord/shared';
-import { Group, Input, Label, Switch } from '@sharkord/ui';
+import { Input, Label, Switch } from '@sharkord/ui';
 import { memo, useCallback, useState, type ChangeEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -38,10 +38,8 @@ const Access = memo(({ users, allowedUserIds, onChange }: TAccessProps) => {
   const { t } = useTranslation();
   const [search, setSearch] = useState('');
 
-  const handleEveryoneChange = useCallback(
-    (isEveryone: boolean) => onChange(isEveryone ? null : []),
-    [onChange]
-  );
+  const handlePublic = useCallback(() => onChange(null), [onChange]);
+  const handlePrivate = useCallback(() => onChange([]), [onChange]);
 
   const handleSearchChange = useCallback(
     (event: ChangeEvent<HTMLInputElement>) => setSearch(event.target.value),
@@ -64,17 +62,28 @@ const Access = memo(({ users, allowedUserIds, onChange }: TAccessProps) => {
   const query = search.trim().toLowerCase();
 
   return (
-    <section className="space-y-3">
-      <Group
-        label={t('shareService.everyone')}
-        description={t('shareService.everyoneDescription')}
-      >
-        <Switch
-          aria-label={t('shareService.everyone')}
+    <fieldset className="space-y-3">
+      <legend className="mb-2 text-sm font-medium">
+        {t('shareService.whoCanJoin')}
+      </legend>
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="radio"
+          name="access"
           checked={allowedUserIds === null}
-          onCheckedChange={handleEveryoneChange}
+          onChange={handlePublic}
         />
-      </Group>
+        {t('shareService.publicDescription')}
+      </label>
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="radio"
+          name="access"
+          checked={allowedUserIds !== null}
+          onChange={handlePrivate}
+        />
+        {t('shareService.privateDescription')}
+      </label>
       {allowedUserIds && (
         <>
           <Input
@@ -97,7 +106,7 @@ const Access = memo(({ users, allowedUserIds, onChange }: TAccessProps) => {
           </div>
         </>
       )}
-    </section>
+    </fieldset>
   );
 });
 

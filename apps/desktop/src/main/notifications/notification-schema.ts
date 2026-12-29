@@ -35,6 +35,10 @@ const pluginTargetSchema = z.object({
     .optional()
 });
 
+const sharedServicesTargetSchema = z.object({
+  type: z.literal('shared-services')
+});
+
 const truncate = (maxLength: number) => (text: string) => {
   if (text.length <= maxLength) {
     return text;
@@ -54,7 +58,11 @@ const notificationSchema = z.object({
     .transform(truncate(MAX_BODY_LENGTH)),
   icon: iconSchema.optional().catch(undefined),
   target: z
-    .discriminatedUnion('type', [messageTargetSchema, pluginTargetSchema])
+    .discriminatedUnion('type', [
+      messageTargetSchema,
+      pluginTargetSchema,
+      sharedServicesTargetSchema
+    ])
     .optional()
 });
 

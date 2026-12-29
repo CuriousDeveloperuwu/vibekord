@@ -1,58 +1,53 @@
-import { Button, cn } from '@sharkord/ui';
+import { Button } from '@sharkord/ui';
 import { ChevronDown, ChevronRight, RefreshCw } from 'lucide-react';
 import { memo, useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TServiceCandidate } from '../../shared/types';
+import { formatGamePort, formatPorts, ServiceRow } from './service-row';
 
 type TCandidateProps = {
   candidate: TServiceCandidate;
-  isSelected: boolean;
   onSelect: (candidate: TServiceCandidate) => void;
 };
 
-const Candidate = memo(
-  ({ candidate, isSelected, onSelect }: TCandidateProps) => {
-    const { name, process, isKnown, ports } = candidate;
+const Candidate = memo(({ candidate, onSelect }: TCandidateProps) => {
+  const { t } = useTranslation();
+  const { name, game, process, ports } = candidate;
 
-    const handleClick = useCallback(
-      () => onSelect(candidate),
-      [onSelect, candidate]
-    );
+  const handleClick = useCallback(
+    () => onSelect(candidate),
+    [onSelect, candidate]
+  );
 
-    const summary = ports
-      .map(({ protocol, port }) => `${protocol.toUpperCase()} ${port}`)
-      .join(', ');
+  const program = game ? process : t('shareService.notRecognized');
+  // only a known game tells which of its ports is the one to join
+  const shownPorts = ports[0]?.isSuggested
+    ? t('shareService.gamePortIs', { port: formatGamePort(ports) })
+    : formatPorts(ports);
+  const details = [program, shownPorts].filter(Boolean).join(', ');
 
-    return (
-      <button
-        type="button"
-        aria-pressed={isSelected}
+  return (
+    <ServiceRow name={name} game={game} details={[details]}>
+      <Button
+        variant="outline"
+        size="sm"
+        aria-label={t('shareService.setUpService', { name })}
         onClick={handleClick}
-        className={cn(
-          'flex w-full flex-col rounded-md border border-border px-3 py-2 text-left hover:bg-accent',
-          isSelected && 'bg-accent ring-2 ring-primary'
-        )}
       >
-        <span className="truncate text-sm font-medium">
-          {isKnown && process ? `${name} (${process})` : name}
-        </span>
-        <span className="truncate text-xs text-muted-foreground">
-          {summary}
-        </span>
-      </button>
-    );
-  }
-);
+        {t('shareService.setUp')}
+      </Button>
+    </ServiceRow>
+  );
+});
 
 type TCandidatesProps = {
   candidates: TServiceCandidate[] | undefined;
-  selected: TServiceCandidate | undefined;
   onSelect: (candidate: TServiceCandidate) => void;
   onRefresh: () => void;
 };
 
 const Candidates = memo(
-  ({ candidates, selected, onSelect, onRefresh }: TCandidatesProps) => {
+  ({ candidates, onSelect, onRefresh }: TCandidatesProps) => {
     const { t } = useTranslation();
     const [isShowingOthers, setIsShowingOthers] = useState(false);
 
@@ -61,15 +56,14 @@ const Candidates = memo(
       []
     );
 
-    const known = candidates?.filter(({ isKnown }) => isKnown);
-    const others = candidates?.filter(({ isKnown }) => !isKnown) ?? [];
+    const games = candidates?.filter(({ game }) => game);
+    const others = candidates?.filter(({ game }) => !game) ?? [];
     const ToggleIcon = isShowingOthers ? ChevronDown : ChevronRight;
 
     const renderCandidate = (candidate: TServiceCandidate) => (
       <Candidate
-        key={`${candidate.process} ${candidate.ports[0]?.protocol} ${candidate.ports[0]?.port}`}
+        key={`${candidate.process} ${formatPorts(candidate.ports)}`}
         candidate={candidate}
-        isSelected={candidate === selected}
         onSelect={onSelect}
       />
     );
@@ -88,12 +82,15 @@ const Candidates = memo(
             {t('shareService.refresh')}
           </Button>
         </div>
-        {known?.length === 0 && (
+        <p className="text-sm text-muted-foreground">
+          {t('shareService.onlyYou')}
+        </p>
+        {games?.length === 0 && (
           <p className="text-sm text-muted-foreground">
             {t('shareService.nothingFound')}
           </p>
         )}
-        <div className="space-y-2 p-0.5">{known?.map(renderCandidate)}</div>
+        <ul className="space-y-2">{games?.map(renderCandidate)}</ul>
         {others.length > 0 && (
           <Button
             variant="ghost"
@@ -106,9 +103,7 @@ const Candidates = memo(
           </Button>
         )}
         {isShowingOthers && (
-          <div className="max-h-48 space-y-2 overflow-y-auto p-0.5">
-            {others.map(renderCandidate)}
-          </div>
+          <ul className="space-y-2">{others.map(renderCandidate)}</ul>
         )}
       </section>
     );

@@ -3,7 +3,10 @@ import {
   Permission,
   zSharedServicesSettings
 } from '@sharkord/shared';
-import { setSharedServicesSettings } from '../../helpers/shared-services-settings';
+import {
+  getSharedServicesSettings,
+  setSharedServicesSettings
+} from '../../helpers/shared-services-settings';
 import { enqueueActivityLog } from '../../queues/activity-log';
 import {
   endAllSharing,
@@ -12,20 +15,23 @@ import {
 import { protectedProcedure } from '../../utils/trpc';
 
 const updateSettingsRoute = protectedProcedure
-  .input(zSharedServicesSettings)
+  // older clients do not know all of them
+  .input(zSharedServicesSettings.partial())
   .mutation(async ({ ctx, input }) => {
     await ctx.needsPermission(Permission.MANAGE_SETTINGS);
 
-    await setSharedServicesSettings(input);
+    const settings = { ...getSharedServicesSettings(), ...input };
 
-    if (!input.enabled) endAllSharing();
+    await setSharedServicesSettings(settings);
+
+    if (!settings.enabled) endAllSharing();
 
     publishSharedServicesChange();
 
     enqueueActivityLog({
       type: ActivityLogType.EDIT_SERVER_SETTINGS,
       userId: ctx.userId,
-      details: { values: { sharedServices: input } }
+      details: { values: { sharedServices: settings } }
     });
   });
 

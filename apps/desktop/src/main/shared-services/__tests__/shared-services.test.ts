@@ -15,6 +15,8 @@ import {
 } from 'node:net';
 import { networkInterfaces } from 'node:os';
 import { ADDRESSES } from '../addresses';
+import { announceLanWorld } from '../announce-lan-world';
+import { COOLDOWN_MS } from '../direct-connection';
 import { createKeyExchange } from '../encrypted-channel';
 import {
   CLOSED_AFTER_MS,
@@ -25,11 +27,12 @@ import {
   type TServiceKey,
   type TSharedServicesAccess
 } from '../shared-services';
+import { createPeerNetwork } from './fake-peers';
 import { startRelay, waitFor } from './relay';
 
 const MB = 1024 * 1024;
 
-type TShare = Parameters<TSharedServicesAccess['openShareWindow']>[2];
+type TShare = Parameters<TSharedServicesAccess['openShareWindow']>[3];
 
 const listen = async (
   handle: (socket: Socket) => void,
@@ -68,6 +71,7 @@ const isTestable =
 describe.skipIf(!isTestable)('shared services', () => {
   let relay: Awaited<ReturnType<typeof startRelay>>;
   let cleanups: (() => void)[];
+  let network: ReturnType<typeof createPeerNetwork>;
 
   // the page of an app: it asks the server, which is the relay and a list here
   const services = new Map<string, TApp>();
@@ -85,10 +89,12 @@ describe.skipIf(!isTestable)('shared services', () => {
     const asked: string[] = [];
     let share: TShare | undefined;
     let isAllowed = true;
+    let isDirectConfirmed = true;
+    const askedDirect: string[] = [];
     let openPorts: TSharedServicePort[] = [];
 
     const access: TSharedServicesAccess = {
-      openShareWindow: (_server, _users, next) => {
+      openShareWindow: (_server, _users, _sharedPorts, next) => {
         share = next;
       },
       closeShareWindow: () => {
@@ -99,6 +105,12 @@ describe.skipIf(!isTestable)('shared services', () => {
 
         return isAllowed;
       },
+      confirmDirect: async ({ id }) => {
+        askedDirect.push(id);
+
+        return isDirectConfirmed;
+      },
+      openDirectPeer: network.open,
       getAddress: (key) =>
         remembered.find((entry) => isSameService(entry, key))?.address,
       getReservedAddresses: (key) =>
@@ -143,7 +155,11 @@ describe.skipIf(!isTestable)('shared services', () => {
 
       host.tickets.set(id, ticket);
       host.manager
-        .join(host.server, { serviceId: request.serviceId, connectionId: id })
+        .join(host.server, {
+          serviceId: request.serviceId,
+          connectionId: id,
+          userId: 7
+        })
         .catch(() => {});
 
       return { id, ticket, token: 'guest' };
@@ -155,22 +171,32 @@ describe.skipIf(!isTestable)('shared services', () => {
       tickets,
       remembered,
       asked,
+      askedDirect,
       ask,
+      denyDirect: () => {
+        isDirectConfirmed = false;
+      },
       deny: () => {
         isAllowed = false;
       },
       setOpenPorts: (ports: TSharedServicePort[]) => {
         openPorts = ports;
       },
-      share: async (offer: Partial<TSharedServiceOffer>) => {
+      share: async (
+        offer: Partial<TSharedServiceOffer>,
+        isDirectAllowed = false
+      ) => {
         manager.openShare(server, [], ask);
 
-        const error = await share?.({
-          name: 'Game',
-          ports: [],
-          allowedUserIds: null,
-          ...offer
-        });
+        const error = await share?.(
+          {
+            name: 'Game',
+            ports: [],
+            allowedUserIds: null,
+            ...offer
+          },
+          isDirectAllowed
+        );
 
         expect(error).toBeNull();
 
@@ -262,6 +288,7 @@ describe.skipIf(!isTestable)('shared services', () => {
   beforeEach(async () => {
     cleanups = [];
     services.clear();
+    network = createPeerNetwork();
     relay = await startRelay();
   });
 
@@ -488,12 +515,12 @@ describe.skipIf(!isTestable)('shared services', () => {
     const port = await startEcho();
     const serviceId = await host.share({ ports: [port] });
 
-    await host.manager.sync(host.server, [serviceId], host.ask);
+    await host.manager.sync(host.server, [serviceId], undefined, host.ask);
     expect(services.has(serviceId)).toBe(true);
 
     // as after the page was loaded again
     host.manager.closeServer('host');
-    await host.manager.sync(host.server, [serviceId], host.ask);
+    await host.manager.sync(host.server, [serviceId], undefined, host.ask);
     expect(services.has(serviceId)).toBe(false);
   });
 
@@ -577,7 +604,7 @@ describe.skipIf(!isTestable)('shared services', () => {
     ['the guest signs out', ({ guest }) => guest.manager.closeServer('guest')],
     [
       'the server does not know it anymore',
-      ({ host }) => host.manager.sync(host.server, [], host.ask)
+      ({ host }) => host.manager.sync(host.server, [], undefined, host.ask)
     ],
     ['the server ends the connection', () => relay.dropAll()]
   ];
@@ -604,6 +631,285 @@ describe.skipIf(!isTestable)('shared services', () => {
     });
   }
 
+  describe('direct connections', () => {
+    const DIRECT = { stunServer: 'stun:stun.example.com' };
+
+    const setUpDirect = async (ports: TSharedServicePort[]) => {
+      const host = createApp('host');
+      const guest = createApp('guest');
+      const serviceId = await host.share({ ports }, true);
+      const allow = async (direct: typeof DIRECT | undefined) => {
+        await host.manager.sync(host.server, [serviceId], direct, host.ask);
+        await guest.manager.sync(guest.server, [], direct, guest.ask);
+      };
+
+      await allow(DIRECT);
+
+      const result = await guest.connect(serviceId, ports, {
+        isDirectWanted: true
+      });
+
+      expect(result).toBe('connected');
+
+      const getStatus = () => {
+        const [connection] = guest.manager.getConnections('guest');
+
+        return connection?.direct?.status;
+      };
+      const getDirectUserIds = () => {
+        const [service] = host.manager.getOwn('host');
+
+        return service?.directUserIds;
+      };
+      const waitForStatus = (status: string) =>
+        waitFor(() => getStatus() === status);
+      const address = guest.getAddress(serviceId)!;
+
+      return {
+        host,
+        guest,
+        serviceId,
+        address,
+        allow,
+        getStatus,
+        getDirectUserIds,
+        waitForStatus
+      };
+    };
+
+    test('should leave the server once both want it', async () => {
+      const port = await startEcho();
+      const { address, waitForStatus, getDirectUserIds } = await setUpDirect([
+        port
+      ]);
+
+      await waitForStatus('active');
+      await waitFor(() => getDirectUserIds()?.[0] === 7);
+
+      const program = await dial(port.port, address);
+      const passed = relay.passed.length;
+
+      program.socket.write('hello');
+      await waitFor(() => program.size() === 5);
+
+      expect(relay.passed.length).toBe(passed);
+      expect(network.stunServers).toEqual([
+        DIRECT.stunServer,
+        DIRECT.stunServer
+      ]);
+    });
+
+    test('should not tell anything about the way before both want it', async () => {
+      const port = await startEcho();
+      const { guest, serviceId, getStatus } = await setUpDirect([port]);
+      const host = services.get(serviceId)!;
+
+      await host.manager.setDirect(host.server, serviceId, false);
+      guest.manager.disconnect('guest', serviceId);
+      network.stunServers.length = 0;
+      await guest.connect(serviceId, [port], { isDirectWanted: true });
+      await Bun.sleep(100);
+
+      expect(getStatus()).toBe('off');
+      expect(network.stunServers).toEqual([]);
+    });
+
+    for (const [name, change] of [
+      ['is lost', () => network.loseAll()],
+      [
+        'is turned off by the host',
+        ({ host, serviceId }) =>
+          host.manager.setDirect(host.server, serviceId, false)
+      ],
+      [
+        'is turned off by the guest',
+        ({ guest, serviceId }) =>
+          guest.manager.setDirect(guest.server, serviceId, false)
+      ],
+      ['is no longer allowed by the server', ({ allow }) => allow(undefined)]
+    ] as [
+      string,
+      (setup: Awaited<ReturnType<typeof setUpDirect>>) => unknown
+    ][]) {
+      test(`should keep a transfer complete when the direct way ${name}`, async () => {
+        const data = randomBytes(12 * MB);
+        const { server, port } = await listen((socket) => {
+          socket.pipe(socket);
+        });
+
+        keep(server as Server);
+
+        const setup = await setUpDirect([{ protocol: 'tcp', port }]);
+
+        await setup.waitForStatus('active');
+
+        const program = await dial(port, setup.address);
+        const passed = relay.passed.length;
+
+        // both directions are busy while it changes
+        program.socket.write(data);
+        await waitFor(() => program.size() > 2 * MB);
+        await change(setup);
+        await waitFor(() => program.size() >= data.length);
+
+        expect(program.read().equals(data)).toBe(true);
+        expect(program.isClosed).toBe(false);
+        expect(relay.passed.length).toBeGreaterThan(passed);
+        expect(setup.getStatus()).not.toBe('active');
+      }, 20_000);
+    }
+
+    test('should change over in the middle of a transfer', async () => {
+      const data = randomBytes(12 * MB);
+      const port = await startEcho();
+      const setup = await setUpDirect([port]);
+      const { guest, serviceId, waitForStatus } = setup;
+
+      await waitForStatus('active');
+      await guest.manager.setDirect(guest.server, serviceId, false);
+
+      const program = await dial(port.port, setup.address);
+
+      program.socket.write(data.subarray(0, MB));
+      await Bun.sleep(COOLDOWN_MS);
+      program.socket.write(data.subarray(MB));
+      await guest.manager.setDirect(guest.server, serviceId, true);
+      await waitForStatus('active');
+      await waitFor(() => program.size() >= data.length);
+
+      expect(program.read().equals(data)).toBe(true);
+    }, 20_000);
+
+    test('should send udp packets so that a late one is dropped', async () => {
+      const game = keep(await openUdp());
+
+      game.on('message', (data, from) =>
+        game.send(data, from.port, from.address)
+      );
+
+      const { port } = game.address();
+      const { address, waitForStatus } = await setUpDirect([
+        { protocol: 'udp', port }
+      ]);
+      const player = keep(await openUdp());
+      let received = 0;
+
+      player.on('message', () => received++);
+      await waitForStatus('active');
+      player.send('first', port, address);
+      await waitFor(() => received === 1);
+      await Bun.sleep(1_100);
+
+      const datagrams = network.getDatagrams();
+
+      player.send('second', port, address);
+      await waitFor(() => received === 2);
+      expect(network.getDatagrams()).toBeGreaterThanOrEqual(datagrams + 2);
+    });
+
+    test('should stay with the server while there is no way', async () => {
+      const port = await startEcho();
+
+      network.block();
+
+      const { address, getStatus } = await setUpDirect([port]);
+      const program = await dial(port.port, address);
+
+      program.socket.write('hello');
+      await waitFor(() => program.size() === 5);
+      expect(getStatus()).toBe('connecting');
+    });
+
+    test('should ask before it connects directly', async () => {
+      const port = await startEcho();
+      const { host, guest, serviceId, getStatus } = await setUpDirect([port]);
+      const turnOn = () =>
+        guest.manager.setDirect(guest.server, serviceId, true);
+
+      expect(guest.askedDirect).toEqual(['guest']);
+      await guest.manager.setDirect(guest.server, serviceId, false);
+      guest.denyDirect();
+      expect(await turnOn()).toBe(false);
+      expect(getStatus()).toBe('off');
+
+      // nobody is asked when the server does not allow it
+      await guest.manager.sync(guest.server, [], undefined, guest.ask);
+      expect(await turnOn()).toBe(false);
+      expect(guest.askedDirect).toHaveLength(2);
+
+      // another server cannot change it
+      expect(await host.manager.setDirect(guest.server, serviceId, true)).toBe(
+        false
+      );
+    });
+
+    test('should end with the consent', async () => {
+      const port = await startEcho();
+      const { host, waitForStatus } = await setUpDirect([port]);
+
+      await waitForStatus('active');
+      host.manager.revokeServer('host');
+      await waitForStatus('off');
+      expect(host.manager.getOwn('host')).toMatchObject([
+        { isDirectAllowed: false, directUserIds: [] }
+      ]);
+    });
+
+    test('should end when the server ends the connection', async () => {
+      const port = await startEcho();
+      const { guest, address, waitForStatus } = await setUpDirect([port]);
+
+      await waitForStatus('active');
+
+      const program = await dial(port.port, address);
+
+      relay.dropAll();
+      await waitFor(program.isDone);
+      expect(guest.manager.getAll()).toEqual([]);
+    });
+
+    test('should measure the ping', async () => {
+      const port = await startEcho();
+      const { guest, waitForStatus } = await setUpDirect([port]);
+
+      await waitForStatus('active');
+      await waitFor(() => {
+        const [connection] = guest.manager.getConnections('guest');
+
+        return connection?.pingMs !== undefined;
+      });
+    });
+  });
+
+  test('should list a minecraft world on this computer', async () => {
+    const game = keep(await openUdp());
+    const messages: string[] = [];
+    const world = {
+      name: 'Our [AD]1[/AD] world',
+      game: 'Minecraft',
+      ports: [{ protocol: 'tcp' as const, port: 25565 }],
+      address: '127.0.0.2'
+    };
+
+    game.on('message', (data, { address }) =>
+      messages.push(`${address} ${data}`)
+    );
+
+    const { port } = game.address();
+
+    announceLanWorld({ ...world, game: 'Terraria' }, port)();
+
+    const stop = announceLanWorld(world, port);
+
+    await waitFor(() => messages.length === 2);
+    stop();
+    expect(new Set(messages)).toEqual(
+      new Set(['127.0.0.2 [MOTD]Our  AD 1 /AD  world[/MOTD][AD]25565[/AD]'])
+    );
+    await Bun.sleep(1_600);
+    expect(messages).toHaveLength(2);
+  });
+
   test('should use new keys every time and refuse another version', () => {
     const [id, other] = [randomUUID(), randomUUID()];
     const host = createKeyExchange('host', id, other);
@@ -616,11 +922,16 @@ describe.skipIf(!isTestable)('shared services', () => {
     const ofHost = host.finish(guest.hello);
     const ofGuest = guest.finish(host.hello);
     const message = Buffer.from('hello');
-    const [first, second] = [ofHost.encrypt(message), ofHost.encrypt(message)];
+    const first = ofHost.stream.seal(0, message);
+    const second = ofHost.stream.seal(1, message);
 
     expect(first.equals(second)).toBe(false);
+    expect(first.equals(ofHost.datagram.seal(0, message))).toBe(false);
+    expect(ofGuest.stream.open(1, second).equals(message)).toBe(true);
     // replayed or out of order
-    expect(() => ofGuest.decrypt(second)).toThrow();
+    expect(() => ofGuest.stream.open(0, second)).toThrow();
+    // from the other way
+    expect(() => ofGuest.datagram.open(0, first)).toThrow();
 
     const changed = Buffer.from(guest.hello);
 

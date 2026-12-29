@@ -124,7 +124,7 @@ Open [http://localhost:4991](http://localhost:4991) in your browser or add that 
 > [!IMPORTANT]
 > On first launch, the server prints an owner secret token. It grants owner access and is also used to sign sessions and file URLs. Keep it private and store it securely. Never commit your server data, database, test data or credentials.
 
-For a remote deployment, the default HTTP/API port is `4991/tcp`, and the default WebRTC port is `40000/tcp` and `40000/udp`. Configure the announced address and trusted reverse proxy correctly for your network. Do not point an experimental build at live production data without a verified backup and rollback plan.
+For a remote deployment, the default HTTP/API port is `4991/tcp`, and the default WebRTC port is `40000/tcp` and `40000/udp`. Direct connections of [shared services](docs/shared-services.md) also use `40001/udp`. Configure the announced address and trusted reverse proxy correctly for your network. Do not point an experimental build at live production data without a verified backup and rollback plan.
 
 ### WebRTC bitrate limits
 

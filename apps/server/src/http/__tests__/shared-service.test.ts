@@ -11,11 +11,13 @@ import {
   beforeEach,
   describe,
   expect,
+  spyOn,
   test
 } from 'bun:test';
 import { randomBytes } from 'crypto';
 import type http from 'http';
 import type { AddressInfo } from 'net';
+import { Readable } from 'stream';
 import { WebSocket } from 'ws';
 import { createHttpServer } from '..';
 import {
@@ -24,16 +26,21 @@ import {
   initTest
 } from '../../__tests__/helpers';
 import { findTestLog, tdb, testLogs } from '../../__tests__/setup';
+import { setPluginStorageValue } from '../../db/mutations/plugin-storage';
 import { pluginStorage, rolePermissions } from '../../db/schema';
+import { STUN_PORT } from '../../helpers/direct-connections';
+import * as publicUrl from '../../helpers/fetch-public-url';
 import { endLoginAccess } from '../../helpers/login-access';
 import {
   banUser,
   kickUser,
   serverUserSessions
 } from '../../helpers/moderation';
+import { forgetServiceIcons } from '../../helpers/service-icons';
 import {
   loadSharedServicesSettings,
-  setSharedServicesSettings
+  setSharedServicesSettings,
+  setSteamGridDbKey
 } from '../../helpers/shared-services-settings';
 import {
   endAllSharing,
@@ -48,6 +55,75 @@ const offer = {
   name: 'Minecraft',
   ports: [{ protocol: 'tcp' as const, port: 25565 }],
   allowedUserIds: null
+};
+
+const DIRECT = { allowDirect: true, stunServer: '' };
+
+const PNG = Buffer.from('89504e470d0a1a0a', 'hex');
+const KEY = 'abc123';
+
+const originalFetch = globalThis.fetch;
+
+type TIconSources = {
+  steam?: { name: string; icon: string }[];
+  grid?: { games: { id: number; name: string }[]; icon: string };
+  isGridDown?: boolean;
+  image?: Buffer;
+};
+
+// nothing in here may ask the real services
+const mockIconSources = ({
+  steam = [],
+  grid,
+  isGridDown = false,
+  image = PNG
+}: TIconSources = {}) => {
+  const asked: string[] = [];
+  const answer = (url: string, init?: RequestInit) => {
+    const headers = new Headers(init?.headers);
+
+    if (url.includes('steamcommunity.com')) return Response.json(steam);
+
+    if (isGridDown || headers.get('authorization') !== `Bearer ${KEY}`) {
+      return new Response('', { status: isGridDown ? 503 : 401 });
+    }
+
+    if (url.includes('/icons/game/')) {
+      return Response.json({ data: grid ? [{ url: grid.icon }] : [] });
+    }
+
+    return Response.json({ data: grid?.games ?? [] });
+  };
+
+  spyOn(globalThis, 'fetch').mockImplementation(
+    Object.assign(
+      async (
+        input: Parameters<typeof fetch>[0],
+        init?: Parameters<typeof fetch>[1]
+      ) => {
+        const url = String(input);
+
+        if (url.startsWith('http://')) return originalFetch(input, init);
+
+        asked.push(url);
+
+        return answer(url, init);
+      },
+      { preconnect: originalFetch.preconnect }
+    )
+  );
+  spyOn(publicUrl, 'fetchPublicUrl').mockImplementation(async (url) => {
+    asked.push(url);
+
+    return {
+      status: 200,
+      headers: new Headers(),
+      body: Readable.from([image]) as http.IncomingMessage,
+      url
+    };
+  });
+
+  return asked;
 };
 
 const waitFor = async (condition: () => boolean, timeoutMs = 5_000) => {
@@ -181,7 +257,14 @@ describe('shared services', () => {
   });
 
   beforeEach(async () => {
-    await setSharedServicesSettings({ enabled: true, maxMbitPerUser: 1_000 });
+    mockIconSources();
+    forgetServiceIcons();
+    await setSteamGridDbKey('');
+    await setSharedServicesSettings({
+      ...DIRECT,
+      enabled: true,
+      maxMbitPerUser: 1_000
+    });
     await grant(Permission.SHARE_SERVICES, Permission.USE_SHARED_SERVICES);
 
     host = await signIn(1);
@@ -194,7 +277,11 @@ describe('shared services', () => {
     for (const cleanup of cleanups.splice(0)) cleanup();
 
     // a fresh database has no settings, so this goes back to the default
-    await setSharedServicesSettings({ enabled: false, maxMbitPerUser: 50 });
+    await setSharedServicesSettings({
+      ...DIRECT,
+      enabled: false,
+      maxMbitPerUser: 50
+    });
   });
 
   afterAll(() => {
@@ -211,8 +298,11 @@ describe('shared services', () => {
 
       expect(latest()).toBeNull();
       expect(await host.caller.sharedServices.getSettings()).toEqual({
+        ...DIRECT,
         enabled: false,
-        maxMbitPerUser: 50
+        maxMbitPerUser: 50,
+        stunPort: STUN_PORT,
+        hasSteamGridDbKey: false
       });
       expect(host.caller.sharedServices.share(offer)).rejects.toThrow(
         'Shared services are turned off on this server.'
@@ -225,7 +315,49 @@ describe('shared services', () => {
       await host.caller.sharedServices.updateSettings(settings);
       await loadSharedServicesSettings();
 
-      expect(await host.caller.sharedServices.getSettings()).toEqual(settings);
+      expect(await host.caller.sharedServices.getSettings()).toEqual({
+        ...DIRECT,
+        ...settings,
+        stunPort: STUN_PORT,
+        hasSteamGridDbKey: false
+      });
+    });
+
+    test('should keep what was stored before direct connections', async () => {
+      await tdb.delete(pluginStorage);
+      await setPluginStorageValue('@vibekord', 'shared-services', {
+        enabled: true,
+        maxMbitPerUser: 7
+      });
+      await loadSharedServicesSettings();
+
+      expect(await host.caller.sharedServices.getSettings()).toEqual({
+        ...DIRECT,
+        enabled: true,
+        maxMbitPerUser: 7,
+        stunPort: STUN_PORT,
+        hasSteamGridDbKey: false
+      });
+    });
+
+    test('should tell the apps whether they may connect directly', async () => {
+      const { latest } = await watch(guest);
+      const { updateSettings } = host.caller.sharedServices;
+
+      expect(latest()?.direct).toEqual({ stunServer: '' });
+
+      await updateSettings({ stunServer: ' STUN.example.com:3478 ' });
+      await waitFor(
+        () => latest()?.direct?.stunServer === 'stun:stun.example.com:3478'
+      );
+
+      await updateSettings({ allowDirect: false });
+      await waitFor(() => latest()?.direct === undefined);
+      expect(latest()?.canUse).toBe(true);
+
+      for (const stunServer of ['turn:example.com', 'a b', 'example.com/x']) {
+        expect(updateSettings({ stunServer })).rejects.toThrow();
+      }
     });
 
     test('should need the permission and valid values', async () => {
@@ -266,10 +398,12 @@ describe('shared services', () => {
   });
 
   describe('sharing', () => {
-    test('should show the service, and who is connected only to its host', async () => {
+    test('should show the service, and who is connected to its host and those people', async () => {
       const serviceId = await host.caller.sharedServices.share(offer);
       const ofHost = await watch(host);
       const ofGuest = await watch(guest);
+      const other = await signIn(3);
+      const ofOther = await watch(other);
 
       await connect(serviceId);
       await waitFor(
@@ -280,6 +414,7 @@ describe('shared services', () => {
         id: serviceId,
         userId: 1,
         name: 'Minecraft',
+        game: 'Minecraft',
         ports: offer.ports,
         isRestricted: false
       };
@@ -288,6 +423,9 @@ describe('shared services', () => {
         { ...expected, isOwn: true, connectedUserIds: [2] }
       ]);
       expect(ofGuest.latest()?.services).toEqual([
+        { ...expected, isOwn: false, connectedUserIds: [2] }
+      ]);
+      expect(ofOther.latest()?.services).toEqual([
         { ...expected, isOwn: false, connectedUserIds: [] }
       ]);
     });
@@ -382,6 +520,139 @@ describe('shared services', () => {
     });
   });
 
+  describe('icons', () => {
+    const getIcon = async (input: Parameters<typeof share>[0] = offer) => {
+      await share(input);
+
+      const { latest } = await watch(guest);
+
+      await waitFor(() => !!latest()?.services[0]?.icon);
+
+      return latest()?.services[0]?.icon ?? '';
+    };
+    const share = (input: Record<string, unknown>) =>
+      host.caller.sharedServices.share({ ...offer, ...input });
+    const steam = [
+      { name: 'Factorio 2', icon: 'https://steam.test/other.jpg' },
+      { name: 'Factorio', icon: 'https://steam.test/factorio.jpg' }
+    ];
+    const grid = {
+      games: [{ id: 7, name: 'Factorio' }],
+      icon: 'https://grid.test/factorio.png'
+    };
+
+    test('should come from Steam without a key', async () => {
+      const asked = mockIconSources({ steam });
+      const icon = await getIcon({ name: 'Our world', game: 'factorio' });
+      const { port } = server.address() as AddressInfo;
+      const response = await fetch(`http://127.0.0.1:${port}${icon}`);
+
+      expect(asked).toEqual([
+        'https://steamcommunity.com/actions/SearchApps/Factorio',
+        'https://steam.test/factorio.jpg'
+      ]);
+      expect(response.headers.get('content-type')).toBe('image/png');
+      expect(Buffer.from(await response.arrayBuffer())).toEqual(PNG);
+    });
+
+    test('should always come from SteamGridDB when there is a key', async () => {
+      const asked = mockIconSources({ steam, grid });
+
+      await setSteamGridDbKey(KEY);
+      await getIcon({ name: 'Factorio' });
+
+      expect(asked.at(-1)).toBe(grid.icon);
+      expect(asked.some((url) => url.includes('steam.test'))).toBeFalse();
+    });
+
+    test('should replace the icons that are there when the key changes', async () => {
+      const asked = mockIconSources({ steam, grid });
+      const before = await getIcon({ name: 'Factorio' });
+
+      await host.caller.sharedServices.updateSteamGridDbKey({ key: KEY });
+
+      const { latest } = await watch(guest);
+
+      await waitFor(() => !!latest()?.services[0]?.icon);
+
+      expect(latest()?.services[0]?.icon).not.toBe(before);
+      expect(asked.at(-1)).toBe(grid.icon);
+      expect(await host.caller.sharedServices.getSettings()).toMatchObject({
+        hasSteamGridDbKey: true
+      });
+    });
+
+    test('should use Steam while SteamGridDB is down and ask it again later', async () => {
+      const asked = mockIconSources({ steam, isGridDown: true });
+
+      await setSteamGridDbKey(KEY);
+      await getIcon({ name: 'Factorio' });
+
+      expect(asked.at(-1)).toBe('https://steam.test/factorio.jpg');
+
+      const askedLater = mockIconSources({ steam, grid });
+
+      await share({ name: 'Factorio' });
+      await waitFor(() => askedLater.includes(grid.icon));
+    });
+
+    test('should never send a name that is not a game anywhere', async () => {
+      const asked = mockIconSources({ steam });
+
+      await share({ name: 'Private notes of Jo', game: 'My own thing' });
+
+      const { latest } = await watch(guest);
+
+      expect(latest()?.services[0]?.game).toBeUndefined();
+      expect(asked).toEqual([]);
+    });
+
+    test('should refuse files that are not images', async () => {
+      const asked = mockIconSources({ steam, image: Buffer.from('<svg/>') });
+
+      await share({ name: 'Factorio' });
+      await waitFor(() => asked.length === 2);
+      await Bun.sleep(20);
+
+      const { latest } = await watch(guest);
+
+      expect(latest()?.services[0]?.icon).toBeUndefined();
+    });
+
+    test('should not be found without the id', async () => {
+      const { port } = server.address() as AddressInfo;
+      const response = await fetch(`http://127.0.0.1:${port}/service-icon/x`);
+
+      expect(response.status).toBe(404);
+    });
+
+    test('should check the key, keep it secret and remove it again', async () => {
+      const { updateSteamGridDbKey, getSettings } = host.caller.sharedServices;
+
+      expect(updateSteamGridDbKey({ key: 'wrong1' })).rejects.toThrow(
+        'SteamGridDB did not accept this key. Check it and try again.'
+      );
+      expect(updateSteamGridDbKey({ key: 'no spaces' })).rejects.toThrow();
+      expect(
+        guest.caller.sharedServices.updateSteamGridDbKey({ key: KEY })
+      ).rejects.toThrow('Insufficient permissions');
+
+      await updateSteamGridDbKey({ key: KEY });
+      await loadSharedServicesSettings();
+
+      const settings = await getSettings();
+
+      expect(settings.hasSteamGridDbKey).toBeTrue();
+      expect(JSON.stringify(settings)).not.toContain(KEY);
+
+      await updateSteamGridDbKey({ key: '' });
+
+      const { hasSteamGridDbKey } = await getSettings();
+
+      expect(hasSteamGridDbKey).toBeFalse();
+    });
+  });
+
   describe('connecting', () => {
     test('should pass messages on unchanged and in order', async () => {
       const serviceId = await host.caller.sharedServices.share(offer);
@@ -405,7 +676,11 @@ describe('shared services', () => {
     });
 
     test('should keep to the bandwidth of a user', async () => {
-      await setSharedServicesSettings({ enabled: true, maxMbitPerUser: 16 });
+      await setSharedServicesSettings({
+        ...DIRECT,
+        enabled: true,
+        maxMbitPerUser: 16
+      });
 
       const serviceId = await host.caller.sharedServices.share(offer);
       const { guestSide, hostSide } = await connect(serviceId);
@@ -439,7 +714,11 @@ describe('shared services', () => {
 
       const { latest } = await watch(guest);
 
-      expect(latest()).toEqual({ canShare: true, canUse: false, services: [] });
+      expect(latest()).toMatchObject({
+        canShare: true,
+        canUse: false,
+        services: []
+      });
     });
 
     test('should need a login that is still active', async () => {
@@ -481,7 +760,7 @@ describe('shared services', () => {
 
       for (const subscription of subscriptions) subscription.unsubscribe();
 
-      expect(joins).toEqual([{ serviceId, connectionId }]);
+      expect(joins).toEqual([{ serviceId, connectionId, userId: 2 }]);
       expect(others).toEqual([]);
       expect(
         guest.caller.sharedServices.join({ connectionId })

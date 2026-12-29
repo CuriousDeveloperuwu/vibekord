@@ -66,6 +66,8 @@ export type TActivityLogDetailsMap = {
       // services the owner approved, null once the approval is taken back
       pluginTunnels?: Record<string, string[] | null>;
       sharedServices?: TSharedServicesSettings;
+      // only whether there is one, never the key
+      hasSteamGridDbKey?: boolean;
     };
   };
   // -------------------- USERS --------------------

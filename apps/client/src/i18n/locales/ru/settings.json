@@ -876,5 +876,18 @@
   "sharedServicesEnabledLabel": "Разрешить общие службы",
   "sharedServicesEnabledDesc": "Выберите в разделе ролей, кто может делиться и подключаться. При выключении все соединения завершатся.",
   "sharedServicesMbitLabel": "Скорость на пользователя (Мбит/с)",
-  "sharedServicesMbitDesc": "Весь трафик проходит через этот сервер."
+  "sharedServicesMbitDesc": "Для трафика через этот сервер. Прямые соединения не учитываются.",
+  "sharedServicesDirectLabel": "Разрешить прямые соединения",
+  "sharedServicesDirectDesc": "Двое могут соединиться без сервера, если оба согласны. Тогда они смогут узнать IP-адреса друг друга.",
+  "sharedServicesStunLabel": "Другой STUN-сервер (необязательно)",
+  "sharedServicesStunDesc": "Для прямых соединений между разными сетями на этом сервере должен быть открыт UDP-порт {{port}}. Указывайте другой STUN-сервер, только если это невозможно. Он будет видеть IP-адреса участников.",
+  "steamGridDbKeyLabel": "API-ключ SteamGridDB",
+  "steamGridDbKeyDesc": "Необязательно. Даёт более качественные значки игр. Без ключа значки берутся из Steam.",
+  "steamGridDbKeyPlaceholder": "Вставьте ключ",
+  "steamGridDbKeyStored": "Ключ сохранён",
+  "steamGridDbKeySave": "Сохранить ключ",
+  "steamGridDbKeyRemove": "Удалить ключ",
+  "steamGridDbKeySaved": "Ключ сохранён. SteamGridDB используется первым.",
+  "steamGridDbKeyRemoved": "Ключ удалён. Значки берутся из Steam.",
+  "steamGridDbKeyCreate": "Создать бесплатный ключ"
 }

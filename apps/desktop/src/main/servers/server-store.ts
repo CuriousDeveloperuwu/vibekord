@@ -4,6 +4,7 @@ import {
   parseGlobalMediaPreferences,
   PLUGIN_TUNNEL_MAX_PORT,
   PLUGIN_TUNNEL_MIN_PORT,
+  zSharedServiceOffer,
   zSharedServicePorts
 } from '@sharkord/shared';
 import { readFileSync } from 'fs';
@@ -13,7 +14,11 @@ import {
   type TDesktopSettings
 } from '../../shared/desktop-settings';
 import { isNativeEncoderSelection } from '../../shared/native-encoder';
-import type { TAllowedLinkScheme, TServer } from '../../shared/types';
+import type {
+  TAllowedLinkScheme,
+  TSavedService,
+  TServer
+} from '../../shared/types';
 import { ADDRESSES } from '../shared-services/addresses';
 import type { TServiceKey } from '../shared-services/shared-services';
 import { writePrivateFile } from './write-private-file';
@@ -21,6 +26,8 @@ import { writePrivateFile } from './write-private-file';
 const STORE_FILE_NAME = 'servers.json';
 
 type TSharedServiceAddress = TServiceKey & { address: string };
+
+type TStoredService = TSavedService & { serverId: string };
 
 type TTunnelPort = {
   serverId: string;
@@ -39,7 +46,9 @@ type TStore = {
   tunnelAllowedIds: string[];
   tunnelPorts: TTunnelPort[];
   sharedServicesAllowedIds: string[];
+  directConnectionsAllowedIds: string[];
   sharedServiceAddresses: TSharedServiceAddress[];
+  savedServices: TStoredService[];
   unreadableGlobalMedia?: unknown;
 };
 
@@ -71,6 +80,14 @@ const sharedServiceAddressSchema: z.ZodType<TSharedServiceAddress> = z.object({
   address: z.enum(ADDRESSES)
 });
 
+const storedServiceSchema: z.ZodType<TStoredService> =
+  zSharedServiceOffer.extend({
+    serverId: z.string(),
+    id: z.string(),
+    process: z.string().optional(),
+    isDirectAllowed: z.boolean().optional()
+  });
+
 const createEmptyStore = (): TStore => ({
   servers: [],
   railHidden: false,
@@ -81,7 +98,9 @@ const createEmptyStore = (): TStore => ({
   tunnelAllowedIds: [],
   tunnelPorts: [],
   sharedServicesAllowedIds: [],
-  sharedServiceAddresses: []
+  directConnectionsAllowedIds: [],
+  sharedServiceAddresses: [],
+  savedServices: []
 });
 
 // one invalid value only resets that setting, not every other one with it
@@ -187,7 +206,9 @@ const readStore = (filePath: string): TStore => {
       tunnelAllowedIds,
       tunnelPorts,
       sharedServicesAllowedIds,
-      sharedServiceAddresses
+      directConnectionsAllowedIds,
+      sharedServiceAddresses,
+      savedServices
     } = parsed as Record<string, unknown>;
 
     const parsedSettings = parseSettings(settings);
@@ -211,10 +232,15 @@ const readStore = (filePath: string): TStore => {
       tunnelAllowedIds: keepValid(tunnelAllowedIds, z.string()),
       tunnelPorts: keepValid(tunnelPorts, tunnelPortSchema),
       sharedServicesAllowedIds: keepValid(sharedServicesAllowedIds, z.string()),
+      directConnectionsAllowedIds: keepValid(
+        directConnectionsAllowedIds,
+        z.string()
+      ),
       sharedServiceAddresses: keepValid(
         sharedServiceAddresses,
         sharedServiceAddressSchema
       ),
+      savedServices: keepValid(savedServices, storedServiceSchema),
       ...(unreadableGlobalMedia !== undefined ? { unreadableGlobalMedia } : {})
     };
   } catch {

@@ -11,7 +11,7 @@ import {
   type TSharedServicePort
 } from '@sharkord/shared';
 import type { TActiveSharedService, TServer } from '../../shared/types';
-import { ADDRESSES } from './addresses';
+import { ADDRESSES, LOCALHOST } from './addresses';
 import { openEncryptedChannel, type TChannel } from './encrypted-channel';
 import { createHostLinks, listenOnPorts } from './port-links';
 
@@ -230,7 +230,18 @@ const createSharedServices = (
     });
   };
 
+  // windows and macos let a second program listen on localhost while another one has the
+  // port on every address, which would take that program's connections away
+  const isLocalhostTaken = async (ports: TSharedServicePort[]) => {
+    const openPorts = await access.readOpenPorts().catch(() => []);
+
+    return openPorts.some((open) =>
+      ports.some((port) => isSameSharedServicePort(open, port))
+    );
+  };
+
   const listen = async (key: TServiceKey) => {
+    const isTaken = await isLocalhostTaken(key.ports);
     const remembered = access.getAddress(key);
     const reserved = access.getReservedAddresses(key);
     const free = ADDRESSES.filter(
@@ -245,6 +256,8 @@ const createSharedServices = (
       ...free,
       ...others
     ]) {
+      if (address === LOCALHOST && isTaken) continue;
+
       const listener = await listenOnPorts(address, key.ports);
 
       if (!listener) continue;

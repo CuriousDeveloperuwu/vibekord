@@ -111,6 +111,14 @@ jobs:
           fi
           bun install --frozen-lockfile
 
+      # macOS has 127.0.0.1 only, the shared services tests run both computers on this one
+      - name: More loopback addresses
+        if: runner.os == 'macOS'
+        run: |
+          for address in 127.0.0.2 127.0.0.3 127.0.0.4; do
+            sudo ifconfig lo0 alias "$address" up
+          done
+
       - name: Desktop type check and tests
         working-directory: apps/desktop
         run: |

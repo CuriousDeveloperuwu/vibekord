@@ -13,6 +13,8 @@ import {
   type Server,
   type Socket
 } from 'node:net';
+import { networkInterfaces } from 'node:os';
+import { ADDRESSES } from '../addresses';
 import { createKeyExchange } from '../encrypted-channel';
 import {
   CLOSED_AFTER_MS,
@@ -56,7 +58,14 @@ const openUdp = async (port = 0) => {
   return socket;
 };
 
-describe('shared services', () => {
+const localAddresses = Object.values(networkInterfaces())
+  .flat()
+  .map((entry) => entry?.address);
+// both computers are this one, and macos needs an alias on lo0 for the second address
+const isTestable =
+  process.platform !== 'darwin' || localAddresses.includes('127.0.0.2');
+
+describe.skipIf(!isTestable)('shared services', () => {
   let relay: Awaited<ReturnType<typeof startRelay>>;
   let cleanups: (() => void)[];
 
@@ -321,15 +330,19 @@ describe('shared services', () => {
     const { address } = await setUp([{ protocol: 'tcp', port }]);
     const { socket } = await dial(port, address);
 
+    let last = -1;
+
     socket.pause();
-    await Bun.sleep(1_000);
 
-    const stalledAt = sent;
+    // how long it takes to fill everything on the way depends on the computer
+    for (let turn = 0; turn < 20 && sent !== last; turn++) {
+      last = sent;
+      await Bun.sleep(500);
+    }
 
-    await Bun.sleep(300);
-    expect(sent).toBe(stalledAt);
-    expect(stalledAt).toBeLessThan(40 * MB);
-  });
+    expect(sent).toBe(last);
+    expect(sent).toBeLessThan(40 * MB);
+  }, 15_000);
 
   test('should keep udp players and the size of their packets apart', async () => {
     const game = keep(await openUdp());
@@ -396,9 +409,16 @@ describe('shared services', () => {
   });
 
   test('should say when other programs have the ports everywhere', async () => {
-    const { server, port } = await listen(() => {}, 0, '0.0.0.0');
+    const { server, port } = await listen(() => {});
 
     keep(server as Server);
+
+    // each one by itself, windows lets others in next to a program that has them all
+    for (const address of ADDRESSES.slice(1)) {
+      const other = await listen(() => {}, port, address);
+
+      keep(other.server as Server);
+    }
 
     const host = createApp('host');
     const guest = createApp('guest');
@@ -407,6 +427,22 @@ describe('shared services', () => {
 
     expect(await guest.connect(serviceId, ports)).toBe('ports-taken');
     expect(guest.manager.getAll()).toEqual([]);
+  });
+
+  test('should leave localhost to a program that has the port already', async () => {
+    const host = createApp('host');
+    const guest = createApp('guest');
+    const { server, port } = await listen(() => {});
+    const ports = [{ protocol: 'tcp' as const, port }];
+
+    // free again, so that only the list of open ports can keep the app away from it
+    await new Promise((resolve) => (server as Server).close(resolve));
+    guest.setOpenPorts(ports);
+
+    const serviceId = await host.share({ ports });
+
+    expect(await guest.connect(serviceId, ports)).toBe('connected');
+    expect(guest.getAddress(serviceId)).toBe('127.0.0.2');
   });
 
   test('should never reach a port that was not approved', async () => {

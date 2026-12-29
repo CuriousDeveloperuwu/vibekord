@@ -9,6 +9,7 @@ import { getPageKey } from '@/components/plugin-page-renderer/mounted-pages';
 import { PluginPages } from '@/components/plugin-page-renderer/plugin-pages';
 import { useExpandedPage } from '@/components/plugin-page-renderer/use-expanded-page';
 import { PluginSlotRenderer } from '@/components/plugin-slot-renderer';
+import { SharedServices } from '@/components/shared-services';
 import { ThreadContent } from '@/components/thread-sidebar/thread-content';
 import { setSelectedThread } from '@/features/app/actions';
 import { useSelectedThread } from '@/features/app/hooks';
@@ -19,6 +20,7 @@ import {
   useSelectedChannelType
 } from '@/features/server/channels/hooks';
 import { useActiveSidebarPluginPage } from '@/features/server/hooks';
+import { useSharedServicesOpen } from '@/features/server/shared-services/hooks';
 import { useThreadsOpen } from '@/features/server/threads/hooks';
 import { useVoicePopout } from '@/helpers/voice-popout';
 import { ChannelType, PluginSlot } from '@sharkord/shared';
@@ -47,6 +49,7 @@ const MainContent = memo(
     const isPoppedOut = !!useVoicePopout();
     const isOwnVoiceChannel = useIsCurrentVoiceChannelSelected();
     const threadsOpen = useThreadsOpen();
+    const sharedServicesOpen = useSharedServicesOpen();
     const selectedThread = useSelectedThread();
 
     const onCloseThread = useCallback(() => setSelectedThread(undefined), []);
@@ -96,6 +99,8 @@ const MainContent = memo(
         </ContentHeader>
       );
     }
+
+    if (sharedServicesOpen) return <SharedServices />;
 
     let content;
 

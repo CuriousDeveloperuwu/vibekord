@@ -31,7 +31,9 @@
     "VIEW_USER_SENSITIVE_DATA": "Ver dados sensíveis de usuários",
     "VIEW_METRICS": "Ver métricas",
     "MANAGE_RATE_LIMITS": "Gerenciar limites de requisições",
-    "RESET_USER_PASSWORDS": "Redefinir senhas de usuários"
+    "RESET_USER_PASSWORDS": "Redefinir senhas de usuários",
+    "SHARE_SERVICES": "Compartilhar serviços",
+    "USE_SHARED_SERVICES": "Conectar-se a serviços compartilhados"
   },
   "serverDescriptions": {
     "SEND_MESSAGES": "Concede a habilidade de enviar mensagens em canais.",
@@ -61,7 +63,9 @@
     "VIEW_USER_SENSITIVE_DATA": "Concede a habilidade de visualizar dados sensíveis de usuários, como identidade, endereço IP e localização.",
     "VIEW_METRICS": "Concede a habilidade de ver métricas do servidor como uso de CPU, memória e voz.",
     "MANAGE_RATE_LIMITS": "Concede a habilidade de ver e alterar os limites de requisições do servidor.",
-    "RESET_USER_PASSWORDS": "Concede a habilidade de gerar um código de redefinição de senha para um usuário que perdeu o acesso. Só funciona em usuários que não têm permissões além das suas, nunca em donos. Requer Gerenciar usuários para acessar a visão de moderação."
+    "RESET_USER_PASSWORDS": "Concede a habilidade de gerar um código de redefinição de senha para um usuário que perdeu o acesso. Só funciona em usuários que não têm permissões além das suas, nunca em donos. Requer Gerenciar usuários para acessar a visão de moderação.",
+    "SHARE_SERVICES": "Permite compartilhar servidores de jogo e outros programas do próprio computador.",
+    "USE_SHARED_SERVICES": "Permite conectar-se aos serviços que outros compartilham."
   },
   "channel": {
     "VIEW_CHANNEL": "Ver Canal",

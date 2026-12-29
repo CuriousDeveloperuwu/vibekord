@@ -861,5 +861,11 @@
   "generateResetCodeTitle": "生成重置码",
   "generateResetCodeMsg": "这会生成一个一次性代码，持有者可以为 {{name}} 设置新密码并接管该账户。请在确认对方身份后再分享。",
   "generateResetCodeConfirm": "生成",
-  "failedGenerateResetCode": "生成重置码失败"
+  "failedGenerateResetCode": "生成重置码失败",
+  "sharedServicesTitle": "共享服务",
+  "sharedServicesDesc": "允许加入在他人电脑上运行的游戏服务器和其他程序。",
+  "sharedServicesEnabledLabel": "允许共享服务",
+  "sharedServicesEnabledDesc": "在角色中选择谁可以共享和加入。关闭后会结束所有连接。",
+  "sharedServicesMbitLabel": "每位用户的带宽 (Mbit/s)",
+  "sharedServicesMbitDesc": "所有流量都经过此服务器。"
 }

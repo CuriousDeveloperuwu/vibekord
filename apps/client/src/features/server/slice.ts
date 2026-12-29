@@ -7,6 +7,7 @@ import type {
   TChannel,
   TChannelUserPermissionsMap,
   TCommandsMapByPlugin,
+  TDesktopSharedServiceConnection,
   TDirectMessageConversation,
   TExternalStream,
   TExternalStreamsMap,
@@ -29,6 +30,7 @@ import type {
   TReadStateMap,
   TServerAlerts,
   TServerInfo,
+  TSharedServicesState,
   TThreadFollowUpdate,
   TThreadReadState,
   TThreadSummary,
@@ -110,6 +112,10 @@ export interface IServerState {
   activePluginPage: TActivePluginPage | undefined;
   dmsOpen: boolean;
   threadsOpen: boolean;
+  sharedServicesOpen: boolean;
+  // null while the server does not offer them to this user
+  sharedServices: TSharedServicesState | null;
+  sharedServiceConnections: TDesktopSharedServiceConnection[];
 }
 
 // Personal settings, read again when the desktop app or another tab changes them
@@ -186,13 +192,17 @@ const initialState: IServerState = {
   pluginCapabilityAccess: [],
   activePluginPage: undefined,
   dmsOpen: false,
-  threadsOpen: false
+  threadsOpen: false,
+  sharedServicesOpen: false,
+  sharedServices: null,
+  sharedServiceConnections: []
 };
 
 const closeMainViews = (state: IServerState) => {
   state.selectedChannelId = undefined;
   state.dmsOpen = false;
   state.threadsOpen = false;
+  state.sharedServicesOpen = false;
   state.activePluginPage = undefined;
 };
 
@@ -1091,6 +1101,25 @@ export const serverSlice = createSlice({
       if (action.payload) closeMainViews(state);
 
       state.threadsOpen = action.payload;
+    },
+    setSharedServicesOpen: (state, action: PayloadAction<boolean>) => {
+      if (action.payload) closeMainViews(state);
+
+      state.sharedServicesOpen = action.payload;
+    },
+    setSharedServices: (
+      state,
+      action: PayloadAction<TSharedServicesState | null>
+    ) => {
+      state.sharedServices = action.payload;
+
+      if (!action.payload) state.sharedServicesOpen = false;
+    },
+    setSharedServiceConnections: (
+      state,
+      action: PayloadAction<TDesktopSharedServiceConnection[]>
+    ) => {
+      state.sharedServiceConnections = action.payload;
     },
     setDmsOpen: (state, action: PayloadAction<boolean>) => {
       if (action.payload) closeMainViews(state);

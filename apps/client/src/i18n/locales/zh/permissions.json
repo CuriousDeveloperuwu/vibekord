@@ -31,7 +31,9 @@
     "VIEW_USER_SENSITIVE_DATA": "查看用户敏感数据",
     "VIEW_METRICS": "查看指标",
     "MANAGE_RATE_LIMITS": "管理请求限制",
-    "RESET_USER_PASSWORDS": "重置用户密码"
+    "RESET_USER_PASSWORDS": "重置用户密码",
+    "SHARE_SERVICES": "共享服务",
+    "USE_SHARED_SERVICES": "加入共享服务"
   },
   "serverDescriptions": {
     "SEND_MESSAGES": "授予在频道中发送消息的权限。",
@@ -61,7 +63,9 @@
     "VIEW_USER_SENSITIVE_DATA": "授予查看用户敏感数据（如身份标识、IP 地址和位置）的权限。",
     "VIEW_METRICS": "授予查看服务器指标（如 CPU、内存和语音使用情况）的权限。",
     "MANAGE_RATE_LIMITS": "授予查看和更改服务器请求限制的权限。",
-    "RESET_USER_PASSWORDS": "授予为无法登录的用户生成密码重置码的权限。仅适用于权限不超过你的用户，永远不适用于所有者。需要“管理用户”权限才能进入审核视图。"
+    "RESET_USER_PASSWORDS": "授予为无法登录的用户生成密码重置码的权限。仅适用于权限不超过你的用户，永远不适用于所有者。需要“管理用户”权限才能进入审核视图。",
+    "SHARE_SERVICES": "允许共享自己电脑上的游戏服务器和其他程序。",
+    "USE_SHARED_SERVICES": "允许加入他人共享的服务。"
   },
   "channel": {
     "VIEW_CHANNEL": "查看频道",

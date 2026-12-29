@@ -7,6 +7,7 @@ const openers = {
   channel: serverSliceActions.setSelectedChannelId(5),
   dms: serverSliceActions.setDmsOpen(true),
   threads: serverSliceActions.setThreadsOpen(true),
+  sharedServices: serverSliceActions.setSharedServicesOpen(true),
   page: serverSliceActions.setActivePluginPage({
     pluginId: 'plugin-a',
     pageId: 'supporters',
@@ -22,6 +23,7 @@ const openViews = (state: TState): TView[] => {
   if (state.selectedChannelId !== undefined) open.push('channel');
   if (state.dmsOpen) open.push('dms');
   if (state.threadsOpen) open.push('threads');
+  if (state.sharedServicesOpen) open.push('sharedServices');
   if (state.activePluginPage !== undefined) open.push('page');
 
   return open;
@@ -54,6 +56,27 @@ describe('main view selection', () => {
     const onThreads = serverSliceReducer(onPage, openers.threads);
 
     expect(onThreads.activePluginPage).toBeUndefined();
+  });
+
+  test('shared services close when the server does not offer them anymore', () => {
+    const onServices = serverSliceReducer(initial, openers.sharedServices);
+    const offered = serverSliceReducer(
+      onServices,
+      serverSliceActions.setSharedServices({
+        canShare: true,
+        canUse: true,
+        services: []
+      })
+    );
+
+    expect(openViews(offered)).toEqual(['sharedServices']);
+
+    const turnedOff = serverSliceReducer(
+      offered,
+      serverSliceActions.setSharedServices(null)
+    );
+
+    expect(openViews(turnedOff)).toEqual([]);
   });
 
   // closing one view never opens another, the main view is left empty

@@ -25,6 +25,7 @@ export enum TestId {
   DM_ITEM = 'dm-item',
   DM_CLOSE = 'dm-close',
   THREADS_TOGGLE = 'threads-toggle',
+  SHARED_SERVICES_TOGGLE = 'shared-services-toggle',
   THREAD_ITEM = 'thread-item',
   THREAD_VIEW = 'thread-view',
   MESSAGE_REPLY_IN_THREAD = 'message-reply-in-thread',

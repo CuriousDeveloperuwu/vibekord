@@ -1,5 +1,9 @@
 import { StatePanel } from '@/components/server-screens/settings-shell/state-panel';
-import { Permission as EPermission } from '@sharkord/shared';
+import { useVibekordConnection } from '@/lib/vibekord-connection';
+import {
+  Permission as EPermission,
+  hasVibekordCapability
+} from '@sharkord/shared';
 import { Input, Label, Switch } from '@sharkord/ui';
 import { Search } from 'lucide-react';
 import { memo, useCallback, useMemo, useState } from 'react';
@@ -32,6 +36,8 @@ const PERMISSION_GROUPS: Record<EPermission, TPermissionGroup> = {
   [EPermission.RESET_USER_PASSWORDS]: 'members',
   [EPermission.MANAGE_INVITES]: 'members',
   [EPermission.VIEW_USER_SENSITIVE_DATA]: 'members',
+  [EPermission.SHARE_SERVICES]: 'members',
+  [EPermission.USE_SHARED_SERVICES]: 'members',
   [EPermission.USE_PLUGINS]: 'plugins',
   [EPermission.MANAGE_PLUGINS]: 'plugins',
   [EPermission.MANAGE_PLUGIN_PERMISSIONS]: 'plugins',
@@ -48,6 +54,12 @@ const PERMISSION_GROUPS: Record<EPermission, TPermissionGroup> = {
 };
 
 const availablePermissions = Object.values(EPermission);
+
+// an original server refuses a role with permissions it does not know
+const SHARED_SERVICE_PERMISSIONS = [
+  EPermission.SHARE_SERVICES,
+  EPermission.USE_SHARED_SERVICES
+];
 
 type TPermissionProps = {
   permission: EPermission;
@@ -87,6 +99,11 @@ const PermissionList = memo(
   ({ permissions, setPermissions }: TPermissionListProps) => {
     const { t } = useTranslation('permissions');
     const [search, setSearch] = useState('');
+    const negotiation = useVibekordConnection();
+    const hasSharedServices = hasVibekordCapability(
+      negotiation,
+      'shared-services-v1'
+    );
 
     const handleSearchChange = useCallback(
       (e: React.ChangeEvent<HTMLInputElement>) => setSearch(e.target.value),
@@ -108,6 +125,10 @@ const PermissionList = memo(
       const query = search.trim().toLowerCase();
 
       const matching = availablePermissions.filter((permission) => {
+        const isUnknown =
+          !hasSharedServices && SHARED_SERVICE_PERMISSIONS.includes(permission);
+
+        if (isUnknown) return false;
         if (!query) return true;
 
         return [
@@ -122,7 +143,7 @@ const PermissionList = memo(
           (permission) => PERMISSION_GROUPS[permission] === group
         )
       })).filter(({ groupPermissions }) => groupPermissions.length > 0);
-    }, [search, t]);
+    }, [search, hasSharedServices, t]);
 
     return (
       <div className="space-y-6">

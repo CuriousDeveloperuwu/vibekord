@@ -861,5 +861,11 @@
   "generateResetCodeTitle": "Genera codice di reimpostazione",
   "generateResetCodeMsg": "Questo crea un codice monouso che permette a chiunque lo possieda di impostare una nuova password per {{name}} e prendere il controllo dell'account. Condividilo solo quando sei sicuro di chi hai di fronte.",
   "generateResetCodeConfirm": "Genera",
-  "failedGenerateResetCode": "Impossibile generare il codice di reimpostazione"
+  "failedGenerateResetCode": "Impossibile generare il codice di reimpostazione",
+  "sharedServicesTitle": "Servizi condivisi",
+  "sharedServicesDesc": "Consenti di entrare nei server di gioco e in altri programmi in esecuzione sul computer di qualcuno.",
+  "sharedServicesEnabledLabel": "Consenti servizi condivisi",
+  "sharedServicesEnabledDesc": "Scegli in Ruoli chi può condividere e connettersi. Disattivandolo si chiudono tutte le connessioni.",
+  "sharedServicesMbitLabel": "Banda per utente (Mbit/s)",
+  "sharedServicesMbitDesc": "Tutto il traffico passa da questo server."
 }

@@ -861,5 +861,11 @@
   "generateResetCodeTitle": "Gerar código de redefinição",
   "generateResetCodeMsg": "Isso cria um código de uso único que permite a quem o tiver definir uma nova senha para {{name}} e assumir a conta. Compartilhe-o apenas quando tiver certeza de com quem está falando.",
   "generateResetCodeConfirm": "Gerar",
-  "failedGenerateResetCode": "Falha ao gerar o código de redefinição"
+  "failedGenerateResetCode": "Falha ao gerar o código de redefinição",
+  "sharedServicesTitle": "Serviços compartilhados",
+  "sharedServicesDesc": "Permita entrar em servidores de jogo e outros programas executados no computador de alguém.",
+  "sharedServicesEnabledLabel": "Permitir serviços compartilhados",
+  "sharedServicesEnabledDesc": "Escolha em Cargos quem pode compartilhar e se conectar. Desativar encerra todas as conexões.",
+  "sharedServicesMbitLabel": "Largura de banda por usuário (Mbit/s)",
+  "sharedServicesMbitDesc": "Todo o tráfego passa por este servidor."
 }

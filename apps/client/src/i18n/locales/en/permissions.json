@@ -31,7 +31,9 @@
     "VIEW_USER_SENSITIVE_DATA": "View user sensitive data",
     "VIEW_METRICS": "View metrics",
     "MANAGE_RATE_LIMITS": "Manage rate limits",
-    "RESET_USER_PASSWORDS": "Reset user passwords"
+    "RESET_USER_PASSWORDS": "Reset user passwords",
+    "SHARE_SERVICES": "Share services",
+    "USE_SHARED_SERVICES": "Join shared services"
   },
   "serverDescriptions": {
     "SEND_MESSAGES": "Grants the ability to send messages in channels.",
@@ -61,7 +63,9 @@
     "VIEW_USER_SENSITIVE_DATA": "Grants the ability to view user sensitive data like identity, IP address, and location.",
     "VIEW_METRICS": "Grants the ability to view server metrics such as CPU, memory and voice usage.",
     "MANAGE_RATE_LIMITS": "Grants the ability to view and change the server rate limits.",
-    "RESET_USER_PASSWORDS": "Grants the ability to generate a password reset code for a user who is locked out. Only works on users who have no permissions beyond your own, never on owners. Needs Manage users to reach the moderation view."
+    "RESET_USER_PASSWORDS": "Grants the ability to generate a password reset code for a user who is locked out. Only works on users who have no permissions beyond your own, never on owners. Needs Manage users to reach the moderation view.",
+    "SHARE_SERVICES": "Grants the ability to share game servers and other programs on the own computer.",
+    "USE_SHARED_SERVICES": "Grants the ability to join services that others share."
   },
   "channel": {
     "VIEW_CHANNEL": "View Channel",

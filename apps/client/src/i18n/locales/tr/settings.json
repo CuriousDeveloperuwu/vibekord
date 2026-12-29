@@ -814,5 +814,11 @@
   "generateResetCodeTitle": "Sıfırlama Kodu Oluştur",
   "generateResetCodeMsg": "Bu, elinde bulunduran herkesin {{name}} için yeni bir şifre belirleyip hesabı ele geçirmesini sağlayan tek kullanımlık bir kod oluşturur. Yalnızca kiminle konuştuğunuzdan emin olduğunuzda paylaşın.",
   "generateResetCodeConfirm": "Oluştur",
-  "failedGenerateResetCode": "Sıfırlama kodu oluşturulamadı"
+  "failedGenerateResetCode": "Sıfırlama kodu oluşturulamadı",
+  "sharedServicesTitle": "Paylaşılan hizmetler",
+  "sharedServicesDesc": "Birinin bilgisayarında çalışan oyun sunucularına ve diğer programlara katılmaya izin verin.",
+  "sharedServicesEnabledLabel": "Paylaşılan hizmetlere izin ver",
+  "sharedServicesEnabledDesc": "Kimlerin paylaşabileceğini ve katılabileceğini Roller bölümünde seçin. Kapatmak tüm bağlantıları sonlandırır.",
+  "sharedServicesMbitLabel": "Kullanıcı başına bant genişliği (Mbit/sn)",
+  "sharedServicesMbitDesc": "Tüm trafik bu sunucudan geçer."
 }

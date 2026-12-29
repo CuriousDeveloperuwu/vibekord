@@ -31,7 +31,9 @@
     "VIEW_USER_SENSITIVE_DATA": "Zobrazit senzitivní data uživatelů",
     "VIEW_METRICS": "Zobrazit metriky",
     "MANAGE_RATE_LIMITS": "Spravovat limity požadavků",
-    "RESET_USER_PASSWORDS": "Obnovovat hesla uživatelů"
+    "RESET_USER_PASSWORDS": "Obnovovat hesla uživatelů",
+    "SHARE_SERVICES": "Sdílet služby",
+    "USE_SHARED_SERVICES": "Připojit se ke sdíleným službám"
   },
   "serverDescriptions": {
     "SEND_MESSAGES": "Umožňuje posílat zprávy do kanálů.",
@@ -61,7 +63,9 @@
     "VIEW_USER_SENSITIVE_DATA": "Umožňuje zobrazení senzitivních dat uživatelů, jako je identita, IP adresa a geografická lokace.",
     "VIEW_METRICS": "Umožňuje zobrazit metriky serveru, jako je využití procesoru, paměti a hlasu.",
     "MANAGE_RATE_LIMITS": "Umožňuje zobrazit a měnit limity požadavků serveru.",
-    "RESET_USER_PASSWORDS": "Umožňuje vygenerovat kód pro obnovení hesla uživateli, který se nemůže přihlásit. Funguje jen u uživatelů, kteří nemají žádná oprávnění navíc oproti vám, a nikdy u vlastníků. Pro přístup k moderátorskému zobrazení je nutné oprávnění Spravovat uživatele."
+    "RESET_USER_PASSWORDS": "Umožňuje vygenerovat kód pro obnovení hesla uživateli, který se nemůže přihlásit. Funguje jen u uživatelů, kteří nemají žádná oprávnění navíc oproti vám, a nikdy u vlastníků. Pro přístup k moderátorskému zobrazení je nutné oprávnění Spravovat uživatele.",
+    "SHARE_SERVICES": "Umožňuje sdílet herní servery a další programy na vlastním počítači.",
+    "USE_SHARED_SERVICES": "Umožňuje připojit se ke službám, které sdílejí ostatní."
   },
   "channel": {
     "VIEW_CHANNEL": "Zobrazit kanály",

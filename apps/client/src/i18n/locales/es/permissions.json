@@ -31,7 +31,9 @@
     "VIEW_USER_SENSITIVE_DATA": "Ver datos sensibles de usuarios",
     "VIEW_METRICS": "Ver métricas",
     "MANAGE_RATE_LIMITS": "Gestionar límites de solicitudes",
-    "RESET_USER_PASSWORDS": "Restablecer contraseñas de usuarios"
+    "RESET_USER_PASSWORDS": "Restablecer contraseñas de usuarios",
+    "SHARE_SERVICES": "Compartir servicios",
+    "USE_SHARED_SERVICES": "Conectarse a servicios compartidos"
   },
   "serverDescriptions": {
     "SEND_MESSAGES": "Permite enviar mensajes en los canales.",
@@ -61,7 +63,9 @@
     "VIEW_USER_SENSITIVE_DATA": "Permite ver datos sensibles de los usuarios como identidad, dirección IP y ubicación.",
     "VIEW_METRICS": "Permite ver métricas del servidor como el uso de CPU, memoria y voz.",
     "MANAGE_RATE_LIMITS": "Permite ver y cambiar los límites de solicitudes del servidor.",
-    "RESET_USER_PASSWORDS": "Permite generar un código de restablecimiento de contraseña para un usuario que no puede acceder. Solo funciona con usuarios que no tienen permisos además de los tuyos, nunca con propietarios. Requiere Gestionar usuarios para acceder a la vista de moderación."
+    "RESET_USER_PASSWORDS": "Permite generar un código de restablecimiento de contraseña para un usuario que no puede acceder. Solo funciona con usuarios que no tienen permisos además de los tuyos, nunca con propietarios. Requiere Gestionar usuarios para acceder a la vista de moderación.",
+    "SHARE_SERVICES": "Permite compartir servidores de juego y otros programas del propio ordenador.",
+    "USE_SHARED_SERVICES": "Permite conectarse a los servicios que otros comparten."
   },
   "channel": {
     "VIEW_CHANNEL": "Ver canal",

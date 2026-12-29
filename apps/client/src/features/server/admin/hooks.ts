@@ -25,6 +25,7 @@ import {
   type TPluginInfo,
   type TPluginStorageUsage,
   type TRateLimiters,
+  type TSharedServicesSettings,
   type TStorageData,
   type TStorageSettings,
   type TTrpcErrors
@@ -58,6 +59,28 @@ export const useAdminGeneral = () => {
   }, [fetchSettings]);
 
   return { settings, refetch: fetchSettings, loading };
+};
+
+export const useAdminSharedServices = () => {
+  const [loading, setLoading] = useState(true);
+  const [settings, setSettings] = useState<
+    TSharedServicesSettings | undefined
+  >();
+
+  const fetchSettings = useCallback(async () => {
+    setLoading(true);
+
+    const trpc = getTRPCClient();
+
+    setSettings(await trpc.sharedServices.getSettings.query());
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    fetchSettings();
+  }, [fetchSettings]);
+
+  return { settings, loading };
 };
 
 export const useAdminUpdates = () => {

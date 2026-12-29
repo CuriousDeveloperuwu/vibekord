@@ -19,6 +19,7 @@ import { DmButton } from './direct-messages/dm-button';
 import { useFollowVoiceMove, useRestoreLastSelectedChannel } from './hooks';
 import { PluginButtons } from './plugin-buttons';
 import { ServerDropdownMenu } from './server-dropdown';
+import { SharedServicesButton } from './shared-services-button';
 import { Threads } from './threads';
 import { ThreadsButton } from './threads/threads-button';
 import { UserControl } from './user-control';
@@ -90,6 +91,7 @@ const LeftSidebar = memo(({ className, onOpenHome }: TLeftSidebarProps) => {
           <div className="space-y-0.5 border-b border-border px-2 py-2">
             {publicSettings?.directMessagesEnabled && <DmButton />}
             <ThreadsButton />
+            <SharedServicesButton />
           </div>
           <PluginButtons />
         </div>

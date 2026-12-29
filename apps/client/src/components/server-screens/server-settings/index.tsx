@@ -1,13 +1,15 @@
 import { useAdminPlugins } from '@/features/server/admin/hooks';
 import { useServerAlerts } from '@/features/server/alerts/hooks';
 import { useCan, usePluginsEnabled } from '@/features/server/hooks';
-import { Permission } from '@sharkord/shared';
+import { useVibekordConnection } from '@/lib/vibekord-connection';
+import { hasVibekordCapability, Permission } from '@sharkord/shared';
 import { type TSettingsEntry } from '@sharkord/ui';
 import {
   Activity,
   Blocks,
   Gauge,
   Mail,
+  MonitorUp,
   Package,
   RefreshCw,
   Settings,
@@ -27,6 +29,7 @@ import { PluginView } from './plugin-view';
 import { Plugins } from './plugins';
 import { RateLimits } from './rate-limits';
 import { Roles } from './roles';
+import { SharedServices } from './shared-services';
 import { Storage } from './storage';
 import { Updates } from './updates';
 import { Users as UsersSection } from './users';
@@ -41,6 +44,11 @@ const ServerSettings = memo((props: TServerSettingsProps) => {
   const { t } = useTranslation('settings');
   const can = useCan();
   const alerts = useServerAlerts();
+  const negotiation = useVibekordConnection();
+  const hasSharedServices = hasVibekordCapability(
+    negotiation,
+    'shared-services-v1'
+  );
   const pluginsEnabled = usePluginsEnabled();
   const canManagePlugins = can(Permission.MANAGE_PLUGINS);
   const {
@@ -79,6 +87,14 @@ const ServerSettings = memo((props: TServerSettingsProps) => {
         icon: Package,
         content: <Storage />,
         permission: Permission.MANAGE_STORAGE
+      },
+      {
+        id: 'shared-services',
+        label: t('sharedServicesTitle'),
+        icon: MonitorUp,
+        content: <SharedServices />,
+        permission: Permission.MANAGE_SETTINGS,
+        isHidden: !hasSharedServices
       },
       {
         id: 'rate-limits',
@@ -132,7 +148,7 @@ const ServerSettings = memo((props: TServerSettingsProps) => {
     ];
 
     return all
-      .filter((entry) => can(entry.permission))
+      .filter(({ permission, isHidden }) => !isHidden && can(permission))
       .map(({ id, label, icon, content }) => ({
         id,
         label,
@@ -140,7 +156,16 @@ const ServerSettings = memo((props: TServerSettingsProps) => {
         content,
         alert: id in alerts ? t('common:needsAttention') : undefined
       }));
-  }, [t, can, alerts, plugins, isCustomOrder, pluginsLoading, refetchPlugins]);
+  }, [
+    t,
+    can,
+    alerts,
+    hasSharedServices,
+    plugins,
+    isCustomOrder,
+    pluginsLoading,
+    refetchPlugins
+  ]);
 
   // an enabled plugin that failed to load still gets an entry, its view is where the reason lives
   const pluginEntries = useMemo<TSettingsEntry[]>(() => {

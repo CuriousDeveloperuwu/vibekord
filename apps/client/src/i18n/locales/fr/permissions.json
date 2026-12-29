@@ -32,7 +32,9 @@
     "VIEW_USER_SENSITIVE_DATA": "Afficher les données sensibles des utilisateurs",
     "VIEW_METRICS": "Voir les métriques",
     "MANAGE_RATE_LIMITS": "Gérer les limites de requêtes",
-    "RESET_USER_PASSWORDS": "Réinitialiser les mots de passe des utilisateurs"
+    "RESET_USER_PASSWORDS": "Réinitialiser les mots de passe des utilisateurs",
+    "SHARE_SERVICES": "Partager des services",
+    "USE_SHARED_SERVICES": "Rejoindre des services partagés"
   },
   "serverDescriptions": {
     "SEND_MESSAGES": "Permet d'envoyer des messages dans les canaux.",
@@ -63,7 +65,9 @@
     "VIEW_USER_SENSITIVE_DATA": "Permet de consulter les données sensibles des utilisateurs, telles que leurs identités, leurs adresses IP et leurs localisations.",
     "VIEW_METRICS": "Permet de consulter les métriques du serveur, comme l'utilisation du processeur, de la mémoire et de la voix.",
     "MANAGE_RATE_LIMITS": "Permet de consulter et de modifier les limites de requêtes du serveur.",
-    "RESET_USER_PASSWORDS": "Permet de générer un code de réinitialisation du mot de passe pour un utilisateur qui ne peut plus se connecter. Ne fonctionne que sur les utilisateurs qui n'ont aucune permission en plus des vôtres, jamais sur les propriétaires. Nécessite Gérer les utilisateurs pour accéder à la vue de modération."
+    "RESET_USER_PASSWORDS": "Permet de générer un code de réinitialisation du mot de passe pour un utilisateur qui ne peut plus se connecter. Ne fonctionne que sur les utilisateurs qui n'ont aucune permission en plus des vôtres, jamais sur les propriétaires. Nécessite Gérer les utilisateurs pour accéder à la vue de modération.",
+    "SHARE_SERVICES": "Permet de partager des serveurs de jeu et d'autres programmes de son ordinateur.",
+    "USE_SHARED_SERVICES": "Permet de rejoindre les services partagés par d'autres."
   },
   "channel": {
     "VIEW_CHANNEL": "Voir le canal",

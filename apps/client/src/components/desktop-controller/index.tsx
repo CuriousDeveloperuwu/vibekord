@@ -5,6 +5,7 @@ import {
   useTotalUnreadCount
 } from '@/features/server/hooks';
 import { useTunnelBridge } from '@/features/server/plugins/use-tunnel-bridge';
+import { useSharedServicesBridge } from '@/features/server/shared-services/use-shared-services-bridge';
 import { getDesktopApi } from '@/helpers/desktop-api';
 import { memo, useEffect } from 'react';
 
@@ -17,6 +18,7 @@ const DesktopController = memo(() => {
   const isInVoice = currentVoiceChannelId !== undefined;
 
   useTunnelBridge();
+  useSharedServicesBridge();
 
   useEffect(() => {
     if (!desktopApi) {

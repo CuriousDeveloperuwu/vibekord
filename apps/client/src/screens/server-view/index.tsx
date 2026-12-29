@@ -31,6 +31,8 @@ import {
   usePublicServerSettings,
   useVisiblePluginSlotEntries
 } from '@/features/server/hooks';
+import { setSharedServicesOpen } from '@/features/server/shared-services/actions';
+import { useSharedServicesOpen } from '@/features/server/shared-services/hooks';
 import { setThreadsOpen } from '@/features/server/threads/actions';
 import { useThreadsOpen } from '@/features/server/threads/hooks';
 import {
@@ -67,6 +69,7 @@ const ServerView = memo(() => {
   const startOnChannelList = useStartOnChannelList();
   const isNothingOpen = useIsNothingOpen();
   const threadsOpen = useThreadsOpen();
+  const sharedServicesOpen = useSharedServicesOpen();
   const hasHomeScreen =
     useVisiblePluginSlotEntries(PluginSlot.HOME_SCREEN).length > 0;
   const isPhone = !useMediaQuery(MEDIA_QUERY.md);
@@ -80,7 +83,7 @@ const ServerView = memo(() => {
 
   // whatever is picked in a drawer (a channel, a plugin page, or a dm from a member's card) replaces the
   // content behind it, so the drawers have to get out of the way for it to be seen
-  const navigationKey = `${selectedChannelId}:${selectedDmChannelId}:${selectedThread?.parentMessageId}:${activePluginPage?.pluginId}:${activePluginPage?.pageId}:${JSON.stringify(activePluginPage?.params)}`;
+  const navigationKey = `${selectedChannelId}:${selectedDmChannelId}:${selectedThread?.parentMessageId}:${activePluginPage?.pluginId}:${activePluginPage?.pageId}:${JSON.stringify(activePluginPage?.params)}:${sharedServicesOpen}`;
   const [prevNavigationKey, setPrevNavigationKey] = useState(navigationKey);
 
   if (navigationKey !== prevNavigationKey) {
@@ -160,6 +163,7 @@ const ServerView = memo(() => {
     else if (selectedDmChannelId) setSelectedDmChannelId(undefined);
     else if (dmsOpen) setDmsOpen(false);
     else if (threadsOpen) setThreadsOpen(false);
+    else if (sharedServicesOpen) setSharedServicesOpen(false);
     else if (selectedChannelId) setSelectedChannelId(undefined);
     else setIsHomeOpen(false);
   }, [
@@ -172,6 +176,7 @@ const ServerView = memo(() => {
     selectedDmChannelId,
     dmsOpen,
     threadsOpen,
+    sharedServicesOpen,
     selectedChannelId
   ]);
 

@@ -861,5 +861,11 @@
   "generateResetCodeTitle": "Generar código de restablecimiento",
   "generateResetCodeMsg": "Esto crea un código de un solo uso que permite a quien lo tenga establecer una nueva contraseña para {{name}} y tomar el control de la cuenta. Compártelo solo cuando estés seguro de con quién hablas.",
   "generateResetCodeConfirm": "Generar",
-  "failedGenerateResetCode": "No se pudo generar el código de restablecimiento"
+  "failedGenerateResetCode": "No se pudo generar el código de restablecimiento",
+  "sharedServicesTitle": "Servicios compartidos",
+  "sharedServicesDesc": "Permite unirse a servidores de juego y otros programas que se ejecutan en el ordenador de alguien.",
+  "sharedServicesEnabledLabel": "Permitir servicios compartidos",
+  "sharedServicesEnabledDesc": "Elige en Roles quién puede compartir y conectarse. Al desactivarlo se cierran todas las conexiones.",
+  "sharedServicesMbitLabel": "Ancho de banda por usuario (Mbit/s)",
+  "sharedServicesMbitDesc": "Todo el tráfico pasa por este servidor."
 }

@@ -66,6 +66,7 @@ import {
   pluginsMetadataSelector
 } from './plugins/selectors';
 import { rolesSelector } from './roles/selectors';
+import { sharedServicesOpenSelector } from './shared-services/selectors';
 import { threadsOpenSelector } from './threads/selectors';
 import type { TVoiceUser } from './types';
 import {
@@ -896,6 +897,7 @@ export const activeSidebarPluginPageSelector = createSelector(
 export const isNothingOpenSelector = createSelector(
   [
     activeSidebarPluginPageSelector,
+    sharedServicesOpenSelector,
     threadsOpenSelector,
     selectedThreadSelector,
     dmsOpenSelector,
@@ -904,13 +906,14 @@ export const isNothingOpenSelector = createSelector(
   ],
   (
     activePluginPage,
+    sharedServicesOpen,
     threadsOpen,
     selectedThread,
     dmsOpen,
     selectedDmChannelId,
     selectedChannelId
   ) => {
-    if (activePluginPage) return false;
+    if (activePluginPage || sharedServicesOpen) return false;
     if (threadsOpen) return !selectedThread;
     if (dmsOpen) return !selectedDmChannelId;
 

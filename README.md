@@ -171,7 +171,7 @@ The [development guide](DEVELOPMENT.md) covers setup, test data and release buil
 
 ## Sharkord compatibility
 
-The desktop app uses its own interface on Vibekord and supported Sharkord servers, see [Bundled client](docs/bundled-client.md). Core chat and media use the upstream protocol, with optional negotiated extensions for Vibekord features.
+The desktop app uses its own interface on Vibekord and supported Sharkord servers, see [Bundled client](docs/bundled-client.md). To play on a game server that a friend runs at home, see [Shared services](docs/shared-services.md). Core chat and media use the upstream protocol, with optional negotiated extensions for Vibekord features.
 
 ## Roadmap
 

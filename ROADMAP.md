@@ -10,7 +10,7 @@ Keep this file short: update a line when its status changes, do not add a report
 
 | | |
 | --- | --- |
-| Current release | [v0.0.35-rc.4](https://github.com/CuriousDeveloperuwu/vibekord/releases/tag/v0.0.35-rc.4), an experimental candidate |
+| Current release | [v0.0.35-rc.5](https://github.com/CuriousDeveloperuwu/vibekord/releases/tag/v0.0.35-rc.5), an experimental candidate |
 | Upstream baseline | Sharkord Desktop 0.1.5 and web/server 0.0.35 |
 | Automated checks | Unit tests, Chromium E2E, package and audit checks run in CI |
 | Before a stable release | Real hardware, Windows and macOS packages, Firefox audio, security and license review, see [Release acceptance](#release-acceptance) |
@@ -93,8 +93,23 @@ Plugins can offer WebSocket services next to the server at `ws://localhost` thro
 desktop app, see [Tunnels](docs/plugin-sdk.md#tunnels). The server, the ports and mixed
 versions are covered by tests.
 
+A plugin page can move into a window of its own, several at once and next to the voice
+window, see [Windows](docs/plugin-sdk.md#windows).
+
 - [ ] A real co-op game under load, plugin workers on Windows and macOS
+- [ ] Plugin windows on Windows and macOS, checked so far in Chromium and the app on Linux
 - [ ] Tunnels in the packaged app on Windows and Linux, and behind a TLS reverse proxy
+
+### Shared services
+
+People share a local program, such as a game server, with others through the server,
+encrypted between their desktop apps, see [Shared services](docs/shared-services.md).
+Off by default. The whole way was run with two real apps on Linux.
+
+- [ ] Minecraft and a UDP game over the internet, ping and load on the server
+- [ ] The packaged app on Windows and macOS, and behind a TLS reverse proxy
+- [ ] A direct connection as an option, the server stays the default
+- [ ] A code that both people compare, so that a manipulated server is noticed
 
 ## Known problems
 

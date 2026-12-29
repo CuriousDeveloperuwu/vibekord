@@ -309,6 +309,21 @@ What a page adds to `document.body` stays visible when the page is hidden.
 Remove or hide it yourself, and keep its `z-index` below 40: from there on it
 covers the drawers on phones and the dialogs of the client.
 
+## Windows
+
+People can move a page into a window of its own, several at once and next to the voice
+window. A plugin does not have to do anything for it, but this helps to know:
+
+- The plugin is loaded again inside that window. `window`, `document`, key and mouse
+  events, pointer lock and animation frames are those of the window the page is in.
+- All other plugins are loaded there too, so a page finds what they have put on `window`.
+  Their background components stay in the app.
+- Module variables are not shared between the windows. Keep what has to survive the move
+  on the server or in the user data. The page starts anew when it moves.
+- Hooks and actions work as in the app. Dialogs, toasts and other pages open in the app,
+  and plugin hotkeys are only heard there or as global hotkeys of the desktop app.
+- `usePageVisible()` is `true` while the window is open.
+
 ## Profile pictures
 
 `useUserAvatarUrl(userId)` in a component, `actions.getUserAvatarUrl(userId)`

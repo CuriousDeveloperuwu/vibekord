@@ -30,7 +30,8 @@ VIBEKORD_AUDIO_E2E=1 bunx playwright test audio-e2e stream-windows --workers=1
 ```
 
 - `audio-e2e`: mono and stereo sound, mute, deafen, push-to-talk, clips and source switches.
-- `stream-windows`: streams go on in fullscreen, picture-in-picture and the voice window.
+- `stream-windows`: streams go on in fullscreen, picture-in-picture and the voice window,
+  also next to a plugin window.
 
 If joining voice times out, set `SHARKORD_WEBRTC_PORT=40200` and
 `SHARKORD_WEBRTC_ANNOUNCED_ADDRESS=127.0.0.1`.

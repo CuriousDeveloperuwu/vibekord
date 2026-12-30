@@ -153,7 +153,7 @@ The installers are not signed yet, so Windows and macOS warn you before the firs
 You need [Bun](https://bun.sh/) 1.4.4.
 
 ```sh
-git clone --branch v0.0.35-rc.6 https://github.com/CuriousDeveloperuwu/vibekord.git
+git clone --branch v0.0.35-rc.7 https://github.com/CuriousDeveloperuwu/vibekord.git
 cd vibekord
 bun install
 bun run --filter 'client' build
